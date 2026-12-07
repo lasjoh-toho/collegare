@@ -130,7 +130,17 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
   // Anheften nur auf breiten Bildschirmen; am Handy bleibt es ein Menü zum Aufklappen
   const pinned = pinPref && wide;
   // Auf breiten Bildschirmen schiebt das aufgeklappte Menü den Inhalt zur Seite, statt die Kacheln zu überdecken
-  const pushed = pinned || (open && wide);
+  // Seiten mit einer Fläche (Mindmap): das aufgeklappte Menü liegt fest darüber, damit die Fläche nicht springt (Wunsch Jo)
+  const pushed = pinned || (open && wide && !fill);
+  // Seiten mit einer Fläche scrollen nie als Ganzes: die Kopfzeile bleibt fest oben (Wunsch Jo, 7. Dezember 2026)
+  useEffect(() => {
+    if (!fill) return;
+    const el = [document.documentElement, document.body];
+    const prev = el.map((e) => e.style.overflow);
+    el.forEach((e) => (e.style.overflow = 'hidden'));
+    window.scrollTo(0, 0);
+    return () => el.forEach((e, i) => (e.style.overflow = prev[i]));
+  }, [fill]);
 
   useEffect(() => {
     try {
@@ -267,6 +277,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
             </button>
           )}
           {info && <InfoButton project={project} spec={info} open={showInfo} onOpen={() => toggleSide('info')} onClose={() => toggleSide(null)} />}
+          <FullscreenButton />
         </div>
       </header>
 
@@ -519,5 +530,25 @@ function WerkstattNav({ project, me, where }: { project: ProjectView; me: Me; wh
         </a>
       ))}
     </nav>
+  );
+}
+
+/** Vollbild für die ganze Seite (Wunsch Jo, 7. Dezember 2026); Esc beendet es wie gewohnt */
+function FullscreenButton() {
+  const [on, setOn] = useState(false);
+  const [can, setCan] = useState(false);
+  useEffect(() => {
+    setCan(!!document.fullscreenEnabled);
+    const sync = () => setOn(!!document.fullscreenElement);
+    sync();
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+  if (!can) return null;
+  const toggle = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  return (
+    <button className={`btn icon ${on ? 'on' : ''}`} onClick={toggle} title={on ? 'Vollbild beenden (Esc)' : 'Vollbild'} aria-pressed={on} aria-label="Vollbild">
+      <Icon name={on ? 'fullscreenExit' : 'fullscreen'} size={16} />
+    </button>
   );
 }

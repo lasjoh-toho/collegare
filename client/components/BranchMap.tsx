@@ -12,7 +12,7 @@ import { COLUMN_COLORS } from '@/lib/colors';
 import { isDimmed, isPicked, pickOps, type MapCard, type MapDim, type MapFork, type MapOp, type MapRoute, type MapShape, type MapStart, type MapVia, type MindMap as MapData } from '@/lib/types';
 import { cardFromChat, isChatDrag, readChatDrop } from '@/lib/chatDrag';
 import { CardEditor } from './CardEditor';
-import { GroupAdder, MapBackground, type BgHook, type GroupItem } from './MapBackground';
+import { GroupAdder, MapBackground, type BgHook, type GroupItem, type MapNav } from './MapBackground';
 import { Icon } from './Icon';
 import type { Person } from './MindMap';
 import b from './branchmap.module.css';
@@ -36,6 +36,15 @@ const SHAPES: { key: MapShape; label: string }[] = [
   { key: 'oval', label: 'Oval' },
   { key: 'diamond', label: 'Raute' },
   { key: 'para', label: 'Parallelogramm' },
+];
+
+/** Schriftgröße je Knoten (Wunsch Jo, 7. Dezember 2026) */
+const FONT_SIZES = [
+  { v: 0.85, label: 'Schrift klein' },
+  { v: 1, label: 'Schrift normal' },
+  { v: 1.3, label: 'Schrift groß' },
+  { v: 1.7, label: 'Schrift sehr groß' },
+  { v: 2.3, label: 'Schrift riesig' },
 ];
 
 interface Geo {
@@ -457,6 +466,7 @@ export function BranchMap({
   line,
   groups,
   bg,
+  nav,
 }: {
   map: MapData;
   topic: string;
@@ -470,6 +480,8 @@ export function BranchMap({
   groups?: { missing: GroupItem[]; total: number };
   /** Hintergrundbild */
   bg?: BgHook;
+  /** Navigation (Zoom, Einpassen) für den Knopf oben rechts */
+  nav?: React.MutableRefObject<MapNav | null>;
 }) {
   const { nodes, height } = useMemo(() => layout(map), [map]);
   const mains = nodes.filter((n) => n.depth === 1 && !n.idea);
@@ -524,10 +536,43 @@ export function BranchMap({
       setCam({ x: el.clientWidth / 2, y: el.clientHeight / 2, k });
     };
     fit();
-    const ro = new ResizeObserver(fit);
+    // danach bei Größenänderungen (Menü, Chat, Gliederung) nur mitschieben, nicht neu einpassen: nichts springt (Wunsch Jo)
+    let last = [el.clientWidth, el.clientHeight];
+    const ro = new ResizeObserver(() => {
+      const [w, h] = [el.clientWidth, el.clientHeight];
+      const [dw, dh] = [w - last[0], h - last[1]];
+      last = [w, h];
+      if (dw || dh) setCam((c) => ({ ...c, x: c.x + dw / 2, y: c.y + dh / 2 }));
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, [height]);
+
+  /** Alles sichtbar machen: alle Knoten (und das Hintergrundbild) passen in die Fläche */
+  const fitAll = () => {
+    const el = wrap.current;
+    if (!el) return;
+    const xs = [0, ...nodes.map((n) => n.x)];
+    const ys = [0, ...nodes.map((n) => n.y)];
+    let [x0, x1, y0, y1] = [Math.min(...xs) - 160, Math.max(...xs) + 160, Math.min(...ys) - 60, Math.max(...ys) + 60];
+    if (bg) {
+      const p = bg.bg.aeste;
+      [x0, x1, y0, y1] = [Math.min(x0, p.x), Math.max(x1, p.x + p.w), Math.min(y0, p.y), Math.max(y1, p.y + p.w / bg.bg.ratio)];
+    }
+    const k = Math.min(1.5, Math.max(0.2, Math.min(el.clientWidth / (x1 - x0 + 80), (el.clientHeight - 60) / (y1 - y0 + 80))));
+    setCam({ k, x: el.clientWidth / 2 - ((x0 + x1) / 2) * k, y: el.clientHeight / 2 + 20 - ((y0 + y1) / 2) * k });
+  };
+  const zoomBy = (k: number) => {
+    const el = wrap.current;
+    if (!el) return;
+    const mx = el.clientWidth / 2;
+    const my = el.clientHeight / 2;
+    setCam((c) => {
+      const nk = Math.min(2.5, Math.max(0.2, k));
+      return { k: nk, x: mx - ((mx - c.x) * nk) / c.k, y: my - ((my - c.y) * nk) / c.k };
+    });
+  };
+  if (nav) nav.current = { k: cam.k, zoom: (f) => zoomBy(cam.k * f), scale: zoomBy, fit: fitAll };
 
   async function addMain() {
     const id = newId();
@@ -1094,6 +1139,7 @@ export function BranchMap({
       top: p.y,
       ['--c' as string]: colorOf(c.id),
       transform: 'translate(-50%, -50%)',
+      ...(c.fs && c.fs !== 1 ? { fontSize: `${(n.depth === 1 && !n.idea ? 16 : 14) * c.fs}px`, maxWidth: 260 * Math.max(1, c.fs) } : {}),
     };
     return (
       <div
@@ -1393,6 +1439,13 @@ export function BranchMap({
             {SHAPES.map((s) => (
               <option key={s.key} value={s.key}>
                 {s.label}
+              </option>
+            ))}
+          </select>
+          <select value={String(selected.fs ?? 1)} onChange={(e) => void send({ type: 'update', id: selected.id, patch: { fs: Number(e.target.value) === 1 ? null : Number(e.target.value) } })} title="Schriftgröße des Knotens">
+            {FONT_SIZES.map((f) => (
+              <option key={f.v} value={String(f.v)}>
+                {f.label}
               </option>
             ))}
           </select>

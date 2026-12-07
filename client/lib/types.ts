@@ -192,6 +192,8 @@ export interface MapCard {
   free?: boolean;
   /** Karten-Ansicht: als Punkt an der Linie oben im Cluster angedockt */
   docked?: boolean;
+  /** Ast-Ansicht: Schriftgröße als Faktor (1 = normal) */
+  fs?: number | null;
   /** Zwischenstopps: x, y, optional Bézier-Griff hx, hy */
   via?: MapVia[];
   children: string[];
@@ -249,7 +251,7 @@ export interface MapBg {
 }
 export type MapOp =
   | { type: 'add'; card: Omit<MapCard, 'children'> }
-  | { type: 'update'; id: string; patch: Partial<Pick<MapCard, 'title' | 'text' | 'color' | 'owner' | 'w' | 'h' | 'shape' | 'route' | 'bend' | 'bx' | 'by' | 'start' | 'fork' | 'under' | 'pick' | 'hideText' | 'free' | 'docked' | 'via'>> }
+  | { type: 'update'; id: string; patch: Partial<Pick<MapCard, 'title' | 'text' | 'color' | 'owner' | 'w' | 'h' | 'shape' | 'route' | 'bend' | 'bx' | 'by' | 'start' | 'fork' | 'under' | 'pick' | 'hideText' | 'free' | 'docked' | 'fs' | 'via'>> }
   | { type: 'move'; id: string; x: number; y: number; parent: string | null }
   | { type: 'remove'; ids: string[] }
   | { type: 'link'; id: string; from: string; to: string }

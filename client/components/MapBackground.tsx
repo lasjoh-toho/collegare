@@ -13,6 +13,16 @@ import s from './mapbackground.module.css';
 
 export type BgView = 'aeste' | 'karten';
 
+/** Navigation der Fläche, von der jeweiligen Ansicht bereitgestellt (Knopf „Navigation“ oben rechts) */
+export interface MapNav {
+  /** um den Faktor f vergrößern (Mitte bleibt) */
+  zoom: (f: number) => void;
+  /** Maßstab setzen (1 = 100 %) */
+  scale: (k: number) => void;
+  fit: () => void;
+  k: number;
+}
+
 /** Hintergrund, wie ihn die Seite an beide Ansichten gibt */
 export interface BgHook {
   bg: MapBg;
@@ -59,6 +69,7 @@ export function MapBackground({ hook, view, k, send }: { hook: BgHook; view: BgV
       className={`${s.bg} ${edit ? s.edit : ''}`}
       style={{ left: place.x, top: place.y, width: place.w, height: h }}
       data-ui={edit ? '' : undefined}
+      data-bg
       onPointerDown={down('move')}
       onPointerMove={move}
       onPointerUp={up}

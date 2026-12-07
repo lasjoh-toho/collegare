@@ -58,6 +58,8 @@ const PATHS: Record<string, string> = {
   plus: 'M12 5v14M5 12h14',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   parallel: 'M9 3v18M15 3v18',
+  fullscreen: 'M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5',
+  fullscreenExit: 'M8 3v5H3M21 8h-5V3M16 21v-5h5M3 16h5v5',
   textOff: 'M4 7V5h16v2M9 19h6M12 5v14M3 3l18 18',
   indent: 'M3 6h18M11 12h10M11 18h10M3 10l4 3-4 3z',
   outdent: 'M3 6h18M11 12h10M11 18h10M7 10l-4 3 4 3z',

@@ -29,7 +29,7 @@ import { Icon } from './Icon';
 import { COLUMN_COLORS } from '@/lib/colors';
 import { renderMarkdown } from '@/lib/markdown';
 import { CardEditor } from './CardEditor';
-import { GroupAdder, MapBackground, type BgHook, type GroupItem } from './MapBackground';
+import { GroupAdder, MapBackground, type BgHook, type GroupItem, type MapNav } from './MapBackground';
 import { isDimmed, isPicked, pickOps, type MapCard, type MapDim, type MapOp, type MindMap as MapData } from '@/lib/types';
 import m from './mindmap.module.css';
 
@@ -115,6 +115,7 @@ export function MindMap({
   line,
   groups,
   bg,
+  nav,
 }: {
   map: MapData;
   people: Person[];
@@ -129,6 +130,8 @@ export function MindMap({
   groups?: { missing: GroupItem[]; total: number };
   /** Hintergrundbild */
   bg?: BgHook;
+  /** Navigation (Zoom, Einpassen) für den Knopf oben rechts */
+  nav?: React.MutableRefObject<MapNav | null>;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [cam, setCam] = useState<Cam>({ x: 40, y: 40, k: 1 });
@@ -333,6 +336,18 @@ export function MindMap({
       if (kind === 'card') (setDraft(''), setInline({ id, field: 'title' }));
     }
   }
+
+  const zoomTo = (k: number) => {
+    const r = el.current?.getBoundingClientRect();
+    if (!r) return;
+    const mx = r.width / 2;
+    const my = r.height / 2;
+    setCam((c) => {
+      const nk = Math.min(2.5, Math.max(0.15, k));
+      return { k: nk, x: mx - ((mx - c.x) / c.k) * nk, y: my - ((my - c.y) / c.k) * nk };
+    });
+  };
+  if (nav) nav.current = { k: cam.k, zoom: (f) => zoomTo(cam.k * f), scale: zoomTo, fit };
 
   function addCenter(kind: MapCard['kind']) {
     const r = el.current!.getBoundingClientRect();
@@ -976,15 +991,6 @@ export function MindMap({
         )}
         <button className={`btn ${hideAll ? 'on' : ''}`} aria-pressed={hideAll} onClick={toggleHideAll} title={hideAll ? 'Texte wieder zeigen' : 'Texte aller Karten ausblenden'}>
           <Icon name="textOff" size={13} /> <span className={m.long}>Text {hideAll ? 'zeigen' : 'aus'}</span>
-        </button>
-        <button className="btn" onClick={fit} title="Alles zeigen (0)">
-          Einpassen
-        </button>
-        <button className="btn icon" onClick={() => setCam((c) => ({ ...c, k: Math.min(2.5, c.k * 1.2) }))} title="Vergrößern">
-          +
-        </button>
-        <button className="btn icon" onClick={() => setCam((c) => ({ ...c, k: Math.max(0.15, c.k / 1.2) }))} title="Verkleinern">
-          −
         </button>
       </div>
 

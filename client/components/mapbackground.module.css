@@ -7,7 +7,7 @@
 /* Knopf „Hintergrund“ in der Leiste oben rechts und sein Menü */
 .wrap { position: relative; display: inline-flex; }
 .back { position: fixed; inset: 0; z-index: 1; }
-.menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 2; display: flex; flex-direction: column; gap: 4px; padding: 6px; min-width: 230px; border-radius: 10px; background: var(--bg-elev); box-shadow: var(--shadow); }
+.menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 2; display: flex; flex-direction: column; gap: 4px; padding: 6px; min-width: 270px; border-radius: 10px; background: var(--bg-elev); box-shadow: var(--shadow); }
 .menu :global(.btn) { justify-content: flex-start; }
 .range { display: flex; align-items: center; gap: 8px; padding: 2px 8px; font-size: 13px; color: var(--fg-muted); }
 .range input { flex: 1; }
@@ -19,3 +19,11 @@
 .groupList :global(.btn) { justify-content: flex-start; }
 .groupHead { padding: 2px 8px 4px; font-size: 12px; color: var(--fg-muted, var(--ui-muted)); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; flex: none; }
+.hint { padding: 2px 8px 4px; font-size: 12px; color: var(--fg-muted); }
+.val { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; }
+.url { display: flex; gap: 4px; padding: 2px 4px; }
+.url input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg-elev); color: var(--fg); font: inherit; font-size: 13px; }
+.foot { display: flex; justify-content: space-between; gap: 6px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.foot :global(.btn.primary) { margin-left: auto; justify-content: center; }
+.navRow { display: flex; align-items: center; gap: 6px; padding: 2px 4px; }
+.navRow input { flex: 1; min-width: 90px; }
