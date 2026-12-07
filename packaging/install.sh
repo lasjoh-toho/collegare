@@ -97,6 +97,7 @@ DEST="$PREFIX/releases/$VERSION"
 if [ "$SRC" != "$(readlink -f "$DEST" 2>/dev/null || echo "$DEST")" ]; then
   rm -rf "$DEST" && mkdir -p "$DEST"
   cp -a "$SRC/server" "$SRC/client" "$SRC/office" "$SRC/node" "$SRC/VERSION" "$DEST/"
+  [ -f "$SRC/BASE" ] && cp "$SRC/BASE" "$DEST/" || true
   [ -f "$SRC/LICENSE" ] && cp "$SRC/LICENSE" "$SRC/LIZENZEN.md" "$DEST/" || true
   # Installer mit ablegen, damit `collegare adresse` die Einrichtung ohne neues Paket wiederholen kann
   cp "$SRC/install.sh" "$DEST/" && [ -f "$SRC/collegare.sh" ] && cp "$SRC/collegare.sh" "$DEST/" || true

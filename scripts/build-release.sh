@@ -45,6 +45,15 @@ cp "$ROOT/packaging/install.sh" "$STAGE/install.sh" && chmod +x "$STAGE/install.
 cp "$ROOT/packaging/collegare.sh" "$STAGE/collegare.sh" && chmod +x "$STAGE/collegare.sh"
 cp "$ROOT/LICENSE" "$ROOT/LIZENZEN.md" "$ROOT/docs/installation.md" "$STAGE/"
 echo "$VERSION" > "$STAGE/VERSION"
+# Grundlage, die sich selten ändert: gleiche Grundlage = das kleine Update-Paket genügt
+printf 'node=%s\noffice=%s\n' "$NODE_VERSION" "$OO_ROOT" > "$STAGE/BASE"
 
 ( cd "$OUT" && tar -czf "$PKG-linux-x64.tar.gz" "$PKG" && sha256sum "$PKG-linux-x64.tar.gz" > "$PKG-linux-x64.tar.gz.sha256" )
 echo "Fertig: $OUT/$PKG-linux-x64.tar.gz"
+
+# Update-Paket ohne Node und OnlyOffice (Wunsch Jo, 7. Dezember 2026): `collegare aktualisieren` übernimmt beides aus
+# der installierten Version, wenn BASE gleich ist, und lädt dann nur wenige MB statt 700 MB
+( cd "$OUT" && tar -czf "$PKG-app-linux-x64.tar.gz" --exclude="$PKG/node" --exclude="$PKG/office/$OO_ROOT" "$PKG" \
+    && sha256sum "$PKG-app-linux-x64.tar.gz" > "$PKG-app-linux-x64.tar.gz.sha256" && cp "$STAGE/BASE" "$PKG-base.txt" )
+ls -la "$OUT"/*.tar.gz
+echo "Update-Paket: $OUT/$PKG-app-linux-x64.tar.gz"

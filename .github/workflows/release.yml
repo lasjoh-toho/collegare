@@ -53,4 +53,6 @@ jobs:
           [ -f "$NOTES" ] || { echo "Installation: docs/installation.md" > /tmp/notes.md; NOTES=/tmp/notes.md; }
           PRE=""; [ "${{ inputs.prerelease }}" = "true" ] && PRE="--prerelease"
           gh release create "v$V" --target "$GITHUB_SHA" --title "Collegare $V" --notes-file "$NOTES" $PRE \
-            "dist-release/collegare-$V-linux-x64.tar.gz" "dist-release/collegare-$V-linux-x64.tar.gz.sha256"
+            "dist-release/collegare-$V-linux-x64.tar.gz" "dist-release/collegare-$V-linux-x64.tar.gz.sha256" \
+            "dist-release/collegare-$V-app-linux-x64.tar.gz" "dist-release/collegare-$V-app-linux-x64.tar.gz.sha256" \
+            "dist-release/collegare-$V-base.txt"

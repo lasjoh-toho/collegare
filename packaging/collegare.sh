@@ -7,6 +7,7 @@
 # Danach liegt dieser Befehl als `collegare` auf dem Server:
 #   sudo collegare aktualisieren            neueste Version (auch Vorabversionen)
 #   sudo collegare aktualisieren 0.3.0      bestimmte Version
+#   (lädt nur die App, wenn Node und OnlyOffice gleich bleiben; vollständig: sudo COLLEGARE_VOLL=1 collegare aktualisieren)
 #   collegare version                       installierte und neueste Version
 #   sudo collegare zurueck 0.2.0            auf eine vorhandene ältere Version zurück
 #   sudo collegare adresse https://…/collegare   Adresse ändern (Apache wird mit angepasst)
@@ -41,16 +42,31 @@ fetch_and_install() {
   local v="$1"; shift
   [ -n "$v" ] || v="$(latest)"
   [ -n "$v" ] || die "Keine Version auf GitHub gefunden."
-  local pkg="collegare-$v-linux-x64.tar.gz" base="https://github.com/$REPO/releases/download/v$v"
+  local pkg="collegare-$v-linux-x64.tar.gz" base="https://github.com/$REPO/releases/download/v$v" slim="" rb=""
   TMPD="$(mktemp -d /var/tmp/collegare.XXXXXX)"
   trap 'rm -rf "$TMPD"' EXIT
   local tmp="$TMPD"
-  echo "== Lade Collegare $v (etwa 700 MB) …"
+  # Kleines Update-Paket, wenn Node und OnlyOffice gleich bleiben (BASE der installierten Version = BASE der neuen)
+  if [ -z "${COLLEGARE_VOLL:-}" ] && [ -f "$PREFIX/current/BASE" ] && [ -x "$PREFIX/current/node/bin/node" ] \
+     && rb="$(curl -fsSL "$base/collegare-$v-base.txt" 2>/dev/null)" && [ "$rb" = "$(cat "$PREFIX/current/BASE")" ]; then
+    slim=1
+    pkg="collegare-$v-app-linux-x64.tar.gz"
+    echo "== Lade Collegare $v (nur die App; Node und OnlyOffice bleiben) …"
+  else
+    echo "== Lade Collegare $v (vollständig, etwa 700 MB) …"
+  fi
   curl -fL --progress-bar "$base/$pkg" -o "$tmp/$pkg" || die "Download fehlgeschlagen: $base/$pkg"
   curl -fsSL "$base/$pkg.sha256" -o "$tmp/$pkg.sha256"
   (cd "$tmp" && sha256sum -c --quiet "$pkg.sha256") || die "Prüfsumme stimmt nicht, Abbruch."
   tar -xzf "$tmp/$pkg" -C "$tmp"
   rm "$tmp/$pkg"
+  if [ -n "$slim" ]; then
+    local oo; oo="$(sed -n 's/^office=//p' "$tmp/collegare-$v/BASE")"
+    [ -d "$PREFIX/current/office/$oo" ] || die "OnlyOffice-Dateien fehlen in der installierten Version. Vollständig: sudo COLLEGARE_VOLL=1 collegare aktualisieren"
+    echo "== Übernehme Node und OnlyOffice aus der installierten Version …"
+    cp -a "$PREFIX/current/node" "$tmp/collegare-$v/node"
+    mkdir -p "$tmp/collegare-$v/office" && cp -a "$PREFIX/current/office/$oo" "$tmp/collegare-$v/office/$oo"
+  fi
   # Rückfragen (Name, Passwort) kommen vom Terminal, auch wenn dieses Skript über curl | bash läuft
   if has_tty; then "$tmp/collegare-$v/install.sh" "$@" </dev/tty; else "$tmp/collegare-$v/install.sh" "$@"; fi
 }
