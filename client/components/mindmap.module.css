@@ -126,3 +126,9 @@
   position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); max-width: min(440px, calc(100% - 32px));
   padding: 14px 16px; border-radius: 12px; background: var(--bg-elev); box-shadow: var(--shadow); color: var(--fg-muted); text-align: center; pointer-events: none;
 }
+/* Einfügen zwischen zwei Karten im Cluster: Strich über bzw. unter der Karte */
+.slotBefore::before, .slotAfter::after { content: ''; position: absolute; left: -4px; right: -4px; height: 4px; border-radius: 2px; background: var(--accent, #2a6fdb); pointer-events: none; z-index: 3; }
+.slotBefore::before { top: -9px; }
+.slotAfter::after { bottom: -9px; }
+/* Lehrkraft „Mit Namen“ */
+.by { padding: 0 10px 2px; font-size: 11px; color: var(--fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

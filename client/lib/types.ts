@@ -194,6 +194,8 @@ export interface MapCard {
   docked?: boolean;
   /** Ast-Ansicht: Schriftgröße als Faktor (1 = normal) */
   fs?: number | null;
+  /** wer die Karte angelegt hat (setzt der Server) */
+  author?: number;
   /** Zwischenstopps: x, y, optional Bézier-Griff hx, hy */
   via?: MapVia[];
   children: string[];

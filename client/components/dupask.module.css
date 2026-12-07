@@ -1,0 +1,5 @@
+.back { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; background: rgba(0, 0, 0, 0.25); cursor: default; }
+.box { width: min(420px, calc(100vw - 32px)); padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+.title { margin: 0; font-size: 16px; }
+.text { margin: 0; font-size: 14px; line-height: 1.45; }
+.btns { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

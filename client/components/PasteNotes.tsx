@@ -8,7 +8,7 @@ import e from './cardeditor.module.css';
 
 const fmt = (ms: number) => new Date(ms).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
-export function PasteNotes({ g, onAttribute, citeLabel, onCite }: { g: PasteGuard; onAttribute?: (o: ClipMark) => void; citeLabel?: string; onCite?: (source: string) => void }) {
+export function PasteNotes({ g, onAttribute, citeLabel, onCite, strong = false }: { g: PasteGuard; onAttribute?: (o: ClipMark) => void; citeLabel?: string; onCite?: (source: string) => void; /** Notizen: deutlicher nach der Quelle fragen */ strong?: boolean }) {
   const close = (fn: () => void) => (
     <button type="button" className="btn icon" onClick={fn} aria-label="Hinweis schließen">
       <Icon name="close" size={14} />
@@ -52,8 +52,9 @@ export function PasteNotes({ g, onAttribute, citeLabel, onCite }: { g: PasteGuar
         </div>
       )}
       {g.ask?.open && (
-        <fieldset className={e.ask}>
-          <legend>Woher stammt der eingesetzte Text?</legend>
+        <fieldset className={`${e.ask} ${strong ? e.askStrong : ''}`}>
+          <legend>{strong ? 'Quelle angeben: Woher stammt der eingefügte Text?' : 'Woher stammt der eingesetzte Text?'}</legend>
+          {strong && <p className={e.askWhy}>Text aus Büchern, Seiten oder KI braucht eine Quelle, sonst ist es nicht deine Notiz. Gib hier an, woher er stammt; erst dann lässt sich die Notiz speichern („Später“ geht auch, dann fehlt die Quelle).</p>}
           <p className="muted">{CITE_RULE}</p>
           {PASTE_ANSWERS.map((o) => (
             <label key={o.key} className={e.opt}>
@@ -62,7 +63,7 @@ export function PasteNotes({ g, onAttribute, citeLabel, onCite }: { g: PasteGuar
           ))}
           <input value={g.note} onChange={(ev) => g.setNote(ev.target.value)} maxLength={1000} placeholder={PASTE_ANSWERS.find((o) => o.key === g.answer)?.hint} aria-label="Angabe zur Herkunft" />
           <div className="row">
-            <span className="muted">Du kannst auch später antworten (unter „Arbeitsprozess“).</span>
+            <span className="muted">{strong ? 'Ohne Angabe fehlt der Notiz die Quelle.' : 'Du kannst auch später antworten (unter „Arbeitsprozess“).'}</span>
             <span className="grow" />
             <button type="button" className="btn" onClick={() => g.setAsk(null)}>
               Später

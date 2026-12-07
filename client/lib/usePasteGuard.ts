@@ -42,7 +42,11 @@ export interface PasteGuard {
   pastedOutside: boolean;
 }
 
-export function usePasteGuard(rules: PasteRules | null, target: string | null, place: () => string): PasteGuard {
+/**
+ * alwaysAsk (Notizen, Wunsch Jo 7. Dezember 2026): bei jedem eingefügten Text von außen ab etwa einem Satz sofort fragen,
+ * woher er stammt, nicht erst über der Grenze.
+ */
+export function usePasteGuard(rules: PasteRules | null, target: string | null, place: () => string, alwaysAsk = false): PasteGuard {
   const [origin, setOrigin] = useState<ClipMark | null>(null);
   const [warn, setWarn] = useState('');
   const [ask, setAsk] = useState<{ open: boolean; over: boolean } | null>(null);
@@ -102,12 +106,15 @@ export function usePasteGuard(rules: PasteRules | null, target: string | null, p
       );
       return;
     }
-    if (!over && !rules.logAll) return;
-    total.current = sum;
+    const insist = alwaysAsk && chars >= 30;
+    if (!over && !rules.logAll && !insist) return;
     setPastedOutside(true);
-    if (target) send(pasted, target);
-    else pending.current.push({ text: pasted, answer: null, note: '' });
-    setAsk((cur) => ({ open: cur?.open || (over && rules.outside === 'ask'), over: !!cur?.over || over }));
+    if (over || rules.logAll) {
+      total.current = sum;
+      if (target) send(pasted, target);
+      else pending.current.push({ text: pasted, answer: null, note: '' });
+    }
+    setAsk((cur) => ({ open: cur?.open || insist || (over && rules.outside === 'ask'), over: !!cur?.over || over }));
     if (!ask) {
       setAnswer('quote');
       setNote('');

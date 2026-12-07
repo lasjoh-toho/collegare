@@ -108,6 +108,8 @@ export default function MindmapPage() {
   // Vorschau beim Zoomen des Bilds (Regler), gespeichert wird beim Loslassen
   const [bgPreview, setBgPreview] = useState<MapBg | null>(null);
   const nav = useRef<MapNav | null>(null);
+  // Lehrkraft: an jedem Knoten zeigen, wer ihn angelegt hat (Wunsch Jo)
+  const [showNames, setShowNames] = useState(false);
   // Hervorheben: alles kräftig, oder Übernommenes bzw. noch Offenes ausgrauen (Wunsch Jo, 13. November 2026)
   const [dim, setDim] = useState<MapDim>('none');
   // Ast oder Cluster in die Gliederung: Rückfrage, was mitkommt
@@ -371,6 +373,8 @@ export default function MindmapPage() {
   const allGroups: GroupItem[] = project.mode === 'group' ? project.board.groups.map((g, i) => ({ id: g.id, title: g.title.trim() || `Gruppe ${i + 1}`, color: groupColor(g.color, i) })) : [];
   // nur in der Themen-Mindmap, die so heißt wie das Projekt (Wunsch Jo)
   const groupHook = canEdit && isTopic && allGroups.length ? { missing: allGroups.filter((g) => !titles.has(g.title.toLowerCase())), total: allGroups.length } : undefined;
+  const names = new Map<number, string>([...project.board.members.map((x) => [x.userId, x.name] as const), ...people.map((x) => [x.id, x.name] as const), [me.id, me.name]]);
+  const byName = teacher && showNames ? (uid: number) => names.get(uid) ?? 'Lehrkraft' : undefined;
   const shownBg = bgPreview ?? map?.bg ?? null;
   const bgHook: BgHook | undefined = shownBg ? { bg: shownBg, src: bgSrc(project.id, shownBg.file), edit: bgEdit && canEdit } : undefined;
   const center = isTopic ? project.title : join?.scopes?.find((x) => x.scope === scope)?.title || project.title;
@@ -510,6 +514,11 @@ export default function MindmapPage() {
           )}
           {map && (
             <div className={s.viewbar} data-ui onPointerDown={(e) => e.stopPropagation()}>
+              {teacher && (
+                <button className={`btn icon ${showNames ? 'on' : ''}`} onClick={() => setShowNames((v) => !v)} aria-pressed={showNames} title={showNames ? 'Namen ausblenden' : 'Mit Namen anzeigen: wer welchen Knoten angelegt hat'} aria-label="Mit Namen anzeigen">
+                  <Icon name="tag" size={15} />
+                </button>
+              )}
               <NavButton nav={nav} />
               {canEdit && (
                 <BgButton
@@ -535,8 +544,8 @@ export default function MindmapPage() {
               </span>
             </div>
           )}
-          {map && view === 'karten' && <MindMap key={scope} map={map} people={people} canEdit={canEdit} send={send} dim={isTopic ? 'none' : dim} onToGroup={toGroup} line={lineHook} groups={groupHook} bg={bgHook} nav={nav} />}
-          {map && view === 'aeste' && <BranchMap key={scope} map={map} topic={center} people={people} canEdit={canEdit} send={send} dim={isTopic ? 'none' : dim} onToGroup={toGroup} line={lineHook} groups={groupHook} bg={bgHook} nav={nav} />}
+          {map && view === 'karten' && <MindMap key={scope} map={map} people={people} canEdit={canEdit} send={send} dim={isTopic ? 'none' : dim} onToGroup={toGroup} line={lineHook} groups={groupHook} bg={bgHook} nav={nav} byName={byName} />}
+          {map && view === 'aeste' && <BranchMap key={scope} map={map} topic={center} people={people} canEdit={canEdit} send={send} dim={isTopic ? 'none' : dim} onToGroup={toGroup} line={lineHook} groups={groupHook} bg={bgHook} nav={nav} byName={byName} />}
             {map && lines && preview && map.cards[preview] && (
               <LinePreview
                 rows={previewRows(map, preview)}

@@ -62,6 +62,8 @@ export interface MapCard {
   docked?: boolean;
   /** Ast-Ansicht: Schriftgröße als Faktor (1 = normal), null = normal */
   fs?: number | null;
+  /** wer die Karte angelegt hat (setzt der Server); für die Lehrkraft „Mit Namen“ */
+  author?: number;
   /** Zwischenstopps des Asts (Ast-Ansicht), in Reihenfolge vom Ursprung zum Ziel */
   via?: ([number, number] | [number, number, number, number])[];
   /** Karten im Cluster, hinten nach vorn */
@@ -261,7 +263,7 @@ export function applyOp(m: MindMap, op: MapOp, actor: number, people: Set<number
       if (Object.keys(m.cards).length >= MAX_CARDS) throw new MapError(`Höchstens ${MAX_CARDS} Karten je Mindmap`);
       checkParent(m, op.card.parent, op.card.kind);
       checkOwner(op.card.owner);
-      const c: MapCard = { ...op.card, children: [] };
+      const c: MapCard = { ...op.card, author: actor, children: [] };
       m.cards[c.id] = c;
       if (c.parent) {
         m.cards[c.parent].children.push(c.id);

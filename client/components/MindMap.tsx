@@ -29,6 +29,8 @@ import { Icon } from './Icon';
 import { COLUMN_COLORS } from '@/lib/colors';
 import { renderMarkdown } from '@/lib/markdown';
 import { CardEditor } from './CardEditor';
+import { useDupAsk } from './DupAsk';
+import { findSimilar } from '@/lib/similar';
 import { GroupAdder, MapBackground, type BgHook, type GroupItem, type MapNav } from './MapBackground';
 import { isDimmed, isPicked, pickOps, type MapCard, type MapDim, type MapOp, type MindMap as MapData } from '@/lib/types';
 import m from './mindmap.module.css';
@@ -55,10 +57,13 @@ interface Rect {
   h: number;
 }
 
+/** Lücke vor oder nach einer Karte im Cluster: dort einfügen, die Karten darunter rücken nach unten (Wunsch Jo) */
+type Slot = 'before' | 'after' | null;
+
 type Gesture =
   | { kind: 'pan'; sx: number; sy: number; cam: Cam; moved: boolean }
   | { kind: 'pinch'; d: number; mx: number; my: number; cam: Cam }
-  | { kind: 'move'; id: string; sx: number; sy: number; dx: number; dy: number; moved: boolean; over: string | null; x0: number; y0: number; head: boolean }
+  | { kind: 'move'; id: string; sx: number; sy: number; dx: number; dy: number; moved: boolean; over: string | null; slot?: Slot; x0: number; y0: number; head: boolean }
   | { kind: 'resize'; id: string; sx: number; sy: number; w: number; h: number; nw: number; nh: number }
   | { kind: 'wire'; from: string; x: number; y: number; to: string | null };
 
@@ -116,6 +121,7 @@ export function MindMap({
   groups,
   bg,
   nav,
+  byName,
 }: {
   map: MapData;
   people: Person[];
@@ -132,6 +138,8 @@ export function MindMap({
   bg?: BgHook;
   /** Navigation (Zoom, Einpassen) für den Knopf oben rechts */
   nav?: React.MutableRefObject<MapNav | null>;
+  /** Lehrkraft „Mit Namen“: Name der Person, die den Knoten angelegt hat */
+  byName?: (uid: number) => string;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [cam, setCam] = useState<Cam>({ x: 40, y: 40, k: 1 });
@@ -145,6 +153,8 @@ export function MindMap({
   const rules = usePasteRules();
   // direkt in der Karte schreiben: Titel oder Text
   const [inline, setInline] = useState<{ id: string; field: 'title' | 'text' } | null>(null);
+  // Rückfrage bei doppelten Ideen (Wunsch Jo)
+  const [dupDialog, askDup] = useDupAsk();
   const [draft, setDraft] = useState('');
   // Text für die ganze Mindmap ausblenden (je Gerät)
   const [hideAll, setHideAll] = useState(false);
@@ -428,7 +438,7 @@ export function MindMap({
    * Wohin eine gezogene Karte fällt: in eine Karte (dann liegt sie darin), an die obere Kante einer Karte in einer
    * Karte (davor einsortiert), in einen Cluster oder auf die Fläche. Cluster fallen immer auf die Fläche.
    */
-  function dropTarget(id: string, clientX: number, clientY: number): { cluster: string | null; card: string | null; before: boolean } {
+  function dropTarget(id: string, clientX: number, clientY: number): { cluster: string | null; card: string | null; before: boolean; slot?: Slot } {
     const none = { cluster: null, card: null, before: false };
     if (shown.cards[id].kind !== 'card') return none;
     let hit: string | null = null;
@@ -445,12 +455,14 @@ export function MindMap({
     const dom = el.current?.querySelector<HTMLElement>(`[data-card="${u.id}"]`);
     const r = dom?.getBoundingClientRect();
     const before = !!r && (nested(u) || isDocked(u)) && clientY - r.top < Math.min(16, r.height * 0.3);
+    // oberste Ebene im Cluster: oberer bzw. unterer Rand der Karte = davor bzw. danach einfügen, die Mitte legt hinein
+    if (r && u.parent && !nested(u) && !isDocked(u)) {
+      const edge = Math.min(26, r.height * 0.3);
+      if (clientY - r.top < edge) return { cluster: u.parent, card: u.id, before: false, slot: 'before' };
+      if (r.bottom - clientY < edge) return { cluster: u.parent, card: u.id, before: false, slot: 'after' };
+    }
     return { cluster: u.parent, card: u.id, before };
   }
-  const dropCluster = (id: string, x: number, y: number) => {
-    const t = dropTarget(id, x, y);
-    return t.card ?? t.cluster;
-  };
 
   function down(e: React.PointerEvent) {
     if (editing) return;
@@ -523,7 +535,8 @@ export function MindMap({
       const dk = dockAt(g.id, e.clientX, e.clientY);
       const dkKey = dk ? (dk.start ? 'start:' : 'line:') + dk.cluster : null;
       if (dkKey !== dockOver) setDockOver(dkKey);
-      setG({ ...g, dx, dy, moved: g.moved || Math.abs(dx) + Math.abs(dy) > 3, over: dk ? null : dropCluster(g.id, e.clientX, e.clientY) });
+      const t = dk ? null : dropTarget(g.id, e.clientX, e.clientY);
+      setG({ ...g, dx, dy, moved: g.moved || Math.abs(dx) + Math.abs(dy) > 3, over: t ? (t.card ?? t.cluster) : null, slot: t?.slot ?? null });
       line?.hover(e.clientX, e.clientY);
     } else if (g.kind === 'resize') {
       setG({ ...g, nw: Math.max(100, g.w + (e.clientX - g.sx) / cam.k), nh: Math.max(HEADER + 30, g.h + (e.clientY - g.sy) / cam.k) });
@@ -576,6 +589,7 @@ export function MindMap({
       const list = (docks.get(host.parent!) ?? []).filter((x) => x.id !== id);
       return dock(id, host.parent!, Math.max(0, list.findIndex((x) => x.id === host.id)), desc, follow);
     }
+    if (t.card && t.slot) return insertSlot(id, t.card, t.slot, desc, follow);
     if (t.card) {
       const host = shown.cards[t.card];
       const under = t.before ? (host.under ?? null) : host.id;
@@ -604,6 +618,35 @@ export function MindMap({
     if (!(await send({ type: 'move', id, x, y, parent: t.cluster }))) return;
     if (c.under || c.docked) await send({ type: 'update', id, patch: { ...(c.under ? { under: null } : {}), ...(c.docked ? { docked: false } : {}) } }, true);
     await follow(t.cluster);
+  }
+
+  /**
+   * Zwischen zwei Karten im Cluster einfügen (Wunsch Jo, 7. Dezember 2026): Die Karte kommt vor bzw. nach host in dessen
+   * Spalte, alle Karten darunter (gleiche Spalte) rücken um ihre Höhe nach unten. Ein Rückgängig-Schritt.
+   */
+  async function insertSlot(id: string, hostId: string, slot: 'before' | 'after', desc: string[], follow: (p: string | null) => Promise<void>) {
+    const c = shown.cards[id];
+    const host = shown.cards[hostId];
+    const k = host.parent ? shown.cards[host.parent] : null;
+    if (!c || !k) return;
+    const hOf = (x: MapCard) => (hts[x.id] ?? x.h) + (push[x.id] ?? 0);
+    const gap = 12;
+    const y = Math.round(slot === 'before' ? host.y : host.y + hOf(host) + gap);
+    const need = (hts[id] ?? c.h) + gap;
+    const overlaps = (x: MapCard) => x.x < host.x + host.w && x.x + x.w > host.x;
+    const below = k.children
+      .map((cid) => shown.cards[cid])
+      .filter((x) => x && x.id !== id && !nested(x) && !isDocked(x) && overlaps(x) && x.y >= y - 1)
+      .sort((a, b) => b.y - a.y);
+    let join = false;
+    for (const x of below) {
+      if (!(await send({ type: 'move', id: x.id, x: x.x, y: Math.round(x.y + need), parent: k.id }, join))) return;
+      join = true;
+    }
+    setShown((s0) => localMove(s0, id, host.x, y, k.id));
+    if (!(await send({ type: 'move', id, x: Math.round(host.x), y, parent: k.id }, join))) return;
+    if (c.under || c.docked) await send({ type: 'update', id, patch: { ...(c.under ? { under: null } : {}), ...(c.docked ? { docked: false } : {}) } }, true);
+    await follow(k.id);
   }
 
   /**
@@ -667,7 +710,15 @@ export function MindMap({
     const c = shown.cards[it.id];
     if (!c) return;
     const v = it.field === 'title' ? draft.trim().slice(0, 200) : draft.slice(0, 5000);
-    if (v !== c[it.field]) await send({ type: 'update', id: c.id, patch: { [it.field]: v } });
+    if (v === c[it.field]) return;
+    // doppelte Idee (auch leicht abweichend): nachfragen; „Nein“ verwirft eine eben angelegte leere Karte
+    const dup = it.field === 'title' && c.kind === 'card' ? findSimilar(map, v, c.id) : null;
+    if (dup && (await askDup(v, dup)) === 'no') {
+      if (!c.title && !c.text && !(nest.get(c.id) ?? []).length) await send({ type: 'remove', ids: [c.id] });
+      setSel(dup.id);
+      return;
+    }
+    await send({ type: 'update', id: c.id, patch: { [it.field]: v } });
   }
   const startInline = (id: string, field: 'title' | 'text') => {
     if (!canEdit) return;
@@ -752,7 +803,9 @@ export function MindMap({
     const kids = folded ? [] : (nest.get(id) ?? []);
     const showText = !folded && (hideAll ? textOn.has(id) : !c.hideText);
     const level = c.kind === 'cluster' ? 0 : inCard ? 2 : c.parent ? 1 : 1;
-    const over = g?.kind === 'move' && g.moved && g.over === id;
+    const overAny = g?.kind === 'move' && g.moved && g.over === id;
+    const slot = overAny && g?.kind === 'move' ? (g.slot ?? null) : null;
+    const over = overAny && !slot;
     const cls = [
       m.card,
       c.kind === 'cluster' ? m.cluster : '',
@@ -762,6 +815,7 @@ export function MindMap({
       moving ? m.moving : '',
       g?.kind === 'wire' && g.to === id ? m.wired : '',
       over ? m.drop : '',
+      slot === 'before' ? m.slotBefore : slot === 'after' ? m.slotAfter : '',
       isDimmed(map, c, dim) || line?.greyed.has(id) ? (c.kind === 'cluster' ? m.dimFrame : m.dim) : '',
     ].join(' ');
     const isInline = (f: 'title' | 'text') => inline?.id === id && inline.field === f;
@@ -864,6 +918,7 @@ export function MindMap({
             </span>
           )}
         </div>
+        {byName && c.author != null && <div className={m.by}>angelegt von {byName(c.author)}</div>}
         {textBlock}
         {c.kind === 'card' && kids.length > 0 && <div className={m.nest}>{kids.map((k) => renderCard(k.id, true))}</div>}
         {c.kind === 'cluster' && (canEdit || docks.get(id)) && (
@@ -1090,6 +1145,7 @@ export function MindMap({
       )}
 
       {editing && shown.cards[editing] && <CardEditor card={shown.cards[editing]} onClose={() => setEditing(null)} send={send} />}
+      {dupDialog}
     </div>
   );
 }

@@ -77,3 +77,5 @@
 .grabLine { stroke: currentColor; stroke-width: 6; stroke-dasharray: 10 8; opacity: 0.7; }
 /* Ast aus dem Plus gezogen: Knoten, an den er anbinden würde */
 .wireOn { outline: 3px solid var(--c); outline-offset: 4px; border-radius: 6px; }
+/* Lehrkraft „Mit Namen“: wer den Knoten angelegt hat, klein unter dem Knoten */
+.by { position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); font-size: 11px; font-weight: 500; white-space: nowrap; color: var(--ui-muted); background: color-mix(in srgb, var(--ui-panel) 85%, transparent); padding: 0 5px; border-radius: 4px; pointer-events: none; }

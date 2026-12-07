@@ -7,5 +7,10 @@
 .ask { display: grid; gap: 6px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
 .ask legend { padding: 0 4px; font-weight: 600; }
 .opt { display: flex; align-items: center; gap: 6px; }
+.ask .opt input[type='radio'], .ask .opt input[type='checkbox'] { width: auto; flex: none; margin: 0; padding: 0; }
 .mdToggle { height: 22px !important; padding: 0 7px !important; font-size: 11px; }
 .md { font-family: var(--mono); font-size: 12.5px; }
+/* Notizen: Frage nach der Quelle deutlicher (Wunsch Jo, 7. Dezember 2026) */
+.askStrong { border: 2px solid var(--danger, #c0392b); background: color-mix(in srgb, var(--danger, #c0392b) 7%, var(--bg-elev)); }
+.askStrong legend { font-weight: 700; color: var(--danger, #c0392b); }
+.askWhy { margin: 0 0 4px; font-size: 13px; }

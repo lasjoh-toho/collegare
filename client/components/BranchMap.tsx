@@ -12,6 +12,8 @@ import { COLUMN_COLORS } from '@/lib/colors';
 import { isDimmed, isPicked, pickOps, type MapCard, type MapDim, type MapFork, type MapOp, type MapRoute, type MapShape, type MapStart, type MapVia, type MindMap as MapData } from '@/lib/types';
 import { cardFromChat, isChatDrag, readChatDrop } from '@/lib/chatDrag';
 import { CardEditor } from './CardEditor';
+import { useDupAsk } from './DupAsk';
+import { findSimilar } from '@/lib/similar';
 import { GroupAdder, MapBackground, type BgHook, type GroupItem, type MapNav } from './MapBackground';
 import { Icon } from './Icon';
 import type { Person } from './MindMap';
@@ -467,6 +469,7 @@ export function BranchMap({
   groups,
   bg,
   nav,
+  byName,
 }: {
   map: MapData;
   topic: string;
@@ -482,6 +485,8 @@ export function BranchMap({
   bg?: BgHook;
   /** Navigation (Zoom, Einpassen) für den Knopf oben rechts */
   nav?: React.MutableRefObject<MapNav | null>;
+  /** Lehrkraft „Mit Namen“: Name der Person, die den Knoten angelegt hat */
+  byName?: (uid: number) => string;
 }) {
   const { nodes, height } = useMemo(() => layout(map), [map]);
   const mains = nodes.filter((n) => n.depth === 1 && !n.idea);
@@ -506,6 +511,8 @@ export function BranchMap({
   const [forkAt, setForkAt] = useState<{ id: string; i: number } | null>(null);
   const [forkTitle, setForkTitle] = useState('');
   useEffect(() => setForkAt(null), [sel]);
+  // Rückfrage bei doppelten Ideen
+  const [dupDialog, askDup] = useDupAsk();
   // Ast aus dem Plus ziehen (Wunsch Jo, 7. Dezember 2026): auf einem Knoten loslassen bindet ihn dort an
   const [wire, setWire] = useState<{ from: string; sx: number; sy: number; x: number; y: number; moved: boolean; over: string | null } | null>(null);
   // langer Druck auf einen Knoten packt den Ansatz seines Asts
@@ -683,7 +690,25 @@ export function BranchMap({
       return;
     }
     if (map.cards[id].title === draft.trim()) return;
+    if (!(await notTwice(id, draft.trim()))) return;
     await send({ type: 'update', id, patch: { title: draft.trim().slice(0, 200) } });
+  }
+
+  /**
+   * Gibt es die Idee schon (auch leicht abweichend)? Dann nachfragen. „Nein“ verwirft eine eben angelegte leere Idee und
+   * zeigt die vorhandene. true = speichern.
+   */
+  async function notTwice(id: string | null, title: string): Promise<boolean> {
+    const dup = findSimilar(map, title, id ?? undefined);
+    if (!dup) return true;
+    if ((await askDup(title, dup)) === 'yes') return true;
+    const c = id ? map.cards[id] : null;
+    if (c && !c.title && !c.text && c.kind === 'card' && !Object.values(map.cards).some((k) => k.under === c.id)) await send({ type: 'remove', ids: [c.id] }, true);
+    setSel(dup.id);
+    const n = byId.get(dup.id);
+    const el = wrap.current;
+    if (n && el) setCam((k) => ({ ...k, x: el.clientWidth / 2 - n.x * k.k, y: el.clientHeight / 2 - n.y * k.k }));
+    return false;
   }
 
   async function remove(id: string) {
@@ -1234,6 +1259,7 @@ export function BranchMap({
           </span>
         )}
         {owner && <span className={b.owner}>{owner}</span>}
+        {byName && c.author != null && <span className={b.by}>{byName(c.author)}</span>}
         {isSel && canEdit && edit !== c.id && (
           <button className={b.plus} title="Idee hier anhängen (Tab); ziehen: Ast zu einem freien Knoten ziehen und ihn anbinden" {...plusProps(c.id, () => void addUnder(c.id))}>
             +
@@ -1375,7 +1401,7 @@ export function BranchMap({
           const create = () => {
             const t = forkTitle.trim();
             close();
-            void addFork(selGeo, forkAt.i, t);
+            void notTwice(null, t).then((ok) => void (ok && addFork(selGeo, forkAt.i, t)));
           };
           return (
             <>
@@ -1584,6 +1610,7 @@ export function BranchMap({
         </div>
       )}
       {editor && map.cards[editor] && <CardEditor card={map.cards[editor]} onClose={() => setEditor(null)} send={send} />}
+      {dupDialog}
     </div>
   );
 }

@@ -344,15 +344,17 @@ function Editor({
       ? hasFile || !!draft.url.trim()
       : !!(draft.title.trim() || draft.body.trim() || draft.url.trim() || (draft.kind === 'data' && draft.rows.some((r) => r.some((x) => x.trim()))));
   // aktuelle Werte für den Klick daneben
-  const now = useRef({ ok, busy, onSave, onCancel });
-  now.current = { ok, busy, onSave, onCancel };
+  // offene Frage nach der Herkunft eines eingefügten Texts: erst beantworten (oder „Später“), dann speichern
+  const asking = !!guard.ask?.open;
+  const now = useRef({ ok, busy, onSave, onCancel, asking });
+  now.current = { ok, busy, onSave, onCancel, asking };
   useEffect(() => {
     body.current?.focus();
     const down = (e: PointerEvent) => {
       const t = e.target as Element | null;
       if (!t || root.current?.contains(t) || t.closest('.modal-bg') || document.querySelector('[data-recording]')) return;
       const n = now.current;
-      if (n.busy) return;
+      if (n.busy || n.asking) return;
       if (n.ok) n.onSave();
       else n.onCancel();
     };
@@ -384,6 +386,17 @@ function Editor({
     if (VIDEO_URL.test(url)) return setDraft({ ...draft, kind: 'video', url });
     if (AUDIO_URL.test(url)) return setDraft({ ...draft, kind: draft.kind === 'note' ? 'link' : draft.kind, url });
     fromUrl(url, { ...draft, url });
+  }
+
+  /** Nur eine Adresse eingefügt: sie gehört ins Feld Material (Quelle) statt in den Text (Wunsch Jo) */
+  function pasteText(e: React.ClipboardEvent<HTMLElement>) {
+    const t = e.clipboardData.getData('text/plain').trim();
+    if (/^https?:\/\/\S+$/i.test(t) && !(draft.kind === 'image' ? draft.origin : draft.url).trim()) {
+      e.preventDefault();
+      material(t);
+      return;
+    }
+    guard.onPaste(e);
   }
 
   /** Text erkennen geht bei Bildern und Handschrift mit Bild (nicht bei SVG) */
@@ -446,7 +459,7 @@ function Editor({
       }
       onChange={(e) => setDraft({ ...draft, body: e.target.value })}
       onSelect={onSelect}
-      onPaste={guard.onPaste}
+      onPaste={pasteText}
       aria-label="Text"
     />
   );
@@ -517,7 +530,7 @@ function Editor({
           maxLength={200}
           placeholder={draft.kind === 'source' ? 'Titel, Autorin oder Autor, Jahr' : draft.kind === 'data' ? 'Was zeigt die Tabelle?' : 'Überschrift (Wörter im Text markieren)'}
           onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-          onPaste={guard.onPaste}
+          onPaste={pasteText}
           aria-label="Überschrift"
         />
         {kindSelect}
@@ -574,7 +587,7 @@ function Editor({
           </button>
         </div>
       )}
-      <PasteNotes g={guard} onCite={(src) => setDraft({ ...draft, source: draft.source || src, kind: draft.kind === 'note' ? 'source' : draft.kind })} citeLabel="Angeben und als Fundstelle eintragen" />
+      <PasteNotes strong g={guard} onCite={(src) => setDraft({ ...draft, source: draft.source || src, kind: draft.kind === 'note' ? 'source' : draft.kind })} citeLabel="Angeben und als Fundstelle eintragen" />
       {(draft.kind === 'source' || draft.kind === 'data') && <input value={draft.source} maxLength={500} placeholder={draft.kind === 'data' ? 'Quelle der Daten, z. B. Statistisches Bundesamt 2024' : 'Fundstelle, z. B. S. 42 oder Kapitel 3'} onChange={(e) => setDraft({ ...draft, source: e.target.value })} aria-label="Fundstelle" />}
       {draft.kind === 'image' && (
         <>
@@ -588,7 +601,7 @@ function Editor({
         <button type="button" className="btn" onClick={onCancel}>
           Verwerfen
         </button>
-        <button className="btn primary" type="submit" disabled={!ok || busy}>
+        <button className="btn primary" type="submit" disabled={!ok || busy || asking} title={asking ? 'Erst angeben, woher der eingefügte Text stammt' : undefined}>
           {adding ? 'Hinzufügen' : 'Fertig'}
         </button>
       </div>
@@ -685,8 +698,9 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
   const recognize = (src: string) => recognizeText(id, src);
   const rules: PasteRules | null = scope ? { projectId: id, scope, outside: st.pasteOutside, threshold: st.pasteThreshold, logAll: st.pasteLogAll !== false } : null;
   const placeOf = (d: Draft) => `Notiz „${(d.title || d.body.split('\n')[0] || 'Ohne Titel').slice(0, 120)}“`;
-  const addGuard = usePasteGuard(rules, null, () => placeOf(draft));
-  const editGuard = usePasteGuard(rules, edit ? `note:${edit.id}` : null, () => (edit ? placeOf(edit.d) : 'Notiz'));
+  // Notizen fragen bei eingefügtem Text sofort nach der Quelle (Wunsch Jo)
+  const addGuard = usePasteGuard(rules, null, () => placeOf(draft), true);
+  const editGuard = usePasteGuard(rules, edit ? `note:${edit.id}` : null, () => (edit ? placeOf(edit.d) : 'Notiz'), true);
 
   const show = (msg: string) => {
     setToast(msg);
@@ -781,7 +795,8 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
     rows: d.kind === 'data' ? d.rows : undefined,
     visibility: shared ? 'all' : d.visibility,
     ...(d.kind === 'image' ? { credit: d.credit, license: d.license, origin: d.origin.trim(), url: d.url.trim() } : {}),
-    ...(FILE_KINDS[d.kind] && d.file ? { file: d.file } : {}),
+    // Link und Quelle: Vorschaubild der Seite
+    ...((FILE_KINDS[d.kind] || ((d.kind === 'link' || d.kind === 'source') && d.mime?.startsWith('image/'))) && d.file ? { file: d.file } : {}),
     ...(d.scan !== undefined ? { scan: d.scan } : {}),
   });
 
@@ -846,7 +861,14 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
     put({ ...d, kind: d.kind === 'note' ? 'link' : d.kind });
     try {
       const pg = await readPage(url);
-      put({ ...d, kind: d.kind === 'note' ? 'link' : d.kind, title: d.title || pg.title.slice(0, 200), source: d.source || (d.kind === 'source' ? [pg.author, pg.site].filter(Boolean).join(', ').slice(0, 500) : '') });
+      const next: Draft = { ...d, kind: d.kind === 'note' ? 'link' : d.kind, title: d.title || pg.title.slice(0, 200), source: d.source || (d.kind === 'source' ? [pg.author, pg.site].filter(Boolean).join(', ').slice(0, 500) : '') };
+      put(next);
+      // Vorschaubild der Seite (og:image bzw. erstes Bild) als Datei der Notiz: bleibt, auch wenn die Seite sich ändert
+      const thumb = pg.images[0]?.url;
+      if (thumb && !d.file && (next.kind === 'link' || next.kind === 'source')) {
+        const up = await uploadImage(id, scope, { url: thumb }).catch(() => null);
+        if (up) put({ ...next, file: up.file, mime: up.mime, preview: proxied(thumb) });
+      }
     } catch {
       /* Seite nicht lesbar: Link bleibt */
     }
@@ -1201,7 +1223,14 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
                       <button className="btn primary">Melden</button>
                     </form>
                   )}
-                  {n.file && n.kind !== 'image' && <Media className={c.picture} src={noteFileUrl(id, n.id, n.updatedAt)} mime={n.file.mime} kind={n.kind} title={n.title} />}
+                  {n.file && (n.kind === 'link' || n.kind === 'source') && n.url && n.file.mime.startsWith('image/') ? (
+                    // Vorschaubild der Seite: Klick öffnet den Link
+                    <a className={c.thumbLink} href={n.url} target="_blank" rel="noopener noreferrer" title={`Seite öffnen: ${n.url}`}>
+                      <img className={c.thumb} src={noteFileUrl(id, n.id, n.updatedAt)} alt="" loading="lazy" draggable={false} />
+                    </a>
+                  ) : (
+                    n.file && n.kind !== 'image' && <Media className={c.picture} src={noteFileUrl(id, n.id, n.updatedAt)} mime={n.file.mime} kind={n.kind} title={n.title} />
+                  )}
                   {n.kind === 'image' && n.file && <img className={c.picture} src={noteFileUrl(id, n.id, n.updatedAt)} alt={n.title} loading="lazy" draggable={false} />}
                   {n.title && <h3 className={c.title}>{n.title}</h3>}
                   {n.kind === 'image' && (n.credit || n.license || n.origin) && (
