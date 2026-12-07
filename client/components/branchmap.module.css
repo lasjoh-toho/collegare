@@ -100,3 +100,19 @@
 .fsRow { display: flex; align-items: center; gap: 6px; }
 .fsRow input { flex: 1; min-width: 0; }
 .fsVal { min-width: 40px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* zentraler Knoten mit eigener Form, Schrift und Farbe (Wunsch Jo, 7. Dezember 2026) */
+.root { border-color: var(--rc, var(--ui-text)); background: color-mix(in srgb, var(--rc, transparent) 14%, var(--ui-panel)); cursor: pointer; }
+.r_oval { border-radius: 999px; padding: 14px 30px; }
+.r_none { border-color: transparent; background: transparent; box-shadow: none; }
+.r_diamond, .r_para { border: 0; background: transparent; box-shadow: none; isolation: isolate; }
+/* Form als Hintergrund, damit das Plus am Rand nicht mit abgeschnitten wird */
+.r_diamond::before, .r_para::before { content: ''; position: absolute; inset: 0; z-index: -1; }
+.r_diamond { padding: 30px 56px; color: var(--ui-panel); }
+.r_diamond::before { background: var(--rc, var(--ui-text)); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.r_para { padding: 14px 40px; }
+.r_para::before { background: color-mix(in srgb, var(--rc, var(--ui-text)) 22%, var(--ui-panel)); clip-path: polygon(10% 0, 100% 0, 90% 100%, 0 100%); }
+.rootSel { outline: 3px solid color-mix(in srgb, var(--rc, var(--ui-accent, #2a6fdb)) 45%, transparent); outline-offset: 3px; }
+.sideNote { margin: 0; font-size: 12px; color: var(--ui-muted); }
+/* Raute und Parallelogramm: kein rechteckiger Rahmen, stattdessen Schatten entlang der Form */
+.r_diamond.rootSel, .r_para.rootSel { outline: none; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--rc, var(--ui-accent, #2a6fdb)) 70%, transparent)); }

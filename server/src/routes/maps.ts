@@ -182,6 +182,7 @@ export function mapSocket(nsp: Namespace, s: Services) {
         const op = MapOp.safeParse(msg.op);
         if (!op.success) return ack?.({ ok: false, error: 'Ungültige Änderung' });
         if ((op.data.type === 'outline' || op.data.type === 'lines') && r.scope.scope === TOPIC) return ack?.({ ok: false, error: 'Die Gliederung entsteht in den Mindmaps der Gruppen' });
+        if (op.data.type === 'group' && (r.scope.scope !== TOPIC || r.role !== 'teacher')) return ack?.({ ok: false, error: 'Mit Gruppen verbindet die Lehrkraft in der Themen-Mindmap' });
         const people = new Set(r.scope.people.map((p) => p.id));
         const topic = r.scope.scope === TOPIC;
         const before = topic && (op.data.type === 'update' || op.data.type === 'remove') ? (await s.maps.get(r.projectId, TOPIC)).map : null;

@@ -68,6 +68,14 @@ function inverse(m: MapData, op: MapOp): MapOp[] | null {
       return [{ type: 'lines', lines: linesOf(m) }];
     case 'bg':
       return [{ type: 'bg', bg: m.bg ?? null }];
+    case 'center':
+      return [{ type: 'center', center: m.center ?? null }];
+    case 'group': {
+      const c = m.cards[op.id];
+      if (!c) return null;
+      const prev = Object.values(m.cards).find((o) => o.id !== op.id && op.group != null && o.group === op.group);
+      return [{ type: 'group', id: op.id, group: c.group ?? null }, ...(prev ? [{ type: 'group' as const, id: prev.id, group: op.group }] : [])];
+    }
     case 'unlink': {
       const l = m.links.find((x) => x.id === op.id);
       return l ? [{ type: 'link', id: l.id, from: l.from, to: l.to }] : null;
@@ -101,7 +109,14 @@ export default function MindmapPage() {
   const [map, setMap] = useState<MapData | null>(null);
   const [scope, setScope] = useState<string | null>(null);
   const [toast, setToast] = useState('');
-  const [groupNote, setGroupNote] = useState('');
+  const [groupNote, setGroupNote] = useState<{ text: string; join?: { id: string; group: number } } | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Hinweis zur Gruppe zeigen; ohne Knopf verschwindet er nach 6 s, mit Knopf bleibt er bis zur Antwort oder ✕ */
+  const noteGroup = (n: { text: string; join?: { id: string; group: number } } | null) => {
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    setGroupNote(n);
+    if (n && !n.join) noteTimer.current = setTimeout(() => setGroupNote(null), 6000);
+  };
   const [outlineOpen, setOutlineOpen] = useState(false);
   // Bildoptionen offen: nur dann lässt sich das Hintergrundbild verschieben und vergrößern (Wunsch Jo)
   const [bgEdit, setBgEdit] = useState(false);
@@ -384,6 +399,7 @@ Ein Klick wählt einen Knoten; rechts erscheinen seine Einstellungen:
 - **Aussehen**: Form, Schriftgröße (Schieberegler), Farbe
 - **Ast**: Linie, Knick, Zwischenstopps
 - **Einordnen**, **Gliederung**, **Personen** und Löschen
+- Auch der zentrale Knoten lässt sich wählen: Form, Schriftgröße und Farbe.${isTopic ? '\n- [[icon:users|Zur Gruppe machen]] legt aus der Idee eine Gruppe an. Gibt es die Gruppe schon, bietet Collegare an, den Knoten mit ihr zu verbinden.' : ''}
 
 ## Äste formen
 - Doppelklick auf einen Ast setzt einen Zwischenstopp; ein Klick auf einen Stopp legt dort eine Abzweigung an.
@@ -455,15 +471,21 @@ Eine Karte direkt unter den Rand eines Clusters gezogen dockt an eine Linie an: 
   // Themen-Mindmap: aus einer Idee eine Gruppe machen (Wunsch Jo), nur die Lehrkraft
   const toGroup =
     isTopic && teacher && project.mode === 'group'
-      ? async (title: string) => {
-          if (project.board.groups.some((g) => g.title.trim().toLowerCase() === title.toLowerCase())) return setGroupNote(`Die Gruppe „${title}“ gibt es schon.`);
+      ? async (title: string, cardId: string) => {
+          const same = project.board.groups.find((g) => g.title.trim().toLowerCase() === title.toLowerCase());
+          if (same) {
+            const other = map ? Object.values(map.cards).find((c) => c.group === same.id && c.id !== cardId) : undefined;
+            return noteGroup({
+              text: other ? `Die Gruppe „${title}“ gibt es schon und hängt an einem anderen Knoten. Beim Verbinden wechselt sie zu diesem Knoten.` : `Die Gruppe „${title}“ gibt es schon.`,
+              join: { id: cardId, group: same.id },
+            });
+          }
           try {
             await post(`/api/projects/${project.id}/groups/viele`, { titles: [title] });
-            setGroupNote(`Gruppe „${title}“ angelegt. Die Lernenden ordnest du auf dem Gruppen-Board zu.`);
+            noteGroup({ text: `Gruppe „${title}“ angelegt. Die Lernenden ordnest du auf dem Gruppen-Board zu.` });
           } catch (e) {
-            setGroupNote(e instanceof Error ? e.message : 'Gruppe konnte nicht angelegt werden');
+            noteGroup({ text: e instanceof Error ? e.message : 'Gruppe konnte nicht angelegt werden' });
           }
-          setTimeout(() => setGroupNote(''), 5000);
         }
       : undefined;
 
@@ -565,7 +587,27 @@ Eine Karte direkt unter den Rand eines Clusters gezogen dockt an eine Linie an: 
             </div>
           )}
           <div className={s.notes}>
-            {groupNote && <div className={`panel ${s.banner}`}>{groupNote}</div>}
+            {groupNote && (
+              <div className={`panel ${s.banner}`} role="status">
+                <span>{groupNote.text}</span>
+                <span className={s.bannerBtns}>
+                  {groupNote.join && (
+                    <button
+                      className="btn primary"
+                      onClick={async () => {
+                        const j = groupNote.join!;
+                        if (await send({ type: 'group', id: j.id, group: j.group })) noteGroup({ text: 'Knoten mit der Gruppe verbunden.' });
+                      }}
+                    >
+                      <Icon name="users" size={14} /> Mit dieser Gruppe verbinden
+                    </button>
+                  )}
+                  <button className="btn" onClick={() => noteGroup(null)} aria-label="Hinweis schließen">
+                    {groupNote.join ? 'Abbrechen' : 'Schließen'}
+                  </button>
+                </span>
+              </div>
+            )}
             {!isTopic && empty && hasTopic && canEdit && (
               <div className={`panel ${s.banner}`}>
                 Eure Mindmap ist noch leer.

@@ -130,7 +130,7 @@ export function MindMap({
   send: (op: MapOp, join?: boolean) => Promise<boolean>;
   dim?: MapDim;
   /** Themen-Mindmap, Lehrkraft: aus einer Idee eine Gruppe machen */
-  onToGroup?: (title: string) => void;
+  onToGroup?: (title: string, cardId: string) => void;
   /** Gliederung daneben (Konzept 8h) */
   line?: LineHook;
   /** Gruppen des Projekts, die noch nicht als Knoten in der Mindmap stehen */
@@ -1092,7 +1092,7 @@ export function MindMap({
                 </button>
               )}
               {onToGroup && selCard.title.trim() && (
-                <button className="btn" onClick={() => onToGroup(selCard.title.trim())} title="Aus dieser Idee eine Gruppe machen">
+                <button className="btn" onClick={() => onToGroup(selCard.title.trim(), selCard.id)} title="Aus dieser Idee eine Gruppe machen">
                   Zur Gruppe
                 </button>
               )}

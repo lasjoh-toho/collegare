@@ -102,6 +102,14 @@ export interface MindMap {
   lines?: Lines;
   /** Hintergrundbild hinter der Mindmap (Wunsch Jo, 7. Dezember 2026); fehlt oder null = keins */
   bg?: MapBg | null;
+  /** Aussehen des zentralen Knotens (Wunsch Jo, 7. Dezember 2026); fehlt = Standard */
+  center?: MapCenter | null;
+}
+
+export interface MapCenter {
+  shape?: Shape;
+  fs?: number | null;
+  color?: string | null;
 }
 
 /**
@@ -181,6 +189,10 @@ export const MapOp = z.discriminatedUnion('type', [
   z.object({ type: z.literal('lines'), lines: Lines }),
   /** Hintergrundbild setzen, ändern oder entfernen (null); die letzte Änderung gewinnt */
   z.object({ type: z.literal('bg'), bg: MapBgSchema.nullable() }),
+  /** Aussehen des zentralen Knotens setzen; die letzte Änderung gewinnt */
+  /** Knoten der Themen-Mindmap mit einer bestehenden Gruppe verbinden (null: lösen); je Gruppe nur ein Knoten */
+  z.object({ type: z.literal('group'), id: Id, group: z.number().int().positive().nullable() }),
+  z.object({ type: z.literal('center'), center: z.object({ shape: z.enum(SHAPES).optional(), fs: z.number().min(0.5).max(4).nullable().optional(), color: Color.optional() }).nullable() }),
 ]);
 export type MapOp = z.infer<typeof MapOp>;
 
@@ -337,6 +349,18 @@ export function applyOp(m: MindMap, op: MapOp, actor: number, people: Set<number
         if (e instanceof LinesError) throw new MapError(e.message);
         throw e;
       }
+      return;
+    case 'group': {
+      const c = need(op.id);
+      if (op.group == null) delete c.group;
+      else {
+        for (const o of Object.values(m.cards)) if (o.group === op.group) delete o.group;
+        c.group = op.group;
+      }
+      return;
+    }
+    case 'center':
+      m.center = op.center;
       return;
     case 'bg':
       if (op.bg && projectId !== undefined && !op.bg.file.startsWith(`${projectId}/`)) throw new MapError('Das Bild gehört nicht zu diesem Projekt');

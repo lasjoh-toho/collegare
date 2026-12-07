@@ -78,6 +78,12 @@ export interface Showing {
   label: string;
 }
 
+export interface MapCenter {
+  shape?: MapShape;
+  fs?: number | null;
+  color?: string | null;
+}
+
 export interface StepGrade {
   on: boolean;
   who: 'group' | 'single';
@@ -246,6 +252,8 @@ export interface MindMap {
   lines?: import('./lines').Lines;
   /** Hintergrundbild hinter der Mindmap (Wunsch Jo, 7. Dezember 2026) */
   bg?: MapBg | null;
+  /** Aussehen des zentralen Knotens */
+  center?: MapCenter | null;
 }
 /** Lage des Hintergrundbilds in einer Ansicht: linke obere Ecke und Breite */
 export interface MapBgPlace {
@@ -270,7 +278,9 @@ export type MapOp =
   | { type: 'unlink'; id: string }
   | { type: 'outline' }
   | { type: 'lines'; lines: import('./lines').Lines }
-  | { type: 'bg'; bg: MapBg | null };
+  | { type: 'bg'; bg: MapBg | null }
+  | { type: 'group'; id: string; group: number | null }
+  | { type: 'center'; center: MapCenter | null };
 
 /** Hervorheben in der Mindmap: alles kräftig, oder Übernommenes bzw. noch Offenes ausgrauen */
 export type MapDim = 'none' | 'open' | 'picked';

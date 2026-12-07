@@ -470,7 +470,7 @@ export function BranchMap({
   canEdit: boolean;
   send: (op: MapOp, join?: boolean) => Promise<boolean>;
   dim?: MapDim;
-  onToGroup?: (title: string) => void;
+  onToGroup?: (title: string, cardId: string) => void;
   line?: LineHook;
   /** Gruppen des Projekts, die noch nicht als Knoten in der Mindmap stehen */
   groups?: { missing: GroupItem[]; total: number };
@@ -510,10 +510,12 @@ export function BranchMap({
   const [dupDialog, askDup] = useDupAsk();
   // Schriftgröße per Schieberegler (Wunsch Jo): beim Ziehen nur Vorschau, beim Loslassen speichern
   const [fsPreview, setFsPreview] = useState<{ id: string; fs: number } | null>(null);
+  const centerFs = () => (fsPreview?.id === '__root' ? fsPreview.fs : (map.center?.fs ?? 1));
+  const setCenter = (patch: Partial<NonNullable<MapData['center']>>) => send({ type: 'center', center: { ...(map.center ?? {}), ...patch } });
   const fsOf = (c: MapCard) => (fsPreview?.id === c.id ? fsPreview.fs : (c.fs ?? 1));
   async function commitFs(id: string, fs: number) {
     const v = Math.abs(fs - 1) < 0.025 ? null : Math.round(fs * 100) / 100;
-    await send({ type: 'update', id, patch: { fs: v } });
+    await (id === '__root' ? setCenter({ fs: v }) : send({ type: 'update', id, patch: { fs: v } }));
     setFsPreview(null);
   }
   // Ast aus dem Plus ziehen (Wunsch Jo, 7. Dezember 2026): auf einem Knoten loslassen bindet ihn dort an
@@ -534,7 +536,7 @@ export function BranchMap({
   const pos = (n: Node) => (dragPos && dragPos.id === n.card.id ? { x: dragPos.x, y: dragPos.y } : { x: n.x, y: n.y });
 
   useEffect(() => {
-    if (sel && !map.cards[sel]) setSel(null);
+    if (sel && sel !== '__root' && !map.cards[sel]) setSel(null);
   }, [map, sel]);
 
   // Ganze Mindmap einpassen, wenn sich die Größe ändert
@@ -1354,7 +1356,19 @@ export function BranchMap({
             <line className={b.grabLine} x1={byId.get(hd.id)!.x} y1={byId.get(hd.id)!.y} x2={hd.x} y2={hd.y} style={{ color: colorOf(hd.id) }} />
           )}
         </svg>
-        <div className={b.root} data-node="__root" onPointerDown={(e) => e.stopPropagation()}>
+        <div
+          className={`${b.root} ${b['r_' + (map.center?.shape ?? 'rect')]} ${sel === '__root' ? b.rootSel : ''}`}
+          data-node="__root"
+          style={{
+            ...(map.center?.color ? { ['--rc' as string]: map.center.color } : {}),
+            ...(centerFs() !== 1 ? { fontSize: `${18 * centerFs()}px`, maxWidth: 260 * Math.max(1, centerFs()) } : {}),
+          }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            // Zentrum anklicken: rechts Form, Schrift und Farbe (Wunsch Jo)
+            if (canEdit && !(e.target as HTMLElement).closest('button')) setSel('__root');
+          }}
+        >
           <span>{topic}</span>
           {canEdit && (
             <button className={b.plus} title="Neue Idee; ziehen: Ast zu einem freien Knoten ziehen und ihn an das Thema binden" {...plusProps('__root', () => void addIdea())}>
@@ -1472,6 +1486,66 @@ export function BranchMap({
           )}
           {dock}
         </div>
+      )}
+      {sel === '__root' && canEdit && (
+        <aside className={b.side} onPointerDown={(e) => e.stopPropagation()} aria-label="Zentraler Knoten" data-ui>
+          <div className={b.sideHead}>
+            <span className={b.barTitle} title={topic}>
+              {topic}
+            </span>
+            <button className="btn icon" onClick={() => setSel(null)} title="Auswahl aufheben (Esc)" aria-label="Auswahl aufheben">
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+          <section className={b.sec}>
+            <h4>Aussehen des Zentrums</h4>
+            <label className={b.field}>
+              Form
+              <select value={map.center?.shape ?? 'rect'} onChange={(e) => void setCenter({ shape: e.target.value as MapShape })}>
+                {SHAPES.map((x) => (
+                  <option key={x.key} value={x.key}>
+                    {x.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={b.field} title="Schriftgröße (Doppelklick: normal)">
+              Schrift
+              <span className={b.fsRow}>
+                <input
+                  type="range"
+                  min={60}
+                  max={300}
+                  step={5}
+                  defaultValue={Math.round((map.center?.fs ?? 1) * 100)}
+                  key={'root' + (map.center?.fs ?? '')}
+                  onInput={(e) => setFsPreview({ id: '__root', fs: Number(e.currentTarget.value) / 100 })}
+                  onPointerUp={(e) => void commitFs('__root', Number(e.currentTarget.value) / 100)}
+                  onKeyUp={(e) => void commitFs('__root', Number(e.currentTarget.value) / 100)}
+                  onDoubleClick={() => void commitFs('__root', 1)}
+                  aria-label="Schriftgröße"
+                />
+                <span className={b.fsVal}>{Math.round(centerFs() * 100)} %</span>
+              </span>
+            </label>
+            <span className={b.colors} role="group" aria-label="Farbe">
+              {COLUMN_COLORS.map((c) => (
+                <button key={c} className={`${b.swatch} ${map.center?.color === c ? b.swatchOn : ''}`} style={{ background: c }} title="Farbe des Zentrums" onClick={() => void setCenter({ color: c })} />
+              ))}
+              {map.center?.color && (
+                <button className={`${b.swatch} ${b.auto}`} title="Ohne Farbe" onClick={() => void setCenter({ color: null })}>
+                  A
+                </button>
+              )}
+            </span>
+            {map.center && (
+              <button className="btn" onClick={() => void send({ type: 'center', center: null })}>
+                Zurücksetzen
+              </button>
+            )}
+          </section>
+          <p className={b.sideNote}>Der Name des Zentrums ist der Name des Projekts bzw. der Gruppe.</p>
+        </aside>
       )}
       {selected && canEdit && (
         // Einstellungen des gewählten Knotens rechts, nach Themen geordnet (Wunsch Jo, 7. Dezember 2026)
@@ -1670,7 +1744,7 @@ export function BranchMap({
                 </select>
               )}
               {onToGroup && selected.title.trim() && selected.group == null && (
-                <button className="btn" onClick={() => onToGroup(selected.title.trim())} title="Aus dieser Idee eine Gruppe machen">
+                <button className="btn" onClick={() => onToGroup(selected.title.trim(), selected.id)} title="Aus dieser Idee eine Gruppe machen">
                   <Icon name="users" size={14} /> Zur Gruppe machen
                 </button>
               )}
