@@ -5,6 +5,7 @@
  * einträgt, kommt in diese Gruppe, mit dem Unterast als Thema (Rolle im Gruppen-Board).
  */
 import type { MapCard, MindMap } from './maps.js';
+import { emptyLines } from './outlineLines.js';
 
 export const normTitle = (t: string) => t.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -55,4 +56,52 @@ export function groupOfCard(m: MindMap, id: string): number | null {
     c = up(m, c);
   }
   return null;
+}
+
+/**
+ * Start der Gruppen-Mindmap (Wunsch Jo, 7. Dezember 2026): Die Gruppe macht mit ihrem Knoten als Zentrum weiter und
+ * übernimmt dessen Unteräste aus der Themen-Mindmap. Direkte Unteräste werden Äste am Zentrum, tiefere bleiben, wie sie
+ * hängen; Lage und Linienführung ordnen sich neu. null, wenn kein Knoten mit der Gruppe verbunden ist.
+ */
+export function groupStart(topic: MindMap, groupId: number): MindMap | null {
+  const root = Object.values(topic.cards).find((c) => c.group === groupId);
+  if (!root) return null;
+  const keep = new Set<string>();
+  const direct = (c: MapCard) => c.under === root.id || (!c.under && c.parent === root.id);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const c of Object.values(topic.cards)) {
+      if (keep.has(c.id) || c.kind === 'cluster') continue;
+      if (direct(c) || (c.under && keep.has(c.under))) {
+        keep.add(c.id);
+        grew = true;
+      }
+    }
+  }
+  const out: MindMap = { v: 1, cards: {}, roots: [], links: [], outline: null, lines: emptyLines() };
+  let y = 0;
+  for (const id of keep) {
+    const c: MapCard = JSON.parse(JSON.stringify(topic.cards[id]));
+    delete c.group;
+    c.pick = false;
+    c.parent = null;
+    c.children = [];
+    c.bx = null;
+    c.by = null;
+    c.start = null;
+    c.via = [];
+    c.free = false;
+    if (direct(topic.cards[id])) {
+      c.under = null;
+      c.fork = null;
+    } else if (c.fork && !keep.has(c.fork.from)) c.fork = null;
+    c.x = 0;
+    c.y = y;
+    y += c.h + 20;
+    out.cards[id] = c;
+    out.roots.push(id);
+  }
+  out.links = topic.links.filter((l) => keep.has(l.from) && keep.has(l.to)).map((l) => ({ ...l }));
+  return out;
 }

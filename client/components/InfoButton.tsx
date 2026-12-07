@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { patch } from '@/lib/api';
 import type { ProjectView } from '@/lib/types';
 import { Icon } from './Icon';
+import { InfoText } from './InfoText';
 import st from './info.module.css';
 
 export interface InfoSpec {
@@ -94,11 +95,7 @@ export function InfoPanel({ project, spec, onClose }: { project: ProjectView; sp
         </button>
       </div>
       <div className={st.sideText}>
-        {text.split(/\n{2,}/).map((p, i) => (
-          <p key={i} className={st.text}>
-            {p}
-          </p>
-        ))}
+        <InfoText text={text} />
       </div>
       <div className={st.foot}>
         {teacher && (
@@ -150,9 +147,9 @@ function InfoDialog({ project, spec, own, onClose, onSaved }: { project: Project
       <div className={`modal ${st.modal}`} role="dialog" aria-label="Erklärung anpassen">
         <h2>Erklärung: {spec.title}</h2>
         <label className={st.label} htmlFor="info-text">
-          Text für die Lernenden (leer = Standardtext)
+          Text für die Lernenden (leer = Standardtext). „## “ am Zeilenanfang beginnt einen Abschnitt, „- “ einen Listenpunkt, [[+ Idee]] zeigt einen Knopf, [[icon:search]] ein Knopf-Symbol.
         </label>
-        <textarea id="info-text" className={st.area} rows={6} maxLength={2000} value={text} placeholder={spec.text} onChange={(e) => setText(e.target.value)} />
+        <textarea id="info-text" className={st.area} rows={10} maxLength={2000} value={text} placeholder={spec.text} onChange={(e) => setText(e.target.value)} />
         <label className={st.check}>
           <input type="checkbox" checked={start} onChange={(e) => setStart(e.target.checked)} /> Beim ersten Öffnen der Seite von selbst zeigen
         </label>

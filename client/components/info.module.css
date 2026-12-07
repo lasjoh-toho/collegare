@@ -16,3 +16,11 @@
 .sideBar { display: flex; align-items: center; gap: 8px; color: var(--ui-text); }
 .sideText { flex: 1; overflow: auto; padding-right: 4px; }
 .sideText .text { font-size: 13.5px; line-height: 1.55; margin: 0 0 10px; }
+
+/* gegliederte Erklärung mit Knopf-Bildern (Wunsch Jo, 7. Dezember 2026) */
+.sec { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--ui-text, #222) 4%, transparent); }
+.secHead { margin: 0 0 6px; font-size: 13px; font-weight: 650; color: var(--ui-text); }
+.sec .text:last-child, .sec .list:last-child { margin-bottom: 0; }
+.list { margin: 0 0 8px; padding-left: 18px; font-size: 13.5px; line-height: 1.55; color: var(--ui-text); }
+.list li { margin: 2px 0; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; height: 20px; margin: 0 1px; vertical-align: -1px; border-radius: 6px; border: 1px solid var(--ui-border); background: var(--ui-panel); color: var(--ui-text); font-size: 12px; font-weight: 550; white-space: nowrap; box-shadow: 0 1px 0 var(--ui-border); }

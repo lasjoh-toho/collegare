@@ -24,12 +24,22 @@ import s from './ausarbeitung.module.css';
 const INFO: InfoSpec = {
   key: 'ausarbeitung',
   title: 'Ausarbeitung',
-  text:
-    'Jeder Punkt eurer Gliederung wird hier ein Panel; ändert ihr die Gliederung, ziehen die Panels von selbst nach. Ein Klick ins Panel, und ihr schreibt: Oben am Eintrag stehen dann die Werkzeuge. ' +
-    'Links steht der Text, rechts der Rand. „Auszeichnen“: Hervorheben und Begriff (das Wort kommt mit eurer Erklärung in die Begriffe am Ende). „Rand“: Randnotiz (nummeriert), Bemerkung (ohne Nummer) und Bild mit Unterschrift am Rand. ' +
-    'Notizen zieht ihr aus „Notizen und Quellen“ (Symbol oben rechts) herein: in ein Panel gezogen wird die Notiz an der Stelle als Text eingesetzt, zwischen zwei Panels abgelegt entsteht ein neuer Punkt der Gliederung. ' +
-    'Gespeichert wird von selbst. „⋯“ am Panel zeigt frühere Fassungen und „Fertig melden“. „Zurück“ unten holt den Stand, den eure Texte vor dem letzten Abgleich mit der Gliederung hatten. ' +
-    'Blau getönt ist der Text der Ausarbeitung, orange die Präsentation. „Lesen“ zeigt alles so, wie es als Webseite und gedruckt aussieht.',
+  text: `## Panels
+Jeder Punkt eurer Gliederung wird hier ein Panel; ändert ihr die Gliederung, ziehen die Panels von selbst nach. Ein Klick ins Panel, und ihr schreibt: Oben am Eintrag stehen dann die Werkzeuge. Gespeichert wird von selbst.
+
+## Text und Rand
+Links steht der Text, rechts der Rand.
+- [[Auszeichnen]]: Hervorheben und [[Begriff]] (das Wort kommt mit eurer Erklärung in die Begriffe am Ende).
+- [[Rand]]: [[Randnotiz]] (nummeriert), [[Bemerkung]] (ohne Nummer) und [[Bild ▾]] mit Unterschrift am Rand: aus einer Datei, der Zwischenablage oder über eine Bildadresse; Strg+V mit einem Bild fügt es direkt ein.
+- [[Aufnehmen]] fotografiert ein Blatt oder eine Buchseite.
+
+## Notizen hereinziehen [[icon:notes]]
+Notizen zieht ihr aus „Notizen und Quellen“ (Symbol oben rechts) herein: in ein Panel gezogen wird die Notiz an der Stelle als Text eingesetzt, zwischen zwei Panels abgelegt entsteht ein neuer Punkt der Gliederung.
+
+## Fassungen und Fertig
+- [[⋯]] am Panel zeigt frühere Fassungen und „Fertig melden“.
+- [[Zurück]] unten holt den Stand vor dem letzten Abgleich mit der Gliederung.
+- Blau getönt ist der Text der Ausarbeitung, orange die Präsentation. [[Lesen]] zeigt alles so, wie es als Webseite und gedruckt aussieht.`,
 };
 
 export default function Ausarbeitung() {

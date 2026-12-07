@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupOfCard, syncGroupLinks } from '../src/projects/groupLinks.js';
+import { groupOfCard, groupStart, syncGroupLinks } from '../src/projects/groupLinks.js';
 import { applyOp, buildOutline, emptyMap, HEADER, MapError, MapOp as MapOpSchema, PAD, type MapOp } from '../src/projects/maps.js';
 
 const people = new Set([1, 2]);
@@ -23,6 +23,13 @@ describe('Mindmap-Operationen', () => {
     expect(syncGroupLinks(m, [{ id: 4, title: 'wirtschaft' }])).toBe(true);
     expect(m.cards.k3.group).toBeUndefined();
     expect(syncGroupLinks(m, [{ id: 4, title: 'wirtschaft' }])).toBe(false);
+    applyOp(m, add('k4', 0, 0, { title: 'Hyperinflation', under: 'k2', owner: 2 }), 1, people);
+    const g = groupStart(m, 4)!;
+    expect(Object.keys(g.cards).sort()).toEqual(['k2', 'k4']);
+    expect(g.cards.k2.under).toBeNull();
+    expect(g.cards.k4.under).toBe('k2');
+    expect(g.cards.k4.owner).toBe(2);
+    expect(groupStart(m, 9)).toBeNull();
   });
 
   it('setzt, prüft und entfernt das Hintergrundbild', () => {

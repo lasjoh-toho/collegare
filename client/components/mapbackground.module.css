@@ -27,3 +27,7 @@
 .foot :global(.btn.primary) { margin-left: auto; justify-content: center; }
 .navRow { display: flex; align-items: center; gap: 6px; padding: 2px 4px; }
 .navRow input { flex: 1; min-width: 90px; }
+
+/* in der Leiste unten öffnen die Menüs nach oben */
+[data-up] .menu { top: auto; bottom: calc(100% + 6px); }
+[data-up] .groupList { top: auto; bottom: 100%; padding-top: 6px; padding-bottom: 10px; }

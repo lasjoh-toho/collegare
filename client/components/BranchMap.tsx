@@ -41,14 +41,6 @@ const SHAPES: { key: MapShape; label: string }[] = [
 ];
 
 /** Schriftgröße je Knoten (Wunsch Jo, 7. Dezember 2026) */
-const FONT_SIZES = [
-  { v: 0.85, label: 'Schrift klein' },
-  { v: 1, label: 'Schrift normal' },
-  { v: 1.3, label: 'Schrift groß' },
-  { v: 1.7, label: 'Schrift sehr groß' },
-  { v: 2.3, label: 'Schrift riesig' },
-];
-
 interface Geo {
   n: Node;
   from: Box;
@@ -470,6 +462,7 @@ export function BranchMap({
   bg,
   nav,
   byName,
+  dock,
 }: {
   map: MapData;
   topic: string;
@@ -487,6 +480,8 @@ export function BranchMap({
   nav?: React.MutableRefObject<MapNav | null>;
   /** Lehrkraft „Mit Namen“: Name der Person, die den Knoten angelegt hat */
   byName?: (uid: number) => string;
+  /** Ansicht und Werkzeuge (Drop-up „+“ der Seite), steht in der Leiste unten */
+  dock?: React.ReactNode;
 }) {
   const { nodes, height } = useMemo(() => layout(map), [map]);
   const mains = nodes.filter((n) => n.depth === 1 && !n.idea);
@@ -513,6 +508,14 @@ export function BranchMap({
   useEffect(() => setForkAt(null), [sel]);
   // Rückfrage bei doppelten Ideen
   const [dupDialog, askDup] = useDupAsk();
+  // Schriftgröße per Schieberegler (Wunsch Jo): beim Ziehen nur Vorschau, beim Loslassen speichern
+  const [fsPreview, setFsPreview] = useState<{ id: string; fs: number } | null>(null);
+  const fsOf = (c: MapCard) => (fsPreview?.id === c.id ? fsPreview.fs : (c.fs ?? 1));
+  async function commitFs(id: string, fs: number) {
+    const v = Math.abs(fs - 1) < 0.025 ? null : Math.round(fs * 100) / 100;
+    await send({ type: 'update', id, patch: { fs: v } });
+    setFsPreview(null);
+  }
   // Ast aus dem Plus ziehen (Wunsch Jo, 7. Dezember 2026): auf einem Knoten loslassen bindet ihn dort an
   const [wire, setWire] = useState<{ from: string; sx: number; sy: number; x: number; y: number; moved: boolean; over: string | null } | null>(null);
   // langer Druck auf einen Knoten packt den Ansatz seines Asts
@@ -1164,7 +1167,7 @@ export function BranchMap({
       top: p.y,
       ['--c' as string]: colorOf(c.id),
       transform: 'translate(-50%, -50%)',
-      ...(c.fs && c.fs !== 1 ? { fontSize: `${(n.depth === 1 && !n.idea ? 16 : 14) * c.fs}px`, maxWidth: 260 * Math.max(1, c.fs) } : {}),
+      ...(fsOf(c) !== 1 ? { fontSize: `${(n.depth === 1 && !n.idea ? 16 : 14) * fsOf(c)}px`, maxWidth: 260 * Math.max(1, fsOf(c)) } : {}),
     };
     return (
       <div
@@ -1451,8 +1454,10 @@ export function BranchMap({
             </>
           );
         })()}
-      {canEdit && (
-        <div className={b.adders} onPointerDown={(e) => e.stopPropagation()}>
+      {(canEdit || dock) && (
+        <div className={b.adders} onPointerDown={(e) => e.stopPropagation()} data-up data-ui>
+          {canEdit && (
+          <>
           <button className="btn" onClick={addIdea} title="Lockere Idee am Thema (Tab)">
             + Idee
           </button>
@@ -1463,158 +1468,219 @@ export function BranchMap({
             + Frei
           </button>
           {groups && groups.total > 0 && <GroupAdder missing={groups.missing} total={groups.total} onAdd={(l) => void addGroups(l)} />}
+          </>
+          )}
+          {dock}
         </div>
       )}
       {selected && canEdit && (
-        <div className={b.bar} onPointerDown={(e) => e.stopPropagation()}>
-          <span className={b.barTitle}>{selected.title || 'Ohne Titel'}</span>
-          <select value={selected.shape ?? (selected.kind === 'card' && !selected.parent ? 'none' : 'rect')} onChange={(e) => void send({ type: 'update', id: selected.id, patch: { shape: e.target.value as MapShape } })} title="Form">
-            {SHAPES.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-          <select value={String(selected.fs ?? 1)} onChange={(e) => void send({ type: 'update', id: selected.id, patch: { fs: Number(e.target.value) === 1 ? null : Number(e.target.value) } })} title="Schriftgröße des Knotens">
-            {FONT_SIZES.map((f) => (
-              <option key={f.v} value={String(f.v)}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-          <select value={selected.route ?? (selected.kind === 'card' && !selected.parent ? 'curve' : 'metro')} onChange={(e) => void send({ type: 'update', id: selected.id, patch: { route: e.target.value as MapRoute } })} title="Linie">
-            {ROUTES.map((r) => (
-              <option key={r.key} value={r.key}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-          {(selected.route ?? 'metro') !== 'straight' && (
-            <label className={b.bend} title="Wo die Linie abknickt">
-              Knick
-              <input type="range" min={0} max={100} defaultValue={Math.round((selected.bend ?? 0.5) * 100)} key={selected.id + (selected.bend ?? '')} onPointerUp={(e) => void send({ type: 'update', id: selected.id, patch: { bend: Number(e.currentTarget.value) / 100 } })} onKeyUp={(e) => void send({ type: 'update', id: selected.id, patch: { bend: Number(e.currentTarget.value) / 100 } })} />
-            </label>
-          )}
-          {selected.bx != null && (
-            <button className="btn" onClick={() => void send({ type: 'update', id: selected.id, patch: { bx: null, by: null } })} title="Wieder automatisch anordnen">
-              Lage automatisch
+        // Einstellungen des gewählten Knotens rechts, nach Themen geordnet (Wunsch Jo, 7. Dezember 2026)
+        <aside className={b.side} onPointerDown={(e) => e.stopPropagation()} aria-label="Gewählter Knoten" data-ui>
+          <div className={b.sideHead}>
+            <span className={b.barTitle} title={selected.title}>
+              {selected.title || 'Ohne Titel'}
+            </span>
+            <button className="btn icon" onClick={() => setSel(null)} title="Auswahl aufheben (Esc)" aria-label="Auswahl aufheben">
+              <Icon name="close" size={14} />
             </button>
-          )}
-          {selGeo && (
-            <button
-              className="btn"
-              disabled={(selected.via?.length ?? 0) >= 12}
-              title="Zwischenstopp setzen"
-              onClick={() => {
-                const pts: V[] = [selGeo.a.p, ...selGeo.via, selGeo.z.p];
-                const [p, q] = [pts[pts.length - 2], pts[pts.length - 1]];
-                void addVia(selGeo, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
-              }}
-            >
-              + Stopp
-            </button>
-          )}
-          {((selected.via?.length ?? 0) > 0 || selected.start || selected.fork) && (
-            <button className="btn" onClick={() => void send({ type: 'update', id: selected.id, patch: { via: [], start: null, fork: null } }).then((ok) => void (ok && shiftForks(selected.id, null, -1)))} title="Ast zurücksetzen">
-              Linie zurücksetzen
-            </button>
-          )}
-          <span className={b.colors}>
-            {COLUMN_COLORS.map((c) => (
-              <button key={c} className={b.swatch} style={{ background: c }} title="Farbe des Asts" onClick={() => void send({ type: 'update', id: selected.id, patch: { color: c } })} />
-            ))}
-            {selected.color && selected.kind === 'card' && (
-              <button className={`${b.swatch} ${b.auto}`} title="Farbe automatisch" onClick={() => void send({ type: 'update', id: selected.id, patch: { color: null } })}>
-                A
+          </div>
+
+          <section className={b.sec}>
+            <h4>Inhalt</h4>
+            <div className={b.row}>
+              <button className="btn" onClick={() => startEdit(selected.id, selected.title)}>
+                <Icon name="pen" size={14} /> Umbenennen
               </button>
-            )}
-          </span>
-          {selected.kind === 'card' && !selected.parent && (
-            <>
-              {selected.free ? (
-                <button className="btn" onClick={() => void send({ type: 'update', id: selected.id, patch: { free: false } })} title="Mit einem Ast an das Thema anbinden; der Knoten bleibt, wo er steht (oder einen Ast aus einem Plus darauf ziehen)">
-                  Anbinden
-                </button>
-              ) : (
-                <button className="btn" onClick={() => { const n = byId.get(selected.id); void send({ type: 'update', id: selected.id, patch: { free: true, under: null, fork: null, start: null, ...(n ? { bx: Math.round(n.x), by: Math.round(n.y) } : {}) } }); }} title="Ohne Ast frei auf die Fläche stellen (auch: Ansatz lange drücken und wegziehen)">
-                  Frei stellen
+              {selected.kind === 'card' && (
+                <button className="btn" onClick={() => setEditor(selected.id)} title="Text der Karte bearbeiten">
+                  Text{selected.text ? ' ✎' : ''}
                 </button>
               )}
-              <button className="btn primary" onClick={() => void promote(selected.id)} title="Wird ein Abschnitt der Gliederung">
-                Als Abschnitt
-              </button>
-              {mains.length > 0 && (
-                <select value="" onChange={(e) => e.target.value && void attach(selected.id, e.target.value)} title="An einen Abschnitt hängen">
-                  <option value="">Hängen an …</option>
+            </div>
+            <button className="btn" onClick={() => void addUnder(selected.id)} title="Neue Idee an diesem Knoten (Tab)">
+              + Unterast
+            </button>
+          </section>
+
+          <section className={b.sec}>
+            <h4>Aussehen</h4>
+            <label className={b.field}>
+              Form
+              <select value={selected.shape ?? (selected.kind === 'card' && !selected.parent ? 'none' : 'rect')} onChange={(e) => void send({ type: 'update', id: selected.id, patch: { shape: e.target.value as MapShape } })}>
+                {SHAPES.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={b.field} title="Schriftgröße des Knotens (Doppelklick: normal)">
+              Schrift
+              <span className={b.fsRow}>
+                <input
+                  type="range"
+                  min={60}
+                  max={300}
+                  step={5}
+                  defaultValue={Math.round((selected.fs ?? 1) * 100)}
+                  key={selected.id + (selected.fs ?? '')}
+                  onInput={(e) => setFsPreview({ id: selected.id, fs: Number(e.currentTarget.value) / 100 })}
+                  onPointerUp={(e) => void commitFs(selected.id, Number(e.currentTarget.value) / 100)}
+                  onKeyUp={(e) => void commitFs(selected.id, Number(e.currentTarget.value) / 100)}
+                  onDoubleClick={() => void commitFs(selected.id, 1)}
+                  aria-label="Schriftgröße"
+                />
+                <span className={b.fsVal}>{Math.round((fsPreview?.id === selected.id ? fsPreview.fs : (selected.fs ?? 1)) * 100)} %</span>
+              </span>
+            </label>
+            <span className={b.colors} role="group" aria-label="Farbe">
+              {COLUMN_COLORS.map((c) => (
+                <button key={c} className={`${b.swatch} ${selected.color === c ? b.swatchOn : ''}`} style={{ background: c }} title="Farbe des Asts" onClick={() => void send({ type: 'update', id: selected.id, patch: { color: c } })} />
+              ))}
+              {selected.color && selected.kind === 'card' && (
+                <button className={`${b.swatch} ${b.auto}`} title="Farbe automatisch" onClick={() => void send({ type: 'update', id: selected.id, patch: { color: null } })}>
+                  A
+                </button>
+              )}
+            </span>
+          </section>
+
+          <section className={b.sec}>
+            <h4>Ast</h4>
+            <label className={b.field}>
+              Linie
+              <select value={selected.route ?? (selected.kind === 'card' && !selected.parent ? 'curve' : 'metro')} onChange={(e) => void send({ type: 'update', id: selected.id, patch: { route: e.target.value as MapRoute } })}>
+                {ROUTES.map((r) => (
+                  <option key={r.key} value={r.key}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {(selected.route ?? 'metro') !== 'straight' && (
+              <label className={b.field} title="Wo die Linie abknickt">
+                Knick
+                <input type="range" min={0} max={100} defaultValue={Math.round((selected.bend ?? 0.5) * 100)} key={selected.id + (selected.bend ?? '')} onPointerUp={(e) => void send({ type: 'update', id: selected.id, patch: { bend: Number(e.currentTarget.value) / 100 } })} onKeyUp={(e) => void send({ type: 'update', id: selected.id, patch: { bend: Number(e.currentTarget.value) / 100 } })} />
+              </label>
+            )}
+            <div className={b.row}>
+              {selGeo && (
+                <button
+                  className="btn"
+                  disabled={(selected.via?.length ?? 0) >= 12}
+                  title="Zwischenstopp setzen"
+                  onClick={() => {
+                    const pts: V[] = [selGeo.a.p, ...selGeo.via, selGeo.z.p];
+                    const [p, q] = [pts[pts.length - 2], pts[pts.length - 1]];
+                    void addVia(selGeo, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
+                  }}
+                >
+                  + Stopp
+                </button>
+              )}
+              {((selected.via?.length ?? 0) > 0 || selected.start || selected.fork) && (
+                <button className="btn" onClick={() => void send({ type: 'update', id: selected.id, patch: { via: [], start: null, fork: null } }).then((ok) => void (ok && shiftForks(selected.id, null, -1)))} title="Ast zurücksetzen">
+                  Linie zurücksetzen
+                </button>
+              )}
+              {selected.bx != null && (
+                <button className="btn" onClick={() => void send({ type: 'update', id: selected.id, patch: { bx: null, by: null } })} title="Wieder automatisch anordnen">
+                  Lage automatisch
+                </button>
+              )}
+            </div>
+          </section>
+
+          {selected.kind === 'card' && (
+            <section className={b.sec}>
+              <h4>Einordnen</h4>
+              {!selected.parent ? (
+                <>
+                  {selected.free ? (
+                    <button className="btn" onClick={() => void send({ type: 'update', id: selected.id, patch: { free: false } })} title="Mit einem Ast an das Thema anbinden; der Knoten bleibt, wo er steht (oder einen Ast aus einem Plus darauf ziehen)">
+                      Anbinden
+                    </button>
+                  ) : (
+                    <button className="btn" onClick={() => { const n = byId.get(selected.id); void send({ type: 'update', id: selected.id, patch: { free: true, under: null, fork: null, start: null, ...(n ? { bx: Math.round(n.x), by: Math.round(n.y) } : {}) } }); }} title="Ohne Ast frei auf die Fläche stellen (auch: Ansatz lange drücken und wegziehen)">
+                      Frei stellen
+                    </button>
+                  )}
+                  <button className="btn" onClick={() => void promote(selected.id)} title="Wird ein Abschnitt der Gliederung">
+                    Als Abschnitt
+                  </button>
+                  {mains.length > 0 && (
+                    <select value="" onChange={(e) => e.target.value && void attach(selected.id, e.target.value)} title="An einen Abschnitt hängen">
+                      <option value="">Hängen an …</option>
+                      {mains.map((m) => (
+                        <option key={m.card.id} value={m.card.id}>
+                          {m.card.title || 'Ohne Titel'}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </>
+              ) : (
+                <select value={selected.parent} onChange={(e) => void (e.target.value === '_' ? send({ type: 'move', id: selected.id, x: 0, y: 0, parent: null }) : attach(selected.id, e.target.value))} title="Verschieben">
                   {mains.map((m) => (
                     <option key={m.card.id} value={m.card.id}>
-                      {m.card.title || 'Ohne Titel'}
+                      an {m.card.title || 'Ohne Titel'}
+                    </option>
+                  ))}
+                  <option value="_">lösen (lockere Idee)</option>
+                </select>
+              )}
+            </section>
+          )}
+
+          {(selected.kind === 'cluster' || selected.parent || line) && (
+            <section className={b.sec}>
+              <h4>Gliederung</h4>
+              <button
+                className={`btn ${(line ? line.has(selected.id) : isPicked(map, selected)) ? 'on' : ''}`}
+                aria-pressed={(line ? line.has(selected.id) : isPicked(map, selected))}
+                onClick={() => void togglePick(selected)}
+                title={selected.kind === 'cluster' ? 'Dieser Ast wird ein Abschnitt der Gliederung (oder auf die Gliederung ziehen)' : 'Diese Idee wird ein Punkt der Gliederung (oder auf die Gliederung ziehen)'}
+              >
+                {(line ? line.has(selected.id) : isPicked(map, selected)) ? <><Icon name="check" size={13} /> In der Gliederung</> : 'In die Gliederung'}
+              </button>
+              {selected.kind === 'cluster' && selected.children.some((id) => (line ? !line.has(id) : !map.cards[id]?.pick)) && (
+                <button className="btn" onClick={() => void togglePick(selected, true)} title="Ast übernehmen">
+                  Ganzer Ast
+                </button>
+              )}
+              {line?.preview && nodes.some((o) => o.parentId === selected.id) && (
+                <button className="btn" onClick={() => line.preview!(selected.id)} title="Diesen Ast vorübergehend als Gliederung anzeigen">
+                  <Icon name="outline" size={14} /> Als Gliederung
+                </button>
+              )}
+            </section>
+          )}
+
+          {(selected.kind === 'card' || (onToGroup && selected.title.trim())) && (
+            <section className={b.sec}>
+              <h4>Personen</h4>
+              {selected.kind === 'card' && (
+                <select value={selected.owner ?? ''} onChange={(e) => void send({ type: 'update', id: selected.id, patch: { owner: e.target.value ? Number(e.target.value) : null } })} title="Wer schreibt dazu? In der Themen-Mindmap: wer sich im Unterast einer Gruppe einträgt, kommt in diese Gruppe">
+                  <option value="">niemand zuständig</option>
+                  {people.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
                     </option>
                   ))}
                 </select>
               )}
-            </>
+              {onToGroup && selected.title.trim() && selected.group == null && (
+                <button className="btn" onClick={() => onToGroup(selected.title.trim())} title="Aus dieser Idee eine Gruppe machen">
+                  <Icon name="users" size={14} /> Zur Gruppe machen
+                </button>
+              )}
+            </section>
           )}
-          {selected.kind === 'card' && selected.parent && (
-            <select value={selected.parent} onChange={(e) => void (e.target.value === '_' ? send({ type: 'move', id: selected.id, x: 0, y: 0, parent: null }) : attach(selected.id, e.target.value))} title="Verschieben">
-              {mains.map((m) => (
-                <option key={m.card.id} value={m.card.id}>
-                  an {m.card.title || 'Ohne Titel'}
-                </option>
-              ))}
-              <option value="_">lösen (lockere Idee)</option>
-            </select>
-          )}
-          {selected.kind === 'card' && (
-            <select value={selected.owner ?? ''} onChange={(e) => void send({ type: 'update', id: selected.id, patch: { owner: e.target.value ? Number(e.target.value) : null } })} title="Wer schreibt dazu?">
-              <option value="">niemand zuständig</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          )}
-          {(selected.kind === 'cluster' || selected.parent || line) && (
-            <button
-              className={`btn ${(line ? line.has(selected.id) : isPicked(map, selected)) ? 'on' : ''}`}
-              aria-pressed={line ? line.has(selected.id) : isPicked(map, selected)}
-              onClick={() => void togglePick(selected)}
-              title={selected.kind === 'cluster' ? 'Dieser Ast wird ein Abschnitt der Gliederung (oder auf die Gliederung ziehen)' : 'Diese Idee wird ein Punkt der Gliederung (oder auf die Gliederung ziehen)'}
-            >
-              {(line ? line.has(selected.id) : isPicked(map, selected)) ? <><Icon name="check" size={13} /> In der Gliederung</> : 'In die Gliederung'}
-            </button>
-          )}
-          {selected.kind === 'cluster' && selected.children.some((id) => (line ? !line.has(id) : !map.cards[id]?.pick)) && (
-            <button className="btn" onClick={() => void togglePick(selected, true)} title="Ast übernehmen">
-              Ganzer Ast
-            </button>
-          )}
-          {line?.preview && nodes.some((o) => o.parentId === selected.id) && (
-            <button className="btn" onClick={() => line.preview!(selected.id)} title="Diesen Ast vorübergehend als Gliederung anzeigen">
-              <Icon name="outline" size={14} /> Als Gliederung
-            </button>
-          )}
-          {onToGroup && selected.title.trim() && (
-            <button className="btn" onClick={() => onToGroup(selected.title.trim())} title="Aus dieser Idee eine Gruppe machen">
-              <Icon name="users" size={14} /> Zur Gruppe
-            </button>
-          )}
-          <button className="btn" onClick={() => startEdit(selected.id, selected.title)}>
-            <Icon name="pen" size={14} /> Umbenennen
+
+          <button className={`btn ${b.del}`} onClick={() => void remove(selected.id)} title="Löschen">
+            <Icon name="close" size={14} /> Löschen
           </button>
-          {selected.kind === 'card' && (
-            <button className="btn" onClick={() => setEditor(selected.id)} title="Karte bearbeiten">
-              Text{selected.text ? ' ✎' : ''}
-            </button>
-          )}
-          <button className="btn" onClick={() => void addUnder(selected.id)} title="Neue Idee an diesem Knoten (Tab)">
-            + Unterast
-          </button>
-          <button className="btn icon" onClick={() => void remove(selected.id)} title="Löschen">
-            <Icon name="close" size={14} />
-          </button>
-        </div>
+        </aside>
       )}
       {editor && map.cards[editor] && <CardEditor card={map.cards[editor]} onClose={() => setEditor(null)} send={send} />}
       {dupDialog}

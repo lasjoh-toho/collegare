@@ -3,7 +3,7 @@ import type { Namespace, Socket } from 'socket.io';
 import { requireSession } from '../http/auth.js';
 import { IMAGE_MAX_BYTES, sniffImage } from '../projects/webImport.js';
 import { MapError, MapOp, type MindMap } from '../projects/maps.js';
-import { groupOfCard, syncGroupLinks } from '../projects/groupLinks.js';
+import { groupOfCard, groupStart, syncGroupLinks } from '../projects/groupLinks.js';
 import type { Services } from '../services.js';
 
 /**
@@ -53,7 +53,8 @@ export async function mapScopes(s: Services, userId: number, projectId: number, 
   }
   const settings = withTopic && !werkstatt ? project?.settings : undefined;
   if (settings && settings.phases.topic?.state !== 'off') {
-    scopes.unshift({ scope: TOPIC, title: 'Thema (alle)', people: people(() => true), readOnly: role === 'student' && settings.topicMapEdit === 'teacher' });
+    // Titel des zentralen Knotens, also des Projekts (Wunsch Jo, 7. Dezember 2026)
+    scopes.unshift({ scope: TOPIC, title: project?.title || 'Thema (alle)', people: people(() => true), readOnly: role === 'student' && settings.topicMapEdit === 'teacher' });
   }
   return { role, scopes };
 }
@@ -134,7 +135,19 @@ export function mapSocket(nsp: Namespace, s: Services) {
         if (!r.scope) return ack?.({ ok: true, role: r.role, scopes, scope: null });
         for (const rm of socket.rooms) if (rm.startsWith('map:')) void socket.leave(rm);
         await socket.join(room(r.projectId, r.scope.scope));
-        const { map, version } = await s.maps.get(r.projectId, r.scope.scope);
+        let { map, version } = await s.maps.get(r.projectId, r.scope.scope);
+        // leere Gruppen-Mindmap: gleich mit dem Gruppenknoten der Themen-Mindmap und seinen Unterästen beginnen
+        if (!Object.keys(map.cards).length && r.scope.scope.startsWith('g') && !r.scope.readOnly && r.scopes.some((x) => x.scope === TOPIC)) {
+          const own = groupStart((await s.maps.get(r.projectId, TOPIC)).map, Number(r.scope.scope.slice(1)));
+          if (own && Object.keys(own.cards).length) {
+            try {
+              ({ map, version } = await s.maps.seed(r.projectId, r.scope.scope, own, true));
+              await s.audit.append({ actorId: sess().userId, action: 'map.seeded', projectId: r.projectId, data: { scope: r.scope.scope, from: 'group-node' } });
+            } catch {
+              ({ map, version } = await s.maps.get(r.projectId, r.scope.scope));
+            }
+          }
+        }
         ack?.({ ok: true, role: r.role, scopes, scope: r.scope.scope, people: r.scope.people, map, version, readOnly: !!r.scope.readOnly });
       } catch (e) {
         ack?.({ ok: false, error: e instanceof Error ? e.message : String(e) });
@@ -149,7 +162,9 @@ export function mapSocket(nsp: Namespace, s: Services) {
         if (!r.scopes.some((x) => x.scope === TOPIC)) return ack?.({ ok: false, error: 'Keine Themen-Mindmap' });
         const src = await s.maps.get(r.projectId, TOPIC);
         if (!Object.keys(src.map.cards).length) return ack?.({ ok: false, error: 'Die Themen-Mindmap ist noch leer' });
-        const res = await s.maps.seed(r.projectId, r.scope.scope, src.map);
+        // mit dem eigenen Gruppenknoten als Zentrum und seinen Unterästen, sonst die ganze Themen-Mindmap
+        const own = r.scope.scope.startsWith('g') ? groupStart(src.map, Number(r.scope.scope.slice(1))) : null;
+        const res = await s.maps.seed(r.projectId, r.scope.scope, own && Object.keys(own.cards).length ? own : src.map, !!own);
         await s.audit.append({ actorId: sess().userId, action: 'map.seeded', projectId: r.projectId, data: { scope: r.scope.scope } });
         nsp.to(room(r.projectId, r.scope.scope)).emit('map', { projectId: r.projectId, scope: r.scope.scope, map: res.map, version: res.version, by: sess().userId });
         ack?.({ ok: true, version: res.version });

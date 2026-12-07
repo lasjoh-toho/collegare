@@ -110,7 +110,7 @@ export default function PinnwandPage() {
       me={me}
       project={project}
       where="Pinnwand"
-      info={{ key: 'pinnwand', title: 'Pinnwand', text: 'Die Pinnwand eurer Gruppe: Karten, Bilder, Links und Medien frei anordnen. Änderungen der anderen erscheinen von selbst.' }}
+      info={{ key: 'pinnwand', title: 'Pinnwand', text: `## Pinnwand der Gruppe\nKarten, Bilder, Links und Medien frei anordnen. Änderungen der anderen erscheinen von selbst.\n\n- [[icon:undo]] und [[icon:redo]] oben nehmen zurück oder wiederholen; [[icon:history]] zeigt den Verlauf.` }}
       phase="presentation"
       fill
       undo={

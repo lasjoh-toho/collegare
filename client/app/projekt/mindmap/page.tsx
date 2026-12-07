@@ -357,17 +357,53 @@ export default function MindmapPage() {
   const empty = !!map && Object.keys(map.cards).length === 0;
   // Erklärung hinter dem i-Knopf (früher eine Blase über der Fläche); Text anpassbar durch die Lehrkraft
   const settings = project.settings;
-  const outlineHelp =
-    ' Gliederung (Symbol oben rechts in der Kopfzeile): zwei Linien, rot für die Präsentation, blau für die Ausarbeitung, mit „beides“ nebeneinander. Zieht Äste, Ideen oder Cluster auf einen Punkt oder direkt auf die Linie (dort entsteht ein neuer Kreis). Große Kreise sind Abschnitte, kleine Kreise Unterpunkte, Punkte in der Linie und kurze Striche die dritte und vierte Ebene; mit den Pfeil-Knöpfen rückt ihr ein oder aus. Gestrichelt: nur in der Gliederung, nicht in der Mindmap. Grau in der Mindmap: in der Gliederung ausgeblendet oder entfernt. Das Schloss hält die Gliederung fest. „Als Gliederung“ zeigt einen Ast oder Cluster vorübergehend als Linie. Das Auge oben rechts hebt Offenes oder schon Übernommenes hervor.';
+  // Erklärung mit Abschnitten und Bildern der Knöpfe (Wunsch Jo, 7. Dezember 2026)
+  const outlineHelp = `
+
+## Gliederung [[icon:outline]]
+Das Symbol oben rechts in der Kopfzeile öffnet zwei Linien: rot für die Präsentation, blau für die Ausarbeitung, mit „beides“ nebeneinander.
+- Äste, Ideen oder Cluster auf einen Punkt ziehen hängt sie dort an; direkt auf die Linie gezogen entsteht ein neuer Punkt.
+- Große Kreise sind Abschnitte, kleine Kreise Unterpunkte; mit [[icon:indent]] und [[icon:outdent]] rückt ihr ein oder aus.
+- Gestrichelt: nur in der Gliederung. Grau in der Mindmap: dort ausgeblendet oder entfernt.
+- [[icon:lock]] hält die Gliederung fest.`;
+  const viewHelp = `
+
+## Ansicht und Werkzeuge [[icon:plus]]
+Das Plus am Ende der Leiste unten öffnet nach oben:
+- [[icon:map|Mindmap]] und [[icon:grid|Cluster]] wechseln die Ansicht.
+- [[icon:search]] Zoom, Einpassen und 100 %.
+- [[icon:image]] Hintergrundbild aus Datei, Zwischenablage oder Bildadresse; verschieben lässt es sich nur, solange diese Optionen offen sind.${isTopic ? '' : '\n- [[icon:eye]] hebt Offenes oder schon Übernommenes hervor.'}${teacher ? '\n- [[icon:tag]] zeigt (nur für dich), wer welchen Knoten angelegt hat.' : ''}`;
+  const branchHelp = `## Ideen anlegen
+- [[+ Idee]] (oder Tab) legt eine Idee am Zentrum an, [[+ Abschnitt]] einen Hauptast für die Gliederung.
+- [[+ Frei]] stellt einen Knoten ohne Ast auf die Fläche. Anbinden: einen Ast aus einem Plus (am Zentrum oder am gewählten Knoten) auf ihn ziehen.
+- Gibt es eine Idee schon (auch leicht anders geschrieben), fragt Collegare nach, bevor sie doppelt entsteht.${isTopic ? '\n- [[icon:users]] fügt Gruppen des Projekts als Knoten ein. Wer sich in einem Unterast einer Gruppe als zuständig einträgt, kommt in diese Gruppe.' : ''}
+
+## Gewählter Knoten
+Ein Klick wählt einen Knoten; rechts erscheinen seine Einstellungen:
+- **Inhalt**: Umbenennen, Text, + Unterast
+- **Aussehen**: Form, Schriftgröße (Schieberegler), Farbe
+- **Ast**: Linie, Knick, Zwischenstopps
+- **Einordnen**, **Gliederung**, **Personen** und Löschen
+
+## Äste formen
+- Doppelklick auf einen Ast setzt einen Zwischenstopp; ein Klick auf einen Stopp legt dort eine Abzweigung an.
+- Langer Druck auf einen Knoten packt seinen Ansatz: an einem anderen Knoten loslassen bindet ihn dort an, weit weg loslassen stellt ihn frei.
+- [[icon:undo]] oder Strg+Z nimmt zurück.`;
+  const clusterHelp = `## Karten und Cluster
+- [[+ Karte]] oder Doppelklick auf die Fläche legt eine Karte an; Doppelklick auf eine Karte schreibt direkt darin.
+- [[+ Cluster]] legt einen Rahmen an; Zusammengehöriges hineinziehen, Karten auch in Karten.
+- Eine Karte an den oberen oder unteren Rand einer Karte im Cluster ziehen fügt sie dazwischen ein; ein Strich zeigt die Stelle.
+- [[icon:textOff|Text aus]] blendet alle Texte aus.
+
+## Andocken
+Eine Karte direkt unter den Rand eines Clusters gezogen dockt an eine Linie an: Die Punkte stehen untereinander und sind zugeklappt. Klick auf die Titelleiste klappt auf, Klick auf den Anschlusspunkt links löst die Karte wieder.`;
   const helpText = isTopic
     ? canEdit
-      ? 'Themen-Mindmap für alle: Hier umreißt ihr gemeinsam das Thema, noch vor den Gruppen. Jede Gruppe kann sie später als Start für ihre eigene Mindmap übernehmen.'
-      : 'Themen-Mindmap: Hier umreißt deine Lehrkraft das Thema. Du kannst sie ansehen.'
+      ? `## Themen-Mindmap für alle\nHier umreißt ihr gemeinsam das Thema, noch vor den Gruppen. Jede Gruppe macht später mit ihrem eigenen Knoten als Zentrum weiter und bekommt dessen Unteräste mit.\n\n${view === 'karten' ? clusterHelp : branchHelp}${viewHelp}`
+      : '## Themen-Mindmap\nHier umreißt deine Lehrkraft das Thema. Du kannst sie ansehen.' + viewHelp
     : canEdit
-      ? view === 'karten'
-        ? 'Cluster: Doppelklick auf die Fläche oder „+ Karte“ legt eine Karte an; Doppelklick auf eine Karte schreibt direkt darin. Zieht Zusammengehöriges in einen Cluster, Karten auch in Karten. Zieht ihr eine Karte im Cluster direkt unter den Rand, dockt sie an eine Linie an: Die Punkte stehen dort in voller Breite untereinander und sind zugeklappt; ein Klick auf die Titelleiste klappt auf, ein Klick auf den Anschlusspunkt links löst die Karte wieder. Ein Schatten zeigt, dass eine Karte herausgehoben ist (gewählt oder gezogen). „Text aus“ blendet alle Texte aus; einzelne zeigt ihr danach über „Text zeigen“ an der Karte. Strg+Z nimmt zurück.' + outlineHelp
-        : 'Mindmap: + am Thema oder Tab legt eine Idee an, „+ Abschnitt“ einen Hauptast, „+ Frei“ einen freien Knoten ohne Ast: frei hinstellen und später anbinden, indem ihr einen Ast aus einem Plus (am Thema oder an einem gewählten Knoten) auf ihn zieht; oder eigene Ideen daran sammeln, wie ein zweites Zentrum. In der Themen-Mindmap fügt das Gruppen-Symbol daneben Gruppen des Projekts als freie Knoten ein. Oben rechts: die Lupe zum Zoomen und Einpassen, das Bild-Symbol für ein Hintergrundbild (verschieben lässt es sich nur, solange die Bildoptionen offen sind). Die Schriftgröße eines Knotens stellt ihr in der Leiste unten ein. Doppelklick auf einen Ast setzt einen Zwischenstopp; antippen eines Zwischenstopps legt dort eine Abzweigung an, die Form und Linie des Asts erbt. Langer Druck auf einen Knoten packt seinen Ansatz: an einem anderen Knoten loslassen bindet ihn dort an, weit weg loslassen stellt ihn frei, auf der Gliederung loslassen nimmt ihn dorthin. Strg+Z nimmt zurück.' + outlineHelp
-      : 'Hier seht ihr die Mindmap der Gruppe.';
+      ? (view === 'karten' ? clusterHelp : branchHelp) + viewHelp + outlineHelp
+      : '## Mindmap der Gruppe\nHier seht ihr die Mindmap der Gruppe.' + viewHelp;
   const info = isTopic ? { key: 'mindmap-topic', title: 'Themen-Mindmap', text: helpText, start: true } : { key: 'mindmap', title: 'Mindmap der Gruppe', text: helpText, start: true };
   // Gruppen, die noch nicht als Knoten (gleicher Titel) in der Mindmap stehen
   const linkedGroups = new Set(Object.values(map?.cards ?? {}).flatMap((c) => (c.group != null ? [c.group] : [])));
@@ -380,6 +416,41 @@ export default function MindmapPage() {
   const shownBg = bgPreview ?? map?.bg ?? null;
   const bgHook: BgHook | undefined = shownBg ? { bg: shownBg, src: bgSrc(project.id, shownBg.file), edit: bgEdit && canEdit } : undefined;
   const center = isTopic ? project.title : join?.scopes?.find((x) => x.scope === scope)?.title || project.title;
+  // Ansicht und Werkzeuge (früher oben rechts): als Drop-up hinter dem „+“ in der Leiste unten (Wunsch Jo, 7. Dezember 2026)
+  const dock = map ? (
+    <DockMore>
+
+              {teacher && (
+                <button className={`btn icon ${showNames ? 'on' : ''}`} onClick={() => setShowNames((v) => !v)} aria-pressed={showNames} title={showNames ? 'Namen ausblenden' : 'Mit Namen anzeigen: wer welchen Knoten angelegt hat'} aria-label="Mit Namen anzeigen">
+                  <Icon name="tag" size={15} />
+                </button>
+              )}
+              <NavButton nav={nav} />
+              {canEdit && (
+                <BgButton
+                  bg={shownBg}
+                  view={view}
+                  open={bgEdit}
+                  onOpen={setBgEdit}
+                  onFile={(f) => void chooseBg(f)}
+                  onUrl={(u) => void bgFromUrl(u)}
+                  onPaste={() => void bgFromClipboard()}
+                  onPreview={setBgPreview}
+                  onChange={(bg) => void send({ type: 'bg', bg }).then(() => setBgPreview(null))}
+                />
+              )}
+              {!isTopic && <DimButton dim={dim} onDim={setDim} />}
+              <span className="seg" role="group" aria-label="Ansicht">
+                <button className={`btn ${view === 'aeste' ? 'on' : ''}`} onClick={() => switchView('aeste')} aria-pressed={view === 'aeste'} title="Mindmap: Thema in der Mitte, Äste">
+                  <Icon name="map" size={14} /> <span className={s.long}>Mindmap</span>
+                </button>
+                <button className={`btn ${view === 'karten' ? 'on' : ''}`} onClick={() => switchView('karten')} aria-pressed={view === 'karten'} title="Cluster: Karten frei auf der Fläche">
+                  <Icon name="grid" size={14} /> <span className={s.long}>Cluster</span>
+                </button>
+              </span>
+            
+    </DockMore>
+  ) : null;
 
   // Themen-Mindmap: aus einer Idee eine Gruppe machen (Wunsch Jo), nur die Lehrkraft
   const toGroup =
@@ -514,40 +585,8 @@ export default function MindmapPage() {
               </button>
             </div>
           )}
-          {map && (
-            <div className={s.viewbar} data-ui onPointerDown={(e) => e.stopPropagation()}>
-              {teacher && (
-                <button className={`btn icon ${showNames ? 'on' : ''}`} onClick={() => setShowNames((v) => !v)} aria-pressed={showNames} title={showNames ? 'Namen ausblenden' : 'Mit Namen anzeigen: wer welchen Knoten angelegt hat'} aria-label="Mit Namen anzeigen">
-                  <Icon name="tag" size={15} />
-                </button>
-              )}
-              <NavButton nav={nav} />
-              {canEdit && (
-                <BgButton
-                  bg={shownBg}
-                  view={view}
-                  open={bgEdit}
-                  onOpen={setBgEdit}
-                  onFile={(f) => void chooseBg(f)}
-                  onUrl={(u) => void bgFromUrl(u)}
-                  onPaste={() => void bgFromClipboard()}
-                  onPreview={setBgPreview}
-                  onChange={(bg) => void send({ type: 'bg', bg }).then(() => setBgPreview(null))}
-                />
-              )}
-              {!isTopic && <DimButton dim={dim} onDim={setDim} />}
-              <span className="seg" role="group" aria-label="Ansicht">
-                <button className={`btn ${view === 'aeste' ? 'on' : ''}`} onClick={() => switchView('aeste')} aria-pressed={view === 'aeste'} title="Mindmap: Thema in der Mitte, Äste">
-                  <Icon name="map" size={14} /> <span className={s.long}>Mindmap</span>
-                </button>
-                <button className={`btn ${view === 'karten' ? 'on' : ''}`} onClick={() => switchView('karten')} aria-pressed={view === 'karten'} title="Cluster: Karten frei auf der Fläche">
-                  <Icon name="grid" size={14} /> <span className={s.long}>Cluster</span>
-                </button>
-              </span>
-            </div>
-          )}
-          {map && view === 'karten' && <MindMap key={scope} map={map} people={people} canEdit={canEdit} send={send} dim={isTopic ? 'none' : dim} onToGroup={toGroup} line={lineHook} groups={groupHook} bg={bgHook} nav={nav} byName={byName} />}
-          {map && view === 'aeste' && <BranchMap key={scope} map={map} topic={center} people={people} canEdit={canEdit} send={send} dim={isTopic ? 'none' : dim} onToGroup={toGroup} line={lineHook} groups={groupHook} bg={bgHook} nav={nav} byName={byName} />}
+          {map && view === 'karten' && <MindMap key={scope} map={map} people={people} canEdit={canEdit} send={send} dim={isTopic ? 'none' : dim} onToGroup={toGroup} line={lineHook} groups={groupHook} bg={bgHook} nav={nav} byName={byName} dock={dock} />}
+          {map && view === 'aeste' && <BranchMap key={scope} map={map} topic={center} people={people} canEdit={canEdit} send={send} dim={isTopic ? 'none' : dim} onToGroup={toGroup} line={lineHook} groups={groupHook} bg={bgHook} nav={nav} byName={byName} dock={dock} />}
             {map && lines && preview && map.cards[preview] && (
               <LinePreview
                 rows={previewRows(map, preview)}
@@ -705,6 +744,29 @@ function BgButton({
 }
 
 /** Navigation der Fläche (Wunsch Jo): dezent in einem Knopf, Zoom-Regler, Vergrößern, Verkleinern, Einpassen, 100 % */
+/** „+“ in der Leiste unten: öffnet Ansicht und Werkzeuge nach oben; bleibt offen, bis man es wieder schließt */
+function DockMore({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, [open]);
+  return (
+    <span className={s.more}>
+      <button className={`btn icon ${s.moreBtn} ${open ? 'on' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open} title={open ? 'Ansicht und Werkzeuge schließen' : 'Ansicht und Werkzeuge: Mindmap oder Cluster, Zoom, Hintergrundbild, Hervorheben'} aria-label="Ansicht und Werkzeuge">
+        <Icon name={open ? 'close' : 'plus'} size={15} />
+      </button>
+      {open && (
+        <span className={s.moreMenu} role="toolbar" aria-label="Ansicht und Werkzeuge">
+          {children}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function NavButton({ nav }: { nav: React.MutableRefObject<MapNav | null> }) {
   const [open, setOpen] = useState(false);
   const [, tick] = useState(0);

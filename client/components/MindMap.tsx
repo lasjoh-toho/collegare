@@ -122,6 +122,7 @@ export function MindMap({
   bg,
   nav,
   byName,
+  dock: dockSlot,
 }: {
   map: MapData;
   people: Person[];
@@ -140,6 +141,8 @@ export function MindMap({
   nav?: React.MutableRefObject<MapNav | null>;
   /** Lehrkraft „Mit Namen“: Name der Person, die den Knoten angelegt hat */
   byName?: (uid: number) => string;
+  /** Ansicht und Werkzeuge (Drop-up „+“ der Seite), steht in der Leiste unten */
+  dock?: React.ReactNode;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [cam, setCam] = useState<Cam>({ x: 40, y: 40, k: 1 });
@@ -1032,7 +1035,7 @@ export function MindMap({
         {shown.roots.map((r) => renderCard(r))}
       </div>
 
-      <div className={m.tools} data-ui>
+      <div className={m.tools} data-ui data-up onPointerDown={(e) => e.stopPropagation()}>
         {canEdit && (
           <>
             <button className="btn" onClick={() => addCenter('card')} title="Neue Karte (N)">
@@ -1047,6 +1050,7 @@ export function MindMap({
         <button className={`btn ${hideAll ? 'on' : ''}`} aria-pressed={hideAll} onClick={toggleHideAll} title={hideAll ? 'Texte wieder zeigen' : 'Texte aller Karten ausblenden'}>
           <Icon name="textOff" size={13} /> <span className={m.long}>Text {hideAll ? 'zeigen' : 'aus'}</span>
         </button>
+        {dockSlot}
       </div>
 
       {selBar && (

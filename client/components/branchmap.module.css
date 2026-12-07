@@ -36,7 +36,7 @@
 
 /* lockere Idee: Text unterbricht den dünnen grauen Ast (wie „no shape“) */
 .idea .text { color: var(--ui-muted); }
-.adders { position: absolute; left: 12px; top: 12px; display: flex; gap: 6px; }
+.adders { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 12px; background: var(--ui-panel); border: 1px solid var(--ui-border); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); max-width: calc(100% - 140px); flex-wrap: wrap; justify-content: center; }
 .bend { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ui-muted); }
 .bend input { width: 90px; }
 .hit { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }
@@ -55,7 +55,7 @@
 .target.on { border-style: solid; background: color-mix(in srgb, var(--c) 25%, transparent); opacity: 1; }
 .forked { background: var(--c); }
 .auto { background: var(--ui-panel); color: var(--ui-text); font-size: 11px; font-weight: 700; line-height: 1; display: inline-grid; place-items: center; }
-@media (max-width: 700px) { .bar { bottom: 62px; } }
+@media (max-width: 700px) { .bar, .adders { bottom: 62px; } .side { width: min(250px, 70vw); bottom: 120px; } }
 .picked { outline: 3px solid color-mix(in srgb, var(--c) 45%, transparent); outline-offset: 2px; }
 .dim { filter: grayscale(1); opacity: 0.38; }
 .dimLine { filter: grayscale(1); opacity: 0.3; }
@@ -82,3 +82,21 @@
 
 /* Knoten, der für eine Gruppe steht (Themen-Mindmap) */
 .groupMark { display: inline-flex; vertical-align: -1px; margin-right: 4px; opacity: 0.7; }
+
+/* Einstellungen des gewählten Knotens: senkrechtes Menü rechts (Wunsch Jo, 7. Dezember 2026) */
+.side { position: absolute; right: 12px; top: 12px; bottom: 76px; z-index: 8; width: 250px; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 10px 12px 12px; border-radius: 12px; background: var(--ui-panel); border: 1px solid var(--ui-border); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); cursor: default; height: fit-content; max-height: calc(100% - 90px); }
+.sideHead { display: flex; align-items: center; gap: 6px; }
+.sideHead .barTitle { flex: 1; max-width: none; font-size: 15px; }
+.sec { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--ui-border); }
+.sec h4 { margin: 0; font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ui-muted); }
+.sec select { font: inherit; font-size: 13px; padding: 5px 6px; border-radius: 8px; border: 1px solid var(--ui-border); background: var(--ui-panel); color: var(--ui-text); width: 100%; }
+.sec > :global(.btn) { justify-content: flex-start; }
+.field { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 8px; font-size: 13px; color: var(--ui-muted); }
+.field input[type='range'] { width: 100%; }
+.row { display: flex; flex-wrap: wrap; gap: 4px; }
+.colors { flex-wrap: wrap; }
+.swatchOn { box-shadow: 0 0 0 2px var(--ui-text); }
+.del { justify-content: flex-start; color: var(--danger, #c0392b); border-top: 1px solid var(--ui-border); border-radius: 0 0 8px 8px; padding-top: 8px; }
+.fsRow { display: flex; align-items: center; gap: 6px; }
+.fsRow input { flex: 1; min-width: 0; }
+.fsVal { min-width: 40px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }

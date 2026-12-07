@@ -224,7 +224,16 @@ export default function Folien() {
           />
         ) : undefined
       }
-      info={{ key: 'folien', title: 'Folien', text: 'Eure Präsentation, bedient wie PowerPoint: Oben stehen Datei, Start, Einfügen und die anderen Registerkarten, rechts der Formatbereich zur gewählten Registerkarte. Gespeichert wird von selbst. Unter „Datei“ lässt sich die Präsentation als PowerPoint, Bento-Datei oder JSON herunterladen. In der Mitte der Kopfzeile wählst und benennst du die Präsentation; das Auge dahinter schaltet sie für alle frei, das Schloss sperrt die Bearbeitung für alle anderen, auch für deine Gruppe.' }}
+      info={{ key: 'folien', title: 'Folien', text: `## Wie PowerPoint
+Oben stehen [[Datei]], [[Start]], [[Einfügen]] und die anderen Registerkarten, rechts der Formatbereich zur gewählten Registerkarte. Gespeichert wird von selbst.
+
+## Herunterladen
+Unter [[Datei]] lässt sich die Präsentation als PowerPoint, Bento-Datei oder JSON herunterladen.
+
+## Freigeben und sperren
+In der Mitte der Kopfzeile wählst und benennst du die Präsentation.
+- [[icon:eye]] schaltet sie für alle frei.
+- [[icon:lock]] sperrt die Bearbeitung für alle anderen, auch für deine Gruppe.` }}
       phase="presentation"
       fill
       undo={

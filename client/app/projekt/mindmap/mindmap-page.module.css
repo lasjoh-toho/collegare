@@ -38,3 +38,8 @@
 .takeRow { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .takeSwatch { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: -2px; border: 1.5px solid var(--fg); }
 .takeBtns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+
+/* „+“ unten: Ansicht und Werkzeuge als Drop-up (Wunsch Jo, 7. Dezember 2026) */
+.more { position: relative; display: inline-flex; }
+.moreMenu { position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 12; display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: 10px; background: var(--bg-elev); box-shadow: var(--shadow); white-space: nowrap; }
+[data-up] .dimMenu { top: auto; bottom: calc(100% + 6px); }

@@ -62,7 +62,16 @@ export default function Gruppen() {
   const ph = phaseList(project.settings, project.mode === 'single').find((x) => x.key === 'groups')!;
 
   return (
-    <ProjectShell me={me} project={project} info={{ key: 'gruppen', title: 'Gruppen', text: teacher ? 'Jede Säule ist eine Gruppe. Gruppen lassen sich schon ohne Lernende vorbereiten, auch aus den Themen der Themen-Mindmap. Lernende trägst du oben mit „+ Lernende“ ein (eine Zeile je Person), oder sie kommen beim Start aus Moodle dazu.' : 'Jede Säule ist eine Gruppe. Je nach Einstellung teilt die Lehrkraft ein oder ihr wählt selbst eine Säule.' }} where="Gruppen" phase="groups" actions={teacher && <TeacherActions project={project} onChanged={load} />}>
+    <ProjectShell me={me} project={project} info={{ key: 'gruppen', title: 'Gruppen', text: teacher ? `## Gruppen-Board
+Jede Säule ist eine Gruppe. Gruppen lassen sich schon ohne Lernende vorbereiten, auch [[Aus der Themen-Mindmap …]].
+- [[+ Lernende]] trägt Lernende ein (eine Zeile je Person), oder sie kommen beim Start aus Moodle dazu.
+- Personen zwischen den Säulen ziehen; [[icon:gear]] an der Säule benennt oder färbt die Gruppe.
+
+## Verbindung zur Themen-Mindmap
+- Ein Knoten der Themen-Mindmap mit dem Namen einer Gruppe gehört fest zu ihr; umbenennen wirkt in beide Richtungen.
+- Wer sich in einem Unterast einer Gruppe einträgt, kommt in die Gruppe; der Unterast steht als Thema unter dem Namen.` : `## Gruppen
+Jede Säule ist eine Gruppe. Je nach Einstellung teilt die Lehrkraft ein oder ihr wählt selbst eine Säule.
+- In der Themen-Mindmap: Wer sich in einem Unterast einer Gruppe als zuständig einträgt, kommt in diese Gruppe.` }} where="Gruppen" phase="groups" actions={teacher && <TeacherActions project={project} onChanged={load} />}>
       <div className={p.main}>
         {!teacher && <p className={p.brief}>{ph.help}</p>}
         <GroupBoard projectId={project.id} board={project.board} settings={project.settings} role={project.role} meId={me.id} onError={show} />

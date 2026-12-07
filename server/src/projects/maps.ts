@@ -380,12 +380,13 @@ export class MapStore {
    * Themen-Mindmap in eine noch leere Mindmap übernehmen (Gruppe beginnt mit dem, was die Klasse gesammelt hat).
    * Zuständigkeiten und Gliederung werden nicht mitgenommen.
    */
-  seed(projectId: number, scope: string, source: MindMap): Promise<{ map: MindMap; version: number }> {
+  /** keepOwners: Zuständige bleiben (Start mit dem Gruppenknoten: wer sich im Unterast eingetragen hat, gehört zur Gruppe) */
+  seed(projectId: number, scope: string, source: MindMap, keepOwners = false): Promise<{ map: MindMap; version: number }> {
     return this.queue(projectId, scope, async () => {
       const { map, version } = await this.get(projectId, scope);
       if (Object.keys(map.cards).length) throw new MapError('Diese Mindmap ist nicht mehr leer.');
       const copy: MindMap = JSON.parse(JSON.stringify(source));
-      for (const c of Object.values(copy.cards)) c.owner = null;
+      if (!keepOwners) for (const c of Object.values(copy.cards)) c.owner = null;
       copy.outline = null;
       copy.lines = emptyLines();
       for (const c of Object.values(copy.cards)) {
