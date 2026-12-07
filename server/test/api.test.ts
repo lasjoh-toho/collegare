@@ -213,6 +213,25 @@ describe('Anmeldung', () => {
     expect(bl.status).toBe(200);
     expect((await call('GET', `/api/projects/${project}/materials/${bl.json.id}`, anna)).json).toMatchObject({ page: { kind: 'blatt', title: 'Neues Arbeitsblatt', body: doc } });
     expect((await call('POST', `/api/projects/${project}/materials/page`, t, { kind: 'pdf', body: doc })).status).toBe(400);
+    // Übung (Art „uebung“, cg-uebung/1): angelegt und gelesen wie eine Lernseite
+    const ue = JSON.stringify({ format: 'cg-uebung/1', intro: '', tasks: [{ id: 't1', type: 'cloze', prompt: 'Ergänze.', text: 'Rom ist die Hauptstadt von [Italien].' }] });
+    const ub = await call('POST', `/api/projects/${project}/materials/page`, t, { kind: 'uebung', title: '', body: ue });
+    expect(ub.status).toBe(200);
+    expect((await call('GET', `/api/projects/${project}/materials/${ub.json.id}`, anna)).json).toMatchObject({ page: { kind: 'uebung', title: 'Neue Übung', body: ue } });
+    // Ton: hochladen als WAV, im Audioeditor ersetzen (aus MP3 wird WAV), Lernende dürfen nicht ersetzen
+    const mp3 = await fetch(`${base}/api/projects/${project}/materials/file?name=hoer.mp3&title=Hörtext`, { method: 'POST', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/octet-stream' }, body: Buffer.from('ID3 Ton') });
+    const aid = ((await mp3.json()) as J).id as number;
+    const wav = Buffer.from('RIFF....WAVEfmt neu');
+    const put = (tok: string, name: string) => fetch(`${base}/api/projects/${project}/materials/${aid}/datei?name=${name}`, { method: 'PUT', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/octet-stream' }, body: wav });
+    expect((await put(anna, 'x.wav')).status).toBe(403);
+    expect((await put(t, 'x.html')).status).toBe(400);
+    expect((await put(t, 'Hörtext.wav')).status).toBe(200);
+    const got = await fetch(`${base}/api/projects/${project}/materials/${aid}/datei`, { headers: { authorization: 'Bearer ' + anna } });
+    expect(got.headers.get('content-type')).toBe('audio/wav');
+    expect(Buffer.from(await got.arrayBuffer()).toString()).toBe('RIFF....WAVEfmt neu');
+    expect((await call('GET', `/api/projects/${project}/materials`, t)).json.materials.find((m: J) => m.id === aid)).toMatchObject({ kind: 'file', title: 'Hörtext', fileName: 'Hörtext.wav', mime: 'audio/wav' });
+    // eine Lernseite ist keine Datei
+    expect((await fetch(`${base}/api/projects/${project}/materials/${pg.json.id}/datei?name=a.wav`, { method: 'PUT', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/octet-stream' }, body: wav })).status).toBe(404);
     // ohne Anmeldung nichts
     expect((await fetch(`${base}/api/projects/${project}/materials/${fid}/datei`)).status).toBe(401);
   });

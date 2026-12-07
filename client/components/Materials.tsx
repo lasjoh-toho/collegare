@@ -10,6 +10,7 @@ import { API_URL, ApiError, BASE_PATH, get, href, patch, post } from '@/lib/api'
 import m from '@/app/projekt/material/material.module.css';
 import { Icon } from './Icon';
 import { blankDoc } from '@/lib/blatt';
+import { blankUebung } from '@/lib/uebung';
 
 export interface Audience {
   groups: number[];
@@ -18,7 +19,7 @@ export interface Audience {
 
 export interface Material {
   id: number;
-  kind: 'link' | 'video' | 'file' | 'page' | 'blatt';
+  kind: 'link' | 'video' | 'file' | 'page' | 'blatt' | 'uebung';
   title: string;
   url: string | null;
   note: string;
@@ -57,7 +58,23 @@ export function embedUrl(url: string): string | null {
 export const fileUrl = (projectId: number, id: number, download = false) => `${API_URL}${BASE_PATH}/api/projects/${projectId}/materials/${id}/datei${download ? '?laden=1' : ''}`;
 export const mb = (n: number | null) => (n === null ? '' : n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 export const kindLabel = (x: Material) =>
-  x.kind === 'page' ? 'Lernseite' : x.kind === 'blatt' ? 'Arbeitsblatt' : x.kind === 'link' ? 'Webseite' : x.kind === 'video' ? 'Video' : x.mime === 'application/pdf' ? 'PDF' : (x.mime ?? '').startsWith('image/') ? 'Bild' : 'Dokument';
+  x.kind === 'page'
+    ? 'Lernseite'
+    : x.kind === 'blatt'
+      ? 'Arbeitsblatt'
+      : x.kind === 'uebung'
+        ? 'Übung'
+        : x.kind === 'link'
+          ? 'Webseite'
+          : x.kind === 'video'
+            ? 'Video'
+            : x.mime === 'application/pdf'
+              ? 'PDF'
+              : (x.mime ?? '').startsWith('image/')
+                ? 'Bild'
+                : (x.mime ?? '').startsWith('audio/')
+                  ? 'Ton'
+                  : 'Dokument';
 
 /** Kurztext, für wen ein Material freigegeben ist */
 export function audienceText(a: Audience | null, t: Pick<Target, 'groups' | 'members'> | null): string {
@@ -81,6 +98,7 @@ export function MaterialBody({ projectId, x, open }: { projectId: number; x: Mat
       )}
       {shown && x.kind === 'video' && x.fileName && <video className={m.media} src={fileUrl(projectId, x.id)} controls preload="metadata" />}
       {shown && (x.mime ?? '').startsWith('image/') && <img className={m.media} src={fileUrl(projectId, x.id)} alt={x.title} />}
+      {(x.mime ?? '').startsWith('audio/') && <audio className={m.media} src={fileUrl(projectId, x.id)} controls preload="none" />}
       {shown && x.mime === 'application/pdf' && <iframe className={m.pdf} src={fileUrl(projectId, x.id)} title={x.title} />}
     </>
   );
@@ -107,6 +125,23 @@ export function OpenButtons({ projectId, x, canEdit, open, onToggle }: { project
       {x.kind === 'blatt' && (
         <a className="btn primary" href={href(`/projekt/material/blatt/?id=${projectId}&m=${x.id}`)}>
           {canEdit ? 'Bearbeiten' : 'Ansehen'}
+        </a>
+      )}
+      {x.kind === 'uebung' && (
+        <>
+          <a className="btn primary" href={href(`/projekt/material/uebung/?id=${projectId}&m=${x.id}${canEdit ? '&ausprobieren=1' : ''}`)}>
+            {canEdit ? 'Ausprobieren' : 'Üben'}
+          </a>
+          {canEdit && (
+            <a className="btn" href={href(`/projekt/material/uebung/?id=${projectId}&m=${x.id}`)}>
+              Bearbeiten
+            </a>
+          )}
+        </>
+      )}
+      {canEdit && (x.mime ?? '').startsWith('audio/') && (
+        <a className="btn" href={href(`/projekt/material/audio/?id=${projectId}&m=${x.id}`)}>
+          Bearbeiten
         </a>
       )}
       {x.kind === 'link' && x.url && (
@@ -329,9 +364,11 @@ export function CopyDialog(props: { werkstatt: number; item?: Material; library?
 /** Ziele (eigene Projekte mit Gruppen und Lernenden) für die Auswahl */
 export const loadTargets = () => get<{ projects: Target[] }>('/api/werkstatt/ziele').then((r) => r.projects);
 
-/** Formular zum Anlegen: Lernseite, Webseite, Video, Datei */
-export function AddForm({ projectId, maxMb, onAdded, onError, library = false, initial = 'page' }: { projectId: number; maxMb: number; onAdded: () => void; onError: (e: unknown) => void; library?: boolean; initial?: 'page' | 'blatt' }) {
-  const [kind, setKind] = useState<'page' | 'blatt' | 'link' | 'video' | 'file'>(initial);
+export type AddKind = 'page' | 'blatt' | 'uebung' | 'audio' | 'link' | 'video' | 'file';
+
+/** Formular zum Anlegen: Lernseite, Arbeitsblatt, Übung, Ton, Webseite, Video, Datei */
+export function AddForm({ projectId, maxMb, onAdded, onError, library = false, initial = 'page' }: { projectId: number; maxMb: number; onAdded: () => void; onError: (e: unknown) => void; library?: boolean; initial?: AddKind }) {
+  const [kind, setKind] = useState<AddKind>(initial);
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
@@ -347,6 +384,15 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
       if (kind === 'blatt') {
         const r = await post<{ id: number }>(`/api/projects/${projectId}/materials/page`, { kind: 'blatt', title, note, visible, body: JSON.stringify(blankDoc(title.trim())) });
         location.href = href(`/projekt/material/blatt/?id=${projectId}&m=${r.id}`);
+        return;
+      }
+      if (kind === 'uebung') {
+        const r = await post<{ id: number }>(`/api/projects/${projectId}/materials/page`, { kind: 'uebung', title: title.trim() || 'Übung', note, visible, body: JSON.stringify(blankUebung()) });
+        location.href = href(`/projekt/material/uebung/?id=${projectId}&m=${r.id}`);
+        return;
+      }
+      if (kind === 'audio') {
+        location.href = href(`/projekt/material/audio/?id=${projectId}${title.trim() ? `&titel=${encodeURIComponent(title.trim())}` : ''}`);
         return;
       }
       if (kind === 'page') {
@@ -378,7 +424,7 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
     }
   }
 
-  const ready = kind === 'page' || kind === 'blatt' ? true : kind === 'file' ? !!file : kind === 'video' ? !!file || url.trim().startsWith('http') : url.trim().startsWith('http');
+  const ready = kind === 'page' || kind === 'blatt' || kind === 'uebung' || kind === 'audio' ? true : kind === 'file' ? !!file : kind === 'video' ? !!file || url.trim().startsWith('http') : url.trim().startsWith('http');
   return (
     <section className={`panel ${m.add}`}>
       <div className="seg" role="group" aria-label="Art">
@@ -386,6 +432,8 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
           [
             ['page', 'Lernseite schreiben'],
             ['blatt', 'Arbeitsblatt oder Klassenarbeit'],
+            ['uebung', 'Übung'],
+            ['audio', 'Ton aufnehmen'],
             ['link', 'Webseite verlinken'],
             ['video', 'Video'],
             ['file', 'PDF oder Dokument'],
@@ -407,6 +455,16 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
             Zum Ausdrucken: Material mit Zeilenzählung, Bilder, Aufgaben, Schreiblinien oder Karos, auf Wunsch als Broschüre und mit persönlichem QR-Code aus Autogra.fi.
           </p>
         )}
+        {kind === 'uebung' && (
+          <p className={`muted ${m.span}`}>
+            Zum Üben mit sofortiger Rückmeldung: Auswahl, Paare zuordnen, Gruppen zuordnen, Reihenfolge, Lückentext und Bild markieren, mit Bildern und Tönen. Am Handy und mit der Tastatur bedienbar.
+          </p>
+        )}
+        {kind === 'audio' && (
+          <p className={`muted ${m.span}`}>
+            Im Audioeditor aufnehmen oder Sounds importieren, auf mehreren Spuren schneiden und mischen, z. B. für Hörtexte, Aussprache oder Anweisungen. Gespeichert wird der Ton als Material.
+          </p>
+        )}
         {kind === 'file' && (
           <p className={`${m.hint} ${m.span}`}>
             Überleg dir, auf welchen Geräten die Lernenden das Material ansehen werden. PDFs und Word-Dateien sind am Handy oft mühsam zu lesen; eine Lernseite passt sich
@@ -424,14 +482,14 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
             <label>{kind === 'video' ? `oder Videodatei (MP4, WebM, bis ${maxMb} MB)` : `Datei (PDF, DOCX, ODT, PPTX, Bild …, bis ${maxMb} MB)`}</label>
             <input
               type="file"
-              accept={kind === 'video' ? 'video/mp4,video/webm' : '.pdf,.docx,.odt,.pptx,.odp,.xlsx,.txt,.md,.png,.jpg,.jpeg,.webp,.mp3,.m4a'}
+              accept={kind === 'video' ? 'video/mp4,video/webm' : '.pdf,.docx,.odt,.pptx,.odp,.xlsx,.txt,.md,.png,.jpg,.jpeg,.webp,.mp3,.m4a,.wav,.ogg'}
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             />
           </div>
         )}
         <div className="field">
           <label>Titel (optional)</label>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === 'blatt' ? 'z. B. Klausur S 4: Wirtschaft im NS' : kind === 'page' ? 'z. B. Die Inflation 1923' : kind === 'link' ? 'z. B. Lexikonartikel' : 'z. B. Einführungsvideo'} />
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === 'blatt' ? 'z. B. Klausur S 4: Wirtschaft im NS' : kind === 'uebung' ? 'z. B. Vokabeln Unit 3' : kind === 'page' ? 'z. B. Die Inflation 1923' : kind === 'link' ? 'z. B. Lexikonartikel' : 'z. B. Einführungsvideo'} />
         </div>
         <div className="field">
           <label>Hinweis für die Lernenden (optional)</label>
@@ -446,7 +504,7 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
         )}
         <span className="grow" />
         <button className="btn primary" disabled={!ready || busy} onClick={add}>
-          {busy ? 'Lädt …' : kind === 'page' ? 'Seite anlegen' : kind === 'blatt' ? 'Blatt anlegen' : library ? 'Anlegen' : visible ? 'Veröffentlichen' : 'Anlegen (noch unsichtbar)'}
+          {busy ? 'Lädt …' : kind === 'page' ? 'Seite anlegen' : kind === 'blatt' ? 'Blatt anlegen' : kind === 'uebung' ? 'Übung anlegen' : kind === 'audio' ? 'Audioeditor öffnen' : library ? 'Anlegen' : visible ? 'Veröffentlichen' : 'Anlegen (noch unsichtbar)'}
         </button>
       </div>
     </section>

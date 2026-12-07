@@ -29,11 +29,13 @@ export const MATERIAL_TYPES: Record<string, string> = {
   webm: 'video/webm',
   mp3: 'audio/mpeg',
   m4a: 'audio/mp4',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
 };
 
 export interface MaterialView {
   id: number;
-  kind: 'link' | 'video' | 'file' | 'page' | 'blatt';
+  kind: 'link' | 'video' | 'file' | 'page' | 'blatt' | 'uebung';
   title: string;
   url: string | null;
   note: string;
@@ -188,16 +190,16 @@ export class Materials {
    * Lernseite anlegen (Text als Markdown mit Randnotizen; Bilder als data:-Adressen eingebettet) oder Arbeitsblatt
    * bzw. Klassenarbeit (Art „blatt“, Jo 22. November 2026: JSON „ag-blatt/1“, gesetzt und gedruckt im Browser).
    */
-  async addPage(projectId: number, by: number, title: string, body: string, note = '', kind: 'page' | 'blatt' = 'page'): Promise<number> {
+  async addPage(projectId: number, by: number, title: string, body: string, note = '', kind: 'page' | 'blatt' | 'uebung' = 'page'): Promise<number> {
     const res = await this.db
       .insertInto('materials')
-      .values({ project_id: projectId, kind, title: title.trim().slice(0, 200) || (kind === 'blatt' ? 'Neues Arbeitsblatt' : 'Neue Seite'), url: null, body, note, file_name: null, mime: null, size: body.length, data: null, position: await this.nextPosition(projectId), created_by: by, created_at: this.now() })
+      .values({ project_id: projectId, kind, title: title.trim().slice(0, 200) || (kind === 'blatt' ? 'Neues Arbeitsblatt' : kind === 'uebung' ? 'Neue Übung' : 'Neue Seite'), url: null, body, note, file_name: null, mime: null, size: body.length, data: null, position: await this.nextPosition(projectId), created_by: by, created_at: this.now() })
       .executeTakeFirstOrThrow();
     return Number(res.insertId);
   }
 
   async page(projectId: number, id: number): Promise<(MaterialView & { body: string }) | null> {
-    const r = await this.db.selectFrom('materials').selectAll().where('id', '=', id).where('project_id', '=', projectId).where('kind', 'in', ['page', 'blatt']).executeTakeFirst();
+    const r = await this.db.selectFrom('materials').selectAll().where('id', '=', id).where('project_id', '=', projectId).where('kind', 'in', ['page', 'blatt', 'uebung']).executeTakeFirst();
     if (!r) return null;
     return { ...view(r as unknown as Row), body: r.body ?? '' };
   }
@@ -226,6 +228,22 @@ export class Materials {
 
   async remove(projectId: number, id: number) {
     await this.db.deleteFrom('materials').where('id', '=', id).where('project_id', '=', projectId).execute();
+  }
+
+  /**
+   * Datei ersetzen (Audioeditor, 7. Dezember 2026): neuer Inhalt unter neuem Namen, z. B. aus einer MP3 wird nach dem
+   * Schneiden eine WAV. Art und Freigabe bleiben.
+   */
+  async replaceFile(projectId: number, id: number, fileName: string, data: Buffer, maxMb: number) {
+    const ext = (fileName.split('.').pop() ?? '').toLowerCase();
+    const mime = MATERIAL_TYPES[ext];
+    if (!mime) throw new MaterialError(`Dateiart .${ext} ist nicht vorgesehen`);
+    if (!data.length) throw new MaterialError('Die Datei ist leer');
+    if (data.length > maxMb * 1024 * 1024) throw new MaterialError(`Die Datei ist größer als ${maxMb} MB (Projekt-Einstellung).`, 413);
+    const r = await this.db.selectFrom('materials').select(['kind', 'mime']).where('id', '=', id).where('project_id', '=', projectId).executeTakeFirst();
+    if (!r || r.kind !== 'file' || !r.mime) throw new MaterialError('Datei nicht gefunden', 404);
+    const name = fileName.replace(/[\\/\0]/g, '_').slice(0, 255);
+    await this.db.updateTable('materials').set({ file_name: name, mime, size: data.length, data }).where('id', '=', id).where('project_id', '=', projectId).execute();
   }
 
   async file(id: number): Promise<{ projectId: number; name: string; mime: string; data: Buffer; visible: boolean; audience: Audience | null } | null> {

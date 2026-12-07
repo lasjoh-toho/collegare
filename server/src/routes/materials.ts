@@ -104,7 +104,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
   });
 
   // Lernseite: bis 4 MB Text (eingebettete Bilder als data:-Adressen eingeschlossen)
-  const PageBody = z.object({ kind: z.enum(['page', 'blatt']).default('page'), visible: z.boolean().default(true), title: z.string().max(200).default(''), body: z.string().max(4_000_000).default(''), note: z.string().max(5000).default('') });
+  const PageBody = z.object({ kind: z.enum(['page', 'blatt', 'uebung']).default('page'), visible: z.boolean().default(true), title: z.string().max(200).default(''), body: z.string().max(4_000_000).default(''), note: z.string().max(5000).default('') });
   app.post<{ Params: { id: string } }>('/api/projects/:id/materials/page', async (req, reply) => {
     const a = await member(req, reply, 'teacher');
     if (!a) return;
@@ -150,6 +150,21 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
       if (req.query.sichtbar === '0') await s.materials.update(a.projectId, id, { visible: false });
       await s.audit.append({ actorId: a.userId, action: 'material.added', projectId: a.projectId, data: { id, kind: 'file', size: req.body.length } });
       return { id };
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+
+  // Datei ersetzen (Audioeditor): gleiche Grenze wie beim Hochladen
+  app.put<{ Params: { id: string; mid: string }; Querystring: { name?: string } }>('/api/projects/:id/materials/:mid/datei', { bodyLimit: 200 * 1024 * 1024 }, async (req, reply) => {
+    const a = await member(req, reply, 'teacher');
+    if (!a) return;
+    if (!Buffer.isBuffer(req.body)) return reply.code(400).send({ error: 'Datei fehlt' });
+    const p = await s.projects.get(a.projectId);
+    try {
+      await s.materials.replaceFile(a.projectId, Number(req.params.mid), req.query.name ?? 'ton.wav', req.body, p!.settings.maxFileMb);
+      await s.audit.append({ actorId: a.userId, action: 'material.replaced', projectId: a.projectId, data: { id: Number(req.params.mid), size: req.body.length } });
+      return { ok: true };
     } catch (e) {
       return fail(reply, e);
     }

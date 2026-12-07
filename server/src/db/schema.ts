@@ -271,7 +271,7 @@ export interface GroupGradingsTable {
 export interface MaterialsTable {
   id: Generated<number>;
   project_id: number;
-  kind: 'link' | 'video' | 'file' | 'page' | 'blatt';
+  kind: 'link' | 'video' | 'file' | 'page' | 'blatt' | 'uebung';
   title: string;
   url: string | null;
   /** Lernseite: Markdown mit Randnotizen (^[…], ^^[…]); Arbeitsblatt: JSON im Format „ag-blatt/1“ */

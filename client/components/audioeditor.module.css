@@ -1,0 +1,34 @@
+/* Audioeditor: Menüband oben, darunter die Spuren (links Kopf mit Name, stumm, solo, Lautstärke; rechts Wellenform) */
+.editor { display: flex; flex-direction: column; min-height: 0; flex: 1; --audio-color: #6b3fa0; }
+.body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; overflow: auto; }
+.mixer { position: relative; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-elev); overflow: hidden; min-height: 150px; --fgw: var(--fg-muted); --grid: color-mix(in srgb, var(--fg) 18%, transparent); }
+.rulerRow { display: flex; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--fg) 3%, var(--bg-elev)); }
+.headSpace { flex: none; font-size: 11px; color: var(--fg-faint); padding: 4px 8px; border-right: 1px solid var(--line); box-sizing: border-box; }
+.ruler { display: block; cursor: pointer; --fgw: var(--fg-muted); }
+.lane { display: flex; border-bottom: 1px solid var(--line); }
+.lane:last-of-type { border-bottom: 0; }
+.laneOn { background: color-mix(in srgb, var(--lane) 6%, transparent); }
+.laneOn .head { box-shadow: inset 4px 0 0 var(--lane); }
+.head { flex: none; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 8px 6px 10px; border-right: 1px solid var(--line); cursor: default; }
+.name { width: 100%; box-sizing: border-box; font: inherit; font-size: 12.5px; font-weight: 600; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--fg); padding: 2px 4px; }
+.name:hover, .name:focus { border-color: var(--line); background: var(--bg-elev); }
+.headRow { display: flex; align-items: center; gap: 4px; }
+.ms { flex: none; width: 22px; height: 20px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-elev); color: var(--fg-muted); font-size: 11px; font-weight: 700; cursor: pointer; padding: 0; }
+.msOn { background: #d92d20; border-color: #d92d20; color: #fff; }
+.soloOn { background: #eab308; border-color: #eab308; color: #000; }
+.vol { flex: 1; min-width: 0; accent-color: var(--lane); }
+.wave { display: block; cursor: text; outline: none; touch-action: none; --fgw: var(--fg-muted); }
+.wave:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.empty { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 34px 12px; }
+.empty :global(.btn) { gap: 6px; }
+.recBar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: color-mix(in srgb, #d92d20 10%, var(--bg-elev)); font-size: 13px; border-top: 1px solid var(--line); }
+.dot { width: 11px; height: 11px; border-radius: 50%; background: #d92d20; animation: blink 1s infinite; }
+@keyframes blink { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+.meter { flex: 1; max-width: 260px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 10%, transparent); overflow: hidden; }
+.meter span { display: block; height: 100%; background: linear-gradient(90deg, #15803d, #eab308 70%, #d92d20); transition: width 0.08s; }
+.recOn { color: #d92d20 !important; }
+.scroll { display: block; }
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 12.5px; color: var(--fg-muted); }
+.status strong { color: var(--fg); }
+.compact .body { padding: 10px; }

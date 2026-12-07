@@ -1,0 +1,23 @@
+/* Menüband für die kleineren eigenen Editoren (Übung, Audio): wie beim Arbeitsblatt, Streifen in der Farbe des Editors (--rb) */
+.ribbon { flex: none; border-bottom: 1px solid var(--line); background: linear-gradient(to bottom, color-mix(in srgb, var(--rb, #2b579a) 7%, var(--bg-elev)), var(--bg-elev)); border-top: 6px solid var(--rb, #2b579a); position: relative; z-index: 12; }
+.tabs { display: flex; align-items: flex-end; gap: 2px; padding: 4px 10px 0; }
+.tab { border: 0; background: none; padding: 5px 12px 6px; font: inherit; font-size: 13px; color: var(--fg-muted); border-radius: 7px 7px 0 0; cursor: pointer; }
+.tab:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.tabOn { color: var(--fg); background: var(--bg-elev); box-shadow: 0 -1px 0 var(--line), 1px 0 0 var(--line), -1px 0 0 var(--line); font-weight: 600; }
+.ctxWrap { position: relative; display: inline-flex; align-items: flex-end; margin-left: 26px; padding-left: 14px; }
+.ctxWrap::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 6px; border-left: 1px dashed color-mix(in srgb, var(--rb, #2b579a) 45%, transparent); }
+.tabCtx {
+  color: var(--rb, #2b579a); font-weight: 600; margin-bottom: 3px; border-radius: 8px; padding: 4px 14px 5px; background: color-mix(in srgb, var(--rb, #2b579a) 12%, var(--bg-elev));
+  border: 1px solid color-mix(in srgb, var(--rb, #2b579a) 40%, transparent); transform: translateY(-2px);
+}
+.tabCtx.tabOn { color: var(--fg); background: color-mix(in srgb, var(--rb, #2b579a) 45%, var(--bg-elev)); border-color: transparent; box-shadow: 0 1.5px 2px rgba(0, 0, 0, 0.22); }
+.groups { display: flex; flex-wrap: wrap; align-items: stretch; padding: 6px 8px 4px; background: var(--bg-elev); min-height: 64px; }
+.group { display: flex; flex-direction: column; justify-content: space-between; padding: 0 5px; border-right: 1px solid var(--line); }
+.group:last-child { border-right: 0; }
+.groupBody { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 34px; }
+.groupBody select, .groupBody input:not([type='checkbox']):not([type='radio']) { font-size: 12.5px; height: 28px; border: 1px solid var(--line); border-radius: 7px; padding: 0 6px; background: var(--bg-elev); color: var(--fg); }
+.groupBody :global(.btn) { height: 28px; padding: 0 8px; font-size: 12.5px; }
+.groupLabel { font-size: 10.5px; color: var(--fg-faint); text-align: center; padding-top: 3px; white-space: nowrap; }
+.big { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; height: auto !important; min-height: 50px; padding: 3px 7px !important; font-size: 11px !important; gap: 2px; min-width: 60px; line-height: 1.15; }
+.big svg { color: var(--rb, var(--fg)); }
+.check { display: flex; gap: 5px; align-items: center; font-size: 12.5px; padding: 0 4px; white-space: nowrap; }

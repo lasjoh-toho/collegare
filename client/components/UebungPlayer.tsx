@@ -1,0 +1,572 @@
+'use client';
+/**
+ * Lernansicht einer Übung (geschlossene Formate, Wunsch Jo, 7. Dezember 2026). Alles geht mit Tippen: erst ein
+ * Kärtchen wählen, dann den Platz; Ziehen mit der Maus ist nur eine Abkürzung (WCAG 2.2, 2.5.7). Tastatur: Tab
+ * und Enter oder Leertaste, bei „Bild markieren“ Pfeiltasten für das Fadenkreuz.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import * as U from '@/lib/uebung';
+import { Icon } from './Icon';
+import { UebungText as TufteInline } from './UebungText';
+import st from './uebung.module.css';
+
+/** Ton an einem Kärtchen oder an der Aufgabe: kleiner Knopf zum Abspielen */
+export function AudioChip({ src, label = 'Anhören' }: { src: string; label?: string }) {
+  const [on, setOn] = useState(false);
+  const el = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => () => el.current?.pause(), []);
+  function toggle(e: React.MouseEvent) {
+    e.stopPropagation();
+    e.preventDefault();
+    if (!el.current) {
+      el.current = new Audio(src);
+      el.current.onended = () => setOn(false);
+    }
+    if (on) {
+      el.current.pause();
+      el.current.currentTime = 0;
+      setOn(false);
+    } else {
+      void el.current.play();
+      setOn(true);
+    }
+  }
+  return (
+    <button type="button" className={`${st.audio} ${on ? st.audioOn : ''}`} onClick={toggle} aria-label={on ? 'Anhalten' : label} title={on ? 'Anhalten' : label}>
+      <Icon name={on ? 'stop' : 'louder'} size={15} />
+    </button>
+  );
+}
+
+/** Inhalt eines Kärtchens: Bild, Text, Ton */
+export function ItemView({ x }: { x: U.Media & { text: string } }) {
+  return (
+    <span className={st.itemInner}>
+      {x.img && <img src={x.img} alt={x.text || 'Bild'} className={st.itemImg} draggable={false} />}
+      {x.text && <span className={st.itemText}>{x.text}</span>}
+      {x.audio && <AudioChip src={x.audio} />}
+    </span>
+  );
+}
+
+const seedOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+export function UebungPlayer({ doc, round = 0 }: { doc: U.UebungDoc; round?: number }) {
+  const [r, setR] = useState(round);
+  const tasks = useMemo(() => {
+    const list = doc.tasks.filter((t) => !U.problem(t));
+    return doc.shuffleTasks ? U.shuffled(list, seedOf('t' + r), false) : list;
+  }, [doc, r]);
+  const [idx, setIdx] = useState(0);
+  const [results, setResults] = useState<Record<string, U.Verdict>>({});
+  const single = (doc.layout ?? 'single') === 'single';
+  useEffect(() => setIdx((i) => Math.min(i, Math.max(0, tasks.length - 1))), [tasks.length]);
+  const done = tasks.filter((t) => results[t.id]?.ok).length;
+  const checked = tasks.filter((t) => results[t.id]).length;
+  const finished = tasks.length > 0 && checked === tasks.length;
+
+  if (!tasks.length)
+    return (
+      <div className={st.player}>
+        <p className="muted">Diese Übung hat noch keine fertige Aufgabe.</p>
+      </div>
+    );
+  const restart = () => (setResults({}), setIdx(0), setR(r + 1));
+  const shown = single ? [tasks[idx]] : tasks;
+  return (
+    <div className={st.player}>
+      {doc.intro.trim() && (
+        <div className={st.intro}>
+          <TufteInline text={doc.intro} />
+        </div>
+      )}
+      {single && (
+        <nav className={st.dots} aria-label="Aufgaben">
+          {tasks.map((t, i) => (
+            <button
+              key={t.id}
+              className={`${st.dotBtn} ${i === idx ? st.dotOn : ''} ${results[t.id] ? (results[t.id].ok ? st.dotOk : st.dotBad) : ''}`}
+              onClick={() => setIdx(i)}
+              aria-current={i === idx ? 'step' : undefined}
+              aria-label={`Aufgabe ${i + 1}${results[t.id] ? (results[t.id].ok ? ', richtig' : ', noch nicht richtig') : ''}`}
+            >
+              {i + 1}
+            </button>
+          ))}
+          <span className="grow" />
+          <span className="muted">
+            {done} von {tasks.length} richtig
+          </span>
+        </nav>
+      )}
+      {shown.map((t) => (
+        <TaskPlay
+          key={`${t.id}-${r}`}
+          t={t}
+          n={tasks.indexOf(t) + 1}
+          seed={seedOf(t.id + r)}
+          allowSolution={doc.solution !== false}
+          onResult={(v) => setResults((x) => ({ ...x, [t.id]: v }))}
+          next={single && idx < tasks.length - 1 ? () => setIdx(idx + 1) : undefined}
+        />
+      ))}
+      {finished && (
+        <div className={`${st.summary} ${done === tasks.length ? st.summaryOk : ''}`} role="status">
+          <strong>{done === tasks.length ? 'Geschafft, alles richtig!' : `${done} von ${tasks.length} Aufgaben richtig.`}</strong>
+          <button className="btn" onClick={restart}>
+            Von vorn
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TaskPlay({ t: t0, n, seed, allowSolution, onResult, next }: { t: U.Task; n: number; seed: number; allowSolution: boolean; onResult: (v: U.Verdict) => void; next?: () => void }) {
+  const t = useMemo(() => U.usable(t0), [t0]);
+  const [a, setA] = useState<U.Answer>(() => U.emptyAnswer(t, seed));
+  const [v, setV] = useState<U.Verdict | null>(null);
+  const [shownSolution, setShownSolution] = useState(false);
+  const change = (x: U.Answer) => {
+    setA(x);
+    setV(null);
+  };
+  function doCheck() {
+    const r = U.check(t, a);
+    setV(r);
+    onResult(r);
+  }
+  function retry() {
+    if (!v) return;
+    setA(U.keepRight(t, a, v));
+    setV(null);
+    setShownSolution(false);
+  }
+  function showSolution() {
+    setA(U.solution(t));
+    setV(U.check(t, U.solution(t)));
+    setShownSolution(true);
+  }
+  const multi = t.type === 'choice' && U.isChoiceMulti(t);
+  return (
+    <section className={st.task} aria-labelledby={`tp-${t.id}`}>
+      <header className={st.taskHead}>
+        <span className={st.num}>{n}</span>
+        <div className={st.prompt} id={`tp-${t.id}`}>
+          {t.prompt.trim() ? <TufteInline text={t.prompt} /> : <span className="muted">{U.TASK_LABEL[t.type]}</span>}
+          {multi && <div className={st.sub}>Mehrere Antworten können richtig sein.</div>}
+        </div>
+      </header>
+      {(t.img || t.audio) && (
+        <div className={st.taskMedia}>
+          {t.img && <img src={t.img} alt="" className={st.promptImg} />}
+          {t.audio && <AudioChip src={t.audio} label="Aufgabe anhören" />}
+        </div>
+      )}
+      <div className={st.taskBody}>
+        {t.type === 'choice' && a.type === 'choice' && <Choice t={t} a={a} v={v} multi={multi} seed={seed} change={change} />}
+        {t.type === 'pairs' && a.type === 'pairs' && <Pairs t={t} a={a} v={v} seed={seed} change={change} />}
+        {t.type === 'groups' && a.type === 'groups' && <Groups t={t} a={a} v={v} seed={seed} change={change} />}
+        {t.type === 'order' && a.type === 'order' && <Order t={t} a={a} v={v} change={change} />}
+        {t.type === 'cloze' && a.type === 'cloze' && <Cloze t={t} a={a} v={v} seed={seed} change={change} />}
+        {t.type === 'hotspot' && a.type === 'hotspot' && <Hotspot t={t} a={a} v={v} change={change} />}
+      </div>
+      <footer className={st.taskFoot}>
+        {v && !shownSolution && (
+          <span className={`${st.verdict} ${v.ok ? st.ok : st.bad}`} role="status">
+            <Icon name={v.ok ? 'check' : 'close'} size={16} />
+            {v.ok ? t.ok?.trim() || 'Richtig!' : t.bad?.trim() || (v.max > 1 ? `${v.score} von ${v.max} richtig.` : 'Noch nicht richtig.')}
+          </span>
+        )}
+        {shownSolution && <span className={st.verdict}>So wäre es richtig.</span>}
+        <span className="grow" />
+        {v && !v.ok && !shownSolution && (
+          <button className="btn" onClick={retry}>
+            Nochmal
+          </button>
+        )}
+        {v && !v.ok && allowSolution && !shownSolution && (
+          <button className="btn" onClick={showSolution}>
+            Lösung zeigen
+          </button>
+        )}
+        {shownSolution && (
+          <button className="btn" onClick={() => (setA(U.emptyAnswer(t, seed + 1)), setV(null), setShownSolution(false))}>
+            Selbst versuchen
+          </button>
+        )}
+        {!v && (
+          <button className="btn primary" onClick={doCheck}>
+            Prüfen
+          </button>
+        )}
+        {v && next && (
+          <button className="btn primary" onClick={next}>
+            Weiter →
+          </button>
+        )}
+      </footer>
+    </section>
+  );
+}
+
+type P<T extends U.Answer['type']> = { t: U.Task; a: Extract<U.Answer, { type: T }>; v: U.Verdict | null; change: (a: U.Answer) => void };
+const markCls = (v: U.Verdict | null, id: string) => (!v || v.marks[id] === undefined ? '' : v.marks[id] ? st.right : st.wrong);
+
+function Choice({ t, a, v, multi, seed, change }: P<'choice'> & { multi: boolean; seed: number }) {
+  const opts = useMemo(() => (t.shuffle === false ? t.options! : U.shuffled(t.options!, seed, false)), [t, seed]);
+  return (
+    <div className={st.choices} role={multi ? 'group' : 'radiogroup'}>
+      {opts.map((o) => {
+        const on = a.picked.includes(o.id);
+        return (
+          <button
+            key={o.id}
+            role={multi ? 'checkbox' : 'radio'}
+            aria-checked={on}
+            className={`${st.card} ${st.choice} ${on ? st.picked : ''} ${markCls(v, o.id)}`}
+            onClick={() => change({ ...a, picked: multi ? (on ? a.picked.filter((x) => x !== o.id) : [...a.picked, o.id]) : [o.id] })}
+          >
+            <span className={multi ? st.box : st.radio} aria-hidden>
+              {on && <Icon name="check" size={13} />}
+            </span>
+            <ItemView x={o} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** gemeinsame Logik für „wählen, dann ablegen“ mit Ziehen als Abkürzung */
+function usePick() {
+  const [picked, setPicked] = useState<string | null>(null);
+  const drag = (id: string) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData('text/x-cg-item', id);
+      e.dataTransfer.effectAllowed = 'move';
+      setPicked(id);
+    },
+  });
+  const drop = (place: (id: string) => void) => ({
+    onDragOver: (e: React.DragEvent) => e.dataTransfer.types.includes('text/x-cg-item') && e.preventDefault(),
+    onDrop: (e: React.DragEvent) => {
+      const id = e.dataTransfer.getData('text/x-cg-item');
+      if (id) {
+        e.preventDefault();
+        place(id);
+        setPicked(null);
+      }
+    },
+  });
+  return { picked, setPicked, drag, drop };
+}
+
+function Card({ x, id, picked, setPicked, drag, cls = '' }: { x: U.Media & { text: string }; id: string; picked: string | null; setPicked: (id: string | null) => void; drag: (id: string) => object; cls?: string }) {
+  return (
+    <button type="button" className={`${st.card} ${picked === id ? st.cardPicked : ''} ${cls}`} aria-pressed={picked === id} onClick={() => setPicked(picked === id ? null : id)} {...drag(id)}>
+      <ItemView x={x} />
+    </button>
+  );
+}
+
+function Pool({ children, label, drop }: { children: React.ReactNode; label: string; drop: object }) {
+  return (
+    <div className={st.pool} aria-label={label} role="group" {...drop}>
+      {children}
+    </div>
+  );
+}
+
+function Pairs({ t, a, v, seed, change }: P<'pairs'> & { seed: number }) {
+  const { picked, setPicked, drag, drop } = usePick();
+  const pairs = t.pairs!;
+  const rights = useMemo(() => U.shuffled(pairs.map((p) => p.b), seed, false), [pairs, seed]);
+  const lefts = useMemo(() => (t.shuffle === false ? pairs.map((p) => p.a) : U.shuffled(pairs.map((p) => p.a), seed + 1, false)), [pairs, seed, t.shuffle]);
+  const placedAt = (leftId: string) => Object.keys(a.to).find((b) => a.to[b] === leftId);
+  const place = (bId: string, leftId: string | null) => {
+    const to = { ...a.to };
+    for (const k of Object.keys(to)) if (leftId && to[k] === leftId) delete to[k];
+    if (leftId) to[bId] = leftId;
+    else delete to[bId];
+    change({ ...a, to });
+  };
+  const free = rights.filter((b) => !a.to[b.id]);
+  return (
+    <div className={st.pairs}>
+      <div className={st.pairRows}>
+        {lefts.map((l) => {
+          const bId = placedAt(l.id);
+          const b = bId ? rights.find((x) => x.id === bId) : null;
+          return (
+            <div key={l.id} className={st.pairRow}>
+              <div className={`${st.card} ${st.fixed}`}>
+                <ItemView x={l} />
+              </div>
+              <span className={st.link} aria-hidden>
+                ↔
+              </span>
+              <div
+                className={`${st.slot} ${picked && picked !== bId ? st.slotReady : ''}`}
+                {...drop((id) => place(id, l.id))}
+                onClick={() => picked && picked !== bId && (place(picked, l.id), setPicked(null))}
+              >
+                {b ? (
+                  <Card x={b} id={b.id} picked={picked} setPicked={setPicked} drag={drag} cls={markCls(v, b.id)} />
+                ) : (
+                  <button type="button" className={st.slotBtn} disabled={!picked} onClick={(e) => (e.stopPropagation(), picked && (place(picked, l.id), setPicked(null)))}>
+                    {picked ? 'Hierher legen' : 'frei'}
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <Pool label="Kärtchen zum Zuordnen" drop={drop((id) => place(id, null))}>
+        {free.map((b) => (
+          <Card key={b.id} x={b} id={b.id} picked={picked} setPicked={setPicked} drag={drag} />
+        ))}
+        {picked && a.to[picked] && (
+          <button type="button" className={st.slotBtn} onClick={() => (place(picked, null), setPicked(null))}>
+            Zurücklegen
+          </button>
+        )}
+        {!free.length && !picked && <span className="muted">Alle Kärtchen liegen.</span>}
+      </Pool>
+    </div>
+  );
+}
+
+function Groups({ t, a, v, seed, change }: P<'groups'> & { seed: number }) {
+  const { picked, setPicked, drag, drop } = usePick();
+  const all = useMemo(() => U.shuffled(t.groups!.flatMap((g) => g.items), seed, false), [t, seed]);
+  const place = (id: string, gid: string | null) => {
+    const to = { ...a.to };
+    if (gid) to[id] = gid;
+    else delete to[id];
+    change({ ...a, to });
+  };
+  const free = all.filter((x) => !a.to[x.id]);
+  return (
+    <div className={st.groupsPlay}>
+      <Pool label="Kärtchen zum Sortieren" drop={drop((id) => place(id, null))}>
+        {free.map((x) => (
+          <Card key={x.id} x={x} id={x.id} picked={picked} setPicked={setPicked} drag={drag} />
+        ))}
+        {picked && a.to[picked] && (
+          <button type="button" className={st.slotBtn} onClick={() => (place(picked, null), setPicked(null))}>
+            Zurücklegen
+          </button>
+        )}
+        {!free.length && !picked && <span className="muted">Alle Kärtchen liegen.</span>}
+      </Pool>
+      <div className={st.groupCols}>
+        {t.groups!.map((g) => (
+          <div key={g.id} className={`${st.groupBox} ${picked ? st.slotReady : ''}`} {...drop((id) => place(id, g.id))} onClick={() => picked && (place(picked, g.id), setPicked(null))}>
+            <div className={st.groupTitle}>{g.title || 'Gruppe'}</div>
+            <div className={st.groupItems}>
+              {all
+                .filter((x) => a.to[x.id] === g.id)
+                .map((x) => (
+                  <span key={x.id} onClick={(e) => e.stopPropagation()}>
+                    <Card x={x} id={x.id} picked={picked} setPicked={setPicked} drag={drag} cls={markCls(v, x.id)} />
+                  </span>
+                ))}
+            </div>
+            <button type="button" className={st.slotBtn} disabled={!picked} onClick={(e) => (e.stopPropagation(), picked && (place(picked, g.id), setPicked(null)))}>
+              {picked ? `In „${g.title || 'Gruppe'}“ legen` : 'Kärtchen wählen, dann hier ablegen'}
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Order({ t, a, v, change }: P<'order'>) {
+  const { picked, setPicked, drag, drop } = usePick();
+  const items = new Map(t.items!.map((x) => [x.id, x]));
+  const move = (id: string, to: number) => {
+    const o = a.order.filter((x) => x !== id);
+    o.splice(Math.max(0, Math.min(o.length, to)), 0, id);
+    change({ ...a, order: o });
+  };
+  return (
+    <ol className={st.order}>
+      {a.order.map((id, i) => {
+        const x = items.get(id);
+        if (!x) return null;
+        return (
+          <li key={id} className={st.orderRow} {...drop((d) => move(d, i))}>
+            <span className={st.orderNum}>{i + 1}.</span>
+            <button
+              type="button"
+              className={`${st.card} ${st.grow} ${picked === id ? st.cardPicked : ''} ${markCls(v, id)}`}
+              aria-pressed={picked === id}
+              onClick={() => {
+                if (picked && picked !== id) {
+                  move(picked, i);
+                  setPicked(null);
+                } else setPicked(picked === id ? null : id);
+              }}
+              {...drag(id)}
+              aria-label={`${x.text || 'Kärtchen'}, Platz ${i + 1}. ${picked && picked !== id ? 'Gewähltes Kärtchen hierher setzen' : 'Wählen, dann auf einen anderen Platz tippen'}`}
+            >
+              <ItemView x={x} />
+            </button>
+            <button type="button" className="btn icon" onClick={() => move(id, i - 1)} disabled={i === 0} aria-label="Nach oben">
+              <Icon name="up" size={15} />
+            </button>
+            <button type="button" className="btn icon" onClick={() => move(id, i + 1)} disabled={i === a.order.length - 1} aria-label="Nach unten">
+              <Icon name="down" size={15} />
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Cloze({ t, a, v, seed, change }: P<'cloze'> & { seed: number }) {
+  const { parts, gaps } = useMemo(() => U.parseCloze(t.text ?? ''), [t.text]);
+  const mode = t.gapMode ?? 'type';
+  const { picked, setPicked, drag, drop } = usePick();
+  // Wortsammlung: Kärtchen mit fester Kennung, in der Antwort steht die Kennung
+  const bank = useMemo(() => U.shuffled(U.clozeBank(t.text ?? ''), seed, false), [t.text, seed]);
+  const usedBy = (wid: string) => a.values.findIndex((x) => x === U.BANK + wid);
+  const shownVal = (val: string) => U.clozeValue(t.text ?? '', val);
+  const set = (i: number, val: string) => {
+    const values = a.values.map((x, k) => (k === i ? val : x === val && val.startsWith(U.BANK) ? '' : x));
+    change({ ...a, values });
+  };
+  const pickOpts = useMemo(() => gaps.map((g, i) => U.shuffled([...new Set([...g.answers.slice(0, 1), ...g.wrong])], seed + i, false)), [gaps, seed]);
+  return (
+    <div className={st.cloze}>
+      <div className={st.clozeText}>
+        {parts.map((p, k) => {
+          if ('text' in p) return <span key={k}>{p.text}</span>;
+          const i = p.gap;
+          const g = gaps[i];
+          const cls = markCls(v, String(i));
+          const val = a.values[i] ?? '';
+          if (mode === 'pick')
+            return (
+              <select key={k} className={`${st.gap} ${cls}`} value={val} onChange={(e) => set(i, e.target.value)} aria-label={`Lücke ${i + 1}`}>
+                <option value="">…</option>
+                {pickOpts[i].map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
+            );
+          if (mode === 'bank')
+            return (
+              <span key={k} className={`${st.gapSlot} ${cls} ${picked ? st.slotReady : ''}`} {...drop((id) => set(i, U.BANK + id))}>
+                {val ? (
+                  <button type="button" className={st.gapWord} onClick={() => set(i, '')} aria-label={`Lücke ${i + 1}: ${shownVal(val)}. Herausnehmen`}>
+                    {shownVal(val)}
+                  </button>
+                ) : (
+                  <button type="button" className={st.gapEmpty} disabled={!picked} onClick={() => picked && (set(i, U.BANK + picked), setPicked(null))} aria-label={`Lücke ${i + 1}`}>
+                    {picked ? 'hier' : ' '}
+                  </button>
+                )}
+              </span>
+            );
+          return (
+            <input
+              key={k}
+              className={`${st.gap} ${cls}`}
+              value={val}
+              onChange={(e) => set(i, e.target.value)}
+              aria-label={`Lücke ${i + 1}`}
+              size={Math.max(4, Math.min(24, Math.max(...g.answers.map((x) => x.length)) + 1))}
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+          );
+        })}
+      </div>
+      {mode === 'bank' && (
+        <Pool label="Wörter zum Einsetzen" drop={{}}>
+          {bank
+            .filter((w) => usedBy(w.id) < 0)
+            .map((w) => (
+              <Card key={w.id} x={w} id={w.id} picked={picked} setPicked={setPicked} drag={drag} />
+            ))}
+        </Pool>
+      )}
+    </div>
+  );
+}
+
+function Hotspot({ t, a, v, change }: P<'hotspot'>) {
+  const spots = t.spots!;
+  const [cur, setCur] = useState<string | null>(spots.find((s) => !a.hits[s.id])?.id ?? null);
+  const [cross, setCross] = useState<{ x: number; y: number } | null>(null);
+  const img = useRef<HTMLDivElement>(null);
+  const put = (x: number, y: number) => {
+    if (!cur) return;
+    const hits = { ...a.hits, [cur]: { x, y } };
+    change({ ...a, hits });
+    setCur(spots.find((s) => !hits[s.id])?.id ?? null);
+  };
+  function click(e: React.MouseEvent) {
+    const r = img.current!.getBoundingClientRect();
+    put(((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100);
+  }
+  function key(e: React.KeyboardEvent) {
+    const c = cross ?? { x: 50, y: 50 };
+    const d = e.shiftKey ? 1 : 5;
+    const k = e.key;
+    if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown') {
+      e.preventDefault();
+      setCross({ x: Math.max(0, Math.min(100, c.x + (k === 'ArrowLeft' ? -d : k === 'ArrowRight' ? d : 0))), y: Math.max(0, Math.min(100, c.y + (k === 'ArrowUp' ? -d : k === 'ArrowDown' ? d : 0))) });
+    } else if (k === 'Enter' || k === ' ') {
+      e.preventDefault();
+      put(c.x, c.y);
+    }
+  }
+  return (
+    <div className={st.hotspot}>
+      <div className={st.labels} role="group" aria-label="Was gesucht ist">
+        {spots.map((s, i) => (
+          <button key={s.id} type="button" className={`${st.card} ${cur === s.id ? st.cardPicked : ''} ${markCls(v, s.id)} ${a.hits[s.id] ? st.placed : ''}`} aria-pressed={cur === s.id} onClick={() => setCur(s.id)}>
+            <span className={st.spotNum}>{i + 1}</span> {s.label || `Stelle ${i + 1}`}
+          </button>
+        ))}
+      </div>
+      <p className={st.sub}>{cur ? `Tipp auf das Bild: „${spots.find((s) => s.id === cur)?.label || 'Stelle'}“. Mit der Tastatur: Pfeile bewegen das Kreuz, Enter setzt.` : 'Alle Stellen gesetzt. Zum Ändern oben eine wählen.'}</p>
+      <div
+        ref={img}
+        className={st.hotImg}
+        onClick={click}
+        tabIndex={0}
+        role="application"
+        aria-label="Bild. Pfeiltasten bewegen das Fadenkreuz, Enter setzt die Markierung."
+        onKeyDown={key}
+        onFocus={() => !cross && setCross({ x: 50, y: 50 })}
+        onBlur={() => setCross(null)}
+      >
+        <img src={t.image} alt="" draggable={false} />
+        {v &&
+          spots.map((s) =>
+            v.marks[s.id] === false ? <span key={s.id} className={st.spotShow} style={{ left: `${s.x}%`, top: `${s.y}%`, width: `${s.w}%`, height: `${s.h}%` }} /> : null,
+          )}
+        {spots.map((s, i) => {
+          const h = a.hits[s.id];
+          return h ? (
+            <span key={s.id} className={`${st.pin} ${markCls(v, s.id)}`} style={{ left: `${h.x}%`, top: `${h.y}%` }}>
+              {i + 1}
+            </span>
+          ) : null;
+        })}
+        {cross && cur && <span className={st.cross} style={{ left: `${cross.x}%`, top: `${cross.y}%` }} />}
+      </div>
+    </div>
+  );
+}
