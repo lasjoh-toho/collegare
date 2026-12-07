@@ -64,6 +64,8 @@ export interface MapCard {
   fs?: number | null;
   /** wer die Karte angelegt hat (setzt der Server); für die Lehrkraft „Mit Namen“ */
   author?: number;
+  /** Themen-Mindmap: Knoten steht für diese Gruppe (setzt der Server beim Abgleich, siehe groupLinks.ts) */
+  group?: number;
   /** Zwischenstopps des Asts (Ast-Ansicht), in Reihenfolge vom Ursprung zum Ziel */
   via?: ([number, number] | [number, number, number, number])[];
   /** Karten im Cluster, hinten nach vorn */
@@ -160,6 +162,7 @@ export const MapOp = z.discriminatedUnion('type', [
       docked: z.boolean().optional(),
       fs: z.number().min(0.5).max(4).nullable().optional(),
       via: Via.optional(),
+      group: z.number().int().positive().optional(),
     }),
   }),
   z.object({
@@ -385,7 +388,10 @@ export class MapStore {
       for (const c of Object.values(copy.cards)) c.owner = null;
       copy.outline = null;
       copy.lines = emptyLines();
-      for (const c of Object.values(copy.cards)) c.pick = false;
+      for (const c of Object.values(copy.cards)) {
+        c.pick = false;
+        delete c.group;
+      }
       await this.save(projectId, scope, copy, version);
       return { map: copy, version: version + 1 };
     });
@@ -423,6 +429,16 @@ export class MapStore {
           c.text = text.slice(0, 5000);
         }
       }
+      await this.save(projectId, scope, map, version);
+      return { map, version: version + 1 };
+    });
+  }
+
+  /** Mindmap direkt ändern (z. B. Abgleich mit den Gruppen); fn gibt true zurück, wenn gespeichert werden soll */
+  mutate(projectId: number, scope: string, fn: (m: MindMap) => boolean): Promise<{ map: MindMap; version: number } | null> {
+    return this.queue(projectId, scope, async () => {
+      const { map, version } = await this.get(projectId, scope);
+      if (!fn(map)) return null;
       await this.save(projectId, scope, map, version);
       return { map, version: version + 1 };
     });

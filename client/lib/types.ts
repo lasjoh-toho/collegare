@@ -78,6 +78,12 @@ export interface Showing {
   label: string;
 }
 
+export interface StepGrade {
+  on: boolean;
+  who: 'group' | 'single';
+  share: number;
+}
+
 export interface ProjectSettings {
   brief: string;
   subject: string | null;
@@ -94,6 +100,8 @@ export interface ProjectSettings {
   roles: string[];
   freeRoles: boolean;
   phases: Record<string, PhaseSetting>;
+  /** Benotung je Schritt: benotet, Gruppe oder einzeln, Anteil (Gewicht) */
+  grading?: Record<string, StepGrade>;
   docTypes: Record<string, boolean>;
   importTypes: Record<string, boolean>;
   exportFormats: Record<string, boolean>;
@@ -196,6 +204,8 @@ export interface MapCard {
   fs?: number | null;
   /** wer die Karte angelegt hat (setzt der Server) */
   author?: number;
+  /** Themen-Mindmap: Knoten steht für diese Gruppe (setzt der Server) */
+  group?: number;
   /** Zwischenstopps: x, y, optional Bézier-Griff hx, hy */
   via?: MapVia[];
   children: string[];

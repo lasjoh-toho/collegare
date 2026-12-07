@@ -252,6 +252,19 @@ export interface GradingsTable {
   final_at: Ms | null;
   graded_by: number;
   updated_at: Ms;
+  /** Notenpunkte je Schritt (JSON {steps: {phase: Punkte}, manual}), Wunsch Jo 7. Dezember 2026 */
+  steps: string | null;
+}
+
+/** Bewertung der ganzen Gruppe: Text und Notenpunkte der Schritte, die als Gruppenleistung zählen */
+export interface GroupGradingsTable {
+  project_id: number;
+  group_id: number;
+  /** JSON {phase: Punkte} */
+  steps: string | null;
+  feedback: string;
+  graded_by: number;
+  updated_at: Ms;
 }
 
 /** Einführendes Material: eigene Lernseite (page), Webseite (link), Video (video, Link oder Datei), Datei (file: PDF, Dokument, Bild). */
@@ -428,6 +441,7 @@ export interface Database {
   ydocs: YdocsTable;
   audit_log: AuditLogTable;
   gradings: GradingsTable;
+  group_gradings: GroupGradingsTable;
   materials: MaterialsTable;
   chat_messages: ChatMessagesTable;
   notes: NotesTable;

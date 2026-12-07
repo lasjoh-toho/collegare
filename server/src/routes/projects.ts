@@ -5,6 +5,7 @@ import type { Services } from '../services.js';
 import { requireSession } from '../http/auth.js';
 import { ProjectError, type ProjectRole } from '../projects/projects.js';
 import { PRESETS, SettingsSchema, clampToFrame } from '../projects/settings.js';
+import { syncGroupLinks } from '../projects/groupLinks.js';
 
 type P = { Params: { id: string } };
 
@@ -15,7 +16,14 @@ export class BoardBroadcaster {
     if (!this.io) return;
     const board = await this.s.projects.board(projectId);
     this.io.of('/project').to('project:' + projectId).emit('board', board);
+    if (board.mode === 'group') await topicGroupSync(this.io, this.s, projectId, board.groups);
   }
+}
+
+/** Knoten der Themen-Mindmap mit den Gruppen abgleichen (neue, umbenannte, gelöschte Gruppen) und die Mindmap verteilen */
+export async function topicGroupSync(io: Server | null, s: Services, projectId: number, groups: { id: number; title: string }[]) {
+  const r = await s.maps.mutate(projectId, 'p', (m) => syncGroupLinks(m, groups));
+  if (r && io) io.of('/project').to(`map:${projectId}:p`).emit('map', { projectId, scope: 'p', map: r.map, version: r.version, by: 0 });
 }
 
 export function projectRoutes(app: FastifyInstance, s: Services, bc: BoardBroadcaster) {

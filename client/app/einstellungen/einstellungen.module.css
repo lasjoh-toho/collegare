@@ -41,3 +41,9 @@
 
 .result { display: flex; flex-direction: column; margin-bottom: 6px; }
 .result small { margin-left: 26px; }
+
+/* Benotung je Schritt */
+.gradeOn { display: flex; align-items: center; gap: 8px; min-width: 200px; cursor: pointer; }
+.gradeShare { display: inline-flex; align-items: center; gap: 6px; }
+.gradeShare input { width: 72px; }
+.gradeWarn { color: var(--warn, #b7791f); }

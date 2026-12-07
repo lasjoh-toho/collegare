@@ -37,6 +37,7 @@ export function RichText({
   value,
   onChange,
   onPaste,
+  onImagePaste,
   max = 5000,
   label,
   render = renderMarkdown,
@@ -57,6 +58,8 @@ export function RichText({
   onChange: (md: string) => void;
   /** Regeln zum Einsetzen (CardEditor); ein preventDefault dort weist das Einsetzen ab */
   onPaste?: (ev: ClipboardEvent<HTMLDivElement>) => void;
+  /** eingefügtes Bild (Strg+V mit Bild in der Zwischenablage); ohne diese Angabe kommen Bilder nicht herein */
+  onImagePaste?: (f: Blob, api: EditorApi) => void;
   max?: number;
   label: string;
   render?: (md: string) => string;
@@ -85,6 +88,7 @@ export function RichText({
   const pinned = fixed ? bar : pinnedState;
   const [float, setFloat] = useState<{ left: number; top: number; below: boolean } | null>(null);
   const [linkAsk, setLinkAsk] = useState<string | null>(null);
+  const floatBox = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<Record<string, boolean>>({});
   const [tooLong, setTooLong] = useState(false);
 
@@ -131,6 +135,8 @@ export function RichText({
   useEffect(() => {
     const onSel = () => {
       const el = box.current;
+      // Eingabe in der Leiste selbst (z. B. Bildadresse im Bild-Menü): Leiste bleibt stehen
+      if (floatBox.current?.contains(document.activeElement)) return;
       const sel = getSelection();
       if (!el || !sel || !sel.rangeCount || !el.contains(sel.anchorNode)) {
         if (linkAsk === null) setFloat(null);
@@ -236,6 +242,12 @@ export function RichText({
   }
 
   function paste(ev: ClipboardEvent<HTMLDivElement>) {
+    const img = onImagePaste ? [...ev.clipboardData.files].find((f) => f.type.startsWith('image/')) : undefined;
+    if (img && onImagePaste) {
+      ev.preventDefault();
+      onImagePaste(img, api);
+      return;
+    }
     onPaste?.(ev);
     if (ev.defaultPrevented) return;
     // nur reiner Text: Formatierung und HTML von außen kommen nie herein
@@ -319,7 +331,7 @@ export function RichText({
       />
       {tooLong && <div className={r.long}>Der Text ist länger als {max} Zeichen; das Ende wird nicht gespeichert.</div>}
       {!pinned && !fixed && (float || linkAsk !== null) && (
-        <div className={`${r.float} ${float?.below ? r.below : ''}`} style={float ? { left: float.left, top: float.top } : undefined} role="toolbar" aria-label="Auszeichnen" onMouseDown={keepFocus}>
+        <div ref={floatBox} className={`${r.float} ${float?.below ? r.below : ''}`} style={float ? { left: float.left, top: float.top } : undefined} role="toolbar" aria-label="Auszeichnen" onMouseDown={keepFocus}>
           {linkAsk !== null ? (
             linkForm
           ) : (

@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import type { Namespace, Socket } from 'socket.io';
 import { requireSession } from '../http/auth.js';
 import { IMAGE_MAX_BYTES, sniffImage } from '../projects/webImport.js';
-import { MapError, MapOp } from '../projects/maps.js';
+import { MapError, MapOp, type MindMap } from '../projects/maps.js';
+import { groupOfCard, syncGroupLinks } from '../projects/groupLinks.js';
 import type { Services } from '../services.js';
 
 /**
@@ -167,18 +168,99 @@ export function mapSocket(nsp: Namespace, s: Services) {
         if (!op.success) return ack?.({ ok: false, error: 'Ungültige Änderung' });
         if ((op.data.type === 'outline' || op.data.type === 'lines') && r.scope.scope === TOPIC) return ack?.({ ok: false, error: 'Die Gliederung entsteht in den Mindmaps der Gruppen' });
         const people = new Set(r.scope.people.map((p) => p.id));
-        const res = await s.maps.apply(r.projectId, r.scope.scope, op.data, sess().userId, people);
+        const topic = r.scope.scope === TOPIC;
+        const before = topic && (op.data.type === 'update' || op.data.type === 'remove') ? (await s.maps.get(r.projectId, TOPIC)).map : null;
+        if (topic && op.data.type === 'update' && op.data.patch.title !== undefined && r.role === 'student') {
+          const c = before?.cards[op.data.id];
+          if (c?.group != null && c.title !== op.data.patch.title) return ack?.({ ok: false, error: 'Den Namen einer Gruppe ändert die Lehrkraft' });
+        }
+        let res = await s.maps.apply(r.projectId, r.scope.scope, op.data, sess().userId, people);
+        let note: string | undefined;
+        if (topic) {
+          const out = await topicGroups(s, r.projectId, r.role, sess().userId, op.data, before, res.map);
+          if (out.map) res = out.map;
+          note = out.note;
+          if (out.board) nsp.to('project:' + r.projectId).emit('board', await s.projects.board(r.projectId));
+        }
         if (op.data.type === 'outline') {
           await s.audit.append({ actorId: sess().userId, action: 'map.outline', projectId: r.projectId, data: { scope: r.scope.scope, sections: res.map.outline?.sections.length } });
         }
         nsp.to(room(r.projectId, r.scope.scope)).emit('map', { projectId: r.projectId, scope: r.scope.scope, map: res.map, version: res.version, by: sess().userId });
-        ack?.({ ok: true, version: res.version });
+        ack?.({ ok: true, version: res.version, ...(note ? { note } : {}) });
       } catch (e) {
         if (e instanceof MapError) return ack?.({ ok: false, error: e.message });
         ack?.({ ok: false, error: 'Änderung fehlgeschlagen' });
       }
     });
   });
+}
+
+/**
+ * Themen-Mindmap und Gruppen (Wunsch Jo, 7. Dezember 2026): gleich benannte Knoten verbinden, Namensänderung der
+ * Lehrkraft an einem Gruppenknoten benennt die Gruppe um, und wer sich in einem Unterast einer Gruppe einträgt (zuständig),
+ * kommt in die Gruppe, mit dem Unterast als Thema.
+ */
+async function topicGroups(
+  s: Services,
+  projectId: number,
+  role: 'teacher' | 'student',
+  actor: number,
+  op: MapOp,
+  before: MindMap | null,
+  after: MindMap,
+): Promise<{ map?: { map: MindMap; version: number }; board: boolean; note?: string }> {
+  const project = await s.projects.get(projectId);
+  if (project?.mode !== 'group') return { board: false };
+  let board = false;
+  let note: string | undefined;
+  // Lehrkraft benennt einen Gruppenknoten um: die Gruppe heißt mit
+  if (op.type === 'update' && op.patch.title !== undefined && role === 'teacher') {
+    const c = after.cards[op.id];
+    const old = before?.cards[op.id];
+    if (c?.group != null && old && old.title !== c.title && c.title.trim()) {
+      await s.projects.renameGroup(projectId, c.group, c.title).catch(() => undefined);
+      board = true;
+    }
+  }
+  const groups = (await s.projects.board(projectId)).groups;
+  const map = (await s.maps.mutate(projectId, TOPIC, (m) => syncGroupLinks(m, groups))) ?? undefined;
+  const m = map?.map ?? after;
+  // Eintragen (zuständig) in einem Unterast
+  const id = op.type === 'update' ? op.id : op.type === 'add' ? op.card.id : null;
+  const c = id ? m.cards[id] : null;
+  const prev = id ? (before?.cards[id] ?? null) : null;
+  if (c && (op.type === 'add' || (op.type === 'update' && (op.patch.owner !== undefined || op.patch.title !== undefined)))) {
+    const members = (await s.projects.board(projectId)).members;
+    const gid = groupOfCard(m, c.id);
+    if (c.owner != null && gid !== null) {
+      const who = members.find((x) => x.userId === c.owner);
+      if (who) {
+        if (who.groupId !== gid) {
+          try {
+            if (role === 'teacher') await s.projects.moveMember(projectId, who.userId, gid, Number.MAX_SAFE_INTEGER);
+            else if (who.userId === actor) await s.projects.choose(projectId, who.userId, gid);
+            else throw new Error('Andere trägt die Lehrkraft in Gruppen ein');
+            board = true;
+          } catch (e) {
+            note = `Nicht in die Gruppe übernommen: ${e instanceof Error ? e.message : String(e)}`;
+          }
+        }
+        if (c.group == null && !note && who.roleLabel !== (c.title.trim() || null)) {
+          await s.projects.setRoleLabel(projectId, who.userId, c.title || null);
+          board = true;
+        }
+      }
+    }
+    // ausgetragen: das Thema verschwindet aus der Gruppe
+    if (prev?.owner != null && prev.owner !== c.owner) {
+      const who = members.find((x) => x.userId === prev.owner);
+      if (who?.roleLabel && who.roleLabel === prev.title.trim()) {
+        await s.projects.setRoleLabel(projectId, who.userId, null);
+        board = true;
+      }
+    }
+  }
+  return { map, board, note };
 }
 
 const BG_IMAGE = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);

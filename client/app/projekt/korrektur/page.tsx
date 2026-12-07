@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { ThemeSwitch } from '@/components/ThemeSwitch';
 import { ApiError, get, href, put } from '@/lib/api';
+import { PHASE_LABELS } from '@/lib/labels';
 import { useMe, useQuery } from '@/lib/useMe';
 import k from './korrektur.module.css';
 
@@ -32,6 +33,28 @@ interface Grading {
   notes: string;
   final: boolean;
   updatedAt: number;
+  /** Notenpunkte je einzeln benotetem Schritt */
+  steps: Record<string, number | null>;
+  /** Gesamtnote von Hand gesetzt (sonst errechnet aus den Schritten) */
+  manual: boolean;
+}
+/** Bewertung der ganzen Gruppe (Wunsch Jo, 7. Dezember 2026) */
+interface GroupGrading {
+  steps: Record<string, number | null>;
+  feedback: string;
+  updatedAt: number;
+}
+interface StepGrade {
+  on: boolean;
+  who: 'group' | 'single';
+  share: number;
+}
+/** benoteter Schritt mit Anteil */
+interface Step {
+  key: string;
+  title: string;
+  who: 'group' | 'single';
+  share: number;
 }
 interface Overview {
   project: { id: number; title: string };
@@ -39,6 +62,8 @@ interface Overview {
   scopes: Scope[];
   unassigned: { id: number; name: string }[];
   gradings: Record<number, Grading>;
+  groupGradings?: Record<string, GroupGrading>;
+  grading?: Record<string, StepGrade>;
 }
 interface Row {
   id: number;
@@ -54,7 +79,38 @@ function gradeOf(points: number): string {
   return `${g}${r === 2 ? '+' : r === 0 ? '−' : ''}`;
 }
 
-const emptyGrading = (): Grading => ({ points: null, feedback: '', notes: '', final: false, updatedAt: 0 });
+const emptyGrading = (): Grading => ({ points: null, feedback: '', notes: '', final: false, updatedAt: 0, steps: {}, manual: false });
+const emptyGroup = (): GroupGrading => ({ steps: {}, feedback: '', updatedAt: 0 });
+
+/** Gesamtnote aus den Schritten: gewichtetes Mittel der Schritte, die schon eine Note haben; null ohne Noten */
+function computed(steps: Step[], own: Grading, group: GroupGrading | null): { points: number | null; complete: boolean } {
+  let sum = 0;
+  let weight = 0;
+  let complete = true;
+  for (const st of steps) {
+    const v = st.who === 'group' && group ? group.steps[st.key] : own.steps[st.key];
+    if (v == null) {
+      complete = false;
+      continue;
+    }
+    sum += v * st.share;
+    weight += st.share;
+  }
+  return { points: weight ? Math.round(sum / weight) : null, complete };
+}
+
+function PointsSelect({ value, onChange, disabled, label }: { value: number | null | undefined; onChange: (v: number | null) => void; disabled?: boolean; label: string }) {
+  return (
+    <select value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} aria-label={label}>
+      <option value="">–</option>
+      {Array.from({ length: 16 }, (_, i) => 15 - i).map((n) => (
+        <option key={n} value={n}>
+          {n} ({gradeOf(n)})
+        </option>
+      ))}
+    </select>
+  );
+}
 
 /** Produkte, für die diese Person zuständig ist (Mindmap und Gliederung gehören der ganzen Gruppe). */
 const productsOf = (row: Row) => (row.scope?.products ?? []).filter((p) => p.key !== 'section' || p.owners.length === 0 || p.owners.includes(row.id));
@@ -101,6 +157,12 @@ export default function Korrektur() {
   }
 
   const setGrading = (userId: number, g: Grading) => setData((d) => (d ? { ...d, gradings: { ...d.gradings, [userId]: g } } : d));
+  const setGroupGrading = (scope: string, g: GroupGrading) => setData((d) => (d ? { ...d, groupGradings: { ...(d.groupGradings ?? {}), [scope]: g } } : d));
+  // benotete Schritte; im Einzelprojekt zählt alles als Einzelleistung
+  const steps: Step[] = Object.entries(PHASE_LABELS).flatMap(([key, title]) => {
+    const st = data?.grading?.[key];
+    return st?.on && st.share > 0 ? [{ key, title, share: st.share, who: data?.mode === 'group' ? st.who : ('single' as const) }] : [];
+  });
 
   if (!me) return null;
   const grading = (uid: number) => data?.gradings[uid] ?? emptyGrading();
@@ -196,6 +258,22 @@ export default function Korrektur() {
             pos={index + 1}
             total={rows.length}
             grading={grading(row.id)}
+            steps={steps}
+            group={data.mode === 'group' && row.scope ? (data.groupGradings?.[row.scope.scope] ?? emptyGroup()) : null}
+            onGroupSaved={async (gg) => {
+              if (!row.scope) return;
+              setGroupGrading(row.scope.scope, gg);
+              // Gesamtnoten der Gruppe folgen, solange sie niemand von Hand gesetzt hat
+              for (const p of row.scope.people) {
+                if (p.id === row.id) continue;
+                const pg = grading(p.id);
+                if (pg.manual || pg.final) continue;
+                const c = computed(steps, pg, gg).points;
+                if (c === pg.points) continue;
+                const r = await put<{ grading: Grading }>(`/api/projects/${id}/gradings/${p.id}`, { points: c });
+                setGrading(p.id, r.grading);
+              }
+            }}
             onPrev={index > 0 ? () => setSel(rows[index - 1].id) : null}
             onNext={index < rows.length - 1 ? () => setSel(rows[index + 1].id) : null}
             onSaved={(g) => setGrading(row.id, g)}
@@ -219,6 +297,9 @@ function Workspace(props: {
   pos: number;
   total: number;
   grading: Grading;
+  steps: Step[];
+  group: GroupGrading | null;
+  onGroupSaved: (g: GroupGrading) => Promise<void>;
   onPrev: (() => void) | null;
   onNext: (() => void) | null;
   onSaved: (g: Grading) => void;
@@ -259,6 +340,61 @@ function Workspace(props: {
     },
     [projectId, row.id],
   );
+
+  // Gruppenbewertung: Text speichert verzögert, Noten sofort
+  const [gg, setGg] = useState<GroupGrading | null>(props.group);
+  const [gStatus, setGStatus] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved');
+  const gTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gLatest = useRef(gg);
+  gLatest.current = gg;
+  const groupId = row.scope ? Number(row.scope.scope.slice(1)) : NaN;
+  async function saveGroup(patch: Partial<GroupGrading>) {
+    setGStatus('saving');
+    try {
+      const r = await put<{ grading: GroupGrading }>(`/api/projects/${projectId}/gruppenbewertung/${groupId}`, patch);
+      setGg((x) => (x ? { ...x, updatedAt: r.grading.updatedAt } : x));
+      setGStatus('saved');
+      await props.onGroupSaved(r.grading);
+      return r.grading;
+    } catch {
+      setGStatus('error');
+      return null;
+    }
+  }
+  const changeGroupText = (feedback: string) => {
+    setGg((x) => (x ? { ...x, feedback } : x));
+    setGStatus('dirty');
+    if (gTimer.current) clearTimeout(gTimer.current);
+    gTimer.current = setTimeout(() => void saveGroup({ feedback: gLatest.current?.feedback ?? '' }), 800);
+  };
+  useEffect(
+    () => () => {
+      if (gTimer.current) {
+        clearTimeout(gTimer.current);
+        void put(`/api/projects/${projectId}/gruppenbewertung/${groupId}`, { feedback: gLatest.current?.feedback ?? '' });
+      }
+    },
+    [projectId, groupId],
+  );
+  const steps = props.steps;
+  const groupSteps = steps.filter((x) => x.who === 'group');
+  const ownSteps = steps.filter((x) => x.who === 'single');
+  const calc = computed(steps, g, gg);
+  /** Note eines Schritts: Gesamtnote folgt, solange sie nicht von Hand gesetzt ist */
+  function setStep(key: string, v: number | null) {
+    const next = { ...g, steps: { ...g.steps, [key]: v } };
+    const c = computed(steps, next, gg).points;
+    change({ steps: next.steps, ...(g.manual ? {} : { points: c }) }, true);
+  }
+  async function setGroupStep(key: string, v: number | null) {
+    const next = { ...(gg ?? { steps: {}, feedback: '', updatedAt: 0 }), steps: { ...(gg?.steps ?? {}), [key]: v } };
+    setGg(next);
+    const saved = await saveGroup({ steps: { [key]: v } });
+    if (saved && !g.manual && !g.final) {
+      const c = computed(steps, g, next).points;
+      if (c !== g.points) change({ points: c }, true);
+    }
+  }
 
   const sc = row.scope;
   const prods = productsOf(row);
@@ -317,23 +453,49 @@ function Workspace(props: {
         )}
       </section>
 
+      {gg && sc && (
+        <section className={`${k.card} ${k.groupCard}`}>
+          <h2>
+            <Icon name="users" size={16} /> Gruppe: {sc.title}
+            <span className="grow" />
+            <span className={gStatus === 'error' ? k.err : k.saved}>{gStatus === 'saved' ? (gg.updatedAt ? 'Gespeichert.' : '') : gStatus === 'error' ? 'Nicht gespeichert' : 'Speichert …'}</span>
+          </h2>
+          {groupSteps.length > 0 ? (
+            <div className={k.stepRow}>
+              {groupSteps.map((st) => (
+                <label key={st.key} className={k.pointsLabel}>
+                  {st.title} <small className="muted">({st.share})</small>
+                  <PointsSelect value={gg.steps[st.key]} onChange={(v) => void setGroupStep(st.key, v)} label={`Gruppennote ${st.title}`} />
+                </label>
+              ))}
+            </div>
+          ) : (
+            <p className="muted">Kein Schritt zählt als Gruppenleistung. Das legst du in den Einstellungen unter „Benotung“ fest.</p>
+          )}
+          <textarea className={`${k.text} ${k.groupText}`} value={gg.feedback} onChange={(e) => changeGroupText(e.target.value)} placeholder="Rückmeldung an die ganze Gruppe …" aria-label="Rückmeldung an die Gruppe" />
+        </section>
+      )}
+
       <section className={k.card}>
         <h2>
           <Icon name="star" size={16} /> Note &amp; Bewertung
           <span className="grow" />
           <span className={`${k.badge} ${g.final ? k.badgeFinal : ''}`}>{g.final ? 'Abgeschlossen' : 'Entwurf'}</span>
         </h2>
+        {ownSteps.length > 0 && (
+          <div className={k.stepRow}>
+            {ownSteps.map((st) => (
+              <label key={st.key} className={k.pointsLabel}>
+                {st.title} <small className="muted">({st.share})</small>
+                <PointsSelect value={g.steps[st.key]} disabled={g.final} onChange={(v) => setStep(st.key, v)} label={`Note ${st.title}`} />
+              </label>
+            ))}
+          </div>
+        )}
         <div className={k.gradeRow}>
           <label className={k.pointsLabel}>
-            Notenpunkte
-            <select value={g.points ?? ''} disabled={g.final} onChange={(e) => change({ points: e.target.value === '' ? null : Number(e.target.value) }, true)}>
-              <option value="">–</option>
-              {Array.from({ length: 16 }, (_, i) => 15 - i).map((n) => (
-                <option key={n} value={n}>
-                  {n} ({gradeOf(n)})
-                </option>
-              ))}
-            </select>
+            {steps.length ? 'Gesamtnote' : 'Notenpunkte'}
+            <PointsSelect value={g.points} disabled={g.final} onChange={(v) => change({ points: v, manual: steps.length > 0 }, true)} label="Gesamtnote" />
           </label>
           <span className={k.arrow}>→</span>
           <span className={`${k.bubble} ${g.points === null ? k.bubbleEmpty : ''}`}>{g.points !== null ? gradeOf(g.points) : '–'}</span>
@@ -356,6 +518,19 @@ function Workspace(props: {
             {g.final ? 'Wieder öffnen' : 'Abschließen'}
           </button>
         </div>
+        {steps.length > 0 && (
+          <p className={k.calc}>
+            {calc.points === null
+              ? 'Errechnet wird die Gesamtnote, sobald ein Schritt benotet ist.'
+              : `Aus den Schritten errechnet: ${calc.points} Punkte (${gradeOf(calc.points)})${calc.complete ? '' : ', vorläufig, es fehlen noch Schritte'}.`}{' '}
+            {g.manual && calc.points !== null && calc.points !== g.points && !g.final && (
+              <button className="btn" onClick={() => change({ points: calc.points, manual: false }, true)}>
+                Errechnete Note übernehmen
+              </button>
+            )}
+            {g.manual && <span className="muted"> Von Hand gesetzt.</span>}
+          </p>
+        )}
         {copied && <p className={k.saved}>{copied}</p>}
       </section>
 

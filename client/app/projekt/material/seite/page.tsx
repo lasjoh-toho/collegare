@@ -5,6 +5,7 @@
  * Word-Dateien lassen sich übernehmen (mammoth im Browser, nichts verlässt das Gerät); Bilder werden verkleinert
  * und in die Seite eingebettet.
  */
+import { ImageMenu } from '@/components/ImageMenu';
 import { useEffect, useRef, useState } from 'react';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
@@ -179,7 +180,7 @@ export default function SeitePage() {
     wrap(lead + prefix, '', placeholder);
   };
 
-  async function addImage(file: File) {
+  async function addImage(file: Blob) {
     const src = await shrink(file);
     const cap = prompt('Bildunterschrift (steht am Rand)', '') ?? '';
     wrap(`\n\n![${cap}](${src})\n\n`);
@@ -221,19 +222,7 @@ export default function SeitePage() {
       >
         Worterklärung
       </button>
-      <label className="btn" title="Bild einfügen">
-        Bild
-        <input
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
-            if (f) api.insertHtml(imageHtml(await shrink(f), '', false), true);
-          }}
-        />
-      </label>
+      <ImageMenu onImage={async (f) => api.insertHtml(imageHtml(await shrink(f), '', false), true)} onError={setError} />
       <button
         type="button"
         className="btn"
@@ -331,10 +320,7 @@ export default function SeitePage() {
               >
                 Link
               </button>
-              <label className="btn">
-                Bild
-                <input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && void addImage(e.target.files[0])} />
-              </label>
+              <ImageMenu onImage={addImage} onError={setError} />
               <button
                 className="btn"
                 onClick={() => {
@@ -373,6 +359,7 @@ export default function SeitePage() {
                 <RichText
                   value={body}
                   onChange={setBody}
+                  onImagePaste={async (f, api) => api.insertHtml(imageHtml(await shrink(f), '', false), true)}
                   max={4_000_000}
                   label="Text der Lernseite"
                   render={tufteToEdit}

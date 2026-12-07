@@ -1,0 +1,5 @@
+.wrap { position: relative; display: inline-flex; }
+.menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; display: grid; gap: 4px; padding: 8px; min-width: 280px; }
+.menu > button { justify-content: flex-start; }
+.url { display: flex; gap: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
+.url input { flex: 1; min-width: 0; }

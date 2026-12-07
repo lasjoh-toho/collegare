@@ -341,6 +341,56 @@ export default function Einstellungen() {
           })}
         </AccBox>
 
+        <AccBox open={open.has('grading')} onToggle={toggle} id="grading" title="Benotung">
+          <p className="muted">
+            Welche Schritte benotet werden, ob als Leistung der ganzen Gruppe oder jeder Person einzeln, und mit welchem Anteil. Die Korrektur zeigt oben die Gruppenbewertung, darunter die Einzelbewertung, und errechnet daraus die Gesamtnote; ändern kannst du sie dort jederzeit.
+          </p>
+          {(() => {
+            const gr = s.grading ?? {};
+            const total = Object.keys(PHASE_LABELS).reduce((n, k) => n + (gr[k]?.on ? gr[k].share : 0), 0);
+            return (
+              <>
+                {Object.entries(PHASE_LABELS).map(([k, l]) => {
+                  const g = gr[k] ?? { on: false, who: 'single' as const, share: 0 };
+                  const put = (patch: Partial<typeof g>) => set('grading', { ...gr, [k]: { ...g, ...patch } });
+                  return (
+                    <div key={k} className={e.phase}>
+                      <label className={e.gradeOn}>
+                        <input type="checkbox" checked={g.on} onChange={(ev) => put({ on: ev.target.checked, share: ev.target.checked && !g.share ? 10 : g.share })} />
+                        <span className={e.phaseName}>{l}</span>
+                      </label>
+                      {g.on && (
+                        <>
+                          <div className="seg">
+                            {(
+                              [
+                                ['group', 'Gruppe'],
+                                ['single', 'einzeln'],
+                              ] as const
+                            ).map(([v, t]) => (
+                              <button key={v} className={`btn ${g.who === v ? 'on' : ''}`} onClick={() => put({ who: v })}>
+                                {t}
+                              </button>
+                            ))}
+                          </div>
+                          <label className={e.gradeShare}>
+                            Anteil
+                            <input className="input" type="number" min={0} max={100} step={5} value={g.share} onChange={(ev) => put({ share: Math.max(0, Math.min(100, Math.round(Number(ev.target.value) || 0))) })} aria-label={`Anteil ${l}`} />
+                          </label>
+                          <small className="muted">{total > 0 ? `${Math.round((g.share / total) * 100)} % der Gesamtnote` : ''}</small>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+                <p className={total === 100 || total === 0 ? 'muted' : e.gradeWarn}>
+                  {total === 0 ? 'Kein Schritt benotet: Die Korrektur hat dann nur die Gesamtnote.' : total === 100 ? 'Die Anteile ergeben 100.' : `Die Anteile ergeben ${total}; gerechnet wird mit ihrem Verhältnis.`}
+                </p>
+              </>
+            );
+          })()}
+        </AccBox>
+
         <AccBox open={open.has('docs')} onToggle={toggle} id="docs" title="Dokumente und Dateien">
           <h4>Weitere Dokumente und Werkzeuge</h4>
           {Object.entries(DOC_LABELS).filter(([k]) => !RESULT_TYPES.some((r) => r.key === k)).map(([k, l]) => (

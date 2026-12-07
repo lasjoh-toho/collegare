@@ -373,7 +373,7 @@ export function MindMap({
     const w0 = toWorld(r.left + r.width / 2, r.top + r.height / 3);
     for (let i = 0; i < list.length; i++) {
       const g = list[i];
-      const card = { id: newId(), kind: 'card' as const, title: g.title.slice(0, 200), text: '', x: Math.round(w0.x + (i % 4) * 200 - 300), y: Math.round(w0.y + Math.floor(i / 4) * 120), w: 180, h: 90, color: g.color, parent: null, owner: null, free: true, shape: 'rect' as const, bx: Math.round((i - (list.length - 1) / 2) * 240), by: -320 };
+      const card = { id: newId(), kind: 'card' as const, title: g.title.slice(0, 200), text: '', x: Math.round(w0.x + (i % 4) * 200 - 300), y: Math.round(w0.y + Math.floor(i / 4) * 120), w: 180, h: 90, color: g.color, parent: null, owner: null, free: true, shape: 'rect' as const, bx: Math.round((i - (list.length - 1) / 2) * 240), by: -320, group: g.id };
       if (!(await send({ type: 'add', card }, i > 0))) return;
     }
   }

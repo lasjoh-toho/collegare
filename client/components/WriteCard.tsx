@@ -8,6 +8,7 @@
  * Gespeichert wird Markdown wie bei den Lernseiten (lib/tufte.ts) mit dem Stand `rev`: Wer gleichzeitig mit einem
  * älteren Stand speichert, überschreibt nicht unbemerkt; der andere Text bleibt als frühere Fassung erhalten.
  */
+import { ImageMenu } from './ImageMenu';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RichText, type EditorApi } from './RichText';
 import { editToTufte, glossHtml, imageHtml, noteHtml, tufteToEdit } from '@/lib/tufteEdit';
@@ -161,7 +162,6 @@ export function WriteCard({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy = useRef(false);
   const apiRef = useRef<EditorApi | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   /** „Bild aufnehmen“ mit dem Scanner aus Autogra.fi (Wunsch Jo, 24. November 2026) */
   const [scan, setScan] = useState(false);
   const [dropY, setDropY] = useState<number | null>(null);
@@ -309,7 +309,7 @@ export function WriteCard({
     if (el) setAtom({ el, api, kind: 'gloss', text: el.textContent ?? '', extra: '', full: false });
     else if (!api.selectedText()) show('Erst das Wort markieren, das in die Begriffe soll.');
   }
-  async function image(f: File) {
+  async function image(f: Blob) {
     const api = apiRef.current;
     if (!api) return;
     api.insertHtml(imageHtml(await shrink(f), '', false), true);
@@ -367,9 +367,7 @@ export function WriteCard({
         <button type="button" className="btn" onClick={() => insertNote('margin')} title={praes ? 'Notiz für den Vortrag: steht nicht auf der Folie' : 'Bemerkung am Rand ohne Nummer'}>
           {praes ? 'Vortragsnotiz' : 'Bemerkung'}
         </button>
-        <button type="button" className="btn" onClick={() => fileRef.current?.click()} title={praes ? 'Bild für die Folie' : 'Bild in den Text, Unterschrift steht am Rand'}>
-          Bild
-        </button>
+        <ImageMenu onImage={image} onError={show} title={praes ? 'Bild für die Folie: Datei, Zwischenablage oder Adresse' : 'Bild in den Text (Unterschrift steht am Rand): Datei, Zwischenablage oder Adresse'} />
         <button type="button" className="btn" onClick={() => setScan(true)} title="Bild mit der Kamera aufnehmen: Blatt, Buchseite oder Karteikarte, Ecken werden gerade gezogen">
           Aufnehmen
         </button>
@@ -565,6 +563,7 @@ export function WriteCard({
           <RichText
             value={body}
             onChange={change}
+            onImagePaste={(f) => void image(f)}
             max={4_000_000}
             label={`Text: ${doc.title}`}
             render={tufteToEdit}
@@ -589,17 +588,6 @@ export function WriteCard({
       </div>
       {dropY !== null && <div className={w.dropLine} style={{ top: dropY }} aria-hidden="true" />}
       {scan && <ScanDialog onClose={() => setScan(false)} onImage={(f) => void image(f)} />}
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = '';
-          if (f) void image(f);
-        }}
-      />
       {atom && (
         <form
           className={`panel ${w.atom}`}

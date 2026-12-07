@@ -20,7 +20,7 @@ export function gradingRoutes(app: FastifyInstance, s: Services) {
     const a = await teacher(req, reply);
     if (!a) return;
     const p = await s.projects.get(a.projectId);
-    return { project: { id: a.projectId, title: p!.title }, ...(await s.gradings.overview(a.projectId)) };
+    return { project: { id: a.projectId, title: p!.title }, grading: p!.settings.grading, ...(await s.gradings.overview(a.projectId)) };
   });
 
   const Body = z.object({
@@ -28,6 +28,24 @@ export function gradingRoutes(app: FastifyInstance, s: Services) {
     feedback: z.string().max(100_000).optional(),
     notes: z.string().max(100_000).optional(),
     final: z.boolean().optional(),
+    steps: z.record(z.string().max(20), z.number().int().min(0).max(15).nullable()).optional(),
+    manual: z.boolean().optional(),
+  });
+
+  // Bewertung der ganzen Gruppe (Text und Noten der Gruppenschritte)
+  app.put<{ Params: { id: string; groupId: string } }>('/api/projects/:id/gruppenbewertung/:groupId', async (req, reply) => {
+    const a = await teacher(req, reply);
+    if (!a) return;
+    const body = z.object({ feedback: z.string().max(100_000).optional(), steps: z.record(z.string().max(20), z.number().int().min(0).max(15).nullable()).optional() }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Ungültige Bewertung' });
+    try {
+      const g = await s.gradings.saveGroup(a.projectId, Number(req.params.groupId), a.userId, body.data);
+      if (body.data.steps) await s.audit.append({ actorId: a.userId, action: 'grading.group_saved', projectId: a.projectId, data: { group: Number(req.params.groupId), steps: g.steps } });
+      return { grading: g };
+    } catch (e) {
+      if (e instanceof GradingError) return reply.code(e.status).send({ error: e.message });
+      throw e;
+    }
   });
 
   app.put<{ Params: { id: string; userId: string } }>('/api/projects/:id/gradings/:userId', async (req, reply) => {

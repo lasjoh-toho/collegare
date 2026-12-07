@@ -1029,7 +1029,7 @@ export function BranchMap({
     for (let i = 0; i < list.length; i++) {
       const g = list[i];
       const bx = Math.round((i - (list.length - 1) / 2) * 240);
-      const card = { id: newId(), kind: 'card' as const, title: g.title.slice(0, 200), text: '', x: (i % 4) * 210, y: max + 30 + Math.floor(i / 4) * 130, w: 180, h: 100, color: g.color, parent: null, owner: null, free: true, shape: 'rect' as const, bx, by: Math.round(top) };
+      const card = { id: newId(), kind: 'card' as const, title: g.title.slice(0, 200), text: '', x: (i % 4) * 210, y: max + 30 + Math.floor(i / 4) * 130, w: 180, h: 100, color: g.color, parent: null, owner: null, free: true, shape: 'rect' as const, bx, by: Math.round(top), group: g.id };
       if (!(await send({ type: 'add', card }, !first))) return;
       first = false;
     }
@@ -1251,7 +1251,14 @@ export function BranchMap({
             placeholder={n.depth === 1 && !n.idea ? 'Abschnitt' : 'Idee'}
           />
         ) : (
-          <span className={b.text}>{text}</span>
+          <span className={b.text}>
+            {c.group != null && (
+              <span className={b.groupMark} title="Steht für eine Gruppe: Wer sich in einem Unterast einträgt, kommt in diese Gruppe">
+                <Icon name="users" size={12} />
+              </span>
+            )}
+            {text}
+          </span>
         )}
         {(line ? line.has(c.id) : isPicked(map, c)) && (
           <span className={b.mark} aria-label="in der Gliederung">

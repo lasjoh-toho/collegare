@@ -43,6 +43,13 @@ const PhaseSchema = z.object({
   to: z.number().int().nullable().default(null),
 });
 
+/**
+ * Benotung je Schritt (Wunsch Jo, 7. Dezember 2026): ob der Schritt benotet wird, als Leistung der Gruppe oder jeder
+ * Person einzeln, und sein Anteil an der Gesamtnote (Gewicht; die Korrektur rechnet mit den Anteilen der benoteten Schritte).
+ */
+const StepGradeSchema = z.object({ on: z.boolean(), who: z.enum(['group', 'single']), share: z.number().int().min(0).max(100) });
+export type StepGrade = z.infer<typeof StepGradeSchema>;
+
 /** Vorführtermin einer Gruppe (bei Einzelarbeit einer Person) im Schritt Präsentation (Jo, 25. November 2026) */
 const ShowingSchema = z.object({
   id: z.string().min(1).max(40),
@@ -147,6 +154,7 @@ export const SettingsSchema = z.object({
   conceptReleased: z.array(z.number().int()).max(500),
   /** Vorführtermine, im Fenster „Schritte für die Lernenden“ im gezoomten Zeitstrahl gesetzt */
   showings: z.array(ShowingSchema).max(200),
+  grading: z.object(Object.fromEntries(PHASES.map((p) => [p, StepGradeSchema])) as { [K in (typeof PHASES)[number]]: typeof StepGradeSchema }),
 });
 export type ProjectSettings = z.infer<typeof SettingsSchema>;
 
@@ -194,6 +202,14 @@ export const DEFAULT_SETTINGS: ProjectSettings = {
   tools: {},
   conceptReleased: [],
   showings: [],
+  grading: {
+    topic: { on: false, who: 'single', share: 0 },
+    groups: { on: false, who: 'single', share: 0 },
+    orientation: { on: false, who: 'single', share: 0 },
+    research: { on: true, who: 'group', share: 20 },
+    drafting: { on: true, who: 'single', share: 50 },
+    presentation: { on: true, who: 'group', share: 30 },
+  },
 };
 
 /** Voreinstellungen der Leiste oben auf der Einstellungsseite: setzen nur die genannten Felder. */

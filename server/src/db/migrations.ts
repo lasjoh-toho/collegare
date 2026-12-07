@@ -562,6 +562,23 @@ migrations['0025_note_scan'] = {
   },
 };
 
+migrations['0026_grading_steps'] = {
+  async up(db) {
+    // Noten je Schritt und Gruppenbewertung über der Einzelbewertung (Wunsch Jo vom 7. Dezember 2026)
+    await db.schema.alterTable('gradings').addColumn('steps', 'text').execute();
+    await db.schema
+      .createTable('group_gradings')
+      .addColumn('project_id', 'integer', (c) => c.notNull())
+      .addColumn('group_id', 'integer', (c) => c.notNull())
+      .addColumn('steps', 'text')
+      .addColumn('feedback', 'text', (c) => c.notNull())
+      .addColumn('graded_by', 'integer', (c) => c.notNull())
+      .addColumn('updated_at', 'bigint', (c) => c.notNull())
+      .addPrimaryKeyConstraint('group_gradings_pk', ['project_id', 'group_id'])
+      .execute();
+  },
+};
+
 class InCodeProvider implements MigrationProvider {
   async getMigrations() {
     return migrations;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { groupOfCard, syncGroupLinks } from '../src/projects/groupLinks.js';
 import { applyOp, buildOutline, emptyMap, HEADER, MapError, MapOp as MapOpSchema, PAD, type MapOp } from '../src/projects/maps.js';
 
 const people = new Set([1, 2]);
@@ -8,6 +9,22 @@ const add = (id: string, x: number, y: number, extra: Partial<Extract<MapOp, { t
 });
 
 describe('Mindmap-Operationen', () => {
+  it('verbindet Knoten mit Gruppen und findet die Gruppe eines Unterasts', () => {
+    const m = emptyMap();
+    applyOp(m, add('k1', 0, 0, { title: 'Wirtschaft ' }), 1, people);
+    applyOp(m, add('k2', 0, 0, { title: 'Inflation', under: 'k1' }), 1, people);
+    applyOp(m, add('k3', 0, 0, { title: 'Kultur', group: 9 }), 1, people);
+    expect(syncGroupLinks(m, [{ id: 4, title: 'wirtschaft' }, { id: 9, title: 'Kunst und Kultur' }])).toBe(true);
+    expect(m.cards.k1.group).toBe(4);
+    expect(m.cards.k3.title).toBe('Kunst und Kultur');
+    expect(groupOfCard(m, 'k2')).toBe(4);
+    expect(syncGroupLinks(m, [{ id: 4, title: 'wirtschaft' }, { id: 9, title: 'Kunst und Kultur' }])).toBe(true); // Titel folgt der Gruppe
+    expect(m.cards.k1.title).toBe('wirtschaft');
+    expect(syncGroupLinks(m, [{ id: 4, title: 'wirtschaft' }])).toBe(true);
+    expect(m.cards.k3.group).toBeUndefined();
+    expect(syncGroupLinks(m, [{ id: 4, title: 'wirtschaft' }])).toBe(false);
+  });
+
   it('setzt, prüft und entfernt das Hintergrundbild', () => {
     const m = emptyMap();
     const bg = { file: '7/g3/0123456789abcdef-hintergrund', ratio: 1.5, opacity: 0.5, aeste: { x: -600, y: -400, w: 1200 }, karten: { x: 0, y: 0, w: 1200 } };

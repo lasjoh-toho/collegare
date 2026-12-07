@@ -226,8 +226,9 @@ export default function MindmapPage() {
           show('Keine Verbindung zum Server. Bitte kurz warten.');
           return resolve(false);
         }
-        sock.current.emit('map:op', { projectId: id, scope: scopeRef.current, op }, (r: { ok: boolean; error?: string; version?: number }) => {
+        sock.current.emit('map:op', { projectId: id, scope: scopeRef.current, op }, (r: { ok: boolean; error?: string; version?: number; note?: string }) => {
           if (!r.ok) show(r.error ?? 'Änderung fehlgeschlagen');
+          else if (r.note) show(r.note);
           resolve(r.ok);
         });
       }),
@@ -369,10 +370,11 @@ export default function MindmapPage() {
       : 'Hier seht ihr die Mindmap der Gruppe.';
   const info = isTopic ? { key: 'mindmap-topic', title: 'Themen-Mindmap', text: helpText, start: true } : { key: 'mindmap', title: 'Mindmap der Gruppe', text: helpText, start: true };
   // Gruppen, die noch nicht als Knoten (gleicher Titel) in der Mindmap stehen
+  const linkedGroups = new Set(Object.values(map?.cards ?? {}).flatMap((c) => (c.group != null ? [c.group] : [])));
   const titles = new Set(Object.values(map?.cards ?? {}).map((c) => c.title.trim().toLowerCase()));
   const allGroups: GroupItem[] = project.mode === 'group' ? project.board.groups.map((g, i) => ({ id: g.id, title: g.title.trim() || `Gruppe ${i + 1}`, color: groupColor(g.color, i) })) : [];
   // nur in der Themen-Mindmap, die so heißt wie das Projekt (Wunsch Jo)
-  const groupHook = canEdit && isTopic && allGroups.length ? { missing: allGroups.filter((g) => !titles.has(g.title.toLowerCase())), total: allGroups.length } : undefined;
+  const groupHook = canEdit && isTopic && allGroups.length ? { missing: allGroups.filter((g) => !linkedGroups.has(g.id) && !titles.has(g.title.toLowerCase())), total: allGroups.length } : undefined;
   const names = new Map<number, string>([...project.board.members.map((x) => [x.userId, x.name] as const), ...people.map((x) => [x.id, x.name] as const), [me.id, me.name]]);
   const byName = teacher && showNames ? (uid: number) => names.get(uid) ?? 'Lehrkraft' : undefined;
   const shownBg = bgPreview ?? map?.bg ?? null;
