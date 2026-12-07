@@ -230,6 +230,22 @@ export interface MindMap {
   outline: { sections: OutlineSection[]; praes?: OutlineSection[]; at: number; by: number } | null;
   /** Gliederung als zwei U-Bahn-Linien (Konzept 8h), siehe lib/lines.ts */
   lines?: import('./lines').Lines;
+  /** Hintergrundbild hinter der Mindmap (Wunsch Jo, 7. Dezember 2026) */
+  bg?: MapBg | null;
+}
+/** Lage des Hintergrundbilds in einer Ansicht: linke obere Ecke und Breite */
+export interface MapBgPlace {
+  x: number;
+  y: number;
+  w: number;
+}
+export interface MapBg {
+  file: string;
+  /** Breite / Höhe */
+  ratio: number;
+  opacity: number;
+  aeste: MapBgPlace;
+  karten: MapBgPlace;
 }
 export type MapOp =
   | { type: 'add'; card: Omit<MapCard, 'children'> }
@@ -239,7 +255,8 @@ export type MapOp =
   | { type: 'link'; id: string; from: string; to: string }
   | { type: 'unlink'; id: string }
   | { type: 'outline' }
-  | { type: 'lines'; lines: import('./lines').Lines };
+  | { type: 'lines'; lines: import('./lines').Lines }
+  | { type: 'bg'; bg: MapBg | null };
 
 /** Hervorheben in der Mindmap: alles kräftig, oder Übernommenes bzw. noch Offenes ausgrauen */
 export type MapDim = 'none' | 'open' | 'picked';

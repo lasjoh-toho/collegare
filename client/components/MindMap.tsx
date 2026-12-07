@@ -29,6 +29,7 @@ import { Icon } from './Icon';
 import { COLUMN_COLORS } from '@/lib/colors';
 import { renderMarkdown } from '@/lib/markdown';
 import { CardEditor } from './CardEditor';
+import { GroupAdder, MapBackground, type BgHook, type GroupItem } from './MapBackground';
 import { isDimmed, isPicked, pickOps, type MapCard, type MapDim, type MapOp, type MindMap as MapData } from '@/lib/types';
 import m from './mindmap.module.css';
 
@@ -112,6 +113,8 @@ export function MindMap({
   dim = 'none',
   onToGroup,
   line,
+  groups,
+  bg,
 }: {
   map: MapData;
   people: Person[];
@@ -122,6 +125,10 @@ export function MindMap({
   onToGroup?: (title: string) => void;
   /** Gliederung daneben (Konzept 8h) */
   line?: LineHook;
+  /** Gruppen des Projekts, die noch nicht als Knoten in der Mindmap stehen */
+  groups?: { missing: GroupItem[]; total: number };
+  /** Hintergrundbild */
+  bg?: BgHook;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [cam, setCam] = useState<Cam>({ x: 40, y: 40, k: 1 });
@@ -333,6 +340,17 @@ export function MindMap({
     const j = (Object.keys(shown.cards).length % 5) * 24;
     const w = toWorld(r.left + r.width / 2 + j, r.top + r.height / 2 + j);
     void addAt(w.x, w.y, kind);
+  }
+
+  /** Gruppen als freie Knoten: hier als Karten in einer Reihe in der Mitte, in der Ast-Ansicht frei über dem Thema */
+  async function addGroups(list: GroupItem[]) {
+    const r = el.current!.getBoundingClientRect();
+    const w0 = toWorld(r.left + r.width / 2, r.top + r.height / 3);
+    for (let i = 0; i < list.length; i++) {
+      const g = list[i];
+      const card = { id: newId(), kind: 'card' as const, title: g.title.slice(0, 200), text: '', x: Math.round(w0.x + (i % 4) * 200 - 300), y: Math.round(w0.y + Math.floor(i / 4) * 120), w: 180, h: 90, color: g.color, parent: null, owner: null, free: true, shape: 'rect' as const, bx: Math.round((i - (list.length - 1) / 2) * 240), by: -320 };
+      if (!(await send({ type: 'add', card }, i > 0))) return;
+    }
   }
 
   function remove() {
@@ -922,6 +940,7 @@ export function MindMap({
       style={{ backgroundPosition: `${cam.x}px ${cam.y}px`, backgroundSize: `${22 * cam.k}px ${22 * cam.k}px` }}
     >
       <div className={m.world} style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})` }}>
+        {bg && <MapBackground hook={bg} view="karten" k={cam.k} send={send} />}
         <svg className={m.links}>
           <defs>
             <marker id="cg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -952,6 +971,7 @@ export function MindMap({
             <button className="btn" onClick={() => addCenter('cluster')} title="Rahmen, in den Karten gezogen werden">
               + Cluster
             </button>
+            {groups && groups.total > 0 && <GroupAdder missing={groups.missing} total={groups.total} onAdd={(l) => void addGroups(l)} />}
           </>
         )}
         <button className={`btn ${hideAll ? 'on' : ''}`} aria-pressed={hideAll} onClick={toggleHideAll} title={hideAll ? 'Texte wieder zeigen' : 'Texte aller Karten ausblenden'}>

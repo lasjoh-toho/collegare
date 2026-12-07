@@ -94,6 +94,20 @@ export interface MindMap {
   outline: { sections: OutlineSection[]; praes?: OutlineSection[]; at: number; by: number } | null;
   /** Gliederung als zwei U-Bahn-Linien (Präsentation, Ausarbeitung), Konzept 8h; fehlt bei alten Mindmaps */
   lines?: Lines;
+  /** Hintergrundbild hinter der Mindmap (Wunsch Jo, 7. Dezember 2026); fehlt oder null = keins */
+  bg?: MapBg | null;
+}
+
+/**
+ * Hintergrundbild: Datei im Ordner „mindmap“ (POST …/mindmap/bild), Seitenverhältnis (Breite/Höhe), Deckkraft und je
+ * Ansicht Lage (linke obere Ecke) und Breite, denn Äste und Karten haben verschiedene Koordinaten.
+ */
+export interface MapBg {
+  file: string;
+  ratio: number;
+  opacity: number;
+  aeste: { x: number; y: number; w: number };
+  karten: { x: number; y: number; w: number };
 }
 
 export const emptyMap = (): MindMap => ({ v: 1, cards: {}, roots: [], links: [], outline: null });
@@ -106,6 +120,11 @@ const Fork = z.object({ from: Id, i: z.number().int().min(0).max(11) }).nullable
 const Via = z.array(z.union([z.tuple([Num, Num]), z.tuple([Num, Num, Num, Num])])).max(12);
 const Size = z.number().finite().min(60).max(4000);
 const Color = z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable();
+
+const BgPlace = z.object({ x: Num, y: Num, w: z.number().finite().min(40).max(40_000) });
+/** Pfad wie von NoteFiles.store: <Projekt>/<Bereich>/<16 hex>-<Name> */
+const BgFile = z.string().max(200).regex(/^\d+\/[A-Za-z0-9_-]+\/[0-9a-f]{16}-[\p{L}\p{N}._-]+$/u);
+export const MapBgSchema = z.object({ file: BgFile, ratio: z.number().finite().min(0.02).max(50), opacity: z.number().min(0.05).max(1), aeste: BgPlace, karten: BgPlace });
 
 export const MapOp = z.discriminatedUnion('type', [
   z.object({
@@ -152,6 +171,8 @@ export const MapOp = z.discriminatedUnion('type', [
   z.object({ type: z.literal('outline') }),
   /** ganze Gliederung (beide Linien) ersetzen; die letzte Änderung gewinnt */
   z.object({ type: z.literal('lines'), lines: Lines }),
+  /** Hintergrundbild setzen, ändern oder entfernen (null); die letzte Änderung gewinnt */
+  z.object({ type: z.literal('bg'), bg: MapBgSchema.nullable() }),
 ]);
 export type MapOp = z.infer<typeof MapOp>;
 
@@ -222,7 +243,7 @@ export function buildOutline(m: MindMap): OutlineSection[] {
 /**
  * Wendet eine Operation an (verändert m). `people` sind die Personen, denen Karten zugeordnet werden dürfen.
  */
-export function applyOp(m: MindMap, op: MapOp, actor: number, people: Set<number>, now = Date.now()): void {
+export function applyOp(m: MindMap, op: MapOp, actor: number, people: Set<number>, now = Date.now(), projectId?: number): void {
   const need = (id: string) => {
     const c = m.cards[id];
     if (!c) throw new MapError('Karte nicht gefunden (vielleicht gerade gelöscht)');
@@ -308,6 +329,10 @@ export function applyOp(m: MindMap, op: MapOp, actor: number, people: Set<number
         if (e instanceof LinesError) throw new MapError(e.message);
         throw e;
       }
+      return;
+    case 'bg':
+      if (op.bg && projectId !== undefined && !op.bg.file.startsWith(`${projectId}/`)) throw new MapError('Das Bild gehört nicht zu diesem Projekt');
+      m.bg = op.bg;
       return;
     case 'outline': {
       const sections = buildOutline(m);
@@ -401,7 +426,7 @@ export class MapStore {
   apply(projectId: number, scope: string, op: MapOp, actor: number, people: Set<number>): Promise<{ map: MindMap; version: number }> {
     return this.queue(projectId, scope, async () => {
       const { map, version } = await this.get(projectId, scope);
-      applyOp(map, op, actor, people);
+      applyOp(map, op, actor, people, Date.now(), projectId);
       await this.save(projectId, scope, map, version);
       return { map, version: version + 1 };
     });

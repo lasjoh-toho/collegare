@@ -70,6 +70,8 @@ export interface Services {
   gradings: Gradings;
   materials: Materials;
   chat: Chat;
+  /** Hintergrundbilder der Mindmaps: <DATA_DIR>/mindmap/<Projekt>/<Bereich>/… */
+  mapFiles: NoteFiles;
   notes: Notes;
   noteLines: NoteLines;
   pastes: Pastes;
@@ -125,6 +127,7 @@ export async function createServices(config: Config, now: () => number = Date.no
     gradings: new Gradings(db, projects, maps, now),
     materials: new Materials(db, now),
     chat: new Chat(db, now, new NoteFiles(dataDir, 'chat')),
+    mapFiles: new NoteFiles(dataDir, 'mindmap'),
     notes: new Notes(db, now, new NoteFiles(dataDir)),
     noteLines: new NoteLines(db, now),
     pastes: new Pastes(db, now),

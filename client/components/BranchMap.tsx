@@ -12,6 +12,7 @@ import { COLUMN_COLORS } from '@/lib/colors';
 import { isDimmed, isPicked, pickOps, type MapCard, type MapDim, type MapFork, type MapOp, type MapRoute, type MapShape, type MapStart, type MapVia, type MindMap as MapData } from '@/lib/types';
 import { cardFromChat, isChatDrag, readChatDrop } from '@/lib/chatDrag';
 import { CardEditor } from './CardEditor';
+import { GroupAdder, MapBackground, type BgHook, type GroupItem } from './MapBackground';
 import { Icon } from './Icon';
 import type { Person } from './MindMap';
 import b from './branchmap.module.css';
@@ -445,7 +446,31 @@ export interface LineHook {
   preview?: (id: string) => void;
 }
 
-export function BranchMap({ map, topic, people, canEdit, send, dim = 'none', onToGroup, line }: { map: MapData; topic: string; people: Person[]; canEdit: boolean; send: (op: MapOp, join?: boolean) => Promise<boolean>; dim?: MapDim; onToGroup?: (title: string) => void; line?: LineHook }) {
+export function BranchMap({
+  map,
+  topic,
+  people,
+  canEdit,
+  send,
+  dim = 'none',
+  onToGroup,
+  line,
+  groups,
+  bg,
+}: {
+  map: MapData;
+  topic: string;
+  people: Person[];
+  canEdit: boolean;
+  send: (op: MapOp, join?: boolean) => Promise<boolean>;
+  dim?: MapDim;
+  onToGroup?: (title: string) => void;
+  line?: LineHook;
+  /** Gruppen des Projekts, die noch nicht als Knoten in der Mindmap stehen */
+  groups?: { missing: GroupItem[]; total: number };
+  /** Hintergrundbild */
+  bg?: BgHook;
+}) {
   const { nodes, height } = useMemo(() => layout(map), [map]);
   const mains = nodes.filter((n) => n.depth === 1 && !n.idea);
   const [sel, setSel] = useState<string | null>(null);
@@ -469,6 +494,8 @@ export function BranchMap({ map, topic, people, canEdit, send, dim = 'none', onT
   const [forkAt, setForkAt] = useState<{ id: string; i: number } | null>(null);
   const [forkTitle, setForkTitle] = useState('');
   useEffect(() => setForkAt(null), [sel]);
+  // Ast aus dem Plus ziehen (Wunsch Jo, 7. Dezember 2026): auf einem Knoten loslassen bindet ihn dort an
+  const [wire, setWire] = useState<{ from: string; sx: number; sy: number; x: number; y: number; moved: boolean; over: string | null } | null>(null);
   // langer Druck auf einen Knoten packt den Ansatz seines Asts
   const press = useRef<number | null>(null);
   const grab = useRef<string | null>(null);
@@ -735,7 +762,7 @@ export function BranchMap({ map, topic, people, canEdit, send, dim = 'none', onT
     const d = route(kind, bend, a.p, a.dir, via, into, z.dir, hs, out);
     const hv = kind === 'curve' ? handles(a.p, a.dir, via, endOf(stop, z.dir), z.dir, bend, hs) : [];
     // Farbe: eigene Wahl, sonst bei jeder Abzweigung leicht abgewandelt
-    let color = n.color;
+    let color = n.card.color ?? n.color;
     if (!n.card.color) {
       if (fork && trunk) color = shade(trunk.color, nodes.filter((o) => o.parentId === n.parentId && o.card.fork?.from === fork.from).indexOf(n) + 1);
       else if (parent) color = shade(geoOf(parent).color, nodes.filter((o) => o.parentId === parent.card.id).indexOf(n) + 1);
@@ -924,6 +951,128 @@ export function BranchMap({ map, topic, people, canEdit, send, dim = 'none', onT
     }
   }
 
+  /** Gruppen des Projekts als freie Knoten oberhalb der Mindmap (ein Rückgängig-Schritt) */
+  async function addGroups(list: GroupItem[]) {
+    const top = Math.min(0, ...nodes.map((n) => n.y)) - 150;
+    const max = Math.max(0, ...Object.values(map.cards).filter((c) => !c.parent).map((c) => c.y + c.h));
+    let first = true;
+    for (let i = 0; i < list.length; i++) {
+      const g = list[i];
+      const bx = Math.round((i - (list.length - 1) / 2) * 240);
+      const card = { id: newId(), kind: 'card' as const, title: g.title.slice(0, 200), text: '', x: (i % 4) * 210, y: max + 30 + Math.floor(i / 4) * 130, w: 180, h: 100, color: g.color, parent: null, owner: null, free: true, shape: 'rect' as const, bx, by: Math.round(top) };
+      if (!(await send({ type: 'add', card }, !first))) return;
+      first = false;
+    }
+  }
+
+  /** Knoten im Unterbaum von id (über „under“), id eingeschlossen */
+  const subtree = (id: string): MapCard[] => {
+    const out: MapCard[] = [];
+    const walk = (x: string) => {
+      const c = map.cards[x];
+      if (!c || out.includes(c)) return;
+      out.push(c);
+      for (const k of Object.values(map.cards)) if (k.under === x && k.kind === 'card') walk(k.id);
+    };
+    walk(id);
+    return out;
+  };
+
+  /**
+   * Ast von from (Knoten oder „__root“ = Thema) zu Knoten id ziehen (Wunsch Jo, 7. Dezember 2026): Der Knoten bleibt, wo er
+   * steht, und hängt ab jetzt an from; seine eigenen Ideen kommen mit. Kein Kreis, Cluster bleiben Hauptäste.
+   */
+  async function connect(from: string, id: string) {
+    const t = map.cards[id];
+    if (!t || t.kind !== 'card' || from === id) return;
+    const s0 = from === '__root' ? null : map.cards[from];
+    if (from !== '__root' && !s0) return;
+    // kein Kreis: from darf nicht schon an t hängen
+    if (s0) for (let x: MapCard | undefined = s0, guard = 0; x && guard < 60; x = x.under ? map.cards[x.under] : undefined, guard++) if (x.id === t.id) return;
+    const n = byId.get(t.id);
+    const keep = n ? { bx: Math.round(n.x), by: Math.round(n.y) } : {};
+    const parent = !s0 ? null : s0.kind === 'cluster' ? s0.id : s0.parent;
+    const under = s0 && s0.kind === 'card' ? s0.id : null;
+    let join = false;
+    if (t.parent !== parent) {
+      // mit allen eigenen Ideen umziehen, sonst rissen deren Äste ab (gleicher Cluster nötig)
+      const host = parent ? map.cards[parent] : null;
+      let y = host ? host.children.reduce((m, k) => Math.max(m, (map.cards[k]?.y ?? 0) + (map.cards[k]?.h ?? 0) + 10), 0) : Math.max(0, ...Object.values(map.cards).filter((c) => !c.parent).map((c) => c.y + c.h)) + 30;
+      for (const c of subtree(t.id)) {
+        const at = host ? { x: 0, y } : absXY(c);
+        if (!(await send({ type: 'move', id: c.id, ...at, parent }, join))) return;
+        join = true;
+        y += c.h + 10;
+      }
+    }
+    await send({ type: 'update', id: t.id, patch: { free: false, under, fork: null, start: null, ...keep } }, join);
+    setSel(t.id);
+  }
+
+  /** Ast aus dem Plus auf eine leere Stelle gezogen: dort eine neue Idee, die an from hängt */
+  async function addAt(from: string, [x, y]: V) {
+    const s0 = from === '__root' ? null : map.cards[from];
+    const id = newId();
+    const pos = { bx: Math.round(x), by: Math.round(y) };
+    let card: Omit<MapCard, 'children'>;
+    if (!s0) {
+      const max = Math.max(0, ...Object.values(map.cards).filter((c) => !c.parent).map((c) => c.y + c.h));
+      card = { id, kind: 'card', title: '', text: '', x: 0, y: max + 30, w: 180, h: 100, color: null, parent: null, owner: null, ...pos };
+    } else if (s0.kind === 'cluster') {
+      const y0 = s0.children.reduce((m, c) => Math.max(m, (map.cards[c]?.y ?? 0) + (map.cards[c]?.h ?? 0) + 10), 0);
+      card = { id, kind: 'card', title: '', text: '', x: 0, y: y0, w: 180, h: 100, color: null, parent: s0.id, owner: null, ...pos };
+    } else {
+      const p = s0.parent ? map.cards[s0.parent] : null;
+      const y0 = p ? p.children.reduce((m, c) => Math.max(m, (map.cards[c]?.y ?? 0) + (map.cards[c]?.h ?? 0) + 10), 0) : s0.y + s0.h + 20;
+      card = { id, kind: 'card', title: '', text: '', x: p ? 0 : s0.x + s0.w + 30, y: y0, w: 180, h: 100, color: null, parent: s0.parent, owner: null, under: s0.id, ...inherit(s0), ...pos };
+    }
+    if (await send({ type: 'add', card })) {
+      setSel(id);
+      startEdit(id, '');
+    }
+  }
+
+  /** Plus-Knopf: antippen legt eine Idee an, ziehen zieht einen Ast (auf einen Knoten: anbinden, ins Leere: neue Idee) */
+  const plusProps = (from: string, click: () => void) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      e.stopPropagation();
+      if (!canEdit || e.button > 0) return;
+      e.preventDefault();
+      const [x, y] = toStage(e);
+      setWire({ from, sx: e.clientX, sy: e.clientY, x, y, moved: false, over: null });
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (!wire) return;
+      if (!wire.moved && Math.hypot(e.clientX - wire.sx, e.clientY - wire.sy) < 6) return;
+      const [x, y] = toStage(e);
+      setWire({ ...wire, x, y, moved: true, over: wireTarget(from, e.clientX, e.clientY) });
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      e.stopPropagation();
+      const w = wire;
+      setWire(null);
+      if (!w) return;
+      if (!w.moved) return click();
+      const to = wireTarget(from, e.clientX, e.clientY);
+      if (to) void connect(from, to);
+      else void addAt(from, toStage(e));
+    },
+    onPointerCancel: () => setWire(null),
+    // Tastatur (Enter/Leertaste): wie antippen
+    onClick: (e: React.MouseEvent) => (e.stopPropagation(), e.detail === 0 && click()),
+  });
+
+  /** Knoten unter dem Zeiger, an den ein aus from gezogener Ast anbinden kann */
+  const wireTarget = (from: string, cx: number, cy: number): string | null => {
+    const id = document
+      .elementsFromPoint(cx, cy)
+      .map((el) => (el as HTMLElement).closest?.<HTMLElement>('[data-node]')?.dataset.node)
+      .find((x) => x && x !== from && x !== '__root');
+    const t = id ? map.cards[id] : null;
+    return t && t.kind === 'card' ? t.id : null;
+  };
+
   /** Ast oder Karte aktiv in die Gliederung nehmen bzw. herausnehmen (ein Rückgängig-Schritt) */
   async function togglePick(c: MapCard, whole = false) {
     if (line) return line.toggle(c, whole);
@@ -949,7 +1098,7 @@ export function BranchMap({ map, topic, people, canEdit, send, dim = 'none', onT
     return (
       <div
         key={c.id}
-        className={`${b.node} ${b['s_' + shape]} ${n.depth === 1 && !n.idea ? b.main : b.sub} ${n.idea ? b.idea : ''} ${isSel ? b.sel : ''} ${n.side === -1 ? b.left : ''} ${c.free ? b.free : ''} ${c.free && nodes.some((o) => o.parentId === c.id) ? b.hub : ''} ${isDimmed(map, c, dim) || line?.greyed.has(c.id) ? b.dim : ''}`}
+        className={`${b.node} ${b['s_' + shape]} ${n.depth === 1 && !n.idea ? b.main : b.sub} ${n.idea ? b.idea : ''} ${isSel ? b.sel : ''} ${n.side === -1 ? b.left : ''} ${c.free ? b.free : ''} ${c.free && nodes.some((o) => o.parentId === c.id) ? b.hub : ''} ${isDimmed(map, c, dim) || line?.greyed.has(c.id) ? b.dim : ''} ${wire?.over === c.id ? b.wireOn : ''}`}
         title={line?.greyed.has(c.id) ? 'In der Gliederung ausgeblendet oder entfernt' : isPicked(map, c) ? 'In der Gliederung' : undefined}
         style={style}
         data-node={c.id}
@@ -1040,7 +1189,7 @@ export function BranchMap({ map, topic, people, canEdit, send, dim = 'none', onT
         )}
         {owner && <span className={b.owner}>{owner}</span>}
         {isSel && canEdit && edit !== c.id && (
-          <button className={b.plus} title="Idee hier anhängen (Tab)" onClick={(e) => (e.stopPropagation(), void addUnder(c.id))}>
+          <button className={b.plus} title="Idee hier anhängen (Tab); ziehen: Ast zu einem freien Knoten ziehen und ihn anbinden" {...plusProps(c.id, () => void addUnder(c.id))}>
             +
           </button>
         )}
@@ -1088,6 +1237,7 @@ export function BranchMap({ map, topic, people, canEdit, send, dim = 'none', onT
       }}
     >
       <div ref={stage} className={b.stage} style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})` }}>
+        {bg && <MapBackground hook={bg} view="aeste" k={cam.k} send={send} />}
         <svg className={b.svg} width="1" height="1" overflow="visible" aria-hidden="true">
           {[...geo.filter((g) => g.fork), ...geo.filter((g) => !g.fork && !g.n.card.free)].map((g) => (
             <g key={g.n.card.id} style={{ color: g.color }} className={isDimmed(map, g.n.card, dim) || line?.greyed.has(g.n.card.id) ? b.dimLine : undefined}>
@@ -1113,6 +1263,10 @@ export function BranchMap({ map, topic, people, canEdit, send, dim = 'none', onT
               </path>
             </g>
           ))}
+          {/* aus dem Plus gezogener Ast: gestrichelt zum Zeiger */}
+          {wire?.moved && (
+            <line className={b.grabLine} x1={wire.from === '__root' ? 0 : (byId.get(wire.from)?.x ?? 0)} y1={wire.from === '__root' ? 0 : (byId.get(wire.from)?.y ?? 0)} x2={wire.x} y2={wire.y} style={{ color: wire.from === '__root' ? 'var(--ui-text)' : colorOf(wire.from) }} />
+          )}
           {/* gepackter Ansatz eines freien Knotens: gestrichelte Linie zum Zeiger */}
           {hd?.kind === 'start' && hd.moved && byId.get(hd.id)?.card.free && (
             <line className={b.grabLine} x1={byId.get(hd.id)!.x} y1={byId.get(hd.id)!.y} x2={hd.x} y2={hd.y} style={{ color: colorOf(hd.id) }} />
@@ -1121,7 +1275,7 @@ export function BranchMap({ map, topic, people, canEdit, send, dim = 'none', onT
         <div className={b.root} data-node="__root" onPointerDown={(e) => e.stopPropagation()}>
           <span>{topic}</span>
           {canEdit && (
-            <button className={b.plus} title="Neue Idee (Tab)" onClick={addIdea}>
+            <button className={b.plus} title="Neue Idee; ziehen: Ast zu einem freien Knoten ziehen und ihn an das Thema binden" {...plusProps('__root', () => void addIdea())}>
               +
             </button>
           )}
@@ -1226,9 +1380,10 @@ export function BranchMap({ map, topic, people, canEdit, send, dim = 'none', onT
           <button className="btn" onClick={addMain} title="Hauptast: wird ein Abschnitt der Gliederung">
             + Abschnitt
           </button>
-          <button className="btn" onClick={addFree} title="Freier Knoten ohne Ast: später anbinden oder eigene Ideen daran sammeln">
+          <button className="btn" onClick={addFree} title="Freier Knoten ohne Ast: frei hinstellen, später anbinden (Ast aus einem Plus darauf ziehen) oder eigene Ideen daran sammeln">
             + Frei
           </button>
+          {groups && groups.total > 0 && <GroupAdder missing={groups.missing} total={groups.total} onAdd={(l) => void addGroups(l)} />}
         </div>
       )}
       {selected && canEdit && (
@@ -1291,7 +1446,7 @@ export function BranchMap({ map, topic, people, canEdit, send, dim = 'none', onT
           {selected.kind === 'card' && !selected.parent && (
             <>
               {selected.free ? (
-                <button className="btn" onClick={() => void send({ type: 'update', id: selected.id, patch: { free: false, bx: null, by: null } })} title="Mit einem Ast an das Thema anbinden">
+                <button className="btn" onClick={() => void send({ type: 'update', id: selected.id, patch: { free: false } })} title="Mit einem Ast an das Thema anbinden; der Knoten bleibt, wo er steht (oder einen Ast aus einem Plus darauf ziehen)">
                   Anbinden
                 </button>
               ) : (

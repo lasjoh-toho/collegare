@@ -1,4 +1,7 @@
+import type { FastifyInstance } from 'fastify';
 import type { Namespace, Socket } from 'socket.io';
+import { requireSession } from '../http/auth.js';
+import { IMAGE_MAX_BYTES, sniffImage } from '../projects/webImport.js';
 import { MapError, MapOp } from '../projects/maps.js';
 import type { Services } from '../services.js';
 
@@ -175,5 +178,52 @@ export function mapSocket(nsp: Namespace, s: Services) {
         ack?.({ ok: false, error: 'Änderung fehlgeschlagen' });
       }
     });
+  });
+}
+
+const BG_IMAGE = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+/**
+ * Hintergrundbild einer Mindmap (Wunsch Jo, 7. Dezember 2026):
+ *   POST /api/projects/:id/mindmap/bild?scope=   rohe Bytes (JPEG, PNG, WebP, GIF) → {file}; danach map:op {type:'bg'}
+ *   GET  /api/projects/:id/mindmap/bild?file=    das Bild, für alle mit Zugang zu diesem Bereich (oder zur Themen-Mindmap,
+ *                                                aus der eine Gruppe ihre Mindmap übernommen haben kann)
+ */
+export function mapRoutes(app: FastifyInstance, s: Services) {
+  async function access(userId: number, sessProject: number | null, raw: string) {
+    const projectId = Number(raw);
+    if (!Number.isInteger(projectId) || (sessProject !== null && sessProject !== projectId)) return null;
+    const r = await mapScopes(s, userId, projectId, true);
+    return r ? { projectId, ...r } : null;
+  }
+
+  app.post<{ Params: { id: string }; Querystring: { scope?: string } }>('/api/projects/:id/mindmap/bild', { bodyLimit: IMAGE_MAX_BYTES + 64 * 1024 }, async (req, reply) => {
+    const sess = requireSession(req, reply);
+    if (!sess) return;
+    const a = await access(sess.userId, sess.projectId, req.params.id);
+    const sc = a?.scopes.find((x) => x.scope === String(req.query.scope ?? ''));
+    if (!a || !sc || sc.readOnly) return reply.code(403).send({ error: 'Kein Zugriff auf diese Mindmap' });
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) return reply.code(400).send({ error: 'Bild fehlt' });
+    const mime = sniffImage(req.body);
+    if (!mime || !BG_IMAGE.has(mime)) return reply.code(415).send({ error: 'Nur Bilder (JPEG, PNG, WebP, GIF)' });
+    const key = 'mapbild:' + sess.userId;
+    if (s.webLimiter.blocked(key)) return reply.code(429).send({ error: 'Zu viele Bilder. Bitte in ein paar Minuten noch einmal.' });
+    s.webLimiter.fail(key);
+    return { file: await s.mapFiles.store(a.projectId, sc.scope, 'hintergrund', req.body) };
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { file?: string } }>('/api/projects/:id/mindmap/bild', async (req, reply) => {
+    const sess = requireSession(req, reply);
+    if (!sess) return;
+    const a = await access(sess.userId, sess.projectId, req.params.id);
+    const file = String(req.query.file ?? '');
+    const scope = file.split('/')[1] ?? '';
+    const allowed = !!a && (scope === TOPIC || a.scopes.some((x) => x.scope === scope)) && s.mapFiles.belongs(file, a.projectId, scope);
+    if (!allowed) return reply.code(404).send({ error: 'Bild nicht gefunden' });
+    const data = await s.mapFiles.read(file);
+    const mime = data && sniffImage(data);
+    if (!data || !mime || !BG_IMAGE.has(mime)) return reply.code(404).send({ error: 'Bild nicht gefunden' });
+    void reply.header('Cache-Control', 'private, max-age=604800, immutable').header('X-Content-Type-Options', 'nosniff').type(mime);
+    return reply.send(data);
   });
 }

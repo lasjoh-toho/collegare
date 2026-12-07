@@ -15,7 +15,7 @@ import { gradingRoutes } from './routes/gradings.js';
 import { materialRoutes } from './routes/materials.js';
 import { oidcRoutes } from './routes/oidc.js';
 import { ltiRoutes } from './routes/lti.js';
-import { mapSocket } from './routes/maps.js';
+import { mapRoutes, mapSocket } from './routes/maps.js';
 import { chatRoutes, chatSocket } from './routes/chat.js';
 import { notesSocket } from './routes/notes.js';
 import { pinnwandRoutes, pinnwandSocket } from './routes/pinnwand.js';
@@ -144,6 +144,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<App> {
     webImageRoutes(http, s, opts.webAllowed);
     aiRoutes(http, s);
     chatRoutes(http, s);
+    mapRoutes(http, s);
     await oidcRoutes(http, s);
     await ltiRoutes(http, s, bc);
 

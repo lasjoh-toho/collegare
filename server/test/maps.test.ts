@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyOp, buildOutline, emptyMap, HEADER, MapError, PAD, type MapOp } from '../src/projects/maps.js';
+import { applyOp, buildOutline, emptyMap, HEADER, MapError, MapOp as MapOpSchema, PAD, type MapOp } from '../src/projects/maps.js';
 
 const people = new Set([1, 2]);
 const add = (id: string, x: number, y: number, extra: Partial<Extract<MapOp, { type: 'add' }>['card']> = {}): MapOp => ({
@@ -8,6 +8,18 @@ const add = (id: string, x: number, y: number, extra: Partial<Extract<MapOp, { t
 });
 
 describe('Mindmap-Operationen', () => {
+  it('setzt, prüft und entfernt das Hintergrundbild', () => {
+    const m = emptyMap();
+    const bg = { file: '7/g3/0123456789abcdef-hintergrund', ratio: 1.5, opacity: 0.5, aeste: { x: -600, y: -400, w: 1200 }, karten: { x: 0, y: 0, w: 1200 } };
+    const op = MapOpSchema.parse({ type: 'bg', bg });
+    applyOp(m, op, 1, people, 0, 7);
+    expect(m.bg?.file).toBe(bg.file);
+    expect(() => applyOp(m, op, 1, people, 0, 8)).toThrow(MapError);
+    expect(MapOpSchema.safeParse({ type: 'bg', bg: { ...bg, file: '../etc/passwd' } }).success).toBe(false);
+    applyOp(m, { type: 'bg', bg: null }, 1, people, 0, 7);
+    expect(m.bg).toBeNull();
+  });
+
   it('legt Karten in Cluster, Cluster wächst mit', () => {
     const m = emptyMap();
     applyOp(m, add('clus1', 0, 0, { kind: 'cluster', w: 200, h: 120 }), 1, people);

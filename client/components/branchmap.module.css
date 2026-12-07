@@ -75,3 +75,5 @@
 .free { outline: 2px dashed color-mix(in srgb, var(--c) 70%, transparent); outline-offset: 3px; }
 .hub { font-size: 16px; font-weight: 700; padding: 10px 18px; border-width: 2.5px; outline: none; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08); }
 .grabLine { stroke: currentColor; stroke-width: 6; stroke-dasharray: 10 8; opacity: 0.7; }
+/* Ast aus dem Plus gezogen: Knoten, an den er anbinden würde */
+.wireOn { outline: 3px solid var(--c); outline-offset: 4px; border-radius: 6px; }

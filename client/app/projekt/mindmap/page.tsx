@@ -11,12 +11,15 @@ import { Gliederung, hoverLineTarget, LinePreview, lineTargetAt, useLineTab } fr
 import { teacherGroup } from '@/components/TeacherAsk';
 import { addCard, allPoints, cardPoint, clone, greyedCards, LINE_COLOR, linesOf, previewRows, removeCard, visibleKinds, type LineKind, type Lines } from '@/lib/lines';
 import { MindMap, type Person } from '@/components/MindMap';
+import { bgSrc, prepareImage, type BgHook, type GroupItem } from '@/components/MapBackground';
+import bgs from '@/components/mapbackground.module.css';
+import { groupColor } from '@/lib/colors';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { Icon } from '@/components/Icon';
-import { get, href, post, projectSocket } from '@/lib/api';
+import { API_URL, BASE_PATH, get, href, post, projectSocket } from '@/lib/api';
 import { announceSide, useSideBus } from '@/lib/sides';
-import type { MapCard, MapDim, MapOp, MindMap as MapData, ProjectView } from '@/lib/types';
+import type { MapBg, MapCard, MapDim, MapOp, MindMap as MapData, ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import p from '../projekt.module.css';
 import s from './mindmap-page.module.css';
@@ -62,6 +65,8 @@ function inverse(m: MapData, op: MapOp): MapOp[] | null {
       return [{ type: 'unlink', id: op.id }];
     case 'lines':
       return [{ type: 'lines', lines: linesOf(m) }];
+    case 'bg':
+      return [{ type: 'bg', bg: m.bg ?? null }];
     case 'unlink': {
       const l = m.links.find((x) => x.id === op.id);
       return l ? [{ type: 'link', id: l.id, from: l.from, to: l.to }] : null;
@@ -97,6 +102,8 @@ export default function MindmapPage() {
   const [toast, setToast] = useState('');
   const [groupNote, setGroupNote] = useState('');
   const [outlineOpen, setOutlineOpen] = useState(false);
+  // Hintergrundbild verschieben und vergrößern (sonst gehen Klicks hindurch)
+  const [bgEdit, setBgEdit] = useState(false);
   // Hervorheben: alles kräftig, oder Übernommenes bzw. noch Offenes ausgrauen (Wunsch Jo, 13. November 2026)
   const [dim, setDim] = useState<MapDim>('none');
   // Ast oder Cluster in die Gliederung: Rückfrage, was mitkommt
@@ -284,6 +291,25 @@ export default function MindmapPage() {
     );
   }
 
+  /** Hintergrundbild hochladen und hinter die Mindmap legen (ersetzt ein vorhandenes, Lage bleibt dann) */
+  async function chooseBg(f: File) {
+    const sc = scopeRef.current;
+    if (!sc) return;
+    try {
+      const { blob, ratio } = await prepareImage(f);
+      const res = await fetch(`${API_URL}${BASE_PATH}/api/projects/${id}/mindmap/bild?scope=${encodeURIComponent(sc)}`, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/octet-stream' }, body: blob });
+      const j = (await res.json().catch(() => ({}))) as { file?: string; error?: string };
+      if (!res.ok || !j.file) throw new Error(j.error ?? `Fehler ${res.status}`);
+      const old = mapRef.current?.bg;
+      const W = 900;
+      const place = (p?: { x: number; y: number; w: number }, cx = 0, cy = 0) => p ?? { x: Math.round(cx - W / 2), y: Math.round(cy - W / ratio / 2), w: W };
+      const bg = { file: j.file, ratio, opacity: old?.opacity ?? 0.6, aeste: place(old?.aeste), karten: place(old?.karten, 500, 300) };
+      if (await send({ type: 'bg', bg })) setBgEdit(true);
+    } catch (e) {
+      show('Hintergrundbild: ' + (e instanceof Error ? e.message : String(e)));
+    }
+  }
+
   if (!me || !project) return <Topbar me={me ?? null} />;
   const teacher = project.role === 'teacher';
   const people = join?.people ?? [];
@@ -303,9 +329,14 @@ export default function MindmapPage() {
     : canEdit
       ? view === 'karten'
         ? 'Cluster: Doppelklick auf die Fläche oder „+ Karte“ legt eine Karte an; Doppelklick auf eine Karte schreibt direkt darin. Zieht Zusammengehöriges in einen Cluster, Karten auch in Karten. Zieht ihr eine Karte im Cluster direkt unter den Rand, dockt sie an eine Linie an: Die Punkte stehen dort in voller Breite untereinander und sind zugeklappt; ein Klick auf die Titelleiste klappt auf, ein Klick auf den Anschlusspunkt links löst die Karte wieder. Ein Schatten zeigt, dass eine Karte herausgehoben ist (gewählt oder gezogen). „Text aus“ blendet alle Texte aus; einzelne zeigt ihr danach über „Text zeigen“ an der Karte. Strg+Z nimmt zurück.' + outlineHelp
-        : 'Mindmap: + am Thema oder Tab legt eine Idee an, „+ Abschnitt“ einen Hauptast, „+ Frei“ einen freien Knoten ohne Ast (später anbinden oder eigene Ideen daran sammeln, wie ein zweites Zentrum). Doppelklick auf einen Ast setzt einen Zwischenstopp; antippen eines Zwischenstopps legt dort eine Abzweigung an, die Form und Linie des Asts erbt. Langer Druck auf einen Knoten packt seinen Ansatz: an einem anderen Knoten loslassen bindet ihn dort an, weit weg loslassen stellt ihn frei, auf der Gliederung loslassen nimmt ihn dorthin. Strg+Z nimmt zurück.' + outlineHelp
+        : 'Mindmap: + am Thema oder Tab legt eine Idee an, „+ Abschnitt“ einen Hauptast, „+ Frei“ einen freien Knoten ohne Ast: frei hinstellen und später anbinden, indem ihr einen Ast aus einem Plus (am Thema oder an einem gewählten Knoten) auf ihn zieht; oder eigene Ideen daran sammeln, wie ein zweites Zentrum. Das Gruppen-Symbol daneben fügt Gruppen des Projekts als freie Knoten ein. Das Bild-Symbol oben rechts legt ein Hintergrundbild hinter die Mindmap. Doppelklick auf einen Ast setzt einen Zwischenstopp; antippen eines Zwischenstopps legt dort eine Abzweigung an, die Form und Linie des Asts erbt. Langer Druck auf einen Knoten packt seinen Ansatz: an einem anderen Knoten loslassen bindet ihn dort an, weit weg loslassen stellt ihn frei, auf der Gliederung loslassen nimmt ihn dorthin. Strg+Z nimmt zurück.' + outlineHelp
       : 'Hier seht ihr die Mindmap der Gruppe.';
   const info = isTopic ? { key: 'mindmap-topic', title: 'Themen-Mindmap', text: helpText, start: true } : { key: 'mindmap', title: 'Mindmap der Gruppe', text: helpText, start: true };
+  // Gruppen, die noch nicht als Knoten (gleicher Titel) in der Mindmap stehen
+  const titles = new Set(Object.values(map?.cards ?? {}).map((c) => c.title.trim().toLowerCase()));
+  const allGroups: GroupItem[] = project.mode === 'group' ? project.board.groups.map((g, i) => ({ id: g.id, title: g.title.trim() || `Gruppe ${i + 1}`, color: groupColor(g.color, i) })) : [];
+  const groupHook = canEdit && allGroups.length ? { missing: allGroups.filter((g) => !titles.has(g.title.toLowerCase())), total: allGroups.length } : undefined;
+  const bgHook: BgHook | undefined = map?.bg ? { bg: map.bg, src: bgSrc(project.id, map.bg.file), edit: bgEdit && canEdit } : undefined;
   const center = isTopic ? project.title : join?.scopes?.find((x) => x.scope === scope)?.title || project.title;
 
   // Themen-Mindmap: aus einer Idee eine Gruppe machen (Wunsch Jo), nur die Lehrkraft
@@ -443,6 +474,7 @@ export default function MindmapPage() {
           )}
           {map && (
             <div className={s.viewbar} data-ui onPointerDown={(e) => e.stopPropagation()}>
+              {canEdit && <BgButton bg={map.bg ?? null} edit={bgEdit} onEdit={setBgEdit} onFile={(f) => void chooseBg(f)} onChange={(bg) => void send({ type: 'bg', bg })} />}
               {!isTopic && <DimButton dim={dim} onDim={setDim} />}
               <span className="seg" role="group" aria-label="Ansicht">
                 <button className={`btn ${view === 'aeste' ? 'on' : ''}`} onClick={() => switchView('aeste')} aria-pressed={view === 'aeste'} title="Mindmap: Thema in der Mitte, Äste">
@@ -454,8 +486,8 @@ export default function MindmapPage() {
               </span>
             </div>
           )}
-          {map && view === 'karten' && <MindMap key={scope} map={map} people={people} canEdit={canEdit} send={send} dim={isTopic ? 'none' : dim} onToGroup={toGroup} line={lineHook} />}
-          {map && view === 'aeste' && <BranchMap key={scope} map={map} topic={center} people={people} canEdit={canEdit} send={send} dim={isTopic ? 'none' : dim} onToGroup={toGroup} line={lineHook} />}
+          {map && view === 'karten' && <MindMap key={scope} map={map} people={people} canEdit={canEdit} send={send} dim={isTopic ? 'none' : dim} onToGroup={toGroup} line={lineHook} groups={groupHook} bg={bgHook} />}
+          {map && view === 'aeste' && <BranchMap key={scope} map={map} topic={center} people={people} canEdit={canEdit} send={send} dim={isTopic ? 'none' : dim} onToGroup={toGroup} line={lineHook} groups={groupHook} bg={bgHook} />}
             {map && lines && preview && map.cards[preview] && (
               <LinePreview
                 rows={previewRows(map, preview)}
@@ -476,6 +508,54 @@ export default function MindmapPage() {
         {takeDialog}
       </ProjectShell>
     </PasteRulesContext.Provider>
+  );
+}
+
+/** Hintergrundbild: wählen, anpassen (ziehen, an der Ecke vergrößern), Deckkraft, entfernen */
+function BgButton({ bg, edit, onEdit, onFile, onChange }: { bg: MapBg | null; edit: boolean; onEdit: (on: boolean) => void; onFile: (f: File) => void; onChange: (bg: MapBg | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  return (
+    <span className={bgs.wrap}>
+      <button className={`btn icon ${edit ? 'on' : ''}`} aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen((o) => !o)} title="Hintergrundbild" aria-label="Hintergrundbild">
+        <Icon name="image" size={15} />
+      </button>
+      <input
+        ref={file}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) onFile(f);
+        }}
+      />
+      {open && (
+        <>
+          <span className={bgs.back} onClick={() => setOpen(false)} />
+          <span className={bgs.menu} role="menu">
+            <button role="menuitem" className="btn" onClick={() => (setOpen(false), file.current?.click())}>
+              <Icon name="upload" size={14} /> {bg ? 'Anderes Bild wählen …' : 'Bild hinter die Mindmap legen …'}
+            </button>
+            {bg && (
+              <>
+                <button role="menuitemcheckbox" aria-checked={edit} className={`btn ${edit ? 'on' : ''}`} onClick={() => (onEdit(!edit), setOpen(false))} title="Bild ziehen, an der Ecke unten rechts vergrößern">
+                  <Icon name="pen" size={14} /> {edit ? 'Anpassen beenden' : 'Bild verschieben und Größe ändern'}
+                </button>
+                <label className={bgs.range}>
+                  Deckkraft
+                  <input type="range" min={10} max={100} defaultValue={Math.round(bg.opacity * 100)} key={bg.file + bg.opacity} onPointerUp={(e) => onChange({ ...bg, opacity: Number(e.currentTarget.value) / 100 })} onKeyUp={(e) => onChange({ ...bg, opacity: Number(e.currentTarget.value) / 100 })} />
+                </label>
+                <button role="menuitem" className="btn" onClick={() => (setOpen(false), onEdit(false), onChange(null))}>
+                  <Icon name="trash" size={14} /> Bild entfernen
+                </button>
+              </>
+            )}
+          </span>
+        </>
+      )}
+    </span>
   );
 }
 
