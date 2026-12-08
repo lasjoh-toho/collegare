@@ -105,7 +105,7 @@ const INFO = `## Schreiben
 Hier entsteht ein Arbeitsblatt oder eine Klassenarbeit zum Ausdrucken. Du schreibst direkt auf der Seite wie in Word: Klick in einen Text und tipp los. Ein Klick ins Leere unter dem letzten Baustein schreibt dort weiter; ein neuer Textbaustein öffnet sich gleich zum Schreiben. Esc beendet das Schreiben.
 
 ## Menüband
-Den Namen des Blatts änderst du oben in der Kopfleiste. „Datei“: speichern, Kopie anlegen (z. B. für Gruppe B), „Für Nachschreiben kopieren“ (legt in Autogra.fi die Ersatzklausur für die Angekreuzten an oder nimmt eine vorhandene; die Kopie ist mit ihr verbunden, und der Druckdialog druckt nur für die Nachschreibenden), drucken oder als PDF speichern, als Word-Datei, Webseite oder Text exportieren und das Blatt als Blatt-Datei weitergeben oder öffnen. Das Menüband beginnt mit „Einfügen“ (Textbausteine, Aufgaben, Bild, Tabelle, Diagramm, Spalten, Seitenumbruch, Glossar). „Start“: Format übertragen, Schrift (Größe, Stärke, Laufweite, fett, kursiv, Textmarker), Absatz (Listen, Einzug, Ausrichtung, Zeilen- und Absatzabstand), Formatvorlagen und Rand für Notizen, im Text Fußnote, Randbemerkung und Glossar-Wort. Ohne Markierung gelten fett und kursiv für den ganzen Baustein. „Aufgabe“: neue Aufgaben, Nummern der Teilaufgaben, Nummer, Punkte und Antwortzeilen der gewählten Aufgabe, Rahmendaten, QR-Code und Korrekturrand. „Entwurf“: Schrift des Blatts, Kopfzeile, Textfluss und Typst-Code. „Layout“: Ränder, Hoch- oder Querformat, Format, Umbrüche, Spalten, Seitenfolge (einzeln, zwei Seiten je Blatt, Broschüre) mit fester Seitenzahl (fehlende Seiten werden mit Linien, Karos oder leer aufgefüllt) und Anordnen (Umfluss, Ausrichten, Reihenfolge). Die Klappmenüs zeigen unter dem Knopf, was gerade gewählt ist.
+Den Namen des Blatts änderst du oben in der Kopfleiste. „Datei“: speichern, „Kopieren“ mit Klappmenü: Arbeitsblatt kopieren (z. B. für Gruppe B), für eine neue Klausur (öffnet gleich den Druckdialog mit neuer Aufgabe) oder „Für Nachschreibeklausur kopieren“ (legt in Autogra.fi die Ersatzklausur für die Angekreuzten an oder nimmt eine vorhandene; die Kopie ist mit ihr verbunden, und der Druckdialog druckt nur für die Nachschreibenden), drucken oder als PDF speichern, als Word-Datei, Webseite oder Text exportieren und das Blatt als Blatt-Datei weitergeben oder öffnen. Das Menüband beginnt mit „Einfügen“ (Textbausteine, Aufgaben, Bild, Tabelle, Diagramm, Spalten, Seitenumbruch, Glossar). „Start“: Format übertragen, Schrift (Größe, Stärke, Laufweite, fett, kursiv, Textmarker), Absatz (Listen, Einzug, Ausrichtung, Zeilen- und Absatzabstand), Formatvorlagen und Rand für Notizen, im Text Fußnote, Randbemerkung und Glossar-Wort. Ohne Markierung gelten fett und kursiv für den ganzen Baustein. „Aufgabe“: neue Aufgaben, Nummern der Teilaufgaben, Nummer, Punkte und Antwortzeilen der gewählten Aufgabe, Rahmendaten, QR-Code und Korrekturrand. „Entwurf“: Schrift des Blatts, Kopfzeile, Textfluss und Typst-Code. „Layout“: Ränder, Hoch- oder Querformat, Format, Umbrüche, Spalten, Seitenfolge (einzeln, zwei Seiten je Blatt, Broschüre) mit fester Seitenzahl (fehlende Seiten werden mit Linien, Karos oder leer aufgefüllt) und Anordnen (Umfluss, Ausrichten, Reihenfolge). Die Klappmenüs zeigen unter dem Knopf, was gerade gewählt ist.
 
 ## Format übertragen
 Baustein wählen, „Format übertragen“, dann auf einen anderen Baustein klicken. Doppelklick auf den Knopf überträgt auf mehrere nacheinander; Esc beendet.
@@ -172,6 +172,7 @@ export default function BlattPage() {
   const [me] = useMe();
   const idParam = useQuery('id');
   const mParam = useQuery('m');
+  const neuParam = useQuery('neu');
   const id = idParam ? Number(idParam) : NaN;
   const mid = mParam ? Number(mParam) : NaN;
   const [project, setProject] = useState<ProjectView | null>(null);
@@ -201,6 +202,8 @@ export default function BlattPage() {
   const [zoomFit, setZoomFit] = useState(1);
   const [printing, setPrinting] = useState(false);
   const [makeupOpen, setMakeupOpen] = useState(false);
+  // Kopie „für neue Klausur“: gleich den Druckdialog mit „Neue Aufgabe anlegen“ öffnen
+  const [startNew, setStartNew] = useState(false);
   const [pointsOpen, setPointsOpen] = useState(false);
   /** „Bild aufnehmen“ mit dem Scanner aus Autogra.fi (Wunsch Jo, 24. November 2026) */
   const [scan, setScan] = useState(false);
@@ -255,6 +258,16 @@ export default function BlattPage() {
       (e) => setError(e instanceof ApiError ? e.message : String(e)),
     );
   }, [id, mid]);
+
+  // Kopie „für neue Klausur“: Druckdialog mit neuer Aufgabe öffnen, einmal
+  const newOpened = useRef(false);
+  useEffect(() => {
+    if (neuParam !== 'klausur' || !doc || !canEdit || newOpened.current) return;
+    newOpened.current = true;
+    setStartNew(true);
+    setPrinting(true);
+    window.history.replaceState(null, '', location.href.replace(/&neu=klausur/, ''));
+  }, [neuParam, doc, canEdit]);
 
   // ---------- Ändern, Rückgängig, Speichern ----------
   const change = useCallback((fn: (d: BlattDoc) => BlattDoc) => {
@@ -827,14 +840,17 @@ export default function BlattPage() {
         if (j.title && !title.trim()) setTitle(j.title);
         return;
       }
-      if (a === 'copy') {
+      if (a === 'copy' || a === 'newexam') {
         await save();
         setBusy('Kopie wird angelegt …');
-        const r = await post<{ material?: { id: number }; id?: number }>(`/api/projects/${id}/materials/page`, { kind: 'blatt', title: `${title.trim() || 'Arbeitsblatt'} (Kopie)` });
+        const t = `${title.trim() || 'Arbeitsblatt'} (Kopie)`;
+        const r = await post<{ material?: { id: number }; id?: number }>(`/api/projects/${id}/materials/page`, { kind: 'blatt', title: t });
         const nid = r.material?.id ?? r.id;
         if (!nid) throw new Error('Die Kopie ließ sich nicht anlegen.');
-        await patch(`/api/projects/${id}/materials/${nid}`, { title: `${title.trim() || 'Arbeitsblatt'} (Kopie)`, body: JSON.stringify(doc) });
-        location.href = href(`/projekt/material/blatt/?id=${id}&m=${nid}`);
+        // für eine neue Klausur ohne Verbindung zur alten Aufgabe; die Kopie öffnet den Druckdialog mit „Neue Aufgabe anlegen“
+        const body = a === 'newexam' ? { ...doc, ag: undefined } : doc;
+        await patch(`/api/projects/${id}/materials/${nid}`, { title: t, body: JSON.stringify(body) });
+        location.href = href(`/projekt/material/blatt/?id=${id}&m=${nid}${a === 'newexam' ? '&neu=klausur' : ''}`);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -1579,14 +1595,14 @@ export default function BlattPage() {
           }}
         />
       )}
-      {printing && doc && <PrintDialog doc={doc} title={title} head={{ title: title.trim(), course: project.course.title, teacher: me.name }} onClose={() => setPrinting(false)} />}
+      {printing && doc && <PrintDialog doc={doc} title={title} head={{ title: title.trim(), course: project.course.title, teacher: me.name }} startNew={startNew} onClose={() => (setPrinting(false), setStartNew(false))} />}
     </ProjectShell>
   );
 }
 
 // ---------- Bearbeiten direkt auf der Seite ----------
 type Tab = 'file' | 'start' | 'insert' | 'styles' | 'task' | 'design' | 'layout' | 'refs' | 'review' | 'block';
-type FileAction = 'save' | 'copy' | 'makeup' | 'print' | 'docx' | 'html' | 'md' | 'typst' | 'json' | 'open';
+type FileAction = 'save' | 'copy' | 'makeup' | 'newexam' | 'print' | 'docx' | 'html' | 'md' | 'typst' | 'json' | 'open';
 /** Bausteine mit eigenem Reiter (Aufgaben stehen unter „Aufgabe“, Text unter „Start“) */
 const CTX_TYPES: BlockType[] = ['heading', 'material', 'image', 'table', 'chart', 'glossary', 'cols', 'lines', 'pagebreak', 'grade', 'formula', 'wordart', 'shape'];
 type Panel = 'search' | 'material' | 'glossary' | 'typst';
@@ -2748,8 +2764,12 @@ function Ribbon(props: RibbonProps) {
           <>
             <Group label="Blatt">
               <RB icon="save" label="Speichern" big onClick={() => props.file('save')} title="Jetzt speichern (Strg+S); sonst speichert das Blatt von selbst" />
-              <RB icon="duplicatepage" label="Kopie anlegen" big onClick={() => props.file('copy')} title="Neues Blatt mit demselben Inhalt anlegen und öffnen, z. B. für Gruppe B" />
-              <RB icon="duplicatepage" label="Für Nachschreiben kopieren" big onClick={() => props.file('makeup')} title="Kopie des Blatts für die Nachschreibeklausur: gleich mit der Ersatzklausur in Autogra.fi verbunden, gedruckt wird nur für die Nachschreibenden" />
+              {/* ein Knopf „Kopieren“ mit Klappmenü (Wunsch Jo, 8. Dezember 2026) */}
+              <Drop icon="copy" label="Kopieren" big wide title="Kopie des Blatts anlegen und öffnen">
+                <MI icon="copy" label="Arbeitsblatt kopieren" hint="gleicher Inhalt, z. B. für Gruppe B" onClick={() => props.file('copy')} />
+                <MI icon="copy" label="Für Nachschreibeklausur kopieren" hint="mit der Ersatzklausur in Autogra.fi verbunden" onClick={() => props.file('makeup')} />
+                <MI icon="copy" label="Für neue Klausur kopieren" hint="mit neuer Aufgabe in Autogra.fi" onClick={() => props.file('newexam')} />
+              </Drop>
             </Group>
             <Group label="Drucken">
               <RB icon="print" label="Drucken …" big onClick={() => props.file('print')} title="Drucken oder als PDF speichern, auch persönliche Exemplare mit QR-Code aus Autogra.fi" />
@@ -4871,8 +4891,8 @@ function MakeupDialog({ doc, title, onClose, onCopy }: { doc: BlattDoc; title: s
   );
 }
 
-function PrintDialog({ doc, title, head, onClose }: { doc: BlattDoc; title: string; head: HeadCtx; onClose: () => void }) {
-  const [mode, setMode] = useState<'one' | 'ag'>(doc.page.header.qr !== 'none' ? 'ag' : 'one');
+function PrintDialog({ doc, title, head, startNew, onClose }: { doc: BlattDoc; title: string; head: HeadCtx; startNew?: boolean; onClose: () => void }) {
+  const [mode, setMode] = useState<'one' | 'ag'>(startNew || doc.page.header.qr !== 'none' ? 'ag' : 'one');
   const [agUrl, setAgUrl] = useState('');
   const [agState, setAgState] = useState<'idle' | 'loading' | 'login' | 'ready' | 'error'>('idle');
   const [agMsg, setAgMsg] = useState('');
@@ -4884,7 +4904,7 @@ function PrintDialog({ doc, title, head, onClose }: { doc: BlattDoc; title: stri
   const [creating, setCreating] = useState(false);
   const [newClass, setNewClass] = useState<number | 'neu'>('neu');
   const [newClassName, setNewClassName] = useState('');
-  const [newTitle, setNewTitle] = useState(title);
+  const [newTitle, setNewTitle] = useState(startNew ? title.replace(/\s*\(Kopie\)\s*$/, '') : title);
   const [newDue, setNewDue] = useState('');
   const [newMode, setNewMode] = useState<'summative' | 'formative'>('summative');
   // Drucken mit Namen (Auswahl im eigenen Fenster mit Häkchen) oder mit Nummern („1-25, 30“ wie in Druckdialogen).
@@ -4943,7 +4963,7 @@ function PrintDialog({ doc, title, head, onClose }: { doc: BlattDoc; title: stri
       setClasses(r.classes ?? []);
       setParents(r.parents ?? []);
       setNewClass((r.classes ?? [])[0]?.id ?? 'neu');
-      if (!r.assessments.length) setCreating(true);
+      if (!r.assessments.length || startNew) setCreating(true);
       setAgState('ready');
       try {
         localStorage.setItem('collegare-autografi-url', base);
@@ -4957,7 +4977,7 @@ function PrintDialog({ doc, title, head, onClose }: { doc: BlattDoc; title: stri
         setAgMsg(e instanceof ApiError && e.status !== 404 ? e.message : 'Unter dieser Adresse ist kein Autogra.fi zu erreichen. Bitte die Adresse prüfen (gleicher Server wie Collegare).');
       }
     }
-  }, [agUrl]);
+  }, [agUrl, startNew]);
   useEffect(() => {
     if (mode === 'ag' && agUrl && agState === 'idle') void loadTasks();
   }, [mode, agUrl, agState, loadTasks]);
