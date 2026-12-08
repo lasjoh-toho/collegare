@@ -282,6 +282,60 @@ describe('Anmeldung', () => {
     expect((await call('GET', `/api/projects/${project}/materials`, ben)).json.materials).toHaveLength(1);
   });
 
+  it('Übung: Versuche der Lernenden, Prüfung am Server, Ergebnistabelle und CSV', async () => {
+    const { t, project, ids } = await setup();
+    const doc = {
+      format: 'cg-uebung/1',
+      intro: '',
+      tasks: [
+        { id: 'c1', type: 'choice', prompt: 'Wann?', options: [{ id: 'o1', text: '1918', ok: true }, { id: 'o2', text: '1923' }] },
+        { id: 'z1', type: 'cloze', prompt: 'Ergänze.', text: 'Rom liegt in [Italien] und Paris in [Frankreich].' },
+        { id: 'leer', type: 'order', prompt: 'unfertig', items: [] },
+      ],
+    };
+    const ue = (await call('POST', `/api/projects/${project}/materials/page`, t, { kind: 'uebung', title: 'Test', body: JSON.stringify(doc) })).json.id as number;
+    const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0], ids[1]] })).json.codes as J[];
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code })).json.token as string;
+    const url = `/api/projects/${project}/materials/${ue}`;
+    // Lehrkraft probiert: nichts gespeichert
+    expect((await call('POST', `${url}/versuche`, t, { taskId: 'c1', kind: 'check', answer: { type: 'choice', picked: ['o1'] } })).json).toEqual({ stored: false });
+    // falsche Form und unfertige Aufgabe
+    expect((await call('POST', `${url}/versuche`, anna, { taskId: 'c1', kind: 'check', answer: { type: 'cloze', values: [] } })).status).toBe(400);
+    expect((await call('POST', `${url}/versuche`, anna, { taskId: 'leer', kind: 'check', answer: { type: 'order', order: [] } })).status).toBe(404);
+    // Lückentext halb richtig, dann ganz; Auswahl falsch, Lösung angesehen, dann richtig (zählt nicht)
+    const a1 = await call('POST', `${url}/versuche`, anna, { taskId: 'z1', kind: 'check', answer: { type: 'cloze', values: ['italien', 'Spanien'] } });
+    expect(a1.json).toMatchObject({ stored: true, verdict: { ok: false, score: 1, max: 2 } });
+    await call('POST', `${url}/versuche`, anna, { taskId: 'z1', kind: 'check', answer: { type: 'cloze', values: ['Italien', 'Frankreich'] } });
+    await call('POST', `${url}/versuche`, anna, { taskId: 'c1', kind: 'check', answer: { type: 'choice', picked: ['o2'] } });
+    await call('POST', `${url}/versuche`, anna, { taskId: 'c1', kind: 'solution' });
+    const helped = await call('POST', `${url}/versuche`, anna, { taskId: 'c1', kind: 'check', answer: { type: 'choice', picked: ['o1'] } });
+    expect(helped.json.verdict.ok).toBe(true);
+    const mine = (await call('GET', `${url}/stand`, anna)).json;
+    expect(mine).toMatchObject({ points: 1, max: 2, tasks: { z1: { tries: 2, best: 1, answer: { type: 'cloze', values: ['Italien', 'Frankreich'] } }, c1: { tries: 2, best: 0, helped: true } } });
+    // Ergebnisse nur für Lehrkräfte
+    expect((await call('GET', `${url}/ergebnisse`, anna)).status).toBe(403);
+    const tab = (await call('GET', `${url}/ergebnisse`, t)).json;
+    expect(tab.max).toBe(2);
+    expect(tab.tasks.map((x: J) => x.id)).toEqual(['c1', 'z1']);
+    const pa = tab.people.find((p: J) => p.userId === ids[0]);
+    expect(pa).toMatchObject({ name: 'Anna', points: 1, tasks: { z1: { best: 1, tries: 2, last: { ok: true } }, c1: { best: 0, helped: true } } });
+    expect(tab.people.find((p: J) => p.userId === ids[1])).toMatchObject({ points: 0, lastAt: null });
+    expect(tab.moodle).toEqual({ on: false, available: false, column: false });
+    const csv = await fetch(`${base}${url}/ergebnisse.csv`, { headers: { authorization: 'Bearer ' + t } });
+    const text = await csv.text();
+    expect(text.split('\r\n')[0]).toContain('Name;Gruppe;Punkte;von;A1 beste');
+    expect(text).toContain('Anna;;1;2;0;2;ja;1;2;;');
+    // Moodle ohne Verbindung: klare Meldung
+    expect((await call('POST', `${url}/ergebnisse/moodle`, t, {})).json.error).toMatch(/ausgeschaltet/);
+    // zurücksetzen
+    expect((await call('DELETE', `${url}/ergebnisse/${ids[0]}`, t)).status).toBe(200);
+    expect((await call('GET', `${url}/stand`, anna)).json.points).toBe(0);
+    // Löschen der Übung räumt die Versuche ab
+    await call('POST', `${url}/versuche`, anna, { taskId: 'z1', kind: 'check', answer: { type: 'cloze', values: ['Italien', 'Frankreich'] } });
+    await call('DELETE', url, t);
+    expect(await s.db.selectFrom('uebung_attempts').selectAll().where('material_id', '=', ue).execute()).toHaveLength(0);
+  });
+
   it('sperrt nach zu vielen Fehlversuchen', async () => {
     await admin();
     for (let i = 0; i < 10; i++) expect((await call('POST', '/api/auth/login', undefined, { login: 'admin', password: 'falsch' })).status).toBe(401);

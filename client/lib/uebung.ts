@@ -84,6 +84,8 @@ export interface UebungDoc {
   solution?: boolean;
   /** Reihenfolge der Aufgaben mischen */
   shuffleTasks?: boolean;
+  /** Punkte (bester Versuch) als eigene Spalte an Moodle übertragen */
+  moodle?: boolean;
 }
 
 export const TASK_LABEL: Record<TaskType, string> = {
@@ -329,9 +331,9 @@ export function check(t0: Task, a: Answer): Verdict {
   if (t.type === 'choice' && a.type === 'choice') {
     for (const o of t.options ?? []) {
       const picked = a.picked.includes(o.id);
-      if (picked || o.ok) mark(o.id, picked === o.ok);
+      if (picked || o.ok) mark(o.id, picked === !!o.ok);
     }
-    const ok = (t.options ?? []).every((o) => a.picked.includes(o.id) === o.ok);
+    const ok = (t.options ?? []).every((o) => a.picked.includes(o.id) === !!o.ok);
     return { ok, score: ok ? 1 : 0, max: 1, marks };
   }
   if (t.type === 'pairs' && a.type === 'pairs') {
@@ -361,6 +363,38 @@ export function check(t0: Task, a: Answer): Verdict {
     }
   }
   return { ok: max > 0 && score === max, score, max, marks };
+}
+
+/** Punkte einer Aufgabe: 1 für ganz richtig, sonst der richtige Anteil (zwei Nachkommastellen) */
+export const taskPoints = (v: { ok: boolean; score: number; max: number }) => (v.ok ? 1 : v.max > 0 ? Math.round((v.score / v.max) * 100) / 100 : 0);
+
+/** Passt eine (gespeicherte oder gesendete) Antwort zur Aufgabe? Prüft Art und Form, nicht den Inhalt. */
+export function answerFits(t: Task, a: unknown): a is Answer {
+  if (!a || typeof a !== 'object') return false;
+  const x = a as Record<string, unknown>;
+  const rec = (v: unknown, val: (y: unknown) => boolean) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 500 && Object.values(v).every(val);
+  const str = (y: unknown) => typeof y === 'string' && y.length <= 2000;
+  const strs = (v: unknown) => Array.isArray(v) && v.length <= 500 && v.every(str);
+  const num = (y: unknown) => typeof y === 'number' && Number.isFinite(y);
+  const expected = t.type === 'hotspot' ? (t.spotMode === 'place' ? 'place' : 'hotspot') : t.type;
+  if (x.type !== expected) return false;
+  switch (x.type) {
+    case 'choice':
+      return strs(x.picked);
+    case 'pairs':
+    case 'groups':
+    case 'place':
+      return rec(x.to, str);
+    case 'order':
+      return strs(x.order);
+    case 'timeline':
+      return rec(x.at, num);
+    case 'cloze':
+      return strs(x.values);
+    case 'hotspot':
+      return rec(x.hits, (h) => !!h && typeof h === 'object' && num((h as { x: unknown }).x) && num((h as { y: unknown }).y));
+  }
+  return false;
 }
 
 /** Musterlösung als Antwort (für „Lösung zeigen“) */

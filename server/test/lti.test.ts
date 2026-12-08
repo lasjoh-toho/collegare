@@ -19,13 +19,39 @@ let platform: FastifyInstance;
 let pbase: string;
 let pkey: CryptoKey;
 let tokenRequests: Record<string, string>[] = [];
+let lineitems: { id: string; resourceId?: string; label?: string; scoreMaximum?: number; resourceLinkId?: string }[] = [];
+let scores: { url: string; body: any }[] = [];
 
 beforeEach(async () => {
   const kp = await generateKeyPair('RS256');
   pkey = kp.privateKey;
   const pub = { ...(await exportJWK(kp.publicKey)), kid: 'moodle-1', alg: 'RS256', use: 'sig' };
   tokenRequests = [];
+  lineitems = [];
+  scores = [];
   platform = Fastify();
+  platform.addContentTypeParser(['application/vnd.ims.lis.v2.lineitem+json', 'application/vnd.ims.lis.v1.score+json'], { parseAs: 'string' }, (_req, body, done) => done(null, JSON.parse(String(body))));
+  platform.get('/course/lineitems', async (req, reply) => {
+    if (req.headers.authorization !== 'Bearer tok-1') return reply.code(401).send({});
+    const rid = (req.query as { resource_id?: string }).resource_id;
+    return lineitems.filter((l) => !rid || l.resourceId === rid);
+  });
+  platform.post('/course/lineitems', async (req) => {
+    const li = { ...(req.body as object), id: `${pbase}/course/lineitems/${lineitems.length + 10}/lineitem?type_id=1` };
+    lineitems.push(li);
+    return li;
+  });
+  platform.put('/course/lineitems/:n/lineitem', async (req, reply) => {
+    const i = lineitems.findIndex((l) => l.id.includes(`/lineitems/${(req.params as { n: string }).n}/`));
+    if (i < 0) return reply.code(404).send({});
+    lineitems[i] = { ...lineitems[i], ...(req.body as object) };
+    return lineitems[i];
+  });
+  platform.post('/course/lineitems/:n/lineitem/scores', async (req, reply) => {
+    if (req.headers.authorization !== 'Bearer tok-1') return reply.code(401).send({});
+    scores.push({ url: req.url, body: req.body });
+    return reply.code(200).send({});
+  });
   await platform.register(formbody);
   platform.get('/jwks', async () => ({ keys: [pub] }));
   platform.post('/token', async (req) => {
@@ -174,6 +200,44 @@ describe('LTI 1.3', () => {
     expect(view.json.role).toBe('student');
     expect(view.json.board.members.filter((m: any) => m.name === 'Anna Adler')).toHaveLength(1);
     expect((await api(`/api/lti/links/${linkId}/project`, l3.cookie!, 'POST', { title: 'X' })).status).toBe(403);
+  });
+
+  it('Übung: bester Stand geht als eigene Notenspalte an Moodle (AGS)', async () => {
+    const ags = { 'https://purl.imsglobal.org/spec/lti-ags/claim/endpoint': { lineitem: pbase + '/lineitems/1', lineitems: pbase + '/course/lineitems?type_id=1', scope: ['https://purl.imsglobal.org/spec/lti-ags/scope/lineitem', 'https://purl.imsglobal.org/spec/lti-ags/scope/score'] } };
+    const { state, nonce } = await startLogin();
+    const l = await launch(state, await idToken(nonce, 'm-mue', 'Instructor', ags));
+    const linkId = Number(new URL(l.location!).searchParams.get('link'));
+    const project = (await api(`/api/lti/links/${linkId}/project`, l.cookie!, 'POST', { title: 'Weimar' })).json.projectId as number;
+    const doc = { format: 'cg-uebung/1', intro: '', moodle: true, tasks: [{ id: 'z1', type: 'cloze', prompt: '', text: '[Rom] und [Paris]' }, { id: 'c1', type: 'choice', prompt: '', options: [{ id: 'a', text: 'ja', ok: true }, { id: 'b', text: 'nein', ok: false }] }] };
+    const ue = (await api(`/api/projects/${project}/materials/page`, l.cookie!, 'POST', { kind: 'uebung', title: 'Hauptstädte', body: JSON.stringify(doc) })).json.id;
+    const s3 = await startLogin();
+    const anna = (await launch(s3.state, await idToken(s3.nonce, 'm-anna', 'Learner', ags))).cookie!;
+    const url = `/api/projects/${project}/materials/${ue}`;
+    const r1 = await api(`${url}/versuche`, anna, 'POST', { taskId: 'z1', kind: 'check', answer: { type: 'cloze', values: ['Rom', 'Pariss'] } });
+    expect(r1.json.moodle).toBe('gesendet');
+    expect(lineitems).toHaveLength(1);
+    expect(lineitems[0]).toMatchObject({ label: 'Hauptstädte', scoreMaximum: 2, resourceId: `collegare-uebung-${ue}`, resourceLinkId: 'rl-1' });
+    expect(scores[0].url).toBe('/course/lineitems/10/lineitem/scores?type_id=1');
+    expect(scores[0].body).toMatchObject({ userId: 'm-anna', scoreGiven: 0.5, scoreMaximum: 2, gradingProgress: 'FullyGraded' });
+    // schlechterer Versuch: nichts Neues; besserer: neue Punkte
+    await api(`${url}/versuche`, anna, 'POST', { taskId: 'z1', kind: 'check', answer: { type: 'cloze', values: ['x', 'y'] } });
+    expect(scores).toHaveLength(1);
+    await api(`${url}/versuche`, anna, 'POST', { taskId: 'c1', kind: 'check', answer: { type: 'choice', picked: ['a'] } });
+    expect(scores[1].body.scoreGiven).toBe(1.5);
+    // Ergebnistabelle zeigt den Stand der Übertragung; „Alle senden“ schickt unveränderte nicht erneut, erzwungen schon
+    const tab = (await api(`${url}/ergebnisse`, l.cookie!)).json;
+    expect(tab.moodle).toEqual({ on: true, available: true, column: true });
+    expect(tab.people.find((p: any) => p.name === 'Anna Adler').moodle).toMatchObject({ score: 1.5, error: null });
+    expect((await api(`${url}/ergebnisse/moodle`, l.cookie!, 'POST', {})).json).toMatchObject({ sent: 0, failed: 0 });
+    expect((await api(`${url}/ergebnisse/moodle`, l.cookie!, 'POST', { force: true })).json).toMatchObject({ sent: 1 });
+    expect(scores).toHaveLength(3);
+    // Titel geändert: Spalte wird angepasst, nicht doppelt angelegt
+    await api(`${url}`, l.cookie!, 'PATCH', { title: 'Hauptstädte Europas' });
+    await api(`${url}/ergebnisse/moodle`, l.cookie!, 'POST', {});
+    expect(lineitems).toHaveLength(1);
+    expect(lineitems[0].label).toBe('Hauptstädte Europas');
+    // ein Token für alle Aufrufe innerhalb seiner Gültigkeit je Bereich
+    expect(tokenRequests.filter((r) => r.scope.includes('score')).length).toBe(1);
   });
 
   it('Lernende vor der Einrichtung landen auf der Warteseite', async () => {

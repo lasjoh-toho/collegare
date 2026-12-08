@@ -586,6 +586,47 @@ migrations['0027_material_tracks'] = {
   },
 };
 
+migrations['0028_uebung_results'] = {
+  async up(db) {
+    // Ergebnisse der Übungen (Wunsch Jo vom 8. Dezember 2026): jeder Versuch, Spalten in Moodle, Stand der Übertragung
+    await db.schema.alterTable('lti_links').addColumn('ags_lineitems_url', 'varchar(1024)').execute();
+    await db.schema
+      .createTable('uebung_attempts')
+      .addColumn('id', 'integer', (c) => c.primaryKey().autoIncrement())
+      .addColumn('project_id', 'integer', (c) => c.notNull())
+      .addColumn('material_id', 'integer', (c) => c.notNull())
+      .addColumn('user_id', 'integer', (c) => c.notNull())
+      .addColumn('task_id', 'varchar(40)', (c) => c.notNull())
+      .addColumn('kind', 'varchar(10)', (c) => c.notNull())
+      .addColumn('answer', 'text')
+      .addColumn('score', 'integer', (c) => c.notNull())
+      .addColumn('max', 'integer', (c) => c.notNull())
+      .addColumn('ok', 'integer', (c) => c.notNull())
+      .addColumn('helped', 'integer', (c) => c.notNull())
+      .addColumn('created_at', 'bigint', (c) => c.notNull())
+      .execute();
+    await db.schema.createIndex('uebung_attempts_mu').on('uebung_attempts').columns(['material_id', 'user_id']).execute();
+    await db.schema
+      .createTable('uebung_moodle')
+      .addColumn('material_id', 'integer', (c) => c.primaryKey())
+      .addColumn('link_id', 'integer', (c) => c.notNull())
+      .addColumn('lineitem_url', 'varchar(1024)', (c) => c.notNull())
+      .addColumn('max', 'integer', (c) => c.notNull())
+      .addColumn('label', 'varchar(200)', (c) => c.notNull())
+      .addColumn('updated_at', 'bigint', (c) => c.notNull())
+      .execute();
+    await db.schema
+      .createTable('uebung_sent')
+      .addColumn('material_id', 'integer', (c) => c.notNull())
+      .addColumn('user_id', 'integer', (c) => c.notNull())
+      .addColumn('score100', 'integer')
+      .addColumn('error', 'varchar(500)')
+      .addColumn('sent_at', 'bigint', (c) => c.notNull())
+      .addPrimaryKeyConstraint('uebung_sent_pk', ['material_id', 'user_id'])
+      .execute();
+  },
+};
+
 class InCodeProvider implements MigrationProvider {
   async getMigrations() {
     return migrations;

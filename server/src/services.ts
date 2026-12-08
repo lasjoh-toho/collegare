@@ -31,6 +31,7 @@ import { Lti } from './lti/lti.js';
 import { ToolKeyStore } from './lti/toolKey.js';
 import { RateLimiter } from './security/rateLimiter.js';
 import { ModelCards } from './ai/modelCards.js';
+import { UebungResults } from './projects/uebungResults.js';
 
 export interface Config {
   databaseUrl: string;
@@ -69,6 +70,8 @@ export interface Services {
   maps: MapStore;
   gradings: Gradings;
   materials: Materials;
+  /** Ergebnisse der Übungen (Versuche, Ergebnistabelle, Punkte an Moodle) */
+  uebungResults: UebungResults;
   chat: Chat;
   /** Hintergrundbilder der Mindmaps: <DATA_DIR>/mindmap/<Projekt>/<Bereich>/… */
   mapFiles: NoteFiles;
@@ -126,6 +129,7 @@ export async function createServices(config: Config, now: () => number = Date.no
     maps,
     gradings: new Gradings(db, projects, maps, now),
     materials: new Materials(db, now),
+    uebungResults: new UebungResults(db, lti, now),
     chat: new Chat(db, now, new NoteFiles(dataDir, 'chat')),
     mapFiles: new NoteFiles(dataDir, 'mindmap'),
     notes: new Notes(db, now, new NoteFiles(dataDir)),

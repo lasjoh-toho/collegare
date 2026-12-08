@@ -12,6 +12,8 @@ import { randomToken } from '../security/crypto.js';
 import type { ToolKeyStore } from './toolKey.js';
 
 const C = 'https://purl.imsglobal.org/spec/lti/claim/';
+const AGS_LINEITEM = 'https://purl.imsglobal.org/spec/lti-ags/scope/lineitem';
+const AGS_SCORE = 'https://purl.imsglobal.org/spec/lti-ags/scope/score';
 const NRPS_CLAIM = 'https://purl.imsglobal.org/spec/lti-nrps/claim/namesroleservice';
 const AGS_CLAIM = 'https://purl.imsglobal.org/spec/lti-ags/claim/endpoint';
 const STATE_TTL = 10 * 60_000;
@@ -47,6 +49,7 @@ type Fetch = typeof fetch;
 
 export class Lti {
   private jwks = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+  private tokens = new Map<string, { token: string; until: number }>();
 
   constructor(
     private db: Db,
@@ -183,7 +186,7 @@ export class Lti {
     if (typeof nrps === 'string' && /^https?:\/\//.test(nrps)) await this.db.updateTable('contexts').set({ nrps_url: nrps.slice(0, 1024) }).where('id', '=', contextId).execute();
     await this.users.grant(user.id, contextId, role);
     const ags = c[AGS_CLAIM];
-    const link = await this.upsertLink(platform.id, String(resourceLink), contextId, c[C + 'resource_link']?.title ?? null, typeof ags?.lineitem === 'string' ? ags.lineitem : null);
+    const link = await this.upsertLink(platform.id, String(resourceLink), contextId, c[C + 'resource_link']?.title ?? null, typeof ags?.lineitem === 'string' ? ags.lineitem : null, typeof ags?.lineitems === 'string' && /^https?:\/\//.test(ags.lineitems) ? ags.lineitems.slice(0, 1024) : null);
 
     // Lernende kommen in das verknüpfte Projekt, auch wenn die Lehrkraft die Liste noch nicht abgeglichen hat
     if (role === 'student' && link.project_id !== null) {
@@ -280,25 +283,100 @@ export class Lti {
     return id;
   }
 
-  private async upsertLink(platformId: number, resourceLinkId: string, contextId: number, title: string | null, lineitem: string | null) {
+  private async upsertLink(platformId: number, resourceLinkId: string, contextId: number, title: string | null, lineitem: string | null, lineitems: string | null = null) {
     const found = await this.db.selectFrom('lti_links').selectAll().where('platform_id', '=', platformId).where('resource_link_id', '=', resourceLinkId).executeTakeFirst();
     if (found) {
       await this.db
         .updateTable('lti_links')
-        .set({ title: title ?? found.title, ags_lineitem_url: lineitem ?? found.ags_lineitem_url, context_id: contextId })
+        .set({ title: title ?? found.title, ags_lineitem_url: lineitem ?? found.ags_lineitem_url, ags_lineitems_url: lineitems ?? found.ags_lineitems_url, context_id: contextId })
         .where('id', '=', found.id)
         .execute();
       return { ...found, context_id: contextId };
     }
     const res = await this.db
       .insertInto('lti_links')
-      .values({ platform_id: platformId, resource_link_id: resourceLinkId, context_id: contextId, project_id: null, title, ags_lineitem_url: lineitem, created_at: this.now() })
+      .values({ platform_id: platformId, resource_link_id: resourceLinkId, context_id: contextId, project_id: null, title, ags_lineitem_url: lineitem, ags_lineitems_url: lineitems, created_at: this.now() })
       .executeTakeFirstOrThrow();
-    return { id: Number(res.insertId), platform_id: platformId, resource_link_id: resourceLinkId, context_id: contextId, project_id: null as number | null, title, ags_lineitem_url: lineitem, created_at: this.now() };
+    return { id: Number(res.insertId), platform_id: platformId, resource_link_id: resourceLinkId, context_id: contextId, project_id: null as number | null, title, ags_lineitem_url: lineitem, ags_lineitems_url: lineitems, created_at: this.now() };
+  }
+
+  // ------------------------------------------------------------------ AGS (Noten an Moodle)
+
+  /**
+   * Moodle-Anbindung eines Projekts für Noten: der zuletzt gestartete Link mit Notendienst. Liefert null, wenn das
+   * Projekt nicht aus Moodle kommt oder Moodle keinen Notendienst angeboten hat.
+   */
+  async gradeTarget(projectId: number): Promise<{ linkId: number; resourceLinkId: string; lineitems: string; platform: Platform } | null> {
+    const link = await this.db
+      .selectFrom('lti_links')
+      .select(['id', 'platform_id', 'resource_link_id', 'ags_lineitems_url'])
+      .where('project_id', '=', projectId)
+      .where('ags_lineitems_url', 'is not', null)
+      .orderBy('id', 'desc')
+      .executeTakeFirst();
+    if (!link?.ags_lineitems_url) return null;
+    const platform = await this.platformById(link.platform_id);
+    if (!platform?.token_url) return null;
+    return { linkId: link.id, resourceLinkId: link.resource_link_id, lineitems: link.ags_lineitems_url, platform };
+  }
+
+  /**
+   * Eigene Notenspalte anlegen oder anpassen (resourceId kennzeichnet sie, damit sie nach einem Neustart wieder
+   * gefunden wird statt doppelt angelegt). Liefert die Adresse der Spalte.
+   */
+  async ensureLineItem(t: { resourceLinkId: string; lineitems: string; platform: Platform }, resourceId: string, label: string, max: number, known?: string | null): Promise<string> {
+    const token = await this.accessToken(t.platform, [AGS_LINEITEM]);
+    const json = 'application/vnd.ims.lis.v2.lineitem+json';
+    const body = { scoreMaximum: max, label: label.slice(0, 200) || 'Übung', resourceId, resourceLinkId: t.resourceLinkId, tag: 'collegare-uebung' };
+    let url = known ?? null;
+    if (!url) {
+      const res = await this.fetchFn(withQuery(t.lineitems, { resource_id: resourceId }), { headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.ims.lis.v2.lineitemcontainer+json' } });
+      if (!res.ok) throw new LtiError(`Moodle hat die Notenspalten nicht gezeigt (${res.status}). Ist beim Tool „IMS LTI Assignment and Grade Services“ eingeschaltet?`);
+      const list = (await res.json()) as { id?: string; resourceId?: string }[];
+      url = (Array.isArray(list) ? list.find((x) => x.resourceId === resourceId && typeof x.id === 'string')?.id : undefined) ?? null;
+    }
+    if (url) {
+      const res = await this.fetchFn(url, { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': json, accept: json }, body: JSON.stringify({ ...body, id: url }) });
+      if (res.ok) return url;
+      if (res.status !== 404) throw new LtiError(`Moodle hat die Notenspalte nicht angepasst (${res.status})`);
+      // in Moodle gelöscht: neu anlegen
+    }
+    const res = await this.fetchFn(t.lineitems, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': json, accept: json }, body: JSON.stringify(body) });
+    if (!res.ok) throw new LtiError(`Moodle hat keine Notenspalte angelegt (${res.status}). Ist beim Tool „IMS LTI Assignment and Grade Services“ eingeschaltet?`);
+    const made = (await res.json()) as { id?: string };
+    if (typeof made.id !== 'string') throw new LtiError('Moodle hat keine Adresse für die Notenspalte geliefert');
+    return made.id;
+  }
+
+  /** Punkte einer Person in eine Notenspalte schreiben (userId = Moodle-Kennung aus dem Start) */
+  async sendScore(platform: Platform, lineitem: string, userId: string, given: number, max: number, comment?: string): Promise<void> {
+    const token = await this.accessToken(platform, [AGS_SCORE]);
+    const u = new URL(lineitem);
+    u.pathname = u.pathname.replace(/\/$/, '') + '/scores';
+    const res = await this.fetchFn(u.toString(), {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/vnd.ims.lis.v1.score+json' },
+      body: JSON.stringify({ userId, scoreGiven: Math.max(0, Math.min(max, given)), scoreMaximum: max, comment, activityProgress: 'Completed', gradingProgress: 'FullyGraded', timestamp: new Date(this.now()).toISOString() }),
+    });
+    if (!res.ok) throw new LtiError(`Moodle hat die Punkte nicht angenommen (${res.status})`);
+  }
+
+  /** Plattform über ihren Herausgeber (für Personen aus dem Moodle-Start) */
+  async platformOfIssuer(issuer: string): Promise<Platform | undefined> {
+    return this.platformFor(issuer);
   }
 
   /** OAuth2 client_credentials mit signierter Client-Assertion (IMS Security Framework). */
   private async accessToken(platform: Platform, scopes: string[]): Promise<string> {
+    const cacheKey = `${platform.id} ${scopes.join(' ')}`;
+    const hit = this.tokens.get(cacheKey);
+    if (hit && hit.until > this.now()) return hit.token;
+    const token = await this.fetchToken(platform, scopes);
+    this.tokens.set(cacheKey, { token: token.token, until: this.now() + Math.max(0, token.expiresIn - 60) * 1000 });
+    return token.token;
+  }
+
+  private async fetchToken(platform: Platform, scopes: string[]): Promise<{ token: string; expiresIn: number }> {
     const key = await this.keys.get();
     const now = Math.floor(this.now() / 1000);
     const assertion = await new SignJWT({})
@@ -321,9 +399,9 @@ export class Lti {
       }).toString(),
     });
     if (!res.ok) throw new LtiError(`Moodle hat kein Zugriffstoken ausgegeben (${res.status}). Ist der Dienst beim Tool eingeschaltet?`);
-    const body = (await res.json()) as { access_token?: string };
+    const body = (await res.json()) as { access_token?: string; expires_in?: number };
     if (!body.access_token) throw new LtiError('Antwort ohne access_token');
-    return body.access_token;
+    return { token: body.access_token, expiresIn: Number(body.expires_in) || 0 };
   }
 }
 
@@ -338,6 +416,12 @@ export function mapRole(roles: string[]): 'teacher' | 'student' | null {
 function displayName(c: Record<string, unknown>): string {
   const n = typeof c.name === 'string' && c.name.trim() ? c.name.trim() : [c.given_name, c.family_name].filter((x) => typeof x === 'string' && x).join(' ');
   return (n || 'Person ohne Namen').slice(0, 120);
+}
+
+function withQuery(url: string, q: Record<string, string>): string {
+  const u = new URL(url);
+  for (const [k, v] of Object.entries(q)) u.searchParams.set(k, v);
+  return u.toString();
 }
 
 function nextLink(h: string | null): string | null {

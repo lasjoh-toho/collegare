@@ -11,8 +11,9 @@ import { Icon } from '@/components/Icon';
 import { ImageMenu, fetchWebImage } from '@/components/ImageMenu';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
-import { AudioChip, UebungPlayer } from '@/components/UebungPlayer';
-import { ApiError, get, href, patch } from '@/lib/api';
+import { AudioChip, UebungPlayer, type SavedTask, type UebungApi } from '@/components/UebungPlayer';
+import { UebungResults } from '@/components/UebungResults';
+import { ApiError, get, href, patch, post } from '@/lib/api';
 import { blobToDataUrl } from '@/lib/audio';
 import type { ProjectView } from '@/lib/types';
 import * as U from '@/lib/uebung';
@@ -43,7 +44,15 @@ Jede Aufgabe und jedes Kärtchen kann ein Bild und einen Ton haben (die kleinen 
 Lernende brauchen nie zu ziehen: Kärtchen antippen, dann den Platz antippen. Ziehen mit der Maus geht zusätzlich. Mit der Tastatur: Tab und Enter, bei „Bild markieren“ Pfeiltasten.
 
 ## Freigeben
-Wie jedes Material: unter „Materialien“ in Projekte übernehmen, für alle, Gruppen oder einzelne Lernende. Ergebnisse der Lernenden werden noch nicht gespeichert; die Übung dient dem Üben mit sofortiger Rückmeldung.`;
+Wie jedes Material: unter „Materialien“ in Projekte übernehmen, für alle, Gruppen oder einzelne Lernende.
+
+## Ergebnisse
+Jeder Versuch der Lernenden wird gespeichert: beim Prüfen und wenn jemand die Lösung ansieht. Öffnen Lernende die Übung wieder, steht ihr letzter Versuch da. Je Aufgabe gibt es 1 Punkt für ganz richtig, sonst den richtigen Anteil. Es zählt der beste Versuch; nach angesehener Lösung zählt keiner mehr. Was du unter „Ausprobieren“ machst, wird nicht gespeichert.
+
+„Ergebnisse“ oben zeigt die Tabelle: Lernende mal Aufgaben, grün ganz richtig, gelb teilweise, rot falsch, die kleine Zahl sind die Versuche, L heißt Lösung angesehen. Im Kopf jeder Aufgabe steht der Schnitt derer, die sie versucht haben. So siehst du, welche Aufgabe vielen schwerfällt. Filter nach Gruppe, CSV zum Herunterladen, der Papierkorb löscht die Versuche einer Person.
+
+## Punkte an Moodle
+Unter „Übung“ im Menüband „Punkte an Moodle senden“ einschalten. Dann bekommt die Übung in den Bewertungen der Moodle-Aktivität eine eigene Spalte (Höchstwert = Zahl der Aufgaben), und jede Verbesserung geht gleich dorthin. In der Ergebnistabelle schickt „An Moodle senden“ geänderte Punkte nach, „Alle erneut senden“ alle. Das geht nur in Projekten, die aus einer Moodle-Aktivität gestartet wurden, und Moodle muss beim Tool den Dienst „IMS LTI Assignment and Grade Services“ anbieten.`;
 
 /** Bild verkleinern (längste Seite px) und als data:-Adresse */
 async function shrink(file: Blob, px = 1000): Promise<string> {
@@ -98,6 +107,7 @@ export default function UebungPage() {
   const idParam = useQuery('id');
   const mParam = useQuery('m');
   const tryParam = useQuery('ausprobieren');
+  const resParam = useQuery('ergebnisse');
   const id = idParam ? Number(idParam) : NaN;
   const mid = mParam ? Number(mParam) : NaN;
   const [project, setProject] = useState<ProjectView | null>(null);
@@ -106,7 +116,9 @@ export default function UebungPage() {
   const [title, setTitle] = useState('');
   const [error, setError] = useState('');
   const [saved, setSaved] = useState<'ok' | 'dirty' | 'saving'>('ok');
-  const [mode, setMode] = useState<'edit' | 'try'>('edit');
+  const [mode, setMode] = useState<'edit' | 'try' | 'results'>('edit');
+  /** gespeicherter Stand der Lernenden (null = noch nicht geladen) */
+  const [stand, setStand] = useState<Record<string, SavedTask> | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('insert');
   const [audio, setAudio] = useState<AudioTarget>(null);
@@ -124,13 +136,31 @@ export default function UebungPage() {
         setTitle(r.page.title);
         setCanEdit(r.canEdit);
         setSel(d.tasks[0]?.id ?? null);
+        if (!r.canEdit)
+          get<{ tasks: Record<string, SavedTask> }>(`/api/projects/${id}/materials/${mid}/stand`).then(
+            (x) => setStand(x.tasks),
+            () => setStand({}),
+          );
       },
       (e) => setError(e instanceof ApiError ? e.message : String(e)),
     );
   }, [id, mid]);
   useEffect(() => {
     if (tryParam) setMode('try');
-  }, [tryParam]);
+    if (resParam) setMode('results');
+  }, [tryParam, resParam]);
+
+  // Lernende: jeder Versuch geht an den Server
+  const playerApi = useMemo<UebungApi | undefined>(
+    () =>
+      canEdit || !stand
+        ? undefined
+        : {
+            saved: stand,
+            record: (taskId, kind, answer) => post(`/api/projects/${id}/materials/${mid}/versuche`, { taskId, kind, answer }),
+          },
+    [canEdit, stand, id, mid],
+  );
 
   /** Änderung mit Rückgängig (Tippen innerhalb einer Sekunde ist ein Schritt) */
   const change = useCallback((f: (d: U.UebungDoc) => U.UebungDoc) => {
@@ -318,6 +348,9 @@ export default function UebungPage() {
                 <button className={`btn ${mode === 'try' ? 'on' : ''}`} onClick={() => (setMode('try'), setRound((r) => r + 1))}>
                   Ausprobieren
                 </button>
+                <button className={`btn ${mode === 'results' ? 'on' : ''}`} onClick={() => setMode('results')}>
+                  Ergebnisse
+                </button>
               </div>
               {mode === 'edit' && (
                 <>
@@ -338,9 +371,14 @@ export default function UebungPage() {
       }
     >
       {error && <div className="error">{error}</div>}
-      {doc && !editing && (
+      {doc && canEdit && mode === 'results' && (
         <div className={st.scrollArea}>
-          <UebungPlayer doc={doc} round={round} />
+          <UebungResults projectId={id} materialId={mid} moodleOn={!!doc.moodle} inMoodle={!!project.course?.moodle} />
+        </div>
+      )}
+      {doc && !editing && (!canEdit || mode !== 'results') && (canEdit || stand) && (
+        <div className={st.scrollArea}>
+          <UebungPlayer key={canEdit ? 'try' : 'learn'} doc={doc} round={round} api={playerApi} />
         </div>
       )}
       {doc && editing && (
@@ -540,6 +578,11 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
             <G label="Hilfe für Lernende">
               <label className={rb.check} title="Nach dem Prüfen dürfen Lernende sich die richtige Lösung zeigen lassen">
                 <input type="checkbox" checked={doc.solution !== false} onChange={(e) => change((d) => ({ ...d, solution: e.target.checked }))} /> „Lösung zeigen“ erlauben
+              </label>
+            </G>
+            <G label="Ergebnisse">
+              <label className={rb.check} title="Der beste Versuch jeder Person geht als eigene Spalte in die Bewertungen der Moodle-Aktivität">
+                <input type="checkbox" checked={!!doc.moodle} onChange={(e) => change((d) => ({ ...d, moodle: e.target.checked }))} /> Punkte an Moodle senden
               </label>
             </G>
           </>

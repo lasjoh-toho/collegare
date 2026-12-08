@@ -51,15 +51,52 @@ export function ItemView({ x }: { x: U.Media & { text: string } }) {
 
 const seedOf = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
-export function UebungPlayer({ doc, round = 0 }: { doc: U.UebungDoc; round?: number }) {
+/** gespeicherter Stand einer Aufgabe (Lernende, vom Server) */
+export interface SavedTask {
+  answer: U.Answer | null;
+  best: number | null;
+  tries: number;
+  helped: boolean;
+}
+
+/** Verbindung zum Server: Versuche speichern (nur Lernende) */
+export interface UebungApi {
+  record: (taskId: string, kind: 'check' | 'solution', answer?: U.Answer) => Promise<{ moodle?: string } | void>;
+  saved?: Record<string, SavedTask>;
+}
+
+export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?: number; api?: UebungApi }) {
   const [r, setR] = useState(round);
   const tasks = useMemo(() => {
     const list = doc.tasks.filter((t) => !U.problem(t));
     return doc.shuffleTasks ? U.shuffled(list, seedOf('t' + r), false) : list;
   }, [doc, r]);
   const [idx, setIdx] = useState(0);
-  const [results, setResults] = useState<Record<string, U.Verdict>>({});
+  // gespeicherte Antworten der Lernenden: Ergebnis wie zuletzt geprüft
+  const [results, setResults] = useState<Record<string, U.Verdict>>(() => {
+    const out: Record<string, U.Verdict> = {};
+    for (const t of doc.tasks) {
+      const a = api?.saved?.[t.id]?.answer;
+      if (a) out[t.id] = U.check(t, a);
+    }
+    return out;
+  });
+  const [best, setBest] = useState<Record<string, number>>(() => Object.fromEntries(Object.entries(api?.saved ?? {}).map(([k, v]) => [k, v.best ?? 0])));
+  const [saveState, setSaveState] = useState<'' | 'saving' | 'saved' | 'error'>('');
+  const [helped, setHelped] = useState<Record<string, boolean>>(() => Object.fromEntries(Object.entries(api?.saved ?? {}).map(([k, v]) => [k, v.helped])));
   const single = (doc.layout ?? 'single') === 'single';
+  const restored = r === round;
+  async function send(taskId: string, kind: 'check' | 'solution', a?: U.Answer) {
+    if (!api) return;
+    setSaveState('saving');
+    try {
+      await api.record(taskId, kind, a);
+      setSaveState('saved');
+    } catch {
+      setSaveState('error');
+    }
+  }
+  const points = Math.round(tasks.reduce((sum, t) => sum + (best[t.id] ?? 0), 0) * 100) / 100;
   useEffect(() => setIdx((i) => Math.min(i, Math.max(0, tasks.length - 1))), [tasks.length]);
   const done = tasks.filter((t) => results[t.id]?.ok).length;
   const checked = tasks.filter((t) => results[t.id]).length;
@@ -94,10 +131,17 @@ export function UebungPlayer({ doc, round = 0 }: { doc: U.UebungDoc; round?: num
             </button>
           ))}
           <span className="grow" />
+          <SaveNote api={!!api} state={saveState} points={points} max={tasks.length} />
           <span className="muted">
             {done} von {tasks.length} richtig
           </span>
         </nav>
+      )}
+      {!single && api && (
+        <div className={st.dots}>
+          <span className="grow" />
+          <SaveNote api state={saveState} points={points} max={tasks.length} />
+        </div>
       )}
       {shown.map((t) => (
         <TaskPlay
@@ -106,7 +150,16 @@ export function UebungPlayer({ doc, round = 0 }: { doc: U.UebungDoc; round?: num
           n={tasks.indexOf(t) + 1}
           seed={seedOf(t.id + r)}
           allowSolution={doc.solution !== false}
-          onResult={(v) => setResults((x) => ({ ...x, [t.id]: v }))}
+          saved={restored ? api?.saved?.[t.id] : undefined}
+          onResult={(v, a) => {
+            setResults((x) => ({ ...x, [t.id]: v }));
+            if (!helped[t.id]) setBest((b) => ({ ...b, [t.id]: Math.max(b[t.id] ?? 0, U.taskPoints(v)) }));
+            void send(t.id, 'check', a);
+          }}
+          onSolution={() => {
+            setHelped((h) => ({ ...h, [t.id]: true }));
+            void send(t.id, 'solution');
+          }}
           next={single && idx < tasks.length - 1 ? () => setIdx(idx + 1) : undefined}
         />
       ))}
@@ -122,10 +175,20 @@ export function UebungPlayer({ doc, round = 0 }: { doc: U.UebungDoc; round?: num
   );
 }
 
-function TaskPlay({ t: t0, n, seed, allowSolution, onResult, next }: { t: U.Task; n: number; seed: number; allowSolution: boolean; onResult: (v: U.Verdict) => void; next?: () => void }) {
+/** Hinweis für Lernende: Punkte und ob der Versuch gespeichert ist */
+function SaveNote({ api, state, points, max }: { api: boolean; state: '' | 'saving' | 'saved' | 'error'; points: number; max: number }) {
+  if (!api) return null;
+  return (
+    <span className={`${st.saveNote} ${state === 'error' ? st.saveErr : ''}`} role="status">
+      {state === 'error' ? 'Nicht gespeichert, bitte erneut prüfen' : state === 'saving' ? 'Speichert …' : `${String(points).replace('.', ',')} von ${max} Punkten`}
+    </span>
+  );
+}
+
+function TaskPlay({ t: t0, n, seed, allowSolution, saved, onResult, onSolution, next }: { t: U.Task; n: number; seed: number; allowSolution: boolean; saved?: SavedTask; onResult: (v: U.Verdict, a: U.Answer) => void; onSolution?: () => void; next?: () => void }) {
   const t = useMemo(() => U.usable(t0), [t0]);
-  const [a, setA] = useState<U.Answer>(() => U.emptyAnswer(t, seed));
-  const [v, setV] = useState<U.Verdict | null>(null);
+  const [a, setA] = useState<U.Answer>(() => saved?.answer ?? U.emptyAnswer(t, seed));
+  const [v, setV] = useState<U.Verdict | null>(() => (saved?.answer ? U.check(t, saved.answer) : null));
   const [shownSolution, setShownSolution] = useState(false);
   const change = (x: U.Answer) => {
     setA(x);
@@ -134,7 +197,7 @@ function TaskPlay({ t: t0, n, seed, allowSolution, onResult, next }: { t: U.Task
   function doCheck() {
     const r = U.check(t, a);
     setV(r);
-    onResult(r);
+    onResult(r, a);
   }
   function retry() {
     if (!v) return;
@@ -143,6 +206,7 @@ function TaskPlay({ t: t0, n, seed, allowSolution, onResult, next }: { t: U.Task
     setShownSolution(false);
   }
   function showSolution() {
+    onSolution?.();
     setA(U.solution(t));
     setV(U.check(t, U.solution(t)));
     setShownSolution(true);

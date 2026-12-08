@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireSession } from '../http/auth.js';
 import { MaterialError, reaches, type Audience, type Viewer } from '../projects/materials.js';
 import type { Services } from '../services.js';
+import { UebungError } from '../projects/uebungResults.js';
 
 /**
  * Einführendes Material (Wunsch Jo): alle Mitglieder lesen, Lehrkräfte pflegen. Läuft auch im Moodle-Start (LTI),
@@ -36,7 +37,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
   }
 
   const fail = (reply: FastifyReply, e: unknown) => {
-    if (e instanceof MaterialError) return reply.code(e.status).send({ error: e.message });
+    if (e instanceof MaterialError || e instanceof UebungError) return reply.code(e.status).send({ error: e.message });
     throw e;
   };
 
@@ -234,9 +235,125 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
   app.delete<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid', async (req, reply) => {
     const a = await member(req, reply, 'teacher');
     if (!a) return;
+    const own = await s.db.selectFrom('materials').select('id').where('id', '=', Number(req.params.mid)).where('project_id', '=', a.projectId).executeTakeFirst();
     await s.materials.remove(a.projectId, Number(req.params.mid));
+    if (own) await s.uebungResults.removeAll(own.id);
     await s.audit.append({ actorId: a.userId, action: 'material.removed', projectId: a.projectId, data: { id: Number(req.params.mid) } });
     return { ok: true };
+  });
+
+  // ---------------------------------------------------------------- Ergebnisse der Übungen (8. Dezember 2026)
+  /** Übung, die die Person sehen darf */
+  async function uebungFor(a: { userId: number; projectId: number; role: string }, mid: number) {
+    const p = await s.materials.page(a.projectId, mid);
+    if (!p || p.kind !== 'uebung' || !reaches(p, await viewer(a))) throw new UebungError('Übung nicht gefunden', 404);
+    return p;
+  }
+  const Attempt = z.object({ taskId: z.string().min(1).max(40), kind: z.enum(['check', 'solution']), answer: z.unknown().optional() });
+  // Versuch: Lernende speichern, Lehrkräfte probieren ohne Eintrag
+  app.post<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/versuche', { bodyLimit: 256 * 1024 }, async (req, reply) => {
+    const a = await member(req, reply, 'member');
+    if (!a) return;
+    const body = Attempt.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Ungültiger Versuch' });
+    try {
+      const mid = Number(req.params.mid);
+      await uebungFor(a, mid);
+      if (a.role === 'teacher') return { stored: false };
+      const r = await s.uebungResults.record(a.projectId, mid, a.userId, body.data);
+      let moodle: string | undefined;
+      if (r.improved) {
+        // bester Stand gestiegen: an Moodle senden, aber Lernende nicht lange warten lassen
+        const job = s.uebungResults.sync(a.projectId, mid, { userIds: [a.userId] }).catch((e) => ({ error: String(e) }) as { error?: string; sent?: number });
+        const res = await Promise.race([job, new Promise<null>((ok) => setTimeout(() => ok(null), 4000))]);
+        if (res && 'sent' in res && res.sent) moodle = 'gesendet';
+      }
+      return { stored: true, verdict: r.verdict, moodle };
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+  app.get<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/stand', async (req, reply) => {
+    const a = await member(req, reply, 'member');
+    if (!a) return;
+    try {
+      const mid = Number(req.params.mid);
+      await uebungFor(a, mid);
+      if (a.role === 'teacher') return { tasks: {}, points: 0, max: 0, teacher: true };
+      return await s.uebungResults.mine(a.projectId, mid, a.userId);
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+  async function resultTable(projectId: number, mid: number) {
+    const board = await s.projects.board(projectId);
+    const t = await s.uebungResults.table(projectId, mid, board.members.map((m) => ({ userId: m.userId, name: m.name, groupId: m.groupId })));
+    return { ...t, groups: board.groups.map((g) => ({ id: g.id, title: g.title })) };
+  }
+  app.get<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/ergebnisse', async (req, reply) => {
+    const a = await member(req, reply, 'teacher');
+    if (!a) return;
+    try {
+      return await resultTable(a.projectId, Number(req.params.mid));
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+  app.get<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/ergebnisse.csv', async (req, reply) => {
+    const a = await member(req, reply, 'teacher');
+    if (!a) return;
+    try {
+      const mid = Number(req.params.mid);
+      const t = await resultTable(a.projectId, mid);
+      const { title } = await s.uebungResults.doc(a.projectId, mid);
+      const num = (x: number | null) => (x === null ? '' : String(x).replace('.', ','));
+      const cell = (v: string) => (/[";\n]/.test(v) || /^[=+\-@]/.test(v) ? `"${v.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : v);
+      const lines = [
+        ['Name', 'Gruppe', 'Punkte', 'von', ...t.tasks.flatMap((x) => [`A${x.n} beste`, `A${x.n} Versuche`, `A${x.n} Lösung angesehen`]), 'Zuletzt'].map(cell).join(';'),
+        ...t.people.map((p) =>
+          [
+            p.name,
+            t.groups.find((g) => g.id === p.groupId)?.title ?? '',
+            num(p.points),
+            String(t.max),
+            ...t.tasks.flatMap((x) => [num(p.tasks[x.id].best), String(p.tasks[x.id].tries), p.tasks[x.id].helped ? 'ja' : '']),
+            p.lastAt ? new Date(p.lastAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '',
+          ]
+            .map(cell)
+            .join(';'),
+        ),
+      ];
+      const name = `${(title || 'Übung').replace(/[\\/:*?"<>|]/g, ' ').slice(0, 80)} Ergebnisse.csv`;
+      return reply
+        .header('content-type', 'text/csv; charset=utf-8')
+        .header('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`)
+        .send('\ufeff' + lines.join('\r\n') + '\r\n');
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+  app.post<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/ergebnisse/moodle', async (req, reply) => {
+    const a = await member(req, reply, 'teacher');
+    if (!a) return;
+    try {
+      const r = await s.uebungResults.sync(a.projectId, Number(req.params.mid), { force: !!(req.body as { force?: boolean } | null)?.force });
+      await s.audit.append({ actorId: a.userId, action: 'uebung.moodle', projectId: a.projectId, data: { id: Number(req.params.mid), sent: r.sent, failed: r.failed } });
+      return r;
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+  app.delete<{ Params: { id: string; mid: string; uid: string } }>('/api/projects/:id/materials/:mid/ergebnisse/:uid', async (req, reply) => {
+    const a = await member(req, reply, 'teacher');
+    if (!a) return;
+    try {
+      await s.uebungResults.doc(a.projectId, Number(req.params.mid));
+      await s.uebungResults.reset(Number(req.params.mid), Number(req.params.uid));
+      await s.audit.append({ actorId: a.userId, action: 'uebung.reset', projectId: a.projectId, data: { id: Number(req.params.mid), userId: Number(req.params.uid) } });
+      return { ok: true };
+    } catch (e) {
+      return fail(reply, e);
+    }
   });
 
   // Datei ausliefern: nur für Mitglieder des Projekts; PDF, Bilder und Videos im Browser, Dokumente als Download

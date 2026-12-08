@@ -96,7 +96,45 @@ export interface LtiLinksTable {
   project_id: number | null;
   title: string | null;
   ags_lineitem_url: string | null;
+  /** AGS: Sammeladresse der Notenspalten im Kurs (für eigene Spalten je Übung) */
+  ags_lineitems_url: string | null;
   created_at: Ms;
+}
+
+/** Versuche in Übungen (Prüfen oder Lösung angesehen); Lehrkräfte probieren ohne Eintrag */
+export interface UebungAttemptsTable {
+  id: Generated<number>;
+  project_id: number;
+  material_id: number;
+  user_id: number;
+  task_id: string;
+  kind: 'check' | 'solution';
+  answer: string | null;
+  score: number;
+  max: number;
+  ok: number;
+  /** 1 = nach angesehener Lösung, zählt nicht für das beste Ergebnis */
+  helped: number;
+  created_at: Ms;
+}
+
+/** Notenspalte in Moodle je Übung */
+export interface UebungMoodleTable {
+  material_id: number;
+  link_id: number;
+  lineitem_url: string;
+  max: number;
+  label: string;
+  updated_at: Ms;
+}
+
+/** zuletzt an Moodle übertragene Punkte (Hundertstel) oder Fehler */
+export interface UebungSentTable {
+  material_id: number;
+  user_id: number;
+  score100: number | null;
+  error: string | null;
+  sent_at: Ms;
 }
 
 export interface ProjectsTable {
@@ -429,6 +467,9 @@ export interface Database {
   lti_states: LtiStatesTable;
   lti_nonces: LtiNoncesTable;
   lti_links: LtiLinksTable;
+  uebung_attempts: UebungAttemptsTable;
+  uebung_moodle: UebungMoodleTable;
+  uebung_sent: UebungSentTable;
   projects: ProjectsTable;
   groups: GroupsTable;
   group_members: GroupMembersTable;
