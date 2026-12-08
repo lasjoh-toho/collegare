@@ -181,6 +181,9 @@ export interface Korr {
 
 export interface BlattDoc {
   format: 'ag-blatt/1';
+  /** Verbundene Aufgabe in Autogra.fi, z. B. die Ersatzklausur einer Nachschreibeklausur (Wunsch Jo, 8. Dezember 2026):
+   * der Druckdialog wählt sie gleich aus. `names` = Nachschreibende beim Anlegen (nur zur Anzeige). */
+  ag?: { assessment: number; title?: string; names?: string[] };
   page: {
     size: 'a4' | 'a5';
     booklet: boolean;

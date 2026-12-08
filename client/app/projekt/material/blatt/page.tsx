@@ -105,7 +105,7 @@ const INFO = `## Schreiben
 Hier entsteht ein Arbeitsblatt oder eine Klassenarbeit zum Ausdrucken. Du schreibst direkt auf der Seite wie in Word: Klick in einen Text und tipp los. Ein Klick ins Leere unter dem letzten Baustein schreibt dort weiter; ein neuer Textbaustein öffnet sich gleich zum Schreiben. Esc beendet das Schreiben.
 
 ## Menüband
-Den Namen des Blatts änderst du oben in der Kopfleiste. „Datei“: speichern, Kopie anlegen (z. B. für Gruppe B), drucken oder als PDF speichern, als Word-Datei, Webseite oder Text exportieren und das Blatt als Blatt-Datei weitergeben oder öffnen. Das Menüband beginnt mit „Einfügen“ (Textbausteine, Aufgaben, Bild, Tabelle, Diagramm, Spalten, Seitenumbruch, Glossar). „Start“: Format übertragen, Schrift (Größe, Stärke, Laufweite, fett, kursiv, Textmarker), Absatz (Listen, Einzug, Ausrichtung, Zeilen- und Absatzabstand), Formatvorlagen und Rand für Notizen, im Text Fußnote, Randbemerkung und Glossar-Wort. Ohne Markierung gelten fett und kursiv für den ganzen Baustein. „Aufgabe“: neue Aufgaben, Nummern der Teilaufgaben, Nummer, Punkte und Antwortzeilen der gewählten Aufgabe, Rahmendaten, QR-Code und Korrekturrand. „Entwurf“: Schrift des Blatts, Kopfzeile, Textfluss und Typst-Code. „Layout“: Ränder, Hoch- oder Querformat, Format, Umbrüche, Spalten, Seitenfolge (einzeln, zwei Seiten je Blatt, Broschüre) mit fester Seitenzahl (fehlende Seiten werden mit Linien, Karos oder leer aufgefüllt) und Anordnen (Umfluss, Ausrichten, Reihenfolge). Die Klappmenüs zeigen unter dem Knopf, was gerade gewählt ist.
+Den Namen des Blatts änderst du oben in der Kopfleiste. „Datei“: speichern, Kopie anlegen (z. B. für Gruppe B), „Für Nachschreiben kopieren“ (legt in Autogra.fi die Ersatzklausur für die Angekreuzten an oder nimmt eine vorhandene; die Kopie ist mit ihr verbunden, und der Druckdialog druckt nur für die Nachschreibenden), drucken oder als PDF speichern, als Word-Datei, Webseite oder Text exportieren und das Blatt als Blatt-Datei weitergeben oder öffnen. Das Menüband beginnt mit „Einfügen“ (Textbausteine, Aufgaben, Bild, Tabelle, Diagramm, Spalten, Seitenumbruch, Glossar). „Start“: Format übertragen, Schrift (Größe, Stärke, Laufweite, fett, kursiv, Textmarker), Absatz (Listen, Einzug, Ausrichtung, Zeilen- und Absatzabstand), Formatvorlagen und Rand für Notizen, im Text Fußnote, Randbemerkung und Glossar-Wort. Ohne Markierung gelten fett und kursiv für den ganzen Baustein. „Aufgabe“: neue Aufgaben, Nummern der Teilaufgaben, Nummer, Punkte und Antwortzeilen der gewählten Aufgabe, Rahmendaten, QR-Code und Korrekturrand. „Entwurf“: Schrift des Blatts, Kopfzeile, Textfluss und Typst-Code. „Layout“: Ränder, Hoch- oder Querformat, Format, Umbrüche, Spalten, Seitenfolge (einzeln, zwei Seiten je Blatt, Broschüre) mit fester Seitenzahl (fehlende Seiten werden mit Linien, Karos oder leer aufgefüllt) und Anordnen (Umfluss, Ausrichten, Reihenfolge). Die Klappmenüs zeigen unter dem Knopf, was gerade gewählt ist.
 
 ## Format übertragen
 Baustein wählen, „Format übertragen“, dann auf einen anderen Baustein klicken. Doppelklick auf den Knopf überträgt auf mehrere nacheinander; Esc beendet.
@@ -200,6 +200,7 @@ export default function BlattPage() {
   const [zoomPick, setZoomPick] = useState<number | null>(null);
   const [zoomFit, setZoomFit] = useState(1);
   const [printing, setPrinting] = useState(false);
+  const [makeupOpen, setMakeupOpen] = useState(false);
   const [pointsOpen, setPointsOpen] = useState(false);
   /** „Bild aufnehmen“ mit dem Scanner aus Autogra.fi (Wunsch Jo, 24. November 2026) */
   const [scan, setScan] = useState(false);
@@ -805,6 +806,7 @@ export default function BlattPage() {
     try {
       if (a === 'save') return void (await save());
       if (a === 'print') return setPrinting(true);
+      if (a === 'makeup') return void (await save(), setMakeupOpen(true));
       if (a === 'md') return download(new Blob([toMarkdown(doc)], { type: 'text/markdown' }), name + '.md');
       if (a === 'typst') return download(new Blob([toTypst(doc)], { type: 'text/plain' }), name + '.typ');
       if (a === 'json') return download(new Blob([JSON.stringify({ ...doc, title: title.trim() })], { type: 'application/json' }), name + '.blatt.json');
@@ -1560,6 +1562,23 @@ export default function BlattPage() {
       )}
       {scan && <ScanDialog onClose={() => setScan(false)} onImage={(f) => void imageInto(f, selBlock?.type === 'image' ? selBlock.id : null)} />}
       {pointsOpen && doc && <PointsDialog doc={doc} title={title} setPoints={(id, v) => setBlock(id, { points: v || undefined })} onClose={() => setPointsOpen(false)} />}
+      {makeupOpen && doc && (
+        <MakeupDialog
+          doc={doc}
+          title={title}
+          onClose={() => setMakeupOpen(false)}
+          onCopy={async (link) => {
+            // Kopie des Blatts mit Verbindung zur Ersatzklausur; danach die Kopie öffnen
+            const t = link.title;
+            const r = await post<{ material?: { id: number }; id?: number }>(`/api/projects/${id}/materials/page`, { kind: 'blatt', title: t });
+            const nid = r.material?.id ?? r.id;
+            if (!nid) throw new Error('Die Kopie ließ sich nicht anlegen.');
+            const copy: BlattDoc = { ...structuredClone(doc), ag: { assessment: link.assessment, title: t, names: link.names } };
+            await patch(`/api/projects/${id}/materials/${nid}`, { title: t, body: JSON.stringify(copy) });
+            location.href = href(`/projekt/material/blatt/?id=${id}&m=${nid}`);
+          }}
+        />
+      )}
       {printing && doc && <PrintDialog doc={doc} title={title} head={{ title: title.trim(), course: project.course.title, teacher: me.name }} onClose={() => setPrinting(false)} />}
     </ProjectShell>
   );
@@ -1567,7 +1586,7 @@ export default function BlattPage() {
 
 // ---------- Bearbeiten direkt auf der Seite ----------
 type Tab = 'file' | 'start' | 'insert' | 'styles' | 'task' | 'design' | 'layout' | 'refs' | 'review' | 'block';
-type FileAction = 'save' | 'copy' | 'print' | 'docx' | 'html' | 'md' | 'typst' | 'json' | 'open';
+type FileAction = 'save' | 'copy' | 'makeup' | 'print' | 'docx' | 'html' | 'md' | 'typst' | 'json' | 'open';
 /** Bausteine mit eigenem Reiter (Aufgaben stehen unter „Aufgabe“, Text unter „Start“) */
 const CTX_TYPES: BlockType[] = ['heading', 'material', 'image', 'table', 'chart', 'glossary', 'cols', 'lines', 'pagebreak', 'grade', 'formula', 'wordart', 'shape'];
 type Panel = 'search' | 'material' | 'glossary' | 'typst';
@@ -2729,7 +2748,8 @@ function Ribbon(props: RibbonProps) {
           <>
             <Group label="Blatt">
               <RB icon="save" label="Speichern" big onClick={() => props.file('save')} title="Jetzt speichern (Strg+S); sonst speichert das Blatt von selbst" />
-              <RB icon="duplicatepage" label="Kopie anlegen" big onClick={() => props.file('copy')} title="Neues Blatt mit demselben Inhalt anlegen und öffnen, z. B. für Gruppe B oder eine Nachschrift" />
+              <RB icon="duplicatepage" label="Kopie anlegen" big onClick={() => props.file('copy')} title="Neues Blatt mit demselben Inhalt anlegen und öffnen, z. B. für Gruppe B" />
+              <RB icon="duplicatepage" label="Für Nachschreiben kopieren" big onClick={() => props.file('makeup')} title="Kopie des Blatts für die Nachschreibeklausur: gleich mit der Ersatzklausur in Autogra.fi verbunden, gedruckt wird nur für die Nachschreibenden" />
             </Group>
             <Group label="Drucken">
               <RB icon="print" label="Drucken …" big onClick={() => props.file('print')} title="Drucken oder als PDF speichern, auch persönliche Exemplare mit QR-Code aus Autogra.fi" />
@@ -4650,6 +4670,207 @@ function PointsDialog({ doc, title, setPoints, onClose }: { doc: BlattDoc; title
   );
 }
 
+interface AgParticipant {
+  id: number;
+  name: string;
+  status: 'teil' | 'nachschreiben' | 'entfernt';
+  started: boolean;
+  submission: string | null;
+  makeup: { id: number; title: string } | null;
+  seat?: number | null;
+}
+
+/**
+ * Für Nachschreiben kopieren (Wunsch Jo, 8. Dezember 2026): Kopie des Blatts, gleich verbunden mit der Ersatzklausur in
+ * Autogra.fi. Die Ersatzklausur entsteht hier wie unter „Teilnehmende“ (nur für die Angekreuzten, alle anderen sind dort
+ * „Entfernt“), oder man nimmt eine schon angelegte. Der Druckdialog der Kopie wählt sie dann von selbst, und nur die
+ * Nachschreibenden bekommen ein Exemplar mit ihrem QR-Code.
+ */
+function MakeupDialog({ doc, title, onClose, onCopy }: { doc: BlattDoc; title: string; onClose: () => void; onCopy: (link: { assessment: number; title: string; names: string[] }) => Promise<void> }) {
+  const [agUrl, setAgUrl] = useState('');
+  const [list, setList] = useState<AgAssessment[] | null>(null);
+  const [aid, setAid] = useState<number | null>(null);
+  const [people, setPeople] = useState<AgParticipant[] | null>(null);
+  const [isMakeup, setIsMakeup] = useState(false);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  // 0 = neue Ersatzklausur, sonst die ID einer vorhandenen
+  const [target, setTarget] = useState(0);
+  const [newTitle, setNewTitle] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [tryN, setTry] = useState(0);
+  useEffect(() => {
+    let stored = '';
+    try {
+      stored = localStorage.getItem('collegare-autografi-url') ?? '';
+    } catch {}
+    get<{ url: string | null }>('/api/autografi').then(
+      (r) => setAgUrl(stored || r.url || `${location.origin}/autografi`),
+      () => setAgUrl(stored || `${location.origin}/autografi`),
+    );
+  }, []);
+  const base = agUrl.replace(/\/+$/, '');
+
+  const pick = useCallback(
+    async (id: number, all: AgAssessment[]) => {
+      setAid(id);
+      setPeople(null);
+      setMsg('');
+      try {
+        const r = await ag<{ makeup_of: number | null; items: AgParticipant[] }>(base, 'GET', `/api/v1/assessments/${id}/participants`);
+        const items = r.items.filter((p) => !p.seat);
+        setIsMakeup(!!r.makeup_of);
+        setPeople(items);
+        const orig = all.find((a) => a.id === id);
+        setNewTitle(`${orig?.title ?? title.trim()} – Nachschreiben`);
+        // vorhandene Ersatzklausur vorschlagen, sonst die als „Nachschreiben“ markierten, sonst alle ohne Abgabe
+        const made = items.find((p) => p.makeup);
+        setTarget(made?.makeup?.id ?? 0);
+        const mark = items.filter((p) => p.status === 'nachschreiben' && !p.makeup);
+        setPicked(new Set((mark.length ? mark : items.filter((p) => p.status === 'teil' && !p.started && !p.submission)).map((p) => p.id)));
+      } catch (e) {
+        setMsg(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [base, title],
+  );
+
+  useEffect(() => {
+    if (!base || list) return;
+    ag<{ teacher: boolean; assessments: AgAssessment[] }>(base, 'GET', '/api/v1/portal').then(
+      (r) => {
+        if (!r.teacher) return setMsg('In Autogra.fi bist du nicht als Lehrkraft angemeldet.');
+        setList(r.assessments);
+        // die mit dem Blatt verbundene Aufgabe, sonst die mit gleichem Titel
+        const same = r.assessments.find((a) => a.id === doc.ag?.assessment) ?? r.assessments.find((a) => a.title.trim() === title.trim());
+        const first = same ?? r.assessments[0];
+        if (first) void pick(first.id, r.assessments);
+      },
+      (e) => setMsg(e instanceof ApiError && e.status === 401 ? 'Bitte melde dich in Autogra.fi an (neuer Tab) und versuch es dann noch einmal.' : 'Autogra.fi ist nicht zu erreichen.'),
+    );
+  }, [base, list, doc.ag, title, pick, tryN]);
+
+  const makeups = new Map<number, { title: string; names: string[] }>();
+  for (const p of people ?? []) {
+    if (!p.makeup) continue;
+    const m = makeups.get(p.makeup.id) ?? { title: p.makeup.title, names: [] };
+    m.names.push(p.name);
+    makeups.set(p.makeup.id, m);
+  }
+  const free = (people ?? []).filter((p) => !p.makeup && p.status !== 'entfernt');
+
+  async function go() {
+    if (!aid) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      if (target) {
+        const m = makeups.get(target)!;
+        await onCopy({ assessment: target, title: m.title, names: m.names });
+      } else {
+        const ids = [...picked];
+        if (!ids.length) throw new Error('Bitte mindestens eine Person ankreuzen.');
+        const t = newTitle.trim() || `${title.trim()} – Nachschreiben`;
+        const r = await ag<{ assessment_id: number; title: string }>(base, 'POST', `/api/v1/assessments/${aid}/participants/makeup`, { user_ids: ids, title: t });
+        const names = (people ?? []).filter((p) => picked.has(p.id)).map((p) => p.name);
+        await onCopy({ assessment: r.assessment_id, title: r.title, names });
+      }
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <div className={`modal ${st.dialog}`} role="dialog" aria-label="Für Nachschreiben kopieren">
+        <h2>Für Nachschreiben kopieren</h2>
+        {list === null ? (
+          msg ? (
+            <>
+              <div className="error">{msg}</div>
+              <div className="row">
+                <a className="btn" href={base + '/portal'} target="_blank" rel="noopener">
+                  Autogra.fi öffnen ↗
+                </a>
+                <button className="btn primary" onClick={() => (setMsg(''), setTry((n) => n + 1))}>
+                  Noch einmal versuchen
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="muted">Aufgaben aus Autogra.fi werden geholt …</p>
+          )
+        ) : (
+          <>
+            <div className="field">
+              <label>Klausur in Autogra.fi</label>
+              <select value={aid ?? ''} onChange={(e) => Number(e.target.value) && void pick(Number(e.target.value), list)}>
+                {list.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.class ? `${a.class} · ` : ''}
+                    {a.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {isMakeup && <p className="muted">Das ist schon eine Ersatzklausur. Wähl oben die ursprüngliche Klausur.</p>}
+            {people === null ? (
+              !msg && <p className="muted">Teilnehmende werden geholt …</p>
+            ) : (
+              !isMakeup && (
+                <div className={st.radio}>
+                  {[...makeups].map(([mid, m]) => (
+                    <label key={mid}>
+                      <input type="radio" checked={target === mid} onChange={() => setTarget(mid)} />
+                      <span>
+                        Vorhandene Ersatzklausur „{m.title}“
+                        <small>schreiben nach: {m.names.join(', ')}</small>
+                      </span>
+                    </label>
+                  ))}
+                  <label>
+                    <input type="radio" checked={target === 0} onChange={() => setTarget(0)} />
+                    <span>
+                      Neue Ersatzklausur für die Angekreuzten
+                      <small>Einstellungen, Kriterien und Notenschlüssel kommen aus der Klausur; die Note geht an dieselbe Moodle-Aktivität.</small>
+                    </span>
+                  </label>
+                  {target === 0 && (
+                    <>
+                      <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} aria-label="Titel der Ersatzklausur" />
+                      <div className={st.people}>
+                        {free.map((p) => (
+                          <label key={p.id} className={st.person}>
+                            <input type="checkbox" checked={picked.has(p.id)} onChange={(e) => setPicked((s) => (e.target.checked ? new Set(s).add(p.id) : new Set([...s].filter((x) => x !== p.id))))} />
+                            {p.name}
+                            {p.status === 'nachschreiben' ? <small className="muted"> · Nachschreiben</small> : p.submission || p.started ? <small className="muted"> · hat geschrieben</small> : null}
+                          </label>
+                        ))}
+                        {!free.length && <div className={st.person}>Alle schreiben schon in einer Ersatzklausur nach.</div>}
+                      </div>
+                      <small className="muted">{picked.size} angekreuzt</small>
+                    </>
+                  )}
+                </div>
+              )
+            )}
+            {msg && <p className="muted">{msg}</p>}
+          </>
+        )}
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button className="btn" onClick={onClose} disabled={busy}>
+            Abbrechen
+          </button>
+          <button className="btn primary" onClick={() => void go()} disabled={busy || !aid || !people || isMakeup || (target === 0 && !picked.size)}>
+            {busy ? 'Kopie wird angelegt …' : 'Kopie anlegen und öffnen'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function PrintDialog({ doc, title, head, onClose }: { doc: BlattDoc; title: string; head: HeadCtx; onClose: () => void }) {
   const [mode, setMode] = useState<'one' | 'ag'>(doc.page.header.qr !== 'none' ? 'ag' : 'one');
   const [agUrl, setAgUrl] = useState('');
@@ -4742,6 +4963,15 @@ function PrintDialog({ doc, title, head, onClose }: { doc: BlattDoc; title: stri
   }, [mode, agUrl, agState, loadTasks]);
 
   const base = agUrl.replace(/\/+$/, '');
+  // Blatt mit verbundener Aufgabe (z. B. Kopie für die Nachschreibeklausur): diese gleich wählen
+  const linked = doc.ag && tasks.some((x) => x.id === doc.ag!.assessment) ? doc.ag.assessment : null;
+  const autoPicked = useRef(false);
+  useEffect(() => {
+    if (agState !== 'ready' || !linked || autoPicked.current) return;
+    autoPicked.current = true;
+    void pickTask(linked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agState, linked]);
   async function pickTask(aid: number, keep?: Set<number>) {
     setTask(aid);
     setCreating(false);
@@ -4938,6 +5168,7 @@ function PrintDialog({ doc, title, head, onClose }: { doc: BlattDoc; title: stri
                     <option value="neu">+ Neue Aufgabe anlegen …</option>
                   </select>
                 </div>
+                {linked && task === linked && <p className={st.hint}>Mit diesem Blatt verbunden{doc.ag?.names?.length ? `; schreiben nach: ${doc.ag.names.join(', ')}` : ''}.</p>}
                 {creating && (
                   <div className={st.newTask}>
                     <div className={st.grid2}>
