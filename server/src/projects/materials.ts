@@ -139,6 +139,7 @@ export class Materials {
         mime: r.mime,
         size: r.size,
         data: r.data,
+        tracks: r.tracks ?? null,
         position: await this.nextPosition(toProjectId),
         visible: opts.visible ? 1 : 0,
         tags: r.tags ?? '',
@@ -244,6 +245,20 @@ export class Materials {
     if (!r || r.kind !== 'file' || !r.mime) throw new MaterialError('Datei nicht gefunden', 404);
     const name = fileName.replace(/[\\/\0]/g, '_').slice(0, 255);
     await this.db.updateTable('materials').set({ file_name: name, mime, size: data.length, data }).where('id', '=', id).where('project_id', '=', projectId).execute();
+  }
+
+  /** Einzelspuren des Audioeditors speichern (nur bei Dateien, deren Mischung im Material liegt) */
+  async setTracks(projectId: number, id: number, data: Buffer, maxMb: number) {
+    if (data.length < 8 || data.subarray(0, 4).toString('latin1') !== 'CGSP') throw new MaterialError('Keine Spuren des Audioeditors');
+    if (data.length > maxMb * 1024 * 1024 * 4) throw new MaterialError(`Die Spuren sind größer als ${maxMb * 4} MB.`, 413);
+    const r = await this.db.selectFrom('materials').select(['kind', 'mime']).where('id', '=', id).where('project_id', '=', projectId).executeTakeFirst();
+    if (!r || r.kind !== 'file' || !r.mime?.startsWith('audio/')) throw new MaterialError('Ton nicht gefunden', 404);
+    await this.db.updateTable('materials').set({ tracks: data }).where('id', '=', id).where('project_id', '=', projectId).execute();
+  }
+
+  async tracks(projectId: number, id: number): Promise<Buffer | null> {
+    const r = await this.db.selectFrom('materials').select(['tracks']).where('id', '=', id).where('project_id', '=', projectId).executeTakeFirst();
+    return r?.tracks ? Buffer.from(r.tracks) : null;
   }
 
   async file(id: number): Promise<{ projectId: number; name: string; mime: string; data: Buffer; visible: boolean; audience: Audience | null } | null> {

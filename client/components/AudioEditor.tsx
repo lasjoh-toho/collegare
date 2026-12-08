@@ -6,7 +6,7 @@
  * Editoren, alles auch mit der Tastatur (Leertaste spielt, Pfeile bewegen, Umschalt markiert, Entf löscht, Strg+Z,
  * Pfeil hoch/runter wechselt die Spur). Gebraucht als eigene Seite (Material „Ton“) und als Fenster in der Übung.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as A from '@/lib/audio';
 import { Icon } from './Icon';
 import rb from './ribbon.module.css';
@@ -15,11 +15,13 @@ import st from './audioeditor.module.css';
 export interface AudioEditorProps {
   /** Ton zum Start (Adresse oder data:-Adresse) */
   src?: string | null;
+  /** gespeicherte Einzelspuren (Format CGSP); fehlen sie, wird src als eine Spur geöffnet */
+  tracksSrc?: string | null;
   /** Ausgabe: Sprache (klein) oder Musik */
   quality?: 'speech' | 'music';
   saveLabel?: string;
   /** Speichern: Mischung als WAV in der gewählten Qualität */
-  onSave?: (wav: Blob, info: { seconds: number; quality: 'speech' | 'music' }) => void | Promise<void>;
+  onSave?: (wav: Blob, info: { seconds: number; quality: 'speech' | 'music'; tracks: () => Blob }) => void | Promise<void>;
   onCancel?: () => void;
   /** größte Dateigröße in Byte (Hinweis vor dem Speichern) */
   maxBytes?: number;
@@ -56,7 +58,7 @@ function cover(t: A.Track, pos: number): { t: A.Track; local: number } {
   return { t, local: pos - t.offset };
 }
 
-export function AudioEditor({ src, quality: q0 = 'speech', saveLabel = 'Speichern', onSave, onCancel, maxBytes, compact = false, onDirty }: AudioEditorProps) {
+export function AudioEditor({ src, tracksSrc, quality: q0 = 'speech', saveLabel = 'Speichern', onSave, onCancel, maxBytes, compact = false, onDirty }: AudioEditorProps) {
   const [tracks, setTracks] = useState<A.Track[]>([]);
   const [cur, setCur] = useState<string | null>(null);
   const [cursor, setCursor] = useState(0);
@@ -101,22 +103,29 @@ export function AudioEditor({ src, quality: q0 = 'speech', saveLabel = 'Speicher
     return () => ro.disconnect();
   }, []);
 
-  // Startton laden
+  // Startton laden: zuerst die gespeicherten Einzelspuren, sonst die Mischung als eine Spur
   useEffect(() => {
-    if (!src) return;
+    if (!src && !tracksSrc) return;
     let off = false;
     setBusy(true);
-    fetch(src, { credentials: 'include' })
-      .then((r) => {
-        if (!r.ok) throw new Error(`Ton nicht ladbar (${r.status})`);
-        return r.arrayBuffer();
-      })
-      .then((b) => A.decode(b))
-      .then((c) => {
-        if (off) return;
-        const t = track('Spur 1', c);
-        setTracks([t]);
-        setCur(t.id);
+    async function load(): Promise<A.Track[]> {
+      if (tracksSrc) {
+        const r = await fetch(tracksSrc, { credentials: 'include' }).catch(() => null);
+        if (r?.ok) {
+          const ts = A.unpackTracks(await r.arrayBuffer());
+          if (ts?.length) return ts.map((t) => ({ ...t, clip: A.conform(t.clip, { rate: R, ch: t.clip.ch }) }));
+        }
+      }
+      if (!src) return [];
+      const r = await fetch(src, { credentials: 'include' });
+      if (!r.ok) throw new Error(`Ton nicht ladbar (${r.status})`);
+      return [track('Spur 1', await A.decode(await r.arrayBuffer()))];
+    }
+    load()
+      .then((ts) => {
+        if (off || !ts.length) return;
+        setTracks(ts);
+        setCur(ts[0].id);
         setCursor(0);
         setSel(null);
         setView(null);
@@ -127,7 +136,7 @@ export function AudioEditor({ src, quality: q0 = 'speech', saveLabel = 'Speicher
     return () => {
       off = true;
     };
-  }, [src]);
+  }, [src, tracksSrc]);
 
   /** Änderung mit Rückgängig */
   function commit(next: A.Track[], opts: { sel?: Sel; cursor?: number; cur?: string | null } = {}) {
@@ -629,7 +638,8 @@ export function AudioEditor({ src, quality: q0 = 'speech', saveLabel = 'Speicher
     }
     setBusy(true);
     try {
-      await onSave(A.encodeWav(out), { seconds: A.clipSeconds(out), quality });
+      const snap = tracks;
+      await onSave(A.encodeWav(out), { seconds: A.clipSeconds(out), quality, tracks: () => A.packTracks(snap) });
       setDirty(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -819,6 +829,14 @@ export function AudioEditor({ src, quality: q0 = 'speech', saveLabel = 'Speicher
             void importFiles(fs);
           }}
         >
+          {n > 0 && (
+            <div className={st.overRow}>
+              <div className={st.headSpace} style={{ width: HEAD_W }}>
+                Übersicht
+              </div>
+              <Overview tracks={tracks} span={span} v={v} zoomed={!!view} w={waveW} cursor={cursor} playPos={playPos} onView={(nv) => setView(nv && nv.spp < fit.spp ? { spp: Math.max(1, nv.spp), start: Math.max(0, Math.min(span - nv.spp * waveW, nv.start)) } : null)} />
+            </div>
+          )}
           <div className={st.rulerRow}>
             <div className={st.headSpace} style={{ width: HEAD_W }}>
               {tracks.length > 1 ? `${tracks.length} Spuren` : ''}
@@ -883,18 +901,6 @@ export function AudioEditor({ src, quality: q0 = 'speech', saveLabel = 'Speicher
             </div>
           )}
         </div>
-        {view && n > 0 && (
-          <input
-            className={st.scroll}
-            style={{ marginLeft: HEAD_W, width: `calc(100% - ${HEAD_W}px)` }}
-            type="range"
-            min={0}
-            max={Math.max(0, span - v.spp * waveW)}
-            value={v.start}
-            onChange={(e) => setView({ ...view, start: Number(e.target.value) })}
-            aria-label="Ausschnitt verschieben"
-          />
-        )}
         <div className={st.status}>
           <span>
             Länge <strong>{A.fmtTime(secs(n))}</strong>
@@ -937,6 +943,130 @@ function G({ label, children }: { label: string; children: React.ReactNode }) {
 }
 
 /** eine Spur: Wellenform mit Leiste zum Verschieben, Markierung, Schreibmarke */
+/**
+ * Übersichtsspur (Wunsch Jo, 8. Dezember 2026): zeigt die ganze Aufnahme, alle Spuren übereinander in ihren Farben.
+ * Der Rahmen ist der sichtbare Ausschnitt: ziehen verschiebt, die Griffe links und rechts ändern die Größe,
+ * Klick daneben springt dorthin, Doppelklick zeigt alles. Pfeiltasten verschieben, + und − zoomen.
+ */
+function Overview({ tracks, span, v, zoomed, w, cursor, playPos, onView }: { tracks: A.Track[]; span: number; v: { start: number; spp: number }; zoomed: boolean; w: number; cursor: number; playPos: number | null; onView: (v: { start: number; spp: number } | null) => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const H = 40;
+  const ospp = span / w;
+  // Wellenformen nur neu berechnen, wenn sich Spuren oder Breite ändern
+  const shapes = useMemo(
+    () =>
+      tracks.map((t, i) => {
+        const len = A.clipLength(t.clip);
+        const x0 = Math.floor(t.offset / ospp);
+        const cols = Math.max(0, Math.min(w - x0, Math.ceil(len / ospp)));
+        return { x0, pk: cols ? A.peaks(t.clip, x0 * ospp - t.offset, ospp, cols) : new Float32Array(0), color: COLORS[i % COLORS.length], mute: t.mute, vol: t.vol };
+      }),
+    [tracks, ospp, w],
+  );
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const dpr = window.devicePixelRatio || 1;
+    c.width = w * dpr;
+    c.height = H * dpr;
+    const g = c.getContext('2d')!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, H);
+    const mid = H / 2;
+    for (const s of shapes) {
+      g.fillStyle = s.color;
+      g.globalAlpha = s.mute ? 0.2 : 0.7;
+      const amp = (H / 2 - 2) * Math.min(1.6, Math.max(0.2, s.vol));
+      const cols = s.pk.length / 2;
+      for (let i = 0; i < cols; i++) {
+        const y1 = mid - s.pk[i * 2 + 1] * amp;
+        const y2 = mid - s.pk[i * 2] * amp;
+        g.fillRect(s.x0 + i, y1, 1, Math.max(1, y2 - y1));
+      }
+    }
+    g.globalAlpha = 1;
+    const css = getComputedStyle(c);
+    g.fillStyle = css.getPropertyValue('--fgw').trim() || '#666';
+    g.fillRect(Math.round(cursor / ospp), 0, 1, H);
+    if (playPos !== null) {
+      g.fillStyle = '#d92d20';
+      g.fillRect(Math.round(playPos / ospp), 0, 2, H);
+    }
+  }, [shapes, w, ospp, cursor, playPos]);
+
+  const left = v.start / ospp;
+  const width = Math.max(6, (v.spp * w) / ospp);
+  const visible = v.spp * w;
+  function drag(e: React.PointerEvent, mode: 'move' | 'l' | 'r', base = v) {
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const x0 = e.clientX;
+    const a0 = base.start;
+    const b0 = base.start + base.spp * w;
+    const minLen = Math.max(w, R * 0.2);
+    const mv = (ev: PointerEvent) => {
+      const d = (ev.clientX - x0) * ospp;
+      if (mode === 'move') onView({ start: a0 + d, spp: base.spp });
+      else if (mode === 'l') {
+        const a = Math.max(0, Math.min(b0 - minLen, a0 + d));
+        onView({ start: a, spp: (b0 - a) / w });
+      } else {
+        const b = Math.min(span, Math.max(a0 + minLen, b0 + d));
+        onView({ start: a0, spp: (b - a0) / w });
+      }
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', mv);
+      el.removeEventListener('pointerup', up);
+    };
+    el.addEventListener('pointermove', mv);
+    el.addEventListener('pointerup', up);
+  }
+  function jump(e: React.PointerEvent<HTMLElement>) {
+    const r = (e.currentTarget.closest('[data-overview]') ?? e.currentTarget).getBoundingClientRect();
+    const at = (e.clientX - r.left) * ospp;
+    // ohne Zoom: ein Zehntel der Aufnahme um die Stelle zeigen
+    const vis = zoomed ? visible : Math.max(R * 2, span / 10);
+    const nv = { start: Math.max(0, Math.min(span - vis, at - vis / 2)), spp: vis / w };
+    onView(nv);
+    drag(e, 'move', nv);
+  }
+  function key(e: React.KeyboardEvent) {
+    const step = visible * (e.shiftKey ? 0.5 : 0.1);
+    if (e.key === 'ArrowLeft') onView({ start: v.start - step, spp: v.spp });
+    else if (e.key === 'ArrowRight') onView({ start: v.start + step, spp: v.spp });
+    else if (e.key === '+' || e.key === '=') onView({ start: v.start + visible * 0.25, spp: v.spp * 0.5 });
+    else if (e.key === '-') onView({ start: v.start - visible * 0.5, spp: v.spp * 2 });
+    else if (e.key === 'Home' || e.key === 'Escape') onView(null);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  return (
+    <div className={st.overview} style={{ width: w, height: H }} data-overview onPointerDown={jump} onDoubleClick={() => onView(null)}>
+      <canvas ref={ref} style={{ width: w, height: H, display: 'block' }} className={st.overCanvas} />
+      <div
+        className={`${st.viewBox} ${zoomed ? '' : st.viewAll}`}
+        style={{ left, width }}
+        onPointerDown={(e) => (zoomed ? drag(e, 'move') : jump(e))}
+        tabIndex={0}
+        role="slider"
+        aria-label="Sichtbarer Ausschnitt: Pfeiltasten verschieben, + und − zoomen, Pos1 zeigt alles"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(span / R)}
+        aria-valuenow={Math.round(v.start / R)}
+        aria-valuetext={`${A.fmtTime(v.start / R, false)} bis ${A.fmtTime((v.start + visible) / R, false)}`}
+        onKeyDown={key}
+      >
+        <span className={st.handle} data-side="l" onPointerDown={(e) => drag(e, 'l')} title="Ausschnitt vergrößern oder verkleinern" />
+        <span className={st.handle} data-side="r" onPointerDown={(e) => drag(e, 'r')} title="Ausschnitt vergrößern oder verkleinern" />
+      </div>
+    </div>
+  );
+}
+
 function Lane({ t, on, v, w, h, sel, cursor, playPos, onDown, onWheel }: { t: A.Track; on: boolean; v: { start: number; spp: number }; w: number; h: number; sel: Sel; cursor: number; playPos: number | null; onDown: (e: React.PointerEvent<HTMLCanvasElement>) => void; onWheel: (e: React.WheelEvent) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {

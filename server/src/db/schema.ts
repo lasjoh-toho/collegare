@@ -281,6 +281,8 @@ export interface MaterialsTable {
   mime: string | null;
   size: number | null;
   data: Buffer | null;
+  /** Audioeditor: Einzelspuren (Format „CGSP“, siehe client/lib/audio.ts), die Mischung liegt in data */
+  tracks: Buffer | null;
   position: number;
   /** 1 = Lernende sehen es, 0 = nur Lehrkräfte (in Vorbereitung) */
   visible: Generated<number>;

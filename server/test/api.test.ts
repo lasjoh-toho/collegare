@@ -230,6 +230,17 @@ describe('Anmeldung', () => {
     expect(got.headers.get('content-type')).toBe('audio/wav');
     expect(Buffer.from(await got.arrayBuffer()).toString()).toBe('RIFF....WAVEfmt neu');
     expect((await call('GET', `/api/projects/${project}/materials`, t)).json.materials.find((m: J) => m.id === aid)).toMatchObject({ kind: 'file', title: 'Hörtext', fileName: 'Hörtext.wav', mime: 'audio/wav' });
+    // Einzelspuren: nur Lehrkräfte, nur Ton-Dateien, nur Format CGSP
+    const sp = (tok: string, id: number, body: Buffer) => fetch(`${base}/api/projects/${project}/materials/${id}/spuren`, { method: 'PUT', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/octet-stream' }, body });
+    const tr = Buffer.concat([Buffer.from('CGSP'), Buffer.from([2, 0, 0, 0]), Buffer.from('{}')]);
+    expect((await fetch(`${base}/api/projects/${project}/materials/${aid}/spuren`, { headers: { authorization: 'Bearer ' + t } })).status).toBe(404);
+    expect((await sp(anna, aid, tr)).status).toBe(403);
+    expect((await sp(t, aid, Buffer.from('kaputt!!'))).status).toBe(400);
+    expect((await sp(t, pg.json.id, tr)).status).toBe(404);
+    expect((await sp(t, aid, tr)).status).toBe(200);
+    const gs = await fetch(`${base}/api/projects/${project}/materials/${aid}/spuren`, { headers: { authorization: 'Bearer ' + t } });
+    expect(Buffer.from(await gs.arrayBuffer()).equals(tr)).toBe(true);
+    expect((await fetch(`${base}/api/projects/${project}/materials/${aid}/spuren`, { headers: { authorization: 'Bearer ' + anna } })).status).toBe(403);
     // eine Lernseite ist keine Datei
     expect((await fetch(`${base}/api/projects/${project}/materials/${pg.json.id}/datei?name=a.wav`, { method: 'PUT', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/octet-stream' }, body: wav })).status).toBe(404);
     // ohne Anmeldung nichts

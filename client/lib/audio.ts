@@ -300,3 +300,68 @@ export function mix(tracks: Track[], from = 0, to = projectLength(tracks)): Clip
   for (const d of out) for (let i = 0; i < d.length; i++) if (d[i] > 1 || d[i] < -1) d[i] = Math.tanh(d[i]);
   return { rate: PROJECT_RATE, ch: out };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Einzelspuren speichern (8. Dezember 2026): „CGSP“ + Länge der Beschreibung (uint32 LE) + JSON + je Spur 16-Bit-PCM,
+// Kanäle hintereinander. Die Mischung liegt daneben als WAV im Material, damit Lernende sie wie jede Datei hören.
+
+interface TrackHead {
+  id: string;
+  name: string;
+  offset: number;
+  vol: number;
+  mute: boolean;
+  solo: boolean;
+  rate: number;
+  channels: number;
+  samples: number;
+}
+
+export function packTracks(tracks: Track[]): Blob {
+  const heads: TrackHead[] = tracks.map((t) => ({ id: t.id, name: t.name, offset: t.offset, vol: t.vol, mute: t.mute, solo: t.solo, rate: t.clip.rate, channels: t.clip.ch.length, samples: clipLength(t.clip) }));
+  const json = new TextEncoder().encode(JSON.stringify({ version: 1, tracks: heads }));
+  const head = new Uint8Array(8);
+  head.set([0x43, 0x47, 0x53, 0x50]);
+  new DataView(head.buffer).setUint32(4, json.length, true);
+  const parts: BlobPart[] = [head, json];
+  for (const t of tracks)
+    for (const ch of t.clip.ch) {
+      const pcm = new Int16Array(ch.length);
+      for (let i = 0; i < ch.length; i++) {
+        const v = Math.max(-1, Math.min(1, ch[i]));
+        pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+      }
+      parts.push(pcm.buffer);
+    }
+  return new Blob(parts, { type: 'application/octet-stream' });
+}
+
+export function unpackTracks(buf: ArrayBuffer): Track[] | null {
+  const b = new Uint8Array(buf);
+  if (b.length < 8 || String.fromCharCode(b[0], b[1], b[2], b[3]) !== 'CGSP') return null;
+  const len = new DataView(buf).getUint32(4, true);
+  let meta: { tracks?: TrackHead[] };
+  try {
+    meta = JSON.parse(new TextDecoder().decode(b.subarray(8, 8 + len)));
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(meta.tracks)) return null;
+  let pos = 8 + len;
+  const out: Track[] = [];
+  for (const h of meta.tracks) {
+    const ch: Float32Array[] = [];
+    for (let k = 0; k < Math.max(1, Math.min(2, h.channels | 0)); k++) {
+      const n = Math.max(0, h.samples | 0);
+      if (pos + n * 2 > b.length) return null;
+      // Kopie, weil Int16Array eine gerade Startposition verlangt
+      const pcm = new Int16Array(b.slice(pos, pos + n * 2).buffer);
+      const f = new Float32Array(n);
+      for (let i = 0; i < n; i++) f[i] = pcm[i] / (pcm[i] < 0 ? 0x8000 : 0x7fff);
+      ch.push(f);
+      pos += n * 2;
+    }
+    out.push({ id: String(h.id), name: String(h.name ?? ''), offset: Math.max(0, h.offset | 0), vol: Number.isFinite(h.vol) ? h.vol : 1, mute: !!h.mute, solo: !!h.solo, clip: { rate: h.rate || PROJECT_RATE, ch } });
+  }
+  return out;
+}

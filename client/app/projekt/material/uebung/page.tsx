@@ -600,9 +600,9 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
                     <option value="number">Zahlenstrahl</option>
                   </select>
                   <span className={rb.check}>von</span>
-                  <ValueIn value={task.line.min} kind={task.line.kind} width={74} label="Anfang" onChange={(min) => Number.isFinite(min) && set((t) => ({ ...t, line: { ...t.line!, min } }))} />
+                  <ValueIn value={task.line.min} kind={task.line.kind} width={74} step={task.line.step} label="Anfang" onChange={(min) => Number.isFinite(min) && set((t) => ({ ...t, line: { ...t.line!, min } }))} />
                   <span className={rb.check}>bis</span>
-                  <ValueIn value={task.line.max} kind={task.line.kind} width={74} label="Ende" onChange={(max) => Number.isFinite(max) && set((t) => ({ ...t, line: { ...t.line!, max } }))} />
+                  <ValueIn value={task.line.max} kind={task.line.kind} width={74} step={task.line.step} label="Ende" onChange={(max) => Number.isFinite(max) && set((t) => ({ ...t, line: { ...t.line!, max } }))} />
                   <span className={rb.check}>Striche alle</span>
                   <ValueIn value={task.line.step} width={56} label="Abstand der Striche" onChange={(step) => step > 0 && set((t) => ({ ...t, line: { ...t.line!, step } }))} />
                   <input value={task.line.unit ?? ''} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, unit: e.target.value } }))} placeholder="Einheit" aria-label="Einheit" style={{ width: 70 }} />
@@ -1215,6 +1215,8 @@ function TimelineEdit({ t, set, editAudio, onError }: { t: U.Task; set: (f: (t: 
   const every = Math.ceil(tickList.length / 12);
   const shown = items.filter((x) => Number.isFinite(x.value) && x.value >= l.min && x.value <= l.max).sort((a, b) => a.value - b.value);
   const setItem = (id: string, q: Partial<U.LineItem>) => set((x) => ({ ...x, lineItems: x.lineItems!.map((y) => (y.id === id ? { ...y, ...q } : y)) }));
+  // Plus und Minus: Jahre einzeln, Zahlen mit vorgegebenen Stellen von Strich zu Strich, sonst in der Größenordnung der Striche
+  const valStep = l.kind === 'year' ? 1 : l.marks ? l.step : l.step >= 1 ? 1 : 10 ** Math.floor(Math.log10(l.step));
   return (
     <div className={st.list}>
       {items.map((it, i) => (
@@ -1235,7 +1237,7 @@ function TimelineEdit({ t, set, editAudio, onError }: { t: U.Task; set: (f: (t: 
                 }
               : undefined
           }
-          before={<ValueIn value={it.value} kind={l.kind} onChange={(value) => setItem(it.id, { value })} />}
+          before={<ValueIn value={it.value} kind={l.kind} step={valStep} from={l.marks ? l.min : Math.round((l.min + l.max) / 2)} label={l.kind === 'year' ? 'Jahreszahl' : 'Wert'} onChange={(value) => setItem(it.id, { value })} />}
         />
       ))}
       <button className={st.addBtn} onClick={() => set((x) => ({ ...x, lineItems: [...x.lineItems!, { id: U.uid(), text: '', value: NaN }] }))}>
@@ -1262,11 +1264,41 @@ function TimelineEdit({ t, set, editAudio, onError }: { t: U.Task; set: (f: (t: 
 }
 
 /** Zahl oder Jahr eingeben (deutsch, „v. Chr.“ erlaubt); übernommen beim Verlassen */
-function ValueIn({ value, kind, onChange, width = 92, label = 'Wert' }: { value: number; kind?: 'year' | 'number'; onChange: (v: number) => void; width?: number; label?: string }) {
+/**
+ * Zahl oder Jahreszahl eingeben; mit step stehen − links und + rechts daneben (Wunsch Jo, 8. Dezember 2026),
+ * Gedrückthalten zählt weiter. Ohne Wert beginnt das Zählen bei from.
+ */
+function ValueIn({ value, kind, onChange, width = 92, label = 'Wert', step, from }: { value: number; kind?: 'year' | 'number'; onChange: (v: number) => void; width?: number; label?: string; step?: number; from?: number }) {
   const [txt, setTxt] = useState(U.fmtValue(value, kind));
   useEffect(() => setTxt(U.fmtValue(value, kind)), [value, kind]);
   const bad = txt.trim() !== '' && !Number.isFinite(U.parseValue(txt));
-  return (
+  const live = useRef(value);
+  live.current = value;
+  const timer = useRef<{ t?: ReturnType<typeof setTimeout>; i?: ReturnType<typeof setInterval> }>({});
+  const halt = () => {
+    clearTimeout(timer.current.t);
+    clearInterval(timer.current.i);
+    timer.current = {};
+  };
+  useEffect(() => halt, []);
+  const bump = (dir: 1 | -1) => {
+    if (!step) return;
+    const typed = U.parseValue(txt);
+    const base = Number.isFinite(live.current) ? live.current : Number.isFinite(typed) ? typed : from ?? 0;
+    // Gleitkomma-Rest vermeiden (0,1 + 0,2)
+    const next = Math.round((base + dir * step) * 1e6) / 1e6;
+    live.current = next;
+    setTxt(U.fmtValue(next, kind));
+    onChange(next);
+  };
+  const press = (dir: 1 | -1) => (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    bump(dir);
+    halt();
+    timer.current.t = setTimeout(() => (timer.current.i = setInterval(() => bump(dir), 70)), 420);
+  };
+  const input = (
     <input
       className={`${st.valueIn} ${bad ? st.valueBad : ''}`}
       style={{ width }}
@@ -1276,7 +1308,26 @@ function ValueIn({ value, kind, onChange, width = 92, label = 'Wert' }: { value:
       inputMode="decimal"
       onChange={(e) => setTxt(e.target.value)}
       onBlur={() => onChange(U.parseValue(txt))}
-      onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
+        else if (step && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+          e.preventDefault();
+          bump(e.key === 'ArrowUp' ? 1 : -1);
+        }
+      }}
     />
+  );
+  if (!step) return input;
+  const what = kind === 'year' ? (step === 1 ? '1 Jahr' : `${U.fmtValue(step)} Jahre`) : U.fmtValue(step);
+  return (
+    <span className={st.stepper}>
+      <button type="button" className={st.stepBtn} onPointerDown={press(-1)} onPointerUp={halt} onPointerLeave={halt} onPointerCancel={halt} onClick={(e) => e.detail === 0 && bump(-1)} aria-label={`${label}: ${what} weniger`} title={`${what} weniger (gedrückt halten zählt weiter)`}>
+        −
+      </button>
+      {input}
+      <button type="button" className={st.stepBtn} onPointerDown={press(1)} onPointerUp={halt} onPointerLeave={halt} onPointerCancel={halt} onClick={(e) => e.detail === 0 && bump(1)} aria-label={`${label}: ${what} mehr`} title={`${what} mehr (gedrückt halten zählt weiter)`}>
+        +
+      </button>
+    </span>
   );
 }

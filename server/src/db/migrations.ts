@@ -579,6 +579,13 @@ migrations['0026_grading_steps'] = {
   },
 };
 
+migrations['0027_material_tracks'] = {
+  async up(db) {
+    // Einzelspuren des Audioeditors neben der Mischung speichern (Wunsch Jo vom 8. Dezember 2026)
+    await db.schema.alterTable('materials').addColumn('tracks', blobType(db)).execute();
+  },
+};
+
 class InCodeProvider implements MigrationProvider {
   async getMigrations() {
     return migrations;

@@ -26,7 +26,10 @@ Klick in eine Spur wählt sie und setzt die Schreibmarke, Ziehen markiert, Umsch
 Leertaste spielt ab oder stoppt, Pfeile links und rechts bewegen die Schreibmarke um 0,1 s (mit Alt um 1 s), mit Umschalt markieren sie, Pfeile hoch und runter wechseln die Spur. Entf löscht die Markierung, Strg+X, C, V, A und Z wie gewohnt. + und − zoomen, Strg+Mausrad auch.
 
 ## Speichern
-„Sprache“ speichert die Mischung klein in Mono, „Musik“ in CD-Qualität. Der Ton liegt danach als Material vor und lässt sich wie jedes Material in Projekte übernehmen. Die einzelnen Spuren werden nicht mitgespeichert.`;
+„Sprache“ speichert die Mischung klein in Mono, „Musik“ in CD-Qualität. Der Ton liegt danach als Material vor und lässt sich wie jedes Material in Projekte übernehmen. Die einzelnen Spuren werden mitgespeichert: Beim nächsten Öffnen sind alle Spuren mit Lage, Lautstärke, stumm und solo wieder da. Lernende hören nur die Mischung.
+
+## Übersicht
+Über den Spuren zeigt die Übersicht die ganze Aufnahme. Der helle Rahmen ist der sichtbare Ausschnitt: Rahmen ziehen verschiebt ihn, die Griffe links und rechts machen ihn größer oder kleiner, ein Klick daneben springt dorthin. Doppelklick zeigt wieder alles.`;
 
 export default function AudioPage() {
   const [me] = useMe();
@@ -40,6 +43,7 @@ export default function AudioPage() {
   const [savedTitle, setSavedTitle] = useState('');
   const [canEdit, setCanEdit] = useState(false);
   const [src, setSrc] = useState<string | null>(null);
+  const [tracksSrc, setTracksSrc] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [ok, setOk] = useState('');
@@ -60,6 +64,7 @@ export default function AudioPage() {
           setTitle(m.title);
           setSavedTitle(m.title);
           setSrc(fileUrl(id, m.id));
+          setTracksSrc(`${API_URL}${BASE_PATH}/api/projects/${id}/materials/${m.id}/spuren`);
         }
       },
       (e) => setError(e instanceof ApiError ? e.message : String(e)),
@@ -72,7 +77,8 @@ export default function AudioPage() {
     return () => removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  async function save(wav: Blob) {
+  async function save(wav: Blob, info: { tracks: () => Blob }) {
+    let at = mid;
     const name = `${(title.trim() || 'Ton').replace(/[\\/:*?"<>|]/g, ' ').slice(0, 80)}.wav`;
     if (mid === null) {
       const res = await fetch(`${API_URL}${BASE_PATH}/api/projects/${id}/materials/file?name=${encodeURIComponent(name)}&title=${encodeURIComponent(title.trim() || 'Ton')}&sichtbar=0`, {
@@ -84,6 +90,7 @@ export default function AudioPage() {
       const j = (await res.json().catch(() => ({}))) as { error?: string; id?: number };
       if (!res.ok || !j.id) throw new ApiError(j.error ?? `Fehler ${res.status}`, res.status);
       setMid(j.id);
+      at = j.id;
       history.replaceState(null, '', href(`/projekt/material/audio/?id=${id}&m=${j.id}`));
     } else {
       const res = await fetch(`${API_URL}${BASE_PATH}/api/projects/${id}/materials/${mid}/datei?name=${encodeURIComponent(name)}`, {
@@ -95,6 +102,12 @@ export default function AudioPage() {
       const j = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new ApiError(j.error ?? `Fehler ${res.status}`, res.status);
       if (title.trim() && title !== savedTitle) await patch(`/api/projects/${id}/materials/${mid}`, { title: title.trim() });
+    }
+    // Einzelspuren neben der Mischung ablegen, damit sie sich wieder bearbeiten lassen
+    const tr = await fetch(`${API_URL}${BASE_PATH}/api/projects/${id}/materials/${at}/spuren`, { method: 'PUT', credentials: 'include', headers: { 'content-type': 'application/octet-stream' }, body: info.tracks() });
+    if (!tr.ok) {
+      const j = (await tr.json().catch(() => ({}))) as { error?: string };
+      throw new ApiError(`Die Mischung ist gespeichert, die Einzelspuren nicht: ${j.error ?? `Fehler ${tr.status}`}`, tr.status);
     }
     setSavedTitle(title);
     setOk('Gespeichert');
@@ -116,8 +129,8 @@ export default function AudioPage() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             onBlur={() => mid !== null && title.trim() && title !== savedTitle && void patch(`/api/projects/${id}/materials/${mid}`, { title: title.trim() }).then(() => setSavedTitle(title))}
-            placeholder="Name des Tons"
-            aria-label="Name des Tons"
+            placeholder="Titel"
+            aria-label="Titel"
             style={{ font: 'inherit', fontWeight: 600, border: '1px solid transparent', borderRadius: 6, background: 'transparent', color: 'inherit', padding: '2px 6px' }}
             size={Math.max(12, Math.min(40, title.length + 2))}
           />
@@ -136,7 +149,7 @@ export default function AudioPage() {
     >
       {error && <div className="error">{error}</div>}
       {canEdit ? (
-        <AudioEditor src={src} onSave={save} saveLabel="Speichern" maxBytes={(project.settings.maxFileMb ?? 50) * 1024 * 1024} onDirty={setDirty} />
+        <AudioEditor src={src} tracksSrc={tracksSrc} onSave={save} saveLabel="Speichern" maxBytes={(project.settings.maxFileMb ?? 50) * 1024 * 1024} onDirty={setDirty} />
       ) : (
         src && (
           <div style={{ padding: 24 }}>

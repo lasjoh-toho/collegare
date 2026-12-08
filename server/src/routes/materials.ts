@@ -170,6 +170,27 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     }
   });
 
+  // Einzelspuren des Audioeditors (nur Lehrkräfte; Lernende hören die Mischung)
+  app.put<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/spuren', { bodyLimit: 800 * 1024 * 1024 }, async (req, reply) => {
+    const a = await member(req, reply, 'teacher');
+    if (!a) return;
+    if (!Buffer.isBuffer(req.body)) return reply.code(400).send({ error: 'Spuren fehlen' });
+    const p = await s.projects.get(a.projectId);
+    try {
+      await s.materials.setTracks(a.projectId, Number(req.params.mid), req.body, p!.settings.maxFileMb);
+      return { ok: true };
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+  app.get<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/spuren', async (req, reply) => {
+    const a = await member(req, reply, 'teacher');
+    if (!a) return;
+    const t = await s.materials.tracks(a.projectId, Number(req.params.mid));
+    if (!t) return reply.code(404).send({ error: 'Keine Spuren gespeichert' });
+    return reply.header('content-type', 'application/octet-stream').header('cache-control', 'no-store').send(t);
+  });
+
   const Patch = z.object({ visible: z.boolean().optional(), title: z.string().max(200).optional(), note: z.string().max(5000).optional(), body: z.string().max(4_000_000).optional(), order: z.array(z.number().int()).max(500).optional(), tags: z.array(z.string().max(60)).max(30).optional(), audience: AudienceBody.optional() });
   app.patch<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid', async (req, reply) => {
     const a = await member(req, reply, 'teacher');
