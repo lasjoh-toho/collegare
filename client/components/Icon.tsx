@@ -89,6 +89,7 @@ const PATHS: Record<string, string> = {
   groups: 'M3 3h8v8H3zM13 3h8v8h-8zM5 15h4v4H5zM15 15h4v4h-4zM7 11v4M17 11v4',
   order: 'M8 6h12M8 12h12M8 18h12M4 5v2M3.5 11h1.5l-1.5 2h1.5M3.5 17h1.5v2h-1.5M4 18h1',
   cloze: 'M3 8h5M16 8h5M9 6h6v4H9zM3 16h3M10 16h11M3 13v0',
+  timeline: 'M2 14h18M17 11l3 3-3 3M5 14v-3M10 14v-3M15 14v-3M4 5h3v3H4zM12 5h5v3h-5z',
   hotspot: 'M3 3h18v18H3zM14 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M21 15l-5-5L5 21',
 };
 

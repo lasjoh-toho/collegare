@@ -35,7 +35,25 @@ export async function clipboardImage(): Promise<Blob | null> {
   return null;
 }
 
-export function ImageMenu({ onImage, onError, label = 'Bild', title }: { onImage: (f: Blob) => void | Promise<void>; onError: (msg: string) => void; label?: string; title?: string }) {
+export function ImageMenu({
+  onImage,
+  onError,
+  label = 'Bild',
+  title,
+  button,
+  btnClass,
+  right = false,
+}: {
+  onImage: (f: Blob) => void | Promise<void>;
+  onError: (msg: string) => void;
+  label?: string;
+  title?: string;
+  /** eigener Inhalt des Knopfs (z. B. Symbol im Menüband) statt „Bild ▾“ */
+  button?: React.ReactNode;
+  btnClass?: string;
+  /** Menü rechtsbündig aufklappen */
+  right?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
@@ -63,11 +81,11 @@ export function ImageMenu({ onImage, onError, label = 'Bild', title }: { onImage
   }
   return (
     <span ref={box} className={s.wrap}>
-      <button type="button" className={`btn ${open ? 'on' : ''}`} onClick={() => setOpen((o) => !o)} title={title ?? 'Bild einfügen: Datei, Zwischenablage oder Adresse'} aria-haspopup="menu" aria-expanded={open}>
-        {label} ▾
+      <button type="button" className={`btn ${btnClass ?? ''} ${open ? 'on' : ''}`} onClick={() => setOpen((o) => !o)} title={title ?? 'Bild einfügen: Datei, Zwischenablage oder Adresse'} aria-haspopup="menu" aria-expanded={open}>
+        {button ?? <>{label} ▾</>}
       </button>
       {open && (
-        <span className={`panel ${s.menu}`} role="menu" data-ui>
+        <span className={`panel ${s.menu}`} role="menu" data-ui style={right ? { left: 'auto', right: 0 } : undefined}>
           <button type="button" className="btn" role="menuitem" onClick={() => file.current?.click()}>
             Datei wählen …
           </button>

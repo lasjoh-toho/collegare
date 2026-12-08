@@ -21,7 +21,7 @@ export interface Item extends Media {
   text: string;
 }
 
-export type TaskType = 'choice' | 'pairs' | 'groups' | 'order' | 'cloze' | 'hotspot';
+export type TaskType = 'choice' | 'pairs' | 'groups' | 'order' | 'timeline' | 'cloze' | 'hotspot';
 
 export interface Spot {
   id: string;
@@ -31,6 +31,13 @@ export interface Spot {
   w: number;
   h: number;
   label: string;
+  /** Ton zur Stelle (bei „Begriffe aufs Bild ziehen“ ein Kärtchen mit Ton) */
+  audio?: string;
+}
+
+/** Kärtchen auf dem Zeit- oder Zahlenstrahl mit seinem richtigen Wert */
+export interface LineItem extends Item {
+  value: number;
 }
 
 export interface Task extends Media {
@@ -55,6 +62,11 @@ export interface Task extends Media {
   /** Bild markieren: Bild und gesuchte Stellen */
   image?: string;
   spots?: Spot[];
+  /** Stellen antippen (find) oder Begriffe und Töne auf die Stellen ziehen (place) */
+  spotMode?: 'find' | 'place';
+  /** Zeit- oder Zahlenstrahl: Bereich, Teilung, Kärtchen, Toleranz */
+  line?: { min: number; max: number; step: number; tol: number; marks: boolean; unit?: string; kind?: 'year' | 'number' };
+  lineItems?: LineItem[];
   /** Antworten, Paare, Kärtchen gemischt zeigen (Standard: ja) */
   shuffle?: boolean;
   /** Rückmeldung nach dem Prüfen */
@@ -79,6 +91,7 @@ export const TASK_LABEL: Record<TaskType, string> = {
   pairs: 'Paare zuordnen',
   groups: 'Gruppen zuordnen',
   order: 'Reihenfolge',
+  timeline: 'Zeit- und Zahlenstrahl',
   cloze: 'Lückentext',
   hotspot: 'Bild markieren',
 };
@@ -87,9 +100,10 @@ export const TASK_HINT: Record<TaskType, string> = {
   choice: 'Eine oder mehrere Antworten sind richtig (Single und Multiple Choice, auch Richtig/Falsch).',
   pairs: 'Zu jedem Kärtchen links gehört genau eines rechts: Begriff und Erklärung, Bild und Wort, Ton und Name.',
   groups: 'Kärtchen in zwei oder mehr Gruppen sortieren.',
-  order: 'Kärtchen in die richtige Reihenfolge bringen, z. B. Zeitleiste oder Arbeitsschritte.',
+  order: 'Kärtchen in die richtige Reihenfolge bringen, z. B. Arbeitsschritte.',
+  timeline: 'Kärtchen an die richtige Stelle eines Zeitstrahls oder Zahlenstrahls legen, z. B. Jahreszahlen oder Brüche.',
   cloze: 'Wörter in Lücken eintippen, aus einer Liste wählen oder aus einer Wortsammlung einsetzen.',
-  hotspot: 'Stellen auf einem Bild finden, z. B. Teile einer Karte, eines Bauwerks oder einer Zelle.',
+  hotspot: 'Stellen auf einem Bild finden oder Begriffe und Töne auf die richtigen Stellen ziehen, z. B. Karte, Bauwerk, Zelle.',
 };
 
 let counter = 0;
@@ -107,10 +121,12 @@ export function blankTask(type: TaskType): Task {
       return { ...base, groups: [0, 1].map(() => ({ id: uid(), title: '', items: [item(), item()] })) };
     case 'order':
       return { ...base, items: [item(), item(), item()] };
+    case 'timeline':
+      return { ...base, line: { min: 1900, max: 2000, step: 10, tol: 0, marks: true, kind: 'year' }, lineItems: [0, 1, 2].map(() => ({ ...item(), value: NaN })) };
     case 'cloze':
       return { ...base, text: '', gapMode: 'type' };
     case 'hotspot':
-      return { ...base, spots: [] };
+      return { ...base, spots: [], spotMode: 'find' };
   }
 }
 
@@ -230,8 +246,10 @@ export type Answer =
   | { type: 'pairs'; to: Record<string, string> }
   | { type: 'groups'; to: Record<string, string> }
   | { type: 'order'; order: string[] }
+  | { type: 'timeline'; at: Record<string, number> }
   | { type: 'cloze'; values: string[] }
-  | { type: 'hotspot'; hits: Record<string, { x: number; y: number }> };
+  | { type: 'hotspot'; hits: Record<string, { x: number; y: number }> }
+  | { type: 'place'; to: Record<string, string> };
 
 export interface Verdict {
   /** alles richtig */
@@ -258,6 +276,8 @@ export function usable(t: Task): Task {
       return { ...t, groups: (t.groups ?? []).filter((g) => g.title.trim() || g.items.some(filled)).map((g) => ({ ...g, items: g.items.filter(filled) })) };
     case 'order':
       return { ...t, items: (t.items ?? []).filter(filled) };
+    case 'timeline':
+      return { ...t, lineItems: (t.lineItems ?? []).filter((x) => filled(x) && Number.isFinite(x.value)) };
     default:
       return t;
   }
@@ -279,11 +299,20 @@ export function problem(t: Task): string | null {
       return null;
     case 'order':
       return (u.items ?? []).length < 2 ? 'Mindestens zwei Kärtchen eintragen.' : null;
+    case 'timeline': {
+      const l = u.line;
+      if (!l || !(l.max > l.min)) return 'Anfang und Ende des Strahls eintragen (Ende größer als Anfang).';
+      if ((u.lineItems ?? []).length < 2) return 'Mindestens zwei Kärtchen mit Wert eintragen.';
+      if ((u.lineItems ?? []).some((x) => x.value < l.min || x.value > l.max)) return 'Ein Wert liegt außerhalb des Strahls.';
+      return null;
+    }
     case 'cloze':
       return parseCloze(u.text ?? '').gaps.length ? null : 'Mindestens eine Lücke setzen: Wort markieren und „Lücke“ wählen.';
     case 'hotspot':
       if (!u.image) return 'Ein Bild einfügen.';
-      return (u.spots ?? []).length ? null : 'Auf dem Bild mindestens eine Stelle aufziehen.';
+      if (!(u.spots ?? []).length) return 'Auf dem Bild mindestens eine Stelle aufziehen.';
+      if (u.spotMode === 'place' && (u.spots ?? []).some((x) => !x.label.trim() && !x.audio)) return 'Jede Stelle braucht einen Begriff oder einen Ton.';
+      return null;
   }
 }
 
@@ -312,6 +341,17 @@ export function check(t0: Task, a: Answer): Verdict {
     for (const g of t.groups ?? []) for (const it of g.items) mark(it.id, a.to[it.id] === g.id);
   } else if (t.type === 'order' && a.type === 'order') {
     (t.items ?? []).forEach((it, i) => mark(it.id, a.order[i] === it.id));
+  } else if (t.type === 'timeline' && a.type === 'timeline') {
+    const tol = t.line?.tol ?? 0;
+    for (const it of t.lineItems ?? []) mark(it.id, a.at[it.id] !== undefined && Math.abs(a.at[it.id] - it.value) <= tol + 1e-9);
+  } else if (t.type === 'hotspot' && a.type === 'place') {
+    // gleiche Begriffe sind austauschbar
+    const spots = t.spots ?? [];
+    const key = (s: Spot) => `${s.label.trim().toLocaleLowerCase('de')}|${s.audio ?? ''}`;
+    for (const s of spots) {
+      const z = spots.find((x) => x.id === a.to[s.id]);
+      mark(s.id, !!z && key(z) === key(s));
+    }
   } else if (t.type === 'cloze' && a.type === 'cloze') {
     parseCloze(t.text ?? '').gaps.forEach((g, i) => mark(String(i), gapRight(g, clozeValue(t.text ?? '', a.values[i] ?? ''), !!t.exact)));
   } else if (t.type === 'hotspot' && a.type === 'hotspot') {
@@ -335,12 +375,15 @@ export function solution(t0: Task): Answer {
       return { type: 'groups', to: Object.fromEntries((t.groups ?? []).flatMap((g) => g.items.map((it) => [it.id, g.id]))) };
     case 'order':
       return { type: 'order', order: (t.items ?? []).map((it) => it.id) };
+    case 'timeline':
+      return { type: 'timeline', at: Object.fromEntries((t.lineItems ?? []).map((x) => [x.id, x.value])) };
     case 'cloze': {
       const { gaps } = parseCloze(t.text ?? '');
       // in der Wortsammlung die passenden Kärtchen einsetzen
       return { type: 'cloze', values: gaps.map((g, i) => (t.gapMode === 'bank' ? `${BANK}w${i}` : g.answers[0])) };
     }
     case 'hotspot':
+      if (t.spotMode === 'place') return { type: 'place', to: Object.fromEntries((t.spots ?? []).map((s) => [s.id, s.id])) };
       return { type: 'hotspot', hits: Object.fromEntries((t.spots ?? []).map((s) => [s.id, { x: s.x + s.w / 2, y: s.y + s.h / 2 }])) };
   }
 }
@@ -357,10 +400,12 @@ export function emptyAnswer(t: Task, seed: number): Answer {
       const ids = usable(t).items!.map((x) => x.id);
       return { type: 'order', order: t.shuffle === false ? ids : shuffled(ids, seed) };
     }
+    case 'timeline':
+      return { type: 'timeline', at: {} };
     case 'cloze':
       return { type: 'cloze', values: parseCloze(t.text ?? '').gaps.map(() => '') };
     case 'hotspot':
-      return { type: 'hotspot', hits: {} };
+      return t.spotMode === 'place' ? { type: 'place', to: {} } : { type: 'hotspot', hits: {} };
   }
 }
 
@@ -372,7 +417,10 @@ export function keepRight(t: Task, a: Answer, v: Verdict): Answer {
       return { ...a, picked: a.picked.filter((id) => !bad(id)) };
     case 'pairs':
     case 'groups':
+    case 'place':
       return { ...a, to: Object.fromEntries(Object.entries(a.to).filter(([k]) => !bad(k))) };
+    case 'timeline':
+      return { ...a, at: Object.fromEntries(Object.entries(a.at).filter(([k]) => !bad(k))) };
     case 'cloze':
       return { ...a, values: a.values.map((x, i) => (bad(String(i)) ? '' : x)) };
     case 'hotspot':
@@ -380,4 +428,31 @@ export function keepRight(t: Task, a: Answer, v: Verdict): Answer {
     case 'order':
       return a;
   }
+}
+
+/** Wert auf dem Strahl anzeigen: Jahre ohne Tausenderpunkt, sonst deutsch mit Komma */
+export function fmtValue(v: number, kind: 'year' | 'number' = 'number', unit = ''): string {
+  if (!Number.isFinite(v)) return '';
+  const t = kind === 'year' ? (v < 0 ? `${-v} v. Chr.` : String(Math.round(v))) : v.toLocaleString('de-DE', { maximumFractionDigits: 4 });
+  return unit ? `${t} ${unit}` : t;
+}
+
+/** Eingabe „1.234,5“, „-50“ oder „50 v. Chr.“ lesen */
+export function parseValue(s: string): number {
+  const t = s.trim();
+  if (!t) return NaN;
+  const bc = /v\.?\s*chr/i.test(t);
+  const n = Number(t.replace(/v\.?\s*chr\.?/i, '').replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+  return Number.isFinite(n) ? (bc ? -Math.abs(n) : n) : NaN;
+}
+
+/** Striche auf dem Strahl (höchstens etwa 60) */
+export function ticks(min: number, max: number, step: number): number[] {
+  if (!(max > min) || !(step > 0)) return [];
+  let st = step;
+  while ((max - min) / st > 60) st *= 2;
+  const out: number[] = [];
+  const first = Math.ceil(min / st - 1e-9) * st;
+  for (let v = first; v <= max + 1e-9; v += st) out.push(Math.round(v * 1e6) / 1e6);
+  return out;
 }

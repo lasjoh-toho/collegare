@@ -98,3 +98,29 @@ select.gap { padding-right: 18px; }
 .pin.wrong { background: var(--danger) !important; }
 .spotShow { position: absolute; border: 2px dashed var(--state-done); background: color-mix(in srgb, var(--state-done) 15%, transparent); border-radius: 6px; pointer-events: none; }
 .cross { position: absolute; width: 30px; height: 30px; transform: translate(-50%, -50%); pointer-events: none; background: linear-gradient(var(--ue), var(--ue)) center / 2px 100% no-repeat, linear-gradient(var(--ue), var(--ue)) center / 100% 2px no-repeat; }
+
+/* Zeit- und Zahlenstrahl */
+.timeline { display: flex; flex-direction: column; gap: 12px; }
+.tlArea { padding: 0 34px; overflow-x: auto; }
+.tlLine { position: relative; height: 190px; min-width: 520px; outline: none; border-radius: 10px; border: 1.5px solid transparent; }
+.tlLine:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ue) 45%, transparent); }
+.tlAxis { position: absolute; left: 0; right: 0; top: 140px; height: 4px; border-radius: 2px; background: var(--ue); }
+.tlAxis::after { content: ''; position: absolute; right: -10px; top: -6px; border: 8px solid transparent; border-left: 12px solid var(--ue); border-right: 0; }
+.tlTick { position: absolute; top: 134px; width: 2px; height: 16px; margin-left: -1px; background: color-mix(in srgb, var(--ue) 70%, var(--fg)); }
+.tlTickLabel { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); font-size: 11.5px; color: var(--fg-muted); white-space: nowrap; }
+.tlUnit { position: absolute; right: -30px; top: 154px; font-size: 12px; color: var(--fg-muted); }
+.tlSlot { position: absolute; top: 72px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; min-width: 54px; min-height: 40px; border: 1.5px dashed var(--line); border-radius: 9px; background: var(--bg-elev); cursor: pointer; z-index: 1; }
+.tlHigh { top: 14px; }
+.tlHigh .tlPin { height: 80px; }
+.tlPin { position: absolute; top: 100%; left: 50%; width: 2px; height: 26px; margin-left: -1px; background: color-mix(in srgb, var(--ue) 55%, transparent); pointer-events: none; }
+.tlCard { min-height: 36px; padding: 4px 8px; font-size: 13px; max-width: 150px; }
+.tlRight { position: absolute; top: 132px; width: 14px; height: 20px; margin-left: -7px; border: 2px solid var(--state-done); border-radius: 4px; background: color-mix(in srgb, var(--state-done) 20%, transparent); pointer-events: none; }
+.tlCross { position: absolute; top: 112px; width: 2px; height: 40px; margin-left: -1px; background: var(--ue); pointer-events: none; }
+.tlCross span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 700; color: var(--ue); white-space: nowrap; }
+
+/* Begriffe und Töne aufs Bild legen */
+.zone { position: absolute; border: 2px dashed color-mix(in srgb, var(--ue) 70%, #fff); background: color-mix(in srgb, #fff 35%, transparent); border-radius: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.zoneReady { border-color: var(--ue); background: color-mix(in srgb, var(--ue) 18%, transparent); }
+.zoneBtn { width: 100%; height: 100%; border: 0; background: none; font-size: 20px; font-weight: 700; color: var(--ue); cursor: pointer; }
+.zoneBtn:disabled { cursor: default; }
+.zoneCard { min-height: 32px; padding: 3px 8px; font-size: 13px; }

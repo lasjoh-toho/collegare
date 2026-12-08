@@ -169,7 +169,9 @@ function TaskPlay({ t: t0, n, seed, allowSolution, onResult, next }: { t: U.Task
         {t.type === 'groups' && a.type === 'groups' && <Groups t={t} a={a} v={v} seed={seed} change={change} />}
         {t.type === 'order' && a.type === 'order' && <Order t={t} a={a} v={v} change={change} />}
         {t.type === 'cloze' && a.type === 'cloze' && <Cloze t={t} a={a} v={v} seed={seed} change={change} />}
+        {t.type === 'timeline' && a.type === 'timeline' && <Timeline t={t} a={a} v={v} seed={seed} change={change} />}
         {t.type === 'hotspot' && a.type === 'hotspot' && <Hotspot t={t} a={a} v={v} change={change} />}
+        {t.type === 'hotspot' && a.type === 'place' && <PlaceOnImage t={t} a={a} v={v} seed={seed} change={change} />}
       </div>
       <footer className={st.taskFoot}>
         {v && !shownSolution && (
@@ -566,6 +568,186 @@ function Hotspot({ t, a, v, change }: P<'hotspot'>) {
           ) : null;
         })}
         {cross && cur && <span className={st.cross} style={{ left: `${cross.x}%`, top: `${cross.y}%` }} />}
+      </div>
+    </div>
+  );
+}
+
+/** Zeit- oder Zahlenstrahl: Kärtchen wählen, dann eine Stelle (Markierung oder frei auf dem Strahl) */
+function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
+  const { picked, setPicked, drag, drop } = usePick();
+  const l = t.line!;
+  const items = useMemo(() => U.shuffled(t.lineItems!, seed, false), [t.lineItems, seed]);
+  const pct = (x: number) => ((x - l.min) / (l.max - l.min)) * 100;
+  const tickList = U.ticks(l.min, l.max, l.step);
+  const every = Math.ceil(tickList.length / 12);
+  const snap = Math.max(l.tol || 0, l.kind === 'year' ? 1 : l.step / 10);
+  const snapTo = (x: number) => Math.max(l.min, Math.min(l.max, Math.round((x - l.min) / snap) * snap + l.min));
+  const [cross, setCross] = useState<number | null>(null);
+  const line = useRef<HTMLDivElement>(null);
+  const put = (id: string, value: number | null) => {
+    const at = { ...a.at };
+    if (value === null) delete at[id];
+    else {
+      // an einer Markierung liegt nur ein Kärtchen
+      if (l.marks) for (const k of Object.keys(at)) if (at[k] === value) delete at[k];
+      at[id] = value;
+    }
+    change({ ...a, at });
+    setPicked(null);
+  };
+  const markers = [...new Set(t.lineItems!.map((x) => x.value))].sort((p, q) => p - q);
+  const placed = items.filter((x) => a.at[x.id] !== undefined);
+  const free = items.filter((x) => a.at[x.id] === undefined);
+  const valueAt = (clientX: number) => {
+    const r = line.current!.getBoundingClientRect();
+    return snapTo(l.min + ((clientX - r.left) / r.width) * (l.max - l.min));
+  };
+  // Lage der Kärtchen über dem Strahl: abwechselnd zwei Reihen, damit nahe Werte sich nicht verdecken
+  const rowOf = (val: number) => markers.indexOf(val) % 2;
+  return (
+    <div className={st.timeline}>
+      <div className={st.tlArea}>
+        <div
+          ref={line}
+          className={`${st.tlLine} ${picked && !l.marks ? st.slotReady : ''}`}
+          onClick={(e) => !l.marks && picked && put(picked, valueAt(e.clientX))}
+          onDragOver={(e) => {
+            if (l.marks || !e.dataTransfer.types.includes('text/x-cg-item')) return;
+            e.preventDefault();
+            setCross(valueAt(e.clientX));
+          }}
+          onDrop={(e) => {
+            const id = e.dataTransfer.getData('text/x-cg-item');
+            if (l.marks || !id) return;
+            e.preventDefault();
+            put(id, valueAt(e.clientX));
+            setCross(null);
+          }}
+          tabIndex={l.marks ? -1 : 0}
+          role={l.marks ? undefined : 'application'}
+          aria-label={l.marks ? undefined : `Strahl von ${U.fmtValue(l.min, l.kind, l.unit)} bis ${U.fmtValue(l.max, l.kind, l.unit)}. Kärtchen wählen, Pfeiltasten bewegen die Stelle, Enter legt ab.`}
+          onKeyDown={(e) => {
+            if (l.marks) return;
+            const c = cross ?? snapTo((l.min + l.max) / 2);
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault();
+              setCross(snapTo(c + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? l.step : snap)));
+            } else if ((e.key === 'Enter' || e.key === ' ') && picked) {
+              e.preventDefault();
+              put(picked, c);
+            }
+          }}
+          onFocus={() => !l.marks && cross === null && setCross(snapTo((l.min + l.max) / 2))}
+          onBlur={() => setCross(null)}
+        >
+          <span className={st.tlAxis} />
+          {tickList.map((x, i) => (
+            <span key={x} className={st.tlTick} style={{ left: `${pct(x)}%` }}>
+              {i % every === 0 && <span className={st.tlTickLabel}>{U.fmtValue(x, l.kind)}</span>}
+            </span>
+          ))}
+          {l.unit && <span className={st.tlUnit}>{l.unit}</span>}
+          {l.marks &&
+            markers.map((val) => {
+              const here = placed.find((x) => a.at[x.id] === val);
+              return (
+                <div
+                  key={val}
+                  className={`${st.tlSlot} ${rowOf(val) ? st.tlHigh : ''} ${picked ? st.slotReady : ''}`}
+                  style={{ left: `${pct(val)}%` }}
+                  {...drop((id) => put(id, val))}
+                  onClick={(e) => (e.stopPropagation(), picked && put(picked, val))}
+                >
+                  {here ? (
+                    <Card x={here} id={here.id} picked={picked} setPicked={setPicked} drag={drag} cls={`${st.tlCard} ${markCls(v, here.id)}`} />
+                  ) : (
+                    <button type="button" className={st.slotBtn} disabled={!picked} onClick={(e) => (e.stopPropagation(), picked && put(picked, val))} aria-label={`Stelle ${markers.indexOf(val) + 1}`}>
+                      {picked ? 'hier' : '\u00a0'}
+                    </button>
+                  )}
+                  <span className={st.tlPin} />
+                </div>
+              );
+            })}
+          {!l.marks &&
+            placed.map((x, i) => (
+              <div key={x.id} className={`${st.tlSlot} ${i % 2 ? st.tlHigh : ''}`} style={{ left: `${pct(a.at[x.id])}%` }} onClick={(e) => e.stopPropagation()}>
+                <Card x={x} id={x.id} picked={picked} setPicked={setPicked} drag={drag} cls={`${st.tlCard} ${markCls(v, x.id)}`} />
+                <span className={st.tlPin} />
+              </div>
+            ))}
+          {!l.marks && v && t.lineItems!.filter((x) => v.marks[x.id] === false).map((x) => <span key={x.id} className={st.tlRight} style={{ left: `${pct(x.value)}%` }} title={U.fmtValue(x.value, l.kind, l.unit)} />)}
+          {!l.marks && cross !== null && (
+            <span className={st.tlCross} style={{ left: `${pct(cross)}%` }}>
+              <span>{U.fmtValue(cross, l.kind)}</span>
+            </span>
+          )}
+        </div>
+      </div>
+      <Pool label="Kärtchen für den Strahl" drop={drop((id) => put(id, null))}>
+        {free.map((x) => (
+          <Card key={x.id} x={x} id={x.id} picked={picked} setPicked={setPicked} drag={drag} />
+        ))}
+        {picked && a.at[picked] !== undefined && (
+          <button type="button" className={st.slotBtn} onClick={() => put(picked, null)}>
+            Zurücklegen
+          </button>
+        )}
+        {!free.length && !picked && <span className="muted">Alle Kärtchen liegen.</span>}
+      </Pool>
+      {!l.marks && <p className={st.sub}>Kärtchen antippen, dann auf den Strahl tippen{l.tol ? ` (bis ${U.fmtValue(l.tol)} daneben zählt als richtig)` : ''}.</p>}
+    </div>
+  );
+}
+
+/** Begriffe und Töne auf die richtigen Stellen eines Bildes legen */
+function PlaceOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
+  const { picked, setPicked, drag, drop } = usePick();
+  const spots = t.spots!;
+  const cards = useMemo(() => U.shuffled(spots, seed, false), [spots, seed]);
+  const put = (id: string, zone: string | null) => {
+    const to = { ...a.to };
+    if (zone) for (const k of Object.keys(to)) if (to[k] === zone) delete to[k];
+    if (zone) to[id] = zone;
+    else delete to[id];
+    change({ ...a, to });
+    setPicked(null);
+  };
+  const free = cards.filter((x) => !a.to[x.id]);
+  const asItem = (s: U.Spot) => ({ text: s.label, audio: s.audio });
+  return (
+    <div className={st.hotspot}>
+      <Pool label="Begriffe und Töne" drop={drop((id) => put(id, null))}>
+        {free.map((x) => (
+          <Card key={x.id} x={asItem(x)} id={x.id} picked={picked} setPicked={setPicked} drag={drag} />
+        ))}
+        {picked && a.to[picked] && (
+          <button type="button" className={st.slotBtn} onClick={() => put(picked, null)}>
+            Zurücklegen
+          </button>
+        )}
+        {!free.length && !picked && <span className="muted">Alle Kärtchen liegen.</span>}
+      </Pool>
+      <div className={st.hotImg} style={{ cursor: 'default' }}>
+        <img src={t.image} alt="" draggable={false} />
+        {spots.map((z, i) => {
+          const cid = Object.keys(a.to).find((k) => a.to[k] === z.id);
+          const c = cid ? spots.find((x) => x.id === cid) : null;
+          return (
+            <div key={z.id} className={`${st.zone} ${picked ? st.zoneReady : ''}`} style={{ left: `${z.x}%`, top: `${z.y}%`, width: `${z.w}%`, height: `${z.h}%` }} {...drop((id) => put(id, z.id))} onClick={() => picked && put(picked, z.id)}>
+              {c ? (
+                <span onClick={(e) => e.stopPropagation()}>
+                  <Card x={asItem(c)} id={c.id} picked={picked} setPicked={setPicked} drag={drag} cls={`${st.zoneCard} ${markCls(v, c.id)}`} />
+                </span>
+              ) : (
+                <button type="button" className={st.zoneBtn} disabled={!picked} onClick={(e) => (e.stopPropagation(), picked && put(picked, z.id))} aria-label={`Stelle ${i + 1}`}>
+                  {picked ? '+' : ''}
+                </button>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioEditor } from '@/components/AudioEditor';
 import { Icon } from '@/components/Icon';
+import { ImageMenu, fetchWebImage } from '@/components/ImageMenu';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { AudioChip, UebungPlayer } from '@/components/UebungPlayer';
@@ -21,7 +22,7 @@ import pl from '@/components/uebung.module.css';
 import st from './uebung.module.css';
 
 const MAX = 4_000_000;
-const TYPES: U.TaskType[] = ['choice', 'pairs', 'groups', 'order', 'cloze', 'hotspot'];
+const TYPES: U.TaskType[] = ['choice', 'pairs', 'groups', 'order', 'timeline', 'cloze', 'hotspot'];
 
 const INFO = `## So entsteht eine Übung
 Unter „Einfügen“ wählst du das Format einer Aufgabe. Sie erscheint unter der gewählten Aufgabe und du schreibst direkt hinein: oben die Aufgabenstellung, darunter Antworten, Paare, Gruppen oder Kärtchen. Leere Zeilen zählen nicht, eine neue Zeile kommt mit dem Plus oder mit Enter in der letzten Zeile. „Ausprobieren“ oben rechts zeigt die Übung so, wie Lernende sie sehen.
@@ -32,10 +33,11 @@ Unter „Einfügen“ wählst du das Format einer Aufgabe. Sie erscheint unter d
 **Gruppen zuordnen**: Gruppen mit ihren Kärtchen. Lernende bekommen alle Kärtchen gemischt.
 **Reihenfolge**: Kärtchen in der richtigen Folge eintragen; Lernende bekommen sie gemischt.
 **Lückentext**: Text schreiben, ein Wort markieren und „Lücke“ wählen. In eckigen Klammern geht es auch direkt: [Lösung], weitere richtige mit Semikolon [Rom;rom], falsche Vorschläge mit Strich [Rom|Paris|Athen]. Lernende tippen ein, wählen aus einer Liste oder setzen Wörter aus einer Sammlung ein (Menüband „Lückentext“).
-**Bild markieren**: Bild einfügen, dann auf dem Bild Rechtecke um die gesuchten Stellen ziehen und benennen. Lernende tippen die Stellen an.
+**Zeit- und Zahlenstrahl**: Kärtchen mit ihrem Jahr oder Wert eintragen; Bereich, Striche und Einheit stehen im Menüband. Mit „Stellen vorgeben“ sind die richtigen Stellen auf dem Strahl markiert und Lernende legen die Kärtchen darauf, sonst legen sie frei mit einem Spielraum. Jahre vor Christus als „50 v. Chr.“ oder „-50“.
+**Bild markieren**: Bild einfügen, dann auf dem Bild Rahmen um die Stellen ziehen und benennen. Rahmen in der Mitte verschieben, an den Ecken skalieren. Im Menüband wählst du, ob Lernende die Stellen antippen oder Begriffe und Töne auf die Rahmen ziehen.
 
 ## Bild und Ton
-Jede Aufgabe und jedes Kärtchen kann ein Bild und einen Ton haben (die kleinen Knöpfe rechts). Der Ton öffnet den Audioeditor: aufnehmen, Sounds importieren, schneiden.
+Jede Aufgabe und jedes Kärtchen kann ein Bild und einen Ton haben (die kleinen Knöpfe rechts). Bilder kommen vom Gerät, aus der Zwischenablage oder von einer Adresse im Netz; eine kopierte Bildadresse lässt sich auch direkt in ein Kärtchen einfügen. Der Ton öffnet den Audioeditor: aufnehmen, Sounds importieren, schneiden.
 
 ## Für alle bedienbar
 Lernende brauchen nie zu ziehen: Kärtchen antippen, dann den Platz antippen. Ziehen mit der Maus geht zusätzlich. Mit der Tastatur: Tab und Enter, bei „Bild markieren“ Pfeiltasten.
@@ -67,14 +69,25 @@ async function shrink(file: Blob, px = 1000): Promise<string> {
   }
 }
 
-function pickImage(px: number): Promise<string | null> {
-  return new Promise((res) => {
-    const i = document.createElement('input');
-    i.type = 'file';
-    i.accept = 'image/*';
-    i.onchange = () => (i.files?.[0] ? shrink(i.files[0], px).then(res, () => res(null)) : res(null));
-    i.click();
-  });
+
+/** Bildknopf mit Menü: Datei, Zwischenablage oder Adresse im Netz; das Bild wird verkleinert eingebettet */
+function ImgBtn({ px, onImg, onError, children, cls, title, right }: { px: number; onImg: (dataUrl: string) => void; onError: (m: string) => void; children: React.ReactNode; cls?: string; title?: string; right?: boolean }) {
+  return (
+    <ImageMenu
+      button={children}
+      btnClass={cls}
+      right={right}
+      title={title ?? 'Bild: Datei, Zwischenablage oder Adresse im Netz'}
+      onError={onError}
+      onImage={async (b) => {
+        try {
+          onImg(await shrink(b, px));
+        } catch {
+          onError('Das Bild ließ sich nicht lesen.');
+        }
+      }}
+    />
+  );
 }
 
 type Tab = 'insert' | 'uebung' | 'task';
@@ -332,7 +345,7 @@ export default function UebungPage() {
       )}
       {doc && editing && (
         <div className={st.shell}>
-          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} change={change} setTask={setTask} addTask={addTask} moveTask={moveTask} dupTask={dupTask} delTask={delTask} makeGap={makeGap} editAudio={editAudio} />
+          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} change={change} setTask={setTask} addTask={addTask} moveTask={moveTask} dupTask={dupTask} delTask={delTask} makeGap={makeGap} editAudio={editAudio} onError={setError} />
           <div className={st.wrap}>
             <aside className={st.side} aria-label="Aufgaben">
               <div className={st.sideHead}>Aufgaben</div>
@@ -447,6 +460,7 @@ type RibbonProps = {
   delTask: () => void;
   makeGap: () => void;
   editAudio: (src: string | null, done: (url: string | null) => void) => void;
+  onError: (m: string) => void;
 };
 
 function G({ label, children }: { label: string; children: React.ReactNode }) {
@@ -458,7 +472,7 @@ function G({ label, children }: { label: string; children: React.ReactNode }) {
   );
 }
 
-function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, dupTask, delTask, makeGap, editAudio }: RibbonProps) {
+function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, dupTask, delTask, makeGap, editAudio, onError }: RibbonProps) {
   const set = (f: (t: U.Task) => U.Task) => task && setTask(task.id, f);
   const i = task ? doc.tasks.findIndex((t) => t.id === task.id) : -1;
   return (
@@ -494,10 +508,17 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
               ))}
             </G>
             <G label="Zur Aufgabe">
-              <button className={`btn ${rb.big}`} disabled={!task} onClick={() => task && pickImage(1200).then((img) => img && set((t) => ({ ...t, img })))} title="Bild über der Aufgabe, z. B. eine Quelle oder Karte">
-                <Icon name="image" size={20} />
-                Bild
-              </button>
+              {task ? (
+                <ImgBtn px={1200} cls={rb.big} onImg={(img) => set((t) => ({ ...t, img }))} onError={onError} title="Bild über der Aufgabe, z. B. eine Quelle oder Karte: Datei, Zwischenablage oder Adresse im Netz">
+                  <Icon name="image" size={20} />
+                  Bild ▾
+                </ImgBtn>
+              ) : (
+                <button className={`btn ${rb.big}`} disabled>
+                  <Icon name="image" size={20} />
+                  Bild
+                </button>
+              )}
               <button className={`btn ${rb.big}`} disabled={!task} onClick={() => task && editAudio(task.audio ?? null, (audio) => set((t) => ({ ...t, audio: audio ?? undefined })))} title="Ton zur Aufgabe: aufnehmen oder Sound importieren, z. B. Hörverstehen">
                 <Icon name="mic" size={20} />
                 Ton
@@ -544,10 +565,10 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
               </button>
             </G>
             <G label="Bild und Ton">
-              <button className={`btn ${rb.big}`} onClick={() => pickImage(1200).then((img) => img && set((t) => ({ ...t, img })))}>
+              <ImgBtn px={1200} cls={rb.big} onImg={(img) => set((t) => ({ ...t, img }))} onError={onError}>
                 <Icon name="image" size={18} />
-                {task.img ? 'Anderes Bild' : 'Bild'}
-              </button>
+                {task.img ? 'Anderes Bild ▾' : 'Bild ▾'}
+              </ImgBtn>
               <button className={`btn ${rb.big}`} onClick={() => editAudio(task.audio ?? null, (audio) => set((t) => ({ ...t, audio: audio ?? undefined })))}>
                 <Icon name="mic" size={18} />
                 {task.audio ? 'Ton ändern' : 'Ton'}
@@ -569,6 +590,42 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
                     <input type="checkbox" checked={!!task.exact} onChange={(e) => set((t) => ({ ...t, exact: e.target.checked }))} /> Groß/klein beachten
                   </label>
                 )}
+              </G>
+            )}
+            {task.type === 'timeline' && task.line && (
+              <>
+                <G label="Strahl">
+                  <select value={task.line.kind ?? 'number'} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, kind: e.target.value as 'year' | 'number' } }))} aria-label="Art des Strahls">
+                    <option value="year">Zeitstrahl (Jahre)</option>
+                    <option value="number">Zahlenstrahl</option>
+                  </select>
+                  <span className={rb.check}>von</span>
+                  <ValueIn value={task.line.min} kind={task.line.kind} width={74} label="Anfang" onChange={(min) => Number.isFinite(min) && set((t) => ({ ...t, line: { ...t.line!, min } }))} />
+                  <span className={rb.check}>bis</span>
+                  <ValueIn value={task.line.max} kind={task.line.kind} width={74} label="Ende" onChange={(max) => Number.isFinite(max) && set((t) => ({ ...t, line: { ...t.line!, max } }))} />
+                  <span className={rb.check}>Striche alle</span>
+                  <ValueIn value={task.line.step} width={56} label="Abstand der Striche" onChange={(step) => step > 0 && set((t) => ({ ...t, line: { ...t.line!, step } }))} />
+                  <input value={task.line.unit ?? ''} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, unit: e.target.value } }))} placeholder="Einheit" aria-label="Einheit" style={{ width: 70 }} />
+                </G>
+                <G label="Lösen">
+                  <label className={rb.check} title="Die richtigen Stellen sind auf dem Strahl markiert; Lernende legen die Kärtchen darauf (wie bei LearningApps). Aus: frei auf den Strahl legen.">
+                    <input type="checkbox" checked={task.line.marks} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, marks: e.target.checked } }))} /> Stellen vorgeben
+                  </label>
+                  {!task.line.marks && (
+                    <>
+                      <span className={rb.check}>Spielraum ±</span>
+                      <ValueIn value={task.line.tol} width={56} label="Spielraum" onChange={(tol) => Number.isFinite(tol) && tol >= 0 && set((t) => ({ ...t, line: { ...t.line!, tol } }))} />
+                    </>
+                  )}
+                </G>
+              </>
+            )}
+            {task.type === 'hotspot' && (
+              <G label="Lernende">
+                <select value={task.spotMode ?? 'find'} onChange={(e) => set((t) => ({ ...t, spotMode: e.target.value as 'find' | 'place' }))} aria-label="Was Lernende tun">
+                  <option value="find">tippen die Stellen an</option>
+                  <option value="place">ziehen Begriffe und Töne aufs Bild</option>
+                </select>
               </G>
             )}
             {(task.type === 'choice' || task.type === 'pairs' || task.type === 'order') && (
@@ -658,17 +715,24 @@ function ItemEdit({
           }}
           onPaste={(e) => {
             const f = [...e.clipboardData.files].find((f) => f.type.startsWith('image/'));
+            const txt = e.clipboardData.getData('text/plain').trim();
             if (f) {
               e.preventDefault();
               shrink(f, 600).then((img) => set({ img }), () => onError('Bild ließ sich nicht einfügen.'));
+            } else if (/^https?:\/\/\S+\.(png|jpe?g|gif|webp|svg|avif)(\?\S*)?$/i.test(txt) || /^https?:\/\/upload\.wikimedia\.org\//i.test(txt)) {
+              // eingefügte Bildadresse: das Bild holen statt die Adresse als Text
+              e.preventDefault();
+              fetchWebImage(txt)
+                .then((b) => shrink(b, 600))
+                .then((img) => set({ img }), (err) => onError(err instanceof Error ? err.message : 'Bild ließ sich nicht holen.'));
             }
           }}
         />
         {x.audio && <AudioChip src={x.audio} />}
       </div>
-      <button className={`btn icon ${st.mini}`} onClick={() => pickImage(600).then((img) => img && set({ img }))} title={x.img ? 'Anderes Bild' : 'Bild (oder einfügen mit Strg+V)'} aria-label="Bild">
+      <ImgBtn px={600} cls={`icon ${st.mini}`} right onImg={(img) => set({ img })} onError={onError} title={x.img ? 'Anderes Bild' : 'Bild: Datei, Zwischenablage oder Adresse (oder einfügen mit Strg+V)'}>
         <Icon name="image" size={15} />
-      </button>
+      </ImgBtn>
       <button className={`btn icon ${st.mini} ${x.audio ? st.miniOn : ''}`} onClick={() => editAudio(x.audio ?? null, (audio) => set({ audio: audio ?? undefined }))} title={x.audio ? 'Ton ändern' : 'Ton aufnehmen oder importieren'} aria-label="Ton">
         <Icon name="mic" size={15} />
       </button>
@@ -709,9 +773,10 @@ function TaskEdit({
     choice: 'Frage, z. B. Wann begann der Erste Weltkrieg?',
     pairs: 'Aufgabe, z. B. Ordne jedem Begriff die passende Erklärung zu.',
     groups: 'Aufgabe, z. B. Sortiere die Tiere: Säugetier oder Vogel?',
-    order: 'Aufgabe, z. B. Bring die Ereignisse in die richtige Reihenfolge.',
+    order: 'Aufgabe, z. B. Bring die Arbeitsschritte in die richtige Reihenfolge.',
+    timeline: 'Aufgabe, z. B. Ordne die Ereignisse auf dem Zeitstrahl ein.',
     cloze: 'Aufgabe, z. B. Ergänze die Lücken.',
-    hotspot: 'Aufgabe, z. B. Finde die Teile der Zelle.',
+    hotspot: t.spotMode === 'place' ? 'Aufgabe, z. B. Ziehe die Begriffe an die richtige Stelle.' : 'Aufgabe, z. B. Finde die Teile der Zelle.',
   };
   return (
     <section id={`task-${t.id}`} className={`${pl.task} ${st.taskEdit} ${on ? st.taskOn : ''}`} onFocusCapture={select} onMouseDown={select}>
@@ -903,7 +968,8 @@ function TaskEdit({
           </div>
         )}
         {t.type === 'cloze' && <ClozeEdit t={t} set={set} areaRef={areaRef} />}
-        {t.type === 'hotspot' && <HotspotEdit t={t} set={set} />}
+        {t.type === 'timeline' && <TimelineEdit t={t} set={set} editAudio={editAudio} onError={onError} />}
+        {t.type === 'hotspot' && <HotspotEdit t={t} set={set} editAudio={editAudio} onError={onError} />}
       </div>
       {p && <div className={st.problem}>{p}</div>}
     </section>
@@ -988,41 +1054,45 @@ function ClozeEdit({ t, set, areaRef }: { t: U.Task; set: (f: (t: U.Task) => U.T
   );
 }
 
-function HotspotEdit({ t, set }: { t: U.Task; set: (f: (t: U.Task) => U.Task) => void }) {
+function HotspotEdit({ t, set, editAudio, onError }: { t: U.Task; set: (f: (t: U.Task) => U.Task) => void; editAudio: RibbonProps['editAudio']; onError: (m: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<U.Spot | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
+  /** Rahmen während des Ziehens (verschieben oder skalieren), erst beim Loslassen gespeichert */
+  const [live, setLive] = useState<U.Spot | null>(null);
+  const place = t.spotMode === 'place';
   if (!t.image)
     return (
       <div className={st.hotEmpty}>
-        <button className="btn primary" onClick={() => pickImage(1600).then((image) => image && set((x) => ({ ...x, image })))}>
-          <Icon name="image" size={16} /> Bild wählen
-        </button>
-        <span className="muted">z. B. eine Karte, ein Schaubild oder ein Foto</span>
+        <ImgBtn px={1600} cls="primary" onImg={(image) => set((x) => ({ ...x, image }))} onError={onError}>
+          <Icon name="image" size={16} /> Bild wählen ▾
+        </ImgBtn>
+        <span className="muted">z. B. eine Karte, ein Schaubild oder ein Foto: vom Gerät, aus der Zwischenablage oder von einer Adresse im Netz</span>
       </div>
     );
+  const pt = (ev: { clientX: number; clientY: number }) => {
+    const r = box.current!.getBoundingClientRect();
+    return { x: Math.max(0, Math.min(100, ((ev.clientX - r.left) / r.width) * 100)), y: Math.max(0, Math.min(100, ((ev.clientY - r.top) / r.height) * 100)) };
+  };
+  const save = (sp: U.Spot) => set((x) => ({ ...x, spots: x.spots!.map((y) => (y.id === sp.id ? sp : y)) }));
+  /** neuen Rahmen aufziehen */
   function down(e: React.PointerEvent) {
     if ((e.target as Element).closest('[data-spot]')) return;
-    const r = box.current!.getBoundingClientRect();
-    const pt = (ev: { clientX: number; clientY: number }) => ({ x: Math.max(0, Math.min(100, ((ev.clientX - r.left) / r.width) * 100)), y: Math.max(0, Math.min(100, ((ev.clientY - r.top) / r.height) * 100)) });
     const a = pt(e);
     const sid = U.uid();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
     let cur: U.Spot = { id: sid, x: a.x, y: a.y, w: 0, h: 0, label: '' };
     const move = (ev: PointerEvent) => {
       const b = pt(ev);
       cur = { ...cur, x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
       setDraft(cur);
     };
-    const el = e.currentTarget as HTMLElement;
     const up = () => {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       setDraft(null);
-      if (cur.w < 1.5 || cur.h < 1.5) {
-        // nur geklickt: kleines Quadrat um die Stelle
-        cur = { ...cur, x: Math.max(0, a.x - 4), y: Math.max(0, a.y - 4), w: 8, h: 8 };
-      }
+      if (cur.w < 1.5 || cur.h < 1.5) cur = { ...cur, x: Math.max(0, Math.min(90, a.x - 5)), y: Math.max(0, Math.min(90, a.y - 5)), w: 10, h: 10 };
       set((x) => ({ ...x, spots: [...(x.spots ?? []), cur] }));
       setFocus(sid);
       setTimeout(() => document.querySelector<HTMLInputElement>(`[data-spot-label="${sid}"]`)?.focus(), 30);
@@ -1030,34 +1100,183 @@ function HotspotEdit({ t, set }: { t: U.Task; set: (f: (t: U.Task) => U.Task) =>
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
   }
-  const spots = t.spots ?? [];
+  /** Rahmen verschieben (mode 'move') oder an einer Ecke skalieren */
+  function grab(e: React.PointerEvent, sp: U.Spot, mode: 'move' | 'nw' | 'ne' | 'sw' | 'se') {
+    e.stopPropagation();
+    e.preventDefault();
+    setFocus(sp.id);
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const a = pt(e);
+    let cur = sp;
+    const move = (ev: PointerEvent) => {
+      const b = pt(ev);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      if (mode === 'move') cur = { ...sp, x: Math.max(0, Math.min(100 - sp.w, sp.x + dx)), y: Math.max(0, Math.min(100 - sp.h, sp.y + dy)) };
+      else {
+        let x1 = sp.x;
+        let y1 = sp.y;
+        let x2 = sp.x + sp.w;
+        let y2 = sp.y + sp.h;
+        if (mode.includes('w')) x1 = Math.min(x2 - 2, Math.max(0, sp.x + dx));
+        if (mode.includes('e')) x2 = Math.max(x1 + 2, Math.min(100, sp.x + sp.w + dx));
+        if (mode.includes('n')) y1 = Math.min(y2 - 2, Math.max(0, sp.y + dy));
+        if (mode.includes('s')) y2 = Math.max(y1 + 2, Math.min(100, sp.y + sp.h + dy));
+        cur = { ...sp, x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+      }
+      setLive(cur);
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      setLive(null);
+      if (cur !== sp) save(cur);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  }
+  /** Tastatur: Pfeile verschieben, mit Umschalt skalieren */
+  function keyMove(e: React.KeyboardEvent, sp: U.Spot) {
+    const d = e.altKey ? 0.5 : 2;
+    const k = e.key;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(k)) return;
+    e.preventDefault();
+    const dx = k === 'ArrowLeft' ? -d : k === 'ArrowRight' ? d : 0;
+    const dy = k === 'ArrowUp' ? -d : k === 'ArrowDown' ? d : 0;
+    if (e.shiftKey) save({ ...sp, w: Math.max(2, Math.min(100 - sp.x, sp.w + dx)), h: Math.max(2, Math.min(100 - sp.y, sp.h + dy)) });
+    else save({ ...sp, x: Math.max(0, Math.min(100 - sp.w, sp.x + dx)), y: Math.max(0, Math.min(100 - sp.h, sp.y + dy)) });
+  }
+  const spots = (t.spots ?? []).map((sp) => (live?.id === sp.id ? live : sp));
   return (
     <div className={st.hotEdit}>
-      <p className={st.hint}>Rechteck um jede gesuchte Stelle ziehen (oder antippen) und rechts benennen.</p>
+      <p className={st.hint}>
+        {place
+          ? 'Rahmen um jede Stelle ziehen (oder antippen) und rechts den Begriff oder Ton eintragen, der dort hingehört. Lernende ziehen die Begriffe und Töne auf die Rahmen.'
+          : 'Rahmen um jede gesuchte Stelle ziehen (oder antippen) und rechts benennen. Lernende tippen die Stellen an.'}{' '}
+        Rahmen in der Mitte verschieben, an den Ecken größer oder kleiner ziehen; mit der Tastatur Pfeile (mit Umschalt: Größe).
+      </p>
       <div className={st.hotRow}>
         <div ref={box} className={pl.hotImg} onPointerDown={down} style={{ touchAction: 'none' }}>
           <img src={t.image} alt="" draggable={false} />
-          {[...spots, ...(draft ? [draft] : [])].map((s, i) => (
-            <span key={s.id} data-spot className={`${st.spotRect} ${focus === s.id ? st.spotOn : ''}`} style={{ left: `${s.x}%`, top: `${s.y}%`, width: `${s.w}%`, height: `${s.h}%` }} onClick={() => setFocus(s.id)}>
+          {[...spots, ...(draft ? [draft] : [])].map((sp, i) => (
+            <span
+              key={sp.id}
+              data-spot
+              tabIndex={0}
+              role="button"
+              aria-label={`Rahmen ${i + 1}${sp.label ? `: ${sp.label}` : ''}. Pfeiltasten verschieben, mit Umschalt Größe ändern.`}
+              className={`${st.spotRect} ${focus === sp.id ? st.spotOn : ''}`}
+              style={{ left: `${sp.x}%`, top: `${sp.y}%`, width: `${sp.w}%`, height: `${sp.h}%` }}
+              onPointerDown={(e) => grab(e, sp, 'move')}
+              onKeyDown={(e) => keyMove(e, sp)}
+              onFocus={() => setFocus(sp.id)}
+            >
               <span className={pl.spotNum}>{i + 1}</span>
+              {(['nw', 'ne', 'sw', 'se'] as const).map((c) => (
+                <i key={c} className={`${st.handle} ${st[c]}`} onPointerDown={(e) => grab(e, sp, c)} aria-hidden />
+              ))}
+              {place && sp.label && <span className={st.spotTag}>{sp.label}</span>}
             </span>
           ))}
         </div>
         <div className={st.spotList}>
-          {spots.map((s, i) => (
-            <div key={s.id} className={`${st.spotItem} ${focus === s.id ? st.spotOn : ''}`}>
+          {spots.map((sp, i) => (
+            <div key={sp.id} className={`${st.spotItem} ${focus === sp.id ? st.spotOn : ''}`}>
               <span className={pl.spotNum}>{i + 1}</span>
-              <input data-spot-label={s.id} value={s.label} placeholder="Was ist hier?" onFocus={() => setFocus(s.id)} onChange={(e) => set((x) => ({ ...x, spots: x.spots!.map((y) => (y.id === s.id ? { ...y, label: e.target.value } : y)) }))} />
-              <button className={`btn icon ${st.mini}`} onClick={() => set((x) => ({ ...x, spots: x.spots!.filter((y) => y.id !== s.id) }))} aria-label="Stelle entfernen">
+              <input data-spot-label={sp.id} value={sp.label} placeholder={place ? 'Begriff, der hierher gehört' : 'Was ist hier?'} onFocus={() => setFocus(sp.id)} onChange={(e) => save({ ...sp, label: e.target.value })} />
+              {sp.audio && <AudioChip src={sp.audio} />}
+              {place && (
+                <button className={`btn icon ${st.mini} ${sp.audio ? st.miniOn : ''}`} onClick={() => editAudio(sp.audio ?? null, (audio) => save({ ...sp, audio: audio ?? undefined }))} title={sp.audio ? 'Ton ändern' : 'Ton statt oder zusätzlich zum Begriff: aufnehmen oder Sound importieren'} aria-label="Ton">
+                  <Icon name="mic" size={14} />
+                </button>
+              )}
+              <button className={`btn icon ${st.mini}`} onClick={() => set((x) => ({ ...x, spots: x.spots!.filter((y) => y.id !== sp.id) }))} aria-label="Stelle entfernen">
                 <Icon name="close" size={14} />
               </button>
             </div>
           ))}
-          <button className="btn" onClick={() => pickImage(1600).then((image) => image && set((x) => ({ ...x, image })))}>
-            Anderes Bild
-          </button>
+          <ImgBtn px={1600} onImg={(image) => set((x) => ({ ...x, image }))} onError={onError}>
+            Anderes Bild ▾
+          </ImgBtn>
         </div>
       </div>
     </div>
+  );
+}
+
+/** Zeit- oder Zahlenstrahl bearbeiten: Kärtchen mit Wert, darunter der Strahl wie bei den Lernenden */
+function TimelineEdit({ t, set, editAudio, onError }: { t: U.Task; set: (f: (t: U.Task) => U.Task) => void; editAudio: RibbonProps['editAudio']; onError: (m: string) => void }) {
+  const l = t.line!;
+  const items = t.lineItems ?? [];
+  const pct = (x: number) => ((x - l.min) / (l.max - l.min)) * 100;
+  const ok = l.max > l.min;
+  const tickList = ok ? U.ticks(l.min, l.max, l.step) : [];
+  const every = Math.ceil(tickList.length / 12);
+  const shown = items.filter((x) => Number.isFinite(x.value) && x.value >= l.min && x.value <= l.max).sort((a, b) => a.value - b.value);
+  const setItem = (id: string, q: Partial<U.LineItem>) => set((x) => ({ ...x, lineItems: x.lineItems!.map((y) => (y.id === id ? { ...y, ...q } : y)) }));
+  return (
+    <div className={st.list}>
+      {items.map((it, i) => (
+        <ItemEdit
+          key={it.id}
+          x={it}
+          placeholder={l.kind === 'year' ? 'Ereignis, z. B. Mauerfall' : 'Kärtchen, z. B. ¾'}
+          editAudio={editAudio}
+          onError={onError}
+          set={(q) => setItem(it.id, q)}
+          remove={items.length > 2 ? () => set((x) => ({ ...x, lineItems: x.lineItems!.filter((y) => y.id !== it.id) })) : undefined}
+          onEnter={
+            i === items.length - 1
+              ? () => {
+                  const ni = { id: U.uid(), text: '', value: NaN };
+                  set((x) => ({ ...x, lineItems: [...x.lineItems!, ni] }));
+                  focusItem(ni.id);
+                }
+              : undefined
+          }
+          before={<ValueIn value={it.value} kind={l.kind} onChange={(value) => setItem(it.id, { value })} />}
+        />
+      ))}
+      <button className={st.addBtn} onClick={() => set((x) => ({ ...x, lineItems: [...x.lineItems!, { id: U.uid(), text: '', value: NaN }] }))}>
+        + Kärtchen
+      </button>
+      {ok && (
+        <div className={st.tlPreview} aria-hidden>
+          <span className={st.tlpAxis} />
+          {tickList.map((x, k) => (
+            <span key={x} className={st.tlpTick} style={{ left: `${pct(x)}%` }}>
+              {k % every === 0 && <span>{U.fmtValue(x, l.kind)}</span>}
+            </span>
+          ))}
+          {shown.map((x, k) => (
+            <span key={x.id} className={`${st.tlpItem} ${k % 2 ? st.tlpHigh : ''}`} style={{ left: `${pct(x.value)}%` }}>
+              <span>{x.text || '…'}</span>
+            </span>
+          ))}
+        </div>
+      )}
+      <p className={st.hint}>So liegen die Kärtchen richtig. Bereich, Striche, Einheit und ob die Stellen vorgegeben sind, stellst du oben im Menüband ein.</p>
+    </div>
+  );
+}
+
+/** Zahl oder Jahr eingeben (deutsch, „v. Chr.“ erlaubt); übernommen beim Verlassen */
+function ValueIn({ value, kind, onChange, width = 92, label = 'Wert' }: { value: number; kind?: 'year' | 'number'; onChange: (v: number) => void; width?: number; label?: string }) {
+  const [txt, setTxt] = useState(U.fmtValue(value, kind));
+  useEffect(() => setTxt(U.fmtValue(value, kind)), [value, kind]);
+  const bad = txt.trim() !== '' && !Number.isFinite(U.parseValue(txt));
+  return (
+    <input
+      className={`${st.valueIn} ${bad ? st.valueBad : ''}`}
+      style={{ width }}
+      value={txt}
+      placeholder={kind === 'year' ? 'Jahr' : 'Wert'}
+      aria-label={label}
+      inputMode="decimal"
+      onChange={(e) => setTxt(e.target.value)}
+      onBlur={() => onChange(U.parseValue(txt))}
+      onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
+    />
   );
 }
