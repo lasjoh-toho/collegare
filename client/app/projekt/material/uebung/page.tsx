@@ -638,17 +638,22 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
             {task.type === 'timeline' && task.line && (
               <>
                 <G label="Strahl">
-                  <select value={task.line.kind ?? 'number'} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, kind: e.target.value as 'year' | 'number' } }))} aria-label="Art des Strahls">
+                  <select value={task.line.kind ?? 'number'} onChange={(e) => set((t) => convertLine(t, e.target.value as U.LineKind))} aria-label="Art des Strahls">
                     <option value="year">Zeitstrahl (Jahre)</option>
+                    <option value="date">Zeitstrahl (genaue Daten)</option>
                     <option value="number">Zahlenstrahl</option>
                   </select>
                   <span className={rb.check}>von</span>
-                  <ValueIn value={task.line.min} kind={task.line.kind} width={74} step={task.line.step} label="Anfang" onChange={(min) => Number.isFinite(min) && set((t) => ({ ...t, line: { ...t.line!, min } }))} />
+                  <ValueIn value={task.line.min} kind={task.line.kind} width={task.line.kind === 'date' ? 104 : 74} step={task.line.kind === 'date' ? undefined : task.line.step} label="Anfang" onChange={(min) => Number.isFinite(min) && set((t) => ({ ...t, line: { ...t.line!, min } }))} />
                   <span className={rb.check}>bis</span>
-                  <ValueIn value={task.line.max} kind={task.line.kind} width={74} step={task.line.step} label="Ende" onChange={(max) => Number.isFinite(max) && set((t) => ({ ...t, line: { ...t.line!, max } }))} />
-                  <span className={rb.check}>Striche alle</span>
-                  <ValueIn value={task.line.step} width={56} label="Abstand der Striche" onChange={(step) => step > 0 && set((t) => ({ ...t, line: { ...t.line!, step } }))} />
-                  <input value={task.line.unit ?? ''} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, unit: e.target.value } }))} placeholder="Einheit" aria-label="Einheit" style={{ width: 70 }} />
+                  <ValueIn value={task.line.max} kind={task.line.kind} width={task.line.kind === 'date' ? 104 : 74} step={task.line.kind === 'date' ? undefined : task.line.step} label="Ende" onChange={(max) => Number.isFinite(max) && set((t) => ({ ...t, line: { ...t.line!, max } }))} />
+                  {task.line.kind !== 'date' && (
+                    <>
+                      <span className={rb.check}>Striche alle</span>
+                      <ValueIn value={task.line.step} width={56} label="Abstand der Striche" onChange={(step) => step > 0 && set((t) => ({ ...t, line: { ...t.line!, step } }))} />
+                      <input value={task.line.unit ?? ''} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, unit: e.target.value } }))} placeholder="Einheit" aria-label="Einheit" style={{ width: 70 }} />
+                    </>
+                  )}
                 </G>
                 <G label="Lösen">
                   <label className={rb.check} title="Die richtigen Stellen sind auf dem Strahl markiert; Lernende legen die Kärtchen darauf (wie bei LearningApps). Aus: frei auf den Strahl legen.">
@@ -656,7 +661,7 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
                   </label>
                   {!task.line.marks && (
                     <>
-                      <span className={rb.check}>Spielraum ±</span>
+                      <span className={rb.check}>Spielraum ±{task.line.kind === 'date' ? ' Tage' : ''}</span>
                       <ValueIn value={task.line.tol} width={56} label="Spielraum" onChange={(tol) => Number.isFinite(tol) && tol >= 0 && set((t) => ({ ...t, line: { ...t.line!, tol } }))} />
                     </>
                   )}
@@ -1248,25 +1253,39 @@ function HotspotEdit({ t, set, editAudio, onError }: { t: U.Task; set: (f: (t: U
   );
 }
 
+/** Art des Strahls wechseln: Jahre und Daten ineinander umrechnen (1918 ↔ 1.1.1918) */
+function convertLine(t: U.Task, kind: U.LineKind): U.Task {
+  const from = t.line!.kind ?? 'number';
+  if (from === kind) return t;
+  const conv = (v: number | undefined, end = false) => {
+    if (v === undefined || !Number.isFinite(v)) return v;
+    if (kind === 'date' && from !== 'date') return end ? U.dayOf(Math.round(v), 12, 31) : U.dayOf(Math.round(v), 1, 1);
+    if (from === 'date' && kind !== 'date') return U.ymdOf(v).y;
+    return v;
+  };
+  const line = { ...t.line!, kind, min: conv(t.line!.min)!, max: conv(t.line!.max, true)!, tol: from === 'date' || kind === 'date' ? 0 : t.line!.tol };
+  return { ...t, line, lineItems: (t.lineItems ?? []).map((x) => ({ ...x, value: conv(x.value)!, until: conv(x.until, true) })) };
+}
+
 /** Zeit- oder Zahlenstrahl bearbeiten: Kärtchen mit Wert, darunter der Strahl wie bei den Lernenden */
 function TimelineEdit({ t, set, editAudio, onError }: { t: U.Task; set: (f: (t: U.Task) => U.Task) => void; editAudio: RibbonProps['editAudio']; onError: (m: string) => void }) {
   const l = t.line!;
   const items = t.lineItems ?? [];
   const pct = (x: number) => ((x - l.min) / (l.max - l.min)) * 100;
   const ok = l.max > l.min;
-  const tickList = ok ? U.ticks(l.min, l.max, l.step) : [];
-  const every = Math.ceil(tickList.length / 12);
+  const tickList = ok ? U.tickMarks(l) : [];
   const shown = items.filter((x) => Number.isFinite(x.value) && x.value >= l.min && x.value <= l.max).sort((a, b) => a.value - b.value);
   const setItem = (id: string, q: Partial<U.LineItem>) => set((x) => ({ ...x, lineItems: x.lineItems!.map((y) => (y.id === id ? { ...y, ...q } : y)) }));
   // Plus und Minus: Jahre einzeln, Zahlen mit vorgegebenen Stellen von Strich zu Strich, sonst in der Größenordnung der Striche
-  const valStep = l.kind === 'year' ? 1 : l.marks ? l.step : l.step >= 1 ? 1 : 10 ** Math.floor(Math.log10(l.step));
+  const valStep = l.kind === 'year' || l.kind === 'date' ? 1 : l.marks ? l.step : l.step >= 1 ? 1 : 10 ** Math.floor(Math.log10(l.step));
+  const w = l.kind === 'date' ? 104 : 92;
   return (
     <div className={st.list}>
       {items.map((it, i) => (
         <ItemEdit
           key={it.id}
           x={it}
-          placeholder={l.kind === 'year' ? 'Ereignis, z. B. Mauerfall' : 'Kärtchen, z. B. ¾'}
+          placeholder={l.kind === 'number' || !l.kind ? 'Kärtchen, z. B. ¾' : 'Ereignis, z. B. Mauerfall'}
           editAudio={editAudio}
           onError={onError}
           set={(q) => setItem(it.id, q)}
@@ -1280,7 +1299,14 @@ function TimelineEdit({ t, set, editAudio, onError }: { t: U.Task; set: (f: (t: 
                 }
               : undefined
           }
-          before={<ValueIn value={it.value} kind={l.kind} step={valStep} from={l.marks ? l.min : Math.round((l.min + l.max) / 2)} label={l.kind === 'year' ? 'Jahreszahl' : 'Wert'} onChange={(value) => setItem(it.id, { value })} />}
+          before={
+            <span className={st.rangeIn}>
+              <ValueIn value={it.value} kind={l.kind} width={w} step={valStep} from={l.marks ? l.min : Math.round((l.min + l.max) / 2)} label={l.kind === 'year' ? 'Jahreszahl' : l.kind === 'date' ? 'Datum' : 'Wert'} onChange={(value) => setItem(it.id, { value })} />
+              {l.kind !== 'number' && (
+                <ValueIn value={it.until ?? NaN} kind={l.kind} width={w - 16} label="bis (Zeitraum, freilassen für einen Zeitpunkt)" placeholder="bis …" onChange={(until) => setItem(it.id, { until: Number.isFinite(until) && until > it.value ? until : undefined })} />
+              )}
+            </span>
+          }
         />
       ))}
       <button className={st.addBtn} onClick={() => set((x) => ({ ...x, lineItems: [...x.lineItems!, { id: U.uid(), text: '', value: NaN }] }))}>
@@ -1289,19 +1315,20 @@ function TimelineEdit({ t, set, editAudio, onError }: { t: U.Task; set: (f: (t: 
       {ok && (
         <div className={st.tlPreview} aria-hidden>
           <span className={st.tlpAxis} />
-          {tickList.map((x, k) => (
-            <span key={x} className={st.tlpTick} style={{ left: `${pct(x)}%` }}>
-              {k % every === 0 && <span>{U.fmtValue(x, l.kind)}</span>}
+          {tickList.map((x) => (
+            <span key={x.v} className={st.tlpTick} style={{ left: `${pct(x.v)}%` }}>
+              {x.label && <span>{x.label}</span>}
             </span>
           ))}
+          {shown.map((x) => x.until !== undefined && <span key={'r' + x.id} className={st.tlpRange} style={{ left: `${pct(x.value)}%`, width: `${pct(Math.min(l.max, x.until)) - pct(x.value)}%` }} />)}
           {shown.map((x, k) => (
-            <span key={x.id} className={`${st.tlpItem} ${k % 2 ? st.tlpHigh : ''}`} style={{ left: `${pct(x.value)}%` }}>
+            <span key={x.id} className={`${st.tlpItem} ${k % 2 ? st.tlpHigh : ''}`} style={{ left: `${pct(x.value)}%` }} title={U.fmtRange(x.value, x.until, l.kind, l.unit)}>
               <span>{x.text || '…'}</span>
             </span>
           ))}
         </div>
       )}
-      <p className={st.hint}>So liegen die Kärtchen richtig. Bereich, Striche, Einheit und ob die Stellen vorgegeben sind, stellst du oben im Menüband ein.</p>
+      <p className={st.hint}>So liegen die Kärtchen richtig. Für einen Zeitraum „bis“ ausfüllen: Das Kärtchen rastet am Anfang ein. Bereich, Striche, Einheit und ob die Stellen vorgegeben sind, stellst du oben im Menüband ein.</p>
     </div>
   );
 }
@@ -1311,10 +1338,10 @@ function TimelineEdit({ t, set, editAudio, onError }: { t: U.Task; set: (f: (t: 
  * Zahl oder Jahreszahl eingeben; mit step stehen − links und + rechts daneben (Wunsch Jo, 8. Dezember 2026),
  * Gedrückthalten zählt weiter. Ohne Wert beginnt das Zählen bei from.
  */
-function ValueIn({ value, kind, onChange, width = 92, label = 'Wert', step, from }: { value: number; kind?: 'year' | 'number'; onChange: (v: number) => void; width?: number; label?: string; step?: number; from?: number }) {
+function ValueIn({ value, kind, onChange, width = 92, label = 'Wert', step, from, placeholder }: { value: number; kind?: U.LineKind; onChange: (v: number) => void; width?: number; label?: string; step?: number; from?: number; placeholder?: string }) {
   const [txt, setTxt] = useState(U.fmtValue(value, kind));
   useEffect(() => setTxt(U.fmtValue(value, kind)), [value, kind]);
-  const bad = txt.trim() !== '' && !Number.isFinite(U.parseValue(txt));
+  const bad = txt.trim() !== '' && !Number.isFinite(U.parseValue(txt, kind));
   const live = useRef(value);
   live.current = value;
   const timer = useRef<{ t?: ReturnType<typeof setTimeout>; i?: ReturnType<typeof setInterval> }>({});
@@ -1326,7 +1353,7 @@ function ValueIn({ value, kind, onChange, width = 92, label = 'Wert', step, from
   useEffect(() => halt, []);
   const bump = (dir: 1 | -1) => {
     if (!step) return;
-    const typed = U.parseValue(txt);
+    const typed = U.parseValue(txt, kind);
     const base = Number.isFinite(live.current) ? live.current : Number.isFinite(typed) ? typed : from ?? 0;
     // Gleitkomma-Rest vermeiden (0,1 + 0,2)
     const next = Math.round((base + dir * step) * 1e6) / 1e6;
@@ -1346,11 +1373,11 @@ function ValueIn({ value, kind, onChange, width = 92, label = 'Wert', step, from
       className={`${st.valueIn} ${bad ? st.valueBad : ''}`}
       style={{ width }}
       value={txt}
-      placeholder={kind === 'year' ? 'Jahr' : 'Wert'}
+      placeholder={placeholder ?? (kind === 'year' ? 'Jahr' : kind === 'date' ? 'T.M.JJJJ' : 'Wert')}
       aria-label={label}
       inputMode="decimal"
       onChange={(e) => setTxt(e.target.value)}
-      onBlur={() => onChange(U.parseValue(txt))}
+      onBlur={() => onChange(U.parseValue(txt, kind))}
       onKeyDown={(e) => {
         if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
         else if (step && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
@@ -1361,7 +1388,7 @@ function ValueIn({ value, kind, onChange, width = 92, label = 'Wert', step, from
     />
   );
   if (!step) return input;
-  const what = kind === 'year' ? (step === 1 ? '1 Jahr' : `${U.fmtValue(step)} Jahre`) : U.fmtValue(step);
+  const what = kind === 'date' ? '1 Tag' : kind === 'year' ? (step === 1 ? '1 Jahr' : `${U.fmtValue(step)} Jahre`) : U.fmtValue(step);
   return (
     <span className={st.stepper}>
       <button type="button" className={st.stepBtn} onPointerDown={press(-1)} onPointerUp={halt} onPointerLeave={halt} onPointerCancel={halt} onClick={(e) => e.detail === 0 && bump(-1)} aria-label={`${label}: ${what} weniger`} title={`${what} weniger (gedrückt halten zählt weiter)`}>

@@ -36,8 +36,14 @@ export interface Spot {
 }
 
 /** Kärtchen auf dem Zeit- oder Zahlenstrahl mit seinem richtigen Wert */
+/** Art des Strahls: Jahre, Zahlen oder genaue Daten (Wert = Tage seit 1.1.1970) */
+export type LineKind = 'year' | 'number' | 'date';
+
 export interface LineItem extends Item {
+  /** Wert, bei Zeiträumen der Anfang (dort rastet das Kärtchen ein) */
   value: number;
+  /** Zeitraum: Ende (nur Anzeige, geprüft wird der Anfang) */
+  until?: number;
 }
 
 export interface Task extends Media {
@@ -65,7 +71,7 @@ export interface Task extends Media {
   /** Stellen antippen (find) oder Begriffe und Töne auf die Stellen ziehen (place) */
   spotMode?: 'find' | 'place';
   /** Zeit- oder Zahlenstrahl: Bereich, Teilung, Kärtchen, Toleranz */
-  line?: { min: number; max: number; step: number; tol: number; marks: boolean; unit?: string; kind?: 'year' | 'number' };
+  line?: { min: number; max: number; step: number; tol: number; marks: boolean; unit?: string; kind?: LineKind };
   lineItems?: LineItem[];
   /** Antworten, Paare, Kärtchen gemischt zeigen (Standard: ja) */
   shuffle?: boolean;
@@ -248,7 +254,7 @@ export type Answer =
   | { type: 'pairs'; to: Record<string, string> }
   | { type: 'groups'; to: Record<string, string> }
   | { type: 'order'; order: string[] }
-  | { type: 'timeline'; at: Record<string, number> }
+  | { type: 'timeline'; at: Record<string, number>; prec?: Record<string, DatePrec> }
   | { type: 'cloze'; values: string[] }
   | { type: 'hotspot'; hits: Record<string, { x: number; y: number }> }
   | { type: 'place'; to: Record<string, string> };
@@ -345,7 +351,16 @@ export function check(t0: Task, a: Answer): Verdict {
     (t.items ?? []).forEach((it, i) => mark(it.id, a.order[i] === it.id));
   } else if (t.type === 'timeline' && a.type === 'timeline') {
     const tol = t.line?.tol ?? 0;
-    for (const it of t.lineItems ?? []) mark(it.id, a.at[it.id] !== undefined && Math.abs(a.at[it.id] - it.value) <= tol + 1e-9);
+    for (const it of t.lineItems ?? []) {
+      const v = a.at[it.id];
+      const p = t.line?.kind === 'date' ? a.prec?.[it.id] : undefined;
+      // Daten tolerant: nur das Jahr oder Monat und Jahr eingegeben zählt, wenn es stimmt
+      if (v !== undefined && p) {
+        const x = ymdOf(v);
+        const y = ymdOf(it.value);
+        mark(it.id, x.y === y.y && (p === 'y' || x.m === y.m));
+      } else mark(it.id, v !== undefined && Math.abs(v - it.value) <= tol + 1e-9);
+    }
   } else if (t.type === 'hotspot' && a.type === 'place') {
     // gleiche Begriffe sind austauschbar
     const spots = t.spots ?? [];
@@ -388,7 +403,7 @@ export function answerFits(t: Task, a: unknown): a is Answer {
     case 'order':
       return strs(x.order);
     case 'timeline':
-      return rec(x.at, num);
+      return rec(x.at, num) && (x.prec === undefined || rec(x.prec, (p) => p === 'y' || p === 'm'));
     case 'cloze':
       return strs(x.values);
     case 'hotspot':
@@ -454,7 +469,7 @@ export function keepRight(t: Task, a: Answer, v: Verdict): Answer {
     case 'place':
       return { ...a, to: Object.fromEntries(Object.entries(a.to).filter(([k]) => !bad(k))) };
     case 'timeline':
-      return { ...a, at: Object.fromEntries(Object.entries(a.at).filter(([k]) => !bad(k))) };
+      return { ...a, at: Object.fromEntries(Object.entries(a.at).filter(([k]) => !bad(k))), prec: Object.fromEntries(Object.entries(a.prec ?? {}).filter(([k]) => !bad(k))) };
     case 'cloze':
       return { ...a, values: a.values.map((x, i) => (bad(String(i)) ? '' : x)) };
     case 'hotspot':
@@ -464,20 +479,126 @@ export function keepRight(t: Task, a: Answer, v: Verdict): Answer {
   }
 }
 
-/** Wert auf dem Strahl anzeigen: Jahre ohne Tausenderpunkt, sonst deutsch mit Komma */
-export function fmtValue(v: number, kind: 'year' | 'number' = 'number', unit = ''): string {
+// Datum als Tageszahl (UTC, proleptisch gregorianisch); Jahr 0 = 1 v. Chr.
+const DAY = 86_400_000;
+export function dayOf(y: number, m: number, d: number): number {
+  const dt = new Date(Date.UTC(2000, m - 1, d));
+  dt.setUTCFullYear(y);
+  return Math.round(dt.getTime() / DAY);
+}
+export function ymdOf(day: number): { y: number; m: number; d: number } {
+  const dt = new Date(Math.round(day) * DAY);
+  return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+}
+const yearText = (y: number) => (y <= 0 ? `${1 - y} v. Chr.` : String(y));
+
+/** Wert auf dem Strahl anzeigen: Jahre ohne Tausenderpunkt, Daten als 9.11.1989, sonst deutsch mit Komma */
+export function fmtValue(v: number, kind: LineKind = 'number', unit = ''): string {
   if (!Number.isFinite(v)) return '';
-  const t = kind === 'year' ? (v < 0 ? `${-v} v. Chr.` : String(Math.round(v))) : v.toLocaleString('de-DE', { maximumFractionDigits: 4 });
-  return unit ? `${t} ${unit}` : t;
+  let t: string;
+  if (kind === 'date') {
+    const { y, m, d } = ymdOf(v);
+    t = `${d}.${m}.${yearText(y)}`;
+  } else t = kind === 'year' ? (v < 0 ? `${-v} v. Chr.` : String(Math.round(v))) : v.toLocaleString('de-DE', { maximumFractionDigits: 4 });
+  return unit && kind !== 'date' ? `${t} ${unit}` : t;
 }
 
-/** Eingabe „1.234,5“, „-50“ oder „50 v. Chr.“ lesen */
-export function parseValue(s: string): number {
+/** Zeitraum anzeigen: „1914–1918“ */
+export const fmtRange = (a: number, b: number | undefined, kind: LineKind = 'number', unit = '') => (b !== undefined && Number.isFinite(b) && b !== a ? `${fmtValue(a, kind)}–${fmtValue(b, kind, unit)}` : fmtValue(a, kind, unit));
+
+/** Eingabe „1.234,5“, „-50“, „50 v. Chr.“ oder bei Daten „9.11.1989“, „11.1989“, „1989“ lesen */
+export function parseValue(s: string, kind: LineKind = 'number'): number {
   const t = s.trim();
   if (!t) return NaN;
   const bc = /v\.?\s*chr/i.test(t);
+  if (kind === 'date') return parseDate(t)?.v ?? NaN;
   const n = Number(t.replace(/v\.?\s*chr\.?/i, '').replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
   return Number.isFinite(n) ? (bc ? -Math.abs(n) : n) : NaN;
+}
+
+/** Genauigkeit einer Datumsangabe: nur Jahr, Monat und Jahr (sonst Tag) */
+export type DatePrec = 'y' | 'm';
+const MONTHS = ['jan', 'feb', 'mär', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dez'];
+const MONTH_NAMES = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+
+/**
+ * Datum tolerant lesen: „9.11.1989“, „09.11.1989“, „9. November 1989“, „9. Nov. 1989“, „November 1989“, „11.1989“,
+ * „1989“, „44 v. Chr.“. Liefert Tageszahl und Genauigkeit (nur Jahr oder Monat, wenn nicht mehr angegeben ist).
+ */
+export function parseDate(s: string): { v: number; prec?: DatePrec } | null {
+  let t = s.trim().toLocaleLowerCase('de').replace(/maerz/g, 'märz');
+  if (!t) return null;
+  const bc = /v\.?\s*chr\.?/.test(t);
+  t = t.replace(/v\.?\s*chr\.?/, '').replace(/n\.?\s*chr\.?/, '').trim();
+  // Monatsnamen in Zahlen umwandeln: „9. november 1989“ → „9.11.1989“
+  t = t.replace(/([a-zäöü]+)\.?/g, (w, name: string) => {
+    const i = MONTHS.findIndex((m) => name.startsWith(m) || (m === 'mär' && name.startsWith('mar')));
+    return i < 0 ? w : `.${i + 1}.`;
+  });
+  t = t.replace(/\s+/g, '').replace(/\.{2,}/g, '.').replace(/^\./, '');
+  const m = /^(?:(\d{1,2})\.)?(?:(\d{1,2})\.)?(-?\d{1,5})$/.exec(t);
+  if (!m) return null;
+  let y = Number(m[3]);
+  if (bc) y = 1 - Math.abs(y);
+  const has2 = m[2] !== undefined;
+  const d = has2 ? Number(m[1]) : 1;
+  const mo = has2 ? Number(m[2]) : m[1] !== undefined ? Number(m[1]) : 1;
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const v = dayOf(y, mo, d);
+  // 31.2. gibt es nicht
+  if (ymdOf(v).m !== mo) return null;
+  return { v, prec: has2 ? undefined : m[1] !== undefined ? 'm' : 'y' };
+}
+
+/** Antwort anzeigen: bei Daten so genau, wie sie eingegeben wurde */
+export function fmtAnswer(v: number, kind: LineKind = 'number', prec?: DatePrec, unit = ''): string {
+  if (kind !== 'date' || !prec || !Number.isFinite(v)) return fmtValue(v, kind, unit);
+  const { y, m } = ymdOf(v);
+  return prec === 'y' ? yearText(y) : `${MONTH_NAMES[m - 1]} ${yearText(y)}`;
+}
+
+/** Striche bei Daten: je nach Spanne Tage, Wochen, Monate oder Jahre (mit Beschriftung) */
+export function dateTicks(min: number, max: number): { v: number; label: string }[] {
+  const span = max - min;
+  if (!(span > 0)) return [];
+  const out: { v: number; label: string }[] = [];
+  const a = ymdOf(min);
+  if (span <= 45) {
+    const every = span <= 15 ? 1 : 7;
+    for (let v = Math.ceil(min); v <= max; v += every) {
+      const { m, d } = ymdOf(v);
+      out.push({ v, label: `${d}.${m}.` });
+    }
+    return out;
+  }
+  if (span <= 3 * 366) {
+    const every = span <= 400 ? 1 : 3;
+    for (let k = 0; k < 60; k++) {
+      const mo = a.m - 1 + k * every;
+      const v = dayOf(a.y + Math.floor(mo / 12), (mo % 12) + 1, 1);
+      if (v < min) continue;
+      if (v > max) break;
+      const { y, m } = ymdOf(v);
+      out.push({ v, label: m === 1 || out.length === 0 ? `${m}.${yearText(y)}` : `${m}.` });
+    }
+    return out;
+  }
+  const years = span / 365.25;
+  const every = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((e) => years / e <= 12) ?? 2000;
+  for (let y = Math.ceil(a.y / every) * every; ; y += every) {
+    const v = dayOf(y, 1, 1);
+    if (v > max) break;
+    if (v >= min) out.push({ v, label: yearText(y) });
+  }
+  return out;
+}
+
+/** Striche mit Beschriftung für jede Art (bei Jahren und Zahlen etwa jeder zwölfte beschriftet) */
+export function tickMarks(l: { min: number; max: number; step: number; kind?: LineKind }): { v: number; label: string }[] {
+  if (l.kind === 'date') return dateTicks(l.min, l.max);
+  const list = ticks(l.min, l.max, l.step);
+  const every = Math.ceil(list.length / 12);
+  return list.map((v, i) => ({ v, label: i % every === 0 ? fmtValue(v, l.kind) : '' }));
 }
 
 /** Striche auf dem Strahl (höchstens etwa 60) */

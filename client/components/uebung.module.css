@@ -156,3 +156,5 @@ select.gap { padding-right: 18px; }
 .tlCross2 { position: absolute; top: 14px; width: 2px; height: 40px; margin-left: -1px; background: var(--ue); pointer-events: none; }
 .tlCross2 span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 700; color: var(--ue); white-space: nowrap; }
 .tlNoImg .tlText { padding-left: 30px; padding-right: 10px; min-height: 40px; }
+.yearStepWide input { width: 104px; font-size: 14px; }
+.tlRange { position: absolute; top: 33px; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--ue) 25%, transparent); pointer-events: none; }

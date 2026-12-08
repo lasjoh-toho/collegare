@@ -649,18 +649,22 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
   const l = t.line!;
   const items = useMemo(() => U.shuffled(t.lineItems!, seed, false), [t.lineItems, seed]);
   const pct = (x: number) => ((x - l.min) / (l.max - l.min)) * 100;
-  const tickList = U.ticks(l.min, l.max, l.step);
-  const every = Math.ceil(tickList.length / 12);
-  const unit = l.kind === 'year' ? 1 : Math.max(l.tol || 0, l.step / 10);
+  const tickList = U.tickMarks(l);
+  const unit = l.kind === 'year' || l.kind === 'date' ? 1 : Math.max(l.tol || 0, l.step / 10);
   const snapTo = (x: number) => Math.max(l.min, Math.min(l.max, Math.round((x - l.min) / unit) * unit + l.min));
   const dots = l.marks ? [...new Set(t.lineItems!.map((x) => x.value))].sort((p, q) => p - q) : [];
   const [over, setOver] = useState<number | null>(null);
   const line = useRef<HTMLDivElement>(null);
-  const put = (id: string, value: number | null) => {
+  const put = (id: string, value: number | null, prec?: U.DatePrec) => {
     const at = { ...a.at };
+    const pr = { ...(a.prec ?? {}) };
+    delete pr[id];
     if (value === null || !Number.isFinite(value)) delete at[id];
-    else at[id] = Math.max(l.min, Math.min(l.max, Math.round(value * 1e6) / 1e6));
-    change({ ...a, at });
+    else {
+      at[id] = Math.max(l.min, Math.min(l.max, Math.round(value * 1e6) / 1e6));
+      if (prec) pr[id] = prec;
+    }
+    change({ ...a, at, prec: pr });
   };
   const valueAt = (clientX: number) => {
     const r = line.current!.getBoundingClientRect();
@@ -670,8 +674,11 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     return dots.reduce((best, d) => (Math.abs(d - x) < Math.abs(best - x) ? d : best), dots[0]);
   };
   const num = (id: string) => items.findIndex((x) => x.id === id) + 1;
-  const loggedIn = (id: string) => a.at[id] !== undefined && dots.includes(a.at[id]);
+  const loggedIn = (id: string) => a.at[id] !== undefined && !a.prec?.[id] && dots.includes(a.at[id]);
   const fmt = (x: number) => U.fmtValue(x, l.kind, l.unit);
+  const fmtAt = (id: string) => U.fmtAnswer(a.at[id], l.kind, a.prec?.[id], l.unit);
+  // Zeiträume: Ende je Termin (für den Balken und die Anzeige)
+  const untilOf = (d: number) => t.lineItems!.find((x) => x.value === d && x.until !== undefined)?.until;
   return (
     <div className={st.timeline}>
       <div className={st.tlCards}>
@@ -689,7 +696,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
                   </span>
                 )}
               </button>
-              <YearStep value={val} kind={l.kind} unit={l.unit} step={unit} start={snapTo((l.min + l.max) / 2)} min={l.min} max={l.max} label={x.text || `Kärtchen ${num(x.id)}`} onChange={(nv) => put(x.id, nv)} />
+              <YearStep value={val} prec={a.prec?.[x.id]} kind={l.kind} unit={l.unit} step={unit} stops={dots.length ? dots : undefined} start={snapTo((l.min + l.max) / 2)} min={l.min} max={l.max} label={x.text || `Kärtchen ${num(x.id)}`} onChange={(nv, pr) => put(x.id, nv, pr)} />
               <span className={st.tlDot} aria-hidden />
             </div>
           );
@@ -716,11 +723,15 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
           }}
         >
           <span className={st.tlAxis2} />
-          {tickList.map((x, i) => (
-            <span key={x} className={st.tlTick2} style={{ left: `${pct(x)}%` }}>
-              {i % every === 0 && <span className={st.tlTickLabel2}>{U.fmtValue(x, l.kind)}</span>}
+          {tickList.map((x) => (
+            <span key={x.v} className={st.tlTick2} style={{ left: `${pct(x.v)}%` }}>
+              {x.label && <span className={st.tlTickLabel2}>{x.label}</span>}
             </span>
           ))}
+          {dots.map((d) => {
+            const u = untilOf(d);
+            return u !== undefined && <span key={'r' + d} className={st.tlRange} style={{ left: `${pct(d)}%`, width: `${pct(Math.min(l.max, u)) - pct(d)}%` }} />;
+          })}
           {l.unit && <span className={st.tlUnit2}>{l.unit}</span>}
           {dots.map((d, i) => {
             const taken = items.some((x) => a.at[x.id] === d);
@@ -730,8 +741,8 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
                 type="button"
                 className={`${st.tlTermin} ${taken ? st.tlTaken : ''}`}
                 style={{ left: `${pct(d)}%` }}
-                data-label={fmt(d)}
-                aria-label={`Termin ${i + 1}: ${fmt(d)}${picked ? ', hier ablegen' : ''}`}
+                data-label={U.fmtRange(d, untilOf(d), l.kind, l.unit)}
+                aria-label={`Termin ${i + 1}: ${U.fmtRange(d, untilOf(d), l.kind, l.unit)}${picked ? ', hier ablegen' : ''}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (picked) (put(picked, d), setPicked(null));
@@ -742,11 +753,11 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
           {items
             .filter((x) => a.at[x.id] !== undefined)
             .map((x) => (
-              <span key={x.id} className={`${st.tlMark} ${loggedIn(x.id) ? st.tlMarkIn : ''} ${markCls(v, x.id)}`} style={{ left: `${pct(a.at[x.id])}%` }} title={`${x.text}: ${fmt(a.at[x.id])}`}>
+              <span key={x.id} className={`${st.tlMark} ${loggedIn(x.id) ? st.tlMarkIn : ''} ${markCls(v, x.id)}`} style={{ left: `${pct(a.at[x.id])}%` }} title={`${x.text}: ${fmtAt(x.id)}`}>
                 {num(x.id)}
               </span>
             ))}
-          {v && t.lineItems!.filter((x) => v.marks[x.id] === false).map((x) => <span key={x.id} className={st.tlRight2} style={{ left: `${pct(x.value)}%` }} title={`${x.text}: ${fmt(x.value)}`} />)}
+          {v && t.lineItems!.filter((x) => v.marks[x.id] === false).map((x) => <span key={x.id} className={st.tlRight2} style={{ left: `${pct(x.value)}%` }} title={`${x.text}: ${U.fmtRange(x.value, x.until, l.kind, l.unit)}`} />)}
           {over !== null && (
             <span className={st.tlCross2} style={{ left: `${pct(over)}%` }}>
               <span>{U.fmtValue(over, l.kind)}</span>
@@ -755,17 +766,22 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
         </div>
       </div>
       <p className={st.sub}>
-        Stell bei jedem Kärtchen mit − und + {l.kind === 'year' ? 'das Jahr' : 'den Wert'} ein oder tipp es ein. Du kannst ein Kärtchen auch antippen und dann auf den Strahl tippen{dots.length ? ' oder einen Punkt; die Punkte zeigen die gesuchten Termine' : ''}
-        {l.tol ? ` (bis ${U.fmtValue(l.tol)} daneben zählt als richtig)` : ''}.
+        {dots.length ? 'Mit − und + springst du von Termin zu Termin (die Punkte auf dem Strahl), oder du tippst ' : 'Stell bei jedem Kärtchen mit − und + ein oder tipp '}
+        {l.kind === 'year' ? 'das Jahr' : l.kind === 'date' ? 'das Datum (auch nur Monat und Jahr oder nur das Jahr)' : 'den Wert'} ein. Du kannst ein Kärtchen auch antippen und dann auf den Strahl tippen
+        {l.tol ? ` (bis ${U.fmtValue(l.tol)}${l.kind === 'date' ? ' Tage' : ''} daneben zählt als richtig)` : ''}.
       </p>
     </div>
   );
 }
 
-/** Jahr oder Wert mit − links und + rechts; Gedrückthalten zählt weiter */
-function YearStep({ value, kind, unit, step, start, min, max, label, onChange }: { value: number | undefined; kind?: 'year' | 'number'; unit?: string; step: number; start: number; min: number; max: number; label: string; onChange: (v: number | null) => void }) {
-  const [txt, setTxt] = useState(value === undefined ? '' : U.fmtValue(value, kind));
-  useEffect(() => setTxt(value === undefined ? '' : U.fmtValue(value, kind)), [value, kind]);
+/**
+ * Jahr, Datum oder Wert mit − links und + rechts; Gedrückthalten zählt weiter. Mit stops (vorgegebene Termine)
+ * springen − und + von Termin zu Termin. Daten dürfen auch nur Monat und Jahr oder nur das Jahr sein.
+ */
+function YearStep({ value, prec, kind, unit, step, stops, start, min, max, label, onChange }: { value: number | undefined; prec?: U.DatePrec; kind?: U.LineKind; unit?: string; step: number; stops?: number[]; start: number; min: number; max: number; label: string; onChange: (v: number | null, prec?: U.DatePrec) => void }) {
+  const show = (v: number | undefined, p?: U.DatePrec) => (v === undefined ? '' : U.fmtAnswer(v, kind, p));
+  const [txt, setTxt] = useState(show(value, prec));
+  useEffect(() => setTxt(show(value, prec)), [value, prec, kind]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = useRef(value);
   live.current = value;
   const timer = useRef<{ t?: ReturnType<typeof setTimeout>; i?: ReturnType<typeof setInterval> }>({});
@@ -777,7 +793,15 @@ function YearStep({ value, kind, unit, step, start, min, max, label, onChange }:
   useEffect(() => halt, []);
   const bump = (dir: 1 | -1) => {
     const base = live.current;
-    const next = base === undefined ? start : Math.max(min, Math.min(max, Math.round((base + dir * step) * 1e6) / 1e6));
+    let next: number;
+    if (stops?.length) {
+      // von Termin zu Termin; ohne Wert der erste (−: der letzte)
+      if (base === undefined) next = dir > 0 ? stops[0] : stops[stops.length - 1];
+      else {
+        const cand = dir > 0 ? stops.find((x) => x > base + 1e-9) : [...stops].reverse().find((x) => x < base - 1e-9);
+        next = cand ?? base;
+      }
+    } else next = base === undefined ? start : Math.max(min, Math.min(max, Math.round((base + dir * step) * 1e6) / 1e6));
     live.current = next;
     onChange(next);
   };
@@ -786,24 +810,32 @@ function YearStep({ value, kind, unit, step, start, min, max, label, onChange }:
     e.preventDefault();
     bump(dir);
     halt();
-    timer.current.t = setTimeout(() => (timer.current.i = setInterval(() => bump(dir), 70)), 420);
+    timer.current.t = setTimeout(() => (timer.current.i = setInterval(() => bump(dir), stops ? 260 : 70)), 420);
   };
-  const what = kind === 'year' ? 'Jahr' : 'Wert';
+  const what = kind === 'year' ? 'Jahr' : kind === 'date' ? 'Datum' : 'Wert';
+  const less = stops ? 'früherer Termin' : `${what} kleiner`;
+  const more = stops ? 'späterer Termin' : `${what} größer`;
   return (
-    <span className={st.yearStep}>
-      <button type="button" onPointerDown={press(-1)} onPointerUp={halt} onPointerLeave={halt} onPointerCancel={halt} onClick={(e) => e.detail === 0 && bump(-1)} aria-label={`${label}: ${what} kleiner`}>
+    <span className={`${st.yearStep} ${kind === 'date' ? st.yearStepWide : ''}`}>
+      <button type="button" onPointerDown={press(-1)} onPointerUp={halt} onPointerLeave={halt} onPointerCancel={halt} onClick={(e) => e.detail === 0 && bump(-1)} aria-label={`${label}: ${less}`} title={less}>
         −
       </button>
       <input
         value={txt}
-        placeholder={kind === 'year' ? 'Jahr?' : '?'}
-        inputMode="decimal"
-        aria-label={`${label}: ${what}${unit ? ` in ${unit}` : ''}`}
+        placeholder={kind === 'year' ? 'Jahr?' : kind === 'date' ? 'Datum?' : '?'}
+        inputMode={kind === 'date' ? 'text' : 'decimal'}
+        aria-label={`${label}: ${what}${unit && kind !== 'date' ? ` in ${unit}` : ''}`}
         onChange={(e) => setTxt(e.target.value)}
         onBlur={() => {
-          const n = U.parseValue(txt);
-          onChange(txt.trim() === '' ? null : Number.isFinite(n) ? n : (value ?? null));
-          if (txt.trim() !== '' && !Number.isFinite(n)) setTxt(value === undefined ? '' : U.fmtValue(value, kind));
+          if (txt.trim() === '') return onChange(null);
+          if (kind === 'date') {
+            const r = U.parseDate(txt);
+            if (r) return onChange(r.v, r.prec);
+          } else {
+            const n = U.parseValue(txt, kind);
+            if (Number.isFinite(n)) return onChange(n);
+          }
+          setTxt(show(value, prec));
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
@@ -813,7 +845,7 @@ function YearStep({ value, kind, unit, step, start, min, max, label, onChange }:
           }
         }}
       />
-      <button type="button" onPointerDown={press(1)} onPointerUp={halt} onPointerLeave={halt} onPointerCancel={halt} onClick={(e) => e.detail === 0 && bump(1)} aria-label={`${label}: ${what} größer`}>
+      <button type="button" onPointerDown={press(1)} onPointerUp={halt} onPointerLeave={halt} onPointerCancel={halt} onClick={(e) => e.detail === 0 && bump(1)} aria-label={`${label}: ${more}`} title={more}>
         +
       </button>
     </span>
