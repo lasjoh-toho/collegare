@@ -102,21 +102,6 @@ select.gap { padding-right: 18px; }
 /* Zeit- und Zahlenstrahl */
 .timeline { display: flex; flex-direction: column; gap: 12px; }
 .tlArea { padding: 0 34px; overflow-x: auto; }
-.tlLine { position: relative; height: 190px; min-width: 520px; outline: none; border-radius: 10px; border: 1.5px solid transparent; }
-.tlLine:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ue) 45%, transparent); }
-.tlAxis { position: absolute; left: 0; right: 0; top: 140px; height: 4px; border-radius: 2px; background: var(--ue); }
-.tlAxis::after { content: ''; position: absolute; right: -10px; top: -6px; border: 8px solid transparent; border-left: 12px solid var(--ue); border-right: 0; }
-.tlTick { position: absolute; top: 134px; width: 2px; height: 16px; margin-left: -1px; background: color-mix(in srgb, var(--ue) 70%, var(--fg)); }
-.tlTickLabel { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); font-size: 11.5px; color: var(--fg-muted); white-space: nowrap; }
-.tlUnit { position: absolute; right: -30px; top: 154px; font-size: 12px; color: var(--fg-muted); }
-.tlSlot { position: absolute; top: 72px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; min-width: 54px; min-height: 40px; border: 1.5px dashed var(--line); border-radius: 9px; background: var(--bg-elev); cursor: pointer; z-index: 1; }
-.tlHigh { top: 14px; }
-.tlHigh .tlPin { height: 80px; }
-.tlPin { position: absolute; top: 100%; left: 50%; width: 2px; height: 26px; margin-left: -1px; background: color-mix(in srgb, var(--ue) 55%, transparent); pointer-events: none; }
-.tlCard { min-height: 36px; padding: 4px 8px; font-size: 13px; max-width: 150px; }
-.tlRight { position: absolute; top: 132px; width: 14px; height: 20px; margin-left: -7px; border: 2px solid var(--state-done); border-radius: 4px; background: color-mix(in srgb, var(--state-done) 20%, transparent); pointer-events: none; }
-.tlCross { position: absolute; top: 112px; width: 2px; height: 40px; margin-left: -1px; background: var(--ue); pointer-events: none; }
-.tlCross span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 700; color: var(--ue); white-space: nowrap; }
 
 /* Begriffe und Töne aufs Bild legen */
 .zone { position: absolute; border: 2px dashed color-mix(in srgb, var(--ue) 70%, #fff); background: color-mix(in srgb, #fff 35%, transparent); border-radius: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -128,3 +113,46 @@ select.gap { padding-right: 18px; }
 /* gespeicherte Ergebnisse (Lernende) */
 .saveNote { font-size: 12.5px; font-weight: 600; color: var(--ue-color, #0f7b6c); padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--ue-color, #0f7b6c) 10%, transparent); }
 .saveErr { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+
+/* Zeitstrahl nach Jos Skizze (8. Dezember 2026): Kärtchen oben, Strahl unten */
+.tlCards { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; align-items: stretch; }
+.tlItem { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; width: min(168px, calc(50% - 8px)); padding-bottom: 10px; }
+.tlCard2 { position: relative; width: 100%; display: flex; flex-direction: column; padding: 0; border: 2px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg-elev); cursor: grab; font: inherit; color: inherit; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08); }
+.tlCard2:focus-visible { outline: 3px solid color-mix(in srgb, var(--ue) 55%, transparent); outline-offset: 2px; }
+.tlImg { display: block; width: 100%; height: 104px; object-fit: cover; }
+.tlText { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 8px 8px; background: #2b2b2b; color: #fff; font-size: 13px; font-weight: 700; line-height: 1.25; text-align: center; white-space: pre-line; min-height: 34px; justify-content: center; hyphens: auto; overflow-wrap: anywhere; }
+.tlNum { position: absolute; top: 5px; left: 5px; z-index: 1; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; background: var(--ue); color: #fff; font-size: 11.5px; font-weight: 700; line-height: 20px; }
+.tlCard2.right { border-color: var(--state-done); }
+.tlCard2.wrong { border-color: var(--danger); }
+.yearStep { display: inline-flex; align-items: stretch; height: 34px; }
+.yearStep button { width: 32px; font: inherit; font-size: 18px; font-weight: 700; line-height: 1; border: 1.5px solid var(--line); background: var(--bg-elev); color: var(--fg); cursor: pointer; touch-action: manipulation; user-select: none; }
+.yearStep button:first-child { border-radius: 8px 0 0 8px; }
+.yearStep button:last-child { border-radius: 0 8px 8px 0; }
+.yearStep button:hover { background: color-mix(in srgb, var(--ue) 12%, var(--bg-elev)); }
+.yearStep button:active { background: var(--ue); color: #fff; }
+.yearStep input { width: 68px; font: inherit; font-size: 15px; font-weight: 700; text-align: center; border: 1.5px solid var(--line); border-left: 0; border-right: 0; background: var(--bg-elev); color: var(--fg); padding: 0 2px; }
+.yearStep input:focus { outline: none; border-color: var(--ue); }
+.tlDot { position: absolute; bottom: -4px; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--line); transition: background 0.15s, transform 0.15s; }
+.tlSet .tlDot { background: color-mix(in srgb, var(--ue) 45%, var(--line)); }
+.tlIn .tlDot { background: var(--ue); transform: scale(1.3); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ue) 25%, transparent); }
+.tlIn .tlCard2 { border-color: var(--ue); }
+.tlLine2 { position: relative; height: 92px; min-width: 520px; margin-top: 4px; border-radius: 10px; }
+.tlAxis2 { position: absolute; left: 0; right: 0; top: 36px; height: 4px; border-radius: 2px; background: var(--ue); }
+.tlAxis2::after { content: ''; position: absolute; right: -10px; top: -6px; border: 8px solid transparent; border-left: 12px solid var(--ue); border-right: 0; }
+.tlTick2 { position: absolute; top: 30px; width: 2px; height: 16px; margin-left: -1px; background: color-mix(in srgb, var(--ue) 70%, var(--fg)); }
+.tlTickLabel2 { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); font-size: 11.5px; color: var(--fg-muted); white-space: nowrap; }
+.tlUnit2 { position: absolute; right: -30px; top: 48px; font-size: 12px; color: var(--fg-muted); }
+.tlTermin { position: absolute; top: 31px; width: 14px; height: 14px; margin-left: -7px; padding: 0; border-radius: 50%; border: 2.5px solid var(--ue); background: var(--bg-elev); cursor: pointer; z-index: 2; }
+.tlTermin:hover, .tlTermin:focus-visible { transform: scale(1.25); outline: none; }
+.tlTermin::after { content: attr(data-label); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); padding: 3px 7px; border-radius: 6px; background: #2b2b2b; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.tlTermin:hover::after, .tlTermin:focus-visible::after { opacity: 1; }
+.tlTaken { background: var(--ue); }
+.tlMark { position: absolute; top: 0; min-width: 20px; height: 20px; margin-left: -10px; padding: 0 4px; box-sizing: border-box; border-radius: 10px 10px 10px 2px; background: color-mix(in srgb, var(--ue) 70%, #fff); color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; pointer-events: auto; z-index: 1; }
+.tlMark::after { content: ''; position: absolute; top: 100%; left: 50%; width: 2px; height: 14px; margin-left: -1px; background: inherit; }
+.tlMarkIn { background: var(--ue); }
+.tlMark.right { background: var(--state-done) !important; }
+.tlMark.wrong { background: var(--danger) !important; }
+.tlRight2 { position: absolute; top: 28px; width: 14px; height: 20px; margin-left: -7px; border: 2px solid var(--state-done); border-radius: 4px; background: color-mix(in srgb, var(--state-done) 20%, transparent); pointer-events: none; }
+.tlCross2 { position: absolute; top: 14px; width: 2px; height: 40px; margin-left: -1px; background: var(--ue); pointer-events: none; }
+.tlCross2 span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 700; color: var(--ue); white-space: nowrap; }
+.tlNoImg .tlText { padding-left: 30px; padding-right: 10px; min-height: 40px; }

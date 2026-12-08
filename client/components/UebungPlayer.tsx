@@ -638,130 +638,185 @@ function Hotspot({ t, a, v, change }: P<'hotspot'>) {
 }
 
 /** Zeit- oder Zahlenstrahl: Kärtchen wählen, dann eine Stelle (Markierung oder frei auf dem Strahl) */
+/**
+ * Zeit- und Zahlenstrahl (Jo, 8. Dezember 2026, nach seiner Skizze): Kärtchen oben nebeneinander, darunter je ein
+ * Jahresfeld mit − und +, der Strahl unten. Mit „Stellen vorgeben“ zeigt der Strahl die Termine als Punkte (das Jahr
+ * erscheint beim Darüberfahren oder mit der Tastatur); trifft ein Kärtchen genau einen Termin, ist es eingeloggt und
+ * bekommt einen Punkt. Kärtchen lassen sich auch auf den Strahl ziehen oder antippen und dann einen Punkt antippen.
+ */
 function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
-  const { picked, setPicked, drag, drop } = usePick();
+  const { picked, setPicked, drag } = usePick();
   const l = t.line!;
   const items = useMemo(() => U.shuffled(t.lineItems!, seed, false), [t.lineItems, seed]);
   const pct = (x: number) => ((x - l.min) / (l.max - l.min)) * 100;
   const tickList = U.ticks(l.min, l.max, l.step);
   const every = Math.ceil(tickList.length / 12);
-  const snap = Math.max(l.tol || 0, l.kind === 'year' ? 1 : l.step / 10);
-  const snapTo = (x: number) => Math.max(l.min, Math.min(l.max, Math.round((x - l.min) / snap) * snap + l.min));
-  const [cross, setCross] = useState<number | null>(null);
+  const unit = l.kind === 'year' ? 1 : Math.max(l.tol || 0, l.step / 10);
+  const snapTo = (x: number) => Math.max(l.min, Math.min(l.max, Math.round((x - l.min) / unit) * unit + l.min));
+  const dots = l.marks ? [...new Set(t.lineItems!.map((x) => x.value))].sort((p, q) => p - q) : [];
+  const [over, setOver] = useState<number | null>(null);
   const line = useRef<HTMLDivElement>(null);
   const put = (id: string, value: number | null) => {
     const at = { ...a.at };
-    if (value === null) delete at[id];
-    else {
-      // an einer Markierung liegt nur ein Kärtchen
-      if (l.marks) for (const k of Object.keys(at)) if (at[k] === value) delete at[k];
-      at[id] = value;
-    }
+    if (value === null || !Number.isFinite(value)) delete at[id];
+    else at[id] = Math.max(l.min, Math.min(l.max, Math.round(value * 1e6) / 1e6));
     change({ ...a, at });
-    setPicked(null);
   };
-  const markers = [...new Set(t.lineItems!.map((x) => x.value))].sort((p, q) => p - q);
-  const placed = items.filter((x) => a.at[x.id] !== undefined);
-  const free = items.filter((x) => a.at[x.id] === undefined);
   const valueAt = (clientX: number) => {
     const r = line.current!.getBoundingClientRect();
-    return snapTo(l.min + ((clientX - r.left) / r.width) * (l.max - l.min));
+    const x = snapTo(l.min + ((clientX - r.left) / r.width) * (l.max - l.min));
+    if (!dots.length) return x;
+    // mit vorgegebenen Terminen: zum nächsten Punkt
+    return dots.reduce((best, d) => (Math.abs(d - x) < Math.abs(best - x) ? d : best), dots[0]);
   };
-  // Lage der Kärtchen über dem Strahl: abwechselnd zwei Reihen, damit nahe Werte sich nicht verdecken
-  const rowOf = (val: number) => markers.indexOf(val) % 2;
+  const num = (id: string) => items.findIndex((x) => x.id === id) + 1;
+  const loggedIn = (id: string) => a.at[id] !== undefined && dots.includes(a.at[id]);
+  const fmt = (x: number) => U.fmtValue(x, l.kind, l.unit);
   return (
     <div className={st.timeline}>
+      <div className={st.tlCards}>
+        {items.map((x) => {
+          const val = a.at[x.id];
+          return (
+            <div key={x.id} className={`${st.tlItem} ${loggedIn(x.id) ? st.tlIn : ''} ${val !== undefined ? st.tlSet : ''}`}>
+              <button type="button" className={`${st.tlCard2} ${x.img ? '' : st.tlNoImg} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)}`} aria-pressed={picked === x.id} onClick={() => setPicked(picked === x.id ? null : x.id)} {...drag(x.id)}>
+                <span className={st.tlNum}>{num(x.id)}</span>
+                {x.img && <img src={x.img} alt="" className={st.tlImg} draggable={false} />}
+                {(x.text || x.audio) && (
+                  <span className={st.tlText}>
+                    {x.text}
+                    {x.audio && <AudioChip src={x.audio} />}
+                  </span>
+                )}
+              </button>
+              <YearStep value={val} kind={l.kind} unit={l.unit} step={unit} start={snapTo((l.min + l.max) / 2)} min={l.min} max={l.max} label={x.text || `Kärtchen ${num(x.id)}`} onChange={(nv) => put(x.id, nv)} />
+              <span className={st.tlDot} aria-hidden />
+            </div>
+          );
+        })}
+      </div>
       <div className={st.tlArea}>
         <div
           ref={line}
-          className={`${st.tlLine} ${picked && !l.marks ? st.slotReady : ''}`}
-          onClick={(e) => !l.marks && picked && put(picked, valueAt(e.clientX))}
+          className={`${st.tlLine2} ${picked ? st.slotReady : ''}`}
+          onClick={(e) => picked && (put(picked, valueAt(e.clientX)), setPicked(null))}
           onDragOver={(e) => {
-            if (l.marks || !e.dataTransfer.types.includes('text/x-cg-item')) return;
+            if (!e.dataTransfer.types.includes('text/x-cg-item')) return;
             e.preventDefault();
-            setCross(valueAt(e.clientX));
+            setOver(valueAt(e.clientX));
           }}
+          onDragLeave={() => setOver(null)}
           onDrop={(e) => {
             const id = e.dataTransfer.getData('text/x-cg-item');
-            if (l.marks || !id) return;
+            if (!id) return;
             e.preventDefault();
             put(id, valueAt(e.clientX));
-            setCross(null);
+            setOver(null);
+            setPicked(null);
           }}
-          tabIndex={l.marks ? -1 : 0}
-          role={l.marks ? undefined : 'application'}
-          aria-label={l.marks ? undefined : `Strahl von ${U.fmtValue(l.min, l.kind, l.unit)} bis ${U.fmtValue(l.max, l.kind, l.unit)}. Kärtchen wählen, Pfeiltasten bewegen die Stelle, Enter legt ab.`}
-          onKeyDown={(e) => {
-            if (l.marks) return;
-            const c = cross ?? snapTo((l.min + l.max) / 2);
-            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-              e.preventDefault();
-              setCross(snapTo(c + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? l.step : snap)));
-            } else if ((e.key === 'Enter' || e.key === ' ') && picked) {
-              e.preventDefault();
-              put(picked, c);
-            }
-          }}
-          onFocus={() => !l.marks && cross === null && setCross(snapTo((l.min + l.max) / 2))}
-          onBlur={() => setCross(null)}
         >
-          <span className={st.tlAxis} />
+          <span className={st.tlAxis2} />
           {tickList.map((x, i) => (
-            <span key={x} className={st.tlTick} style={{ left: `${pct(x)}%` }}>
-              {i % every === 0 && <span className={st.tlTickLabel}>{U.fmtValue(x, l.kind)}</span>}
+            <span key={x} className={st.tlTick2} style={{ left: `${pct(x)}%` }}>
+              {i % every === 0 && <span className={st.tlTickLabel2}>{U.fmtValue(x, l.kind)}</span>}
             </span>
           ))}
-          {l.unit && <span className={st.tlUnit}>{l.unit}</span>}
-          {l.marks &&
-            markers.map((val) => {
-              const here = placed.find((x) => a.at[x.id] === val);
-              return (
-                <div
-                  key={val}
-                  className={`${st.tlSlot} ${rowOf(val) ? st.tlHigh : ''} ${picked ? st.slotReady : ''}`}
-                  style={{ left: `${pct(val)}%` }}
-                  {...drop((id) => put(id, val))}
-                  onClick={(e) => (e.stopPropagation(), picked && put(picked, val))}
-                >
-                  {here ? (
-                    <Card x={here} id={here.id} picked={picked} setPicked={setPicked} drag={drag} cls={`${st.tlCard} ${markCls(v, here.id)}`} />
-                  ) : (
-                    <button type="button" className={st.slotBtn} disabled={!picked} onClick={(e) => (e.stopPropagation(), picked && put(picked, val))} aria-label={`Stelle ${markers.indexOf(val) + 1}`}>
-                      {picked ? 'hier' : '\u00a0'}
-                    </button>
-                  )}
-                  <span className={st.tlPin} />
-                </div>
-              );
-            })}
-          {!l.marks &&
-            placed.map((x, i) => (
-              <div key={x.id} className={`${st.tlSlot} ${i % 2 ? st.tlHigh : ''}`} style={{ left: `${pct(a.at[x.id])}%` }} onClick={(e) => e.stopPropagation()}>
-                <Card x={x} id={x.id} picked={picked} setPicked={setPicked} drag={drag} cls={`${st.tlCard} ${markCls(v, x.id)}`} />
-                <span className={st.tlPin} />
-              </div>
+          {l.unit && <span className={st.tlUnit2}>{l.unit}</span>}
+          {dots.map((d, i) => {
+            const taken = items.some((x) => a.at[x.id] === d);
+            return (
+              <button
+                key={d}
+                type="button"
+                className={`${st.tlTermin} ${taken ? st.tlTaken : ''}`}
+                style={{ left: `${pct(d)}%` }}
+                data-label={fmt(d)}
+                aria-label={`Termin ${i + 1}: ${fmt(d)}${picked ? ', hier ablegen' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (picked) (put(picked, d), setPicked(null));
+                }}
+              />
+            );
+          })}
+          {items
+            .filter((x) => a.at[x.id] !== undefined)
+            .map((x) => (
+              <span key={x.id} className={`${st.tlMark} ${loggedIn(x.id) ? st.tlMarkIn : ''} ${markCls(v, x.id)}`} style={{ left: `${pct(a.at[x.id])}%` }} title={`${x.text}: ${fmt(a.at[x.id])}`}>
+                {num(x.id)}
+              </span>
             ))}
-          {!l.marks && v && t.lineItems!.filter((x) => v.marks[x.id] === false).map((x) => <span key={x.id} className={st.tlRight} style={{ left: `${pct(x.value)}%` }} title={U.fmtValue(x.value, l.kind, l.unit)} />)}
-          {!l.marks && cross !== null && (
-            <span className={st.tlCross} style={{ left: `${pct(cross)}%` }}>
-              <span>{U.fmtValue(cross, l.kind)}</span>
+          {v && t.lineItems!.filter((x) => v.marks[x.id] === false).map((x) => <span key={x.id} className={st.tlRight2} style={{ left: `${pct(x.value)}%` }} title={`${x.text}: ${fmt(x.value)}`} />)}
+          {over !== null && (
+            <span className={st.tlCross2} style={{ left: `${pct(over)}%` }}>
+              <span>{U.fmtValue(over, l.kind)}</span>
             </span>
           )}
         </div>
       </div>
-      <Pool label="Kärtchen für den Strahl" drop={drop((id) => put(id, null))}>
-        {free.map((x) => (
-          <Card key={x.id} x={x} id={x.id} picked={picked} setPicked={setPicked} drag={drag} />
-        ))}
-        {picked && a.at[picked] !== undefined && (
-          <button type="button" className={st.slotBtn} onClick={() => put(picked, null)}>
-            Zurücklegen
-          </button>
-        )}
-        {!free.length && !picked && <span className="muted">Alle Kärtchen liegen.</span>}
-      </Pool>
-      {!l.marks && <p className={st.sub}>Kärtchen antippen, dann auf den Strahl tippen{l.tol ? ` (bis ${U.fmtValue(l.tol)} daneben zählt als richtig)` : ''}.</p>}
+      <p className={st.sub}>
+        Stell bei jedem Kärtchen mit − und + {l.kind === 'year' ? 'das Jahr' : 'den Wert'} ein oder tipp es ein. Du kannst ein Kärtchen auch antippen und dann auf den Strahl tippen{dots.length ? ' oder einen Punkt; die Punkte zeigen die gesuchten Termine' : ''}
+        {l.tol ? ` (bis ${U.fmtValue(l.tol)} daneben zählt als richtig)` : ''}.
+      </p>
     </div>
+  );
+}
+
+/** Jahr oder Wert mit − links und + rechts; Gedrückthalten zählt weiter */
+function YearStep({ value, kind, unit, step, start, min, max, label, onChange }: { value: number | undefined; kind?: 'year' | 'number'; unit?: string; step: number; start: number; min: number; max: number; label: string; onChange: (v: number | null) => void }) {
+  const [txt, setTxt] = useState(value === undefined ? '' : U.fmtValue(value, kind));
+  useEffect(() => setTxt(value === undefined ? '' : U.fmtValue(value, kind)), [value, kind]);
+  const live = useRef(value);
+  live.current = value;
+  const timer = useRef<{ t?: ReturnType<typeof setTimeout>; i?: ReturnType<typeof setInterval> }>({});
+  const halt = () => {
+    clearTimeout(timer.current.t);
+    clearInterval(timer.current.i);
+    timer.current = {};
+  };
+  useEffect(() => halt, []);
+  const bump = (dir: 1 | -1) => {
+    const base = live.current;
+    const next = base === undefined ? start : Math.max(min, Math.min(max, Math.round((base + dir * step) * 1e6) / 1e6));
+    live.current = next;
+    onChange(next);
+  };
+  const press = (dir: 1 | -1) => (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    bump(dir);
+    halt();
+    timer.current.t = setTimeout(() => (timer.current.i = setInterval(() => bump(dir), 70)), 420);
+  };
+  const what = kind === 'year' ? 'Jahr' : 'Wert';
+  return (
+    <span className={st.yearStep}>
+      <button type="button" onPointerDown={press(-1)} onPointerUp={halt} onPointerLeave={halt} onPointerCancel={halt} onClick={(e) => e.detail === 0 && bump(-1)} aria-label={`${label}: ${what} kleiner`}>
+        −
+      </button>
+      <input
+        value={txt}
+        placeholder={kind === 'year' ? 'Jahr?' : '?'}
+        inputMode="decimal"
+        aria-label={`${label}: ${what}${unit ? ` in ${unit}` : ''}`}
+        onChange={(e) => setTxt(e.target.value)}
+        onBlur={() => {
+          const n = U.parseValue(txt);
+          onChange(txt.trim() === '' ? null : Number.isFinite(n) ? n : (value ?? null));
+          if (txt.trim() !== '' && !Number.isFinite(n)) setTxt(value === undefined ? '' : U.fmtValue(value, kind));
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
+          else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            bump(e.key === 'ArrowUp' ? 1 : -1);
+          }
+        }}
+      />
+      <button type="button" onPointerDown={press(1)} onPointerUp={halt} onPointerLeave={halt} onPointerCancel={halt} onClick={(e) => e.detail === 0 && bump(1)} aria-label={`${label}: ${what} größer`}>
+        +
+      </button>
+    </span>
   );
 }
 
