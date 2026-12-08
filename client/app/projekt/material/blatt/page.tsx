@@ -173,6 +173,7 @@ export default function BlattPage() {
   const idParam = useQuery('id');
   const mParam = useQuery('m');
   const neuParam = useQuery('neu');
+  const kopieParam = useQuery('kopie');
   const id = idParam ? Number(idParam) : NaN;
   const mid = mParam ? Number(mParam) : NaN;
   const [project, setProject] = useState<ProjectView | null>(null);
@@ -268,6 +269,18 @@ export default function BlattPage() {
     setPrinting(true);
     window.history.replaceState(null, '', location.href.replace(/&neu=klausur/, ''));
   }, [neuParam, doc, canEdit]);
+
+  // „Kopieren“ aus der Materialliste: dieselbe Aktion wie unter „Datei“ ausführen, einmal
+  const kopieDone = useRef(false);
+  useEffect(() => {
+    if (!kopieParam || !doc || !canEdit || kopieDone.current) return;
+    kopieDone.current = true;
+    window.history.replaceState(null, '', location.href.replace(/&kopie=[a-z]+/, ''));
+    if (kopieParam === 'nachschreiben') setMakeupOpen(true);
+    else if (kopieParam === 'blatt') void fileAction('copy');
+    else if (kopieParam === 'klausur') void fileAction('newexam');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kopieParam, doc, canEdit]);
 
   // ---------- Ändern, Rückgängig, Speichern ----------
   const change = useCallback((fn: (d: BlattDoc) => BlattDoc) => {
@@ -4803,8 +4816,8 @@ function MakeupDialog({ doc, title, onClose, onCopy }: { doc: BlattDoc; title: s
 
   return (
     <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className={`modal ${st.dialog}`} role="dialog" aria-label="Für Nachschreiben kopieren">
-        <h2>Für Nachschreiben kopieren</h2>
+      <div className={`modal ${st.dialog}`} role="dialog" aria-label="Für Nachschreibeklausur kopieren">
+        <h2>Für Nachschreibeklausur kopieren</h2>
         {list === null ? (
           msg ? (
             <>

@@ -104,6 +104,46 @@ export function MaterialBody({ projectId, x, open }: { projectId: number; x: Mat
   );
 }
 
+/**
+ * „Kopieren“ mit Klappmenü an jedem Arbeitsblatt in der Liste (Wunsch Jo, 8. Dezember 2026). Die Kopie entsteht im
+ * Blatt-Editor (dort dieselben drei Punkte unter „Datei“), weil er die Verbindung zu Autogra.fi kennt.
+ */
+function CopyMenu({ projectId, id }: { projectId: number; id: number }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => !(e.target as HTMLElement).closest(`.${m.copyMenu}`) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  const to = (k: string) => href(`/projekt/material/blatt/?id=${projectId}&m=${id}&kopie=${k}`);
+  return (
+    <span className={m.copyMenu}>
+      <button className={`btn ${open ? 'on' : ''}`} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} title="Kopie des Blatts anlegen">
+        <Icon name="copy" size={14} /> Kopieren ▾
+      </button>
+      {open && (
+        <span className={m.copyList} role="menu">
+          <a role="menuitem" href={to('blatt')}>
+            Arbeitsblatt kopieren<small>gleicher Inhalt, z. B. für Gruppe B</small>
+          </a>
+          <a role="menuitem" href={to('nachschreiben')}>
+            Für Nachschreibeklausur kopieren<small>mit der Ersatzklausur in Autogra.fi verbunden</small>
+          </a>
+          <a role="menuitem" href={to('klausur')}>
+            Für neue Klausur kopieren<small>mit neuer Aufgabe in Autogra.fi</small>
+          </a>
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** Knöpfe zum Öffnen: Lesen/Schreiben, Webseite, Video, PDF, Datei */
 export function OpenButtons({ projectId, x, canEdit, open, onToggle }: { projectId: number; x: Material; canEdit: boolean; open: boolean; onToggle: () => void }) {
   const embed = x.kind === 'video' && x.url ? embedUrl(x.url) : null;
@@ -123,9 +163,12 @@ export function OpenButtons({ projectId, x, canEdit, open, onToggle }: { project
         </>
       )}
       {x.kind === 'blatt' && (
-        <a className="btn primary" href={href(`/projekt/material/blatt/?id=${projectId}&m=${x.id}`)}>
-          {canEdit ? 'Bearbeiten' : 'Ansehen'}
-        </a>
+        <>
+          <a className="btn primary" href={href(`/projekt/material/blatt/?id=${projectId}&m=${x.id}`)}>
+            {canEdit ? 'Bearbeiten' : 'Ansehen'}
+          </a>
+          {canEdit && <CopyMenu projectId={projectId} id={x.id} />}
+        </>
       )}
       {x.kind === 'uebung' && (
         <>
