@@ -133,3 +133,9 @@
 /* Link mit Vorschaubild der Seite (Wunsch Jo): Klick öffnet die Seite */
 .thumbLink { display: block; width: min(100%, 240px); margin: 6px 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
 .thumb { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.quota { font-size: 12px; }
+.cutModal { width: min(1100px, 96vw); max-width: none; display: flex; flex-direction: column; gap: 10px; }
+.addRow { display: flex; gap: 8px; align-items: stretch; }
+.addRow .addBig { flex: 1 1 auto; }
+.addRow .addQuick { flex: 0 1 auto; width: auto; padding: 0 16px; }
+@media (max-width: 560px) { .addRow { flex-wrap: wrap; } .addRow .addBig:first-child { flex-basis: 100%; } .addRow .addQuick { flex: 1 1 0; min-height: 56px; font-size: 16px; } }

@@ -143,7 +143,7 @@ export async function uploadImage(projectId: number, scope: string, img: { file?
     if (img.art) q.set('art', img.art);
     return json(await fetch(api(`/api/projects/${projectId}/notizen/datei?${q}`), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/octet-stream' }, body: img.file }));
   }
-  return json(await fetch(api(`/api/projects/${projectId}/notizen/datei`), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scope, url: img.url }) }));
+  return json(await fetch(api(`/api/projects/${projectId}/notizen/datei${img.art ? `?art=${encodeURIComponent(img.art)}` : ''}`), { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scope, url: img.url }) }));
 }
 
 export async function imageInfo(url: string, page: string | null): Promise<ImageInfo> {

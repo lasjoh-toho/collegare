@@ -167,6 +167,12 @@ export class Notes {
     return views.map((v) => ({ ...v, scope: scopeOf.get(v.id)! }));
   }
 
+  /** Belegter Speicher einer Person in einem Projekt: Summe ihrer Notiz-Dateien (Datenmenge je Person, Rahmen quotaMb) */
+  async usedBytes(projectId: number, userId: number): Promise<number> {
+    const r = await this.db.selectFrom('notes').select((eb) => eb.fn.sum<number | string | null>('file_size').as('n')).where('project_id', '=', projectId).where('user_id', '=', userId).executeTakeFirst();
+    return Number(r?.n ?? 0);
+  }
+
   async get(id: number): Promise<NoteRow | null> {
     const r = await this.db.selectFrom('notes as n').innerJoin('users as u', 'u.id', 'n.user_id').select(COLS).where('n.id', '=', id).executeTakeFirst();
     if (!r) return null;

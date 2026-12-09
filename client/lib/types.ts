@@ -123,6 +123,9 @@ export interface ProjectSettings {
   notesAudio: boolean;
   notesVideo: boolean;
   notesMediaMb: number;
+  /** Medienformate der Notizen: Foto (Dokumentenscanner) und Bilder vom Gerät oder aus dem Netz */
+  notesPhoto: boolean;
+  notesImages: boolean;
   /** Texterkennung für aufgenommene Bilder in den Notizen */
   notesOcr: boolean;
   logbookRequired: boolean;
@@ -169,6 +172,9 @@ export interface Frame {
   notesAudio: boolean;
   notesVideo: boolean;
   notesMediaMb: number;
+  /** größte Datei je Medienformat (MB) und Datenmenge je Person und Projekt (MB, 0 = ohne Grenze) */
+  mediaMb: { foto: number; bild: number; ton: number; video: number };
+  quotaMb: number;
   /** Texterkennung (Bild aufnehmen) überhaupt erlauben */
   ocr: boolean;
 }

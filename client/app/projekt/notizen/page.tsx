@@ -30,7 +30,7 @@ Haltet hier fest, was ihr bei der Recherche findet: Gedanken als Notiz, Bücher 
 - Eine eingefügte Adresse allein landet im Feld Material: Die Notiz wird ein Link mit Vorschaubild, ein Klick darauf öffnet die Seite.
 
 ## Bilder und Texterkennung
-- [[icon:camera|Bild aufnehmen]] fotografiert ein Blatt, eine Buchseite oder ein Tafelbild und rückt es gerade.
+- [[icon:camera|Foto]] fotografiert ein Blatt, eine Buchseite oder ein Tafelbild mit dem Dokumentenscanner und rückt es gerade; die Notiz merkt sich, ob Handschrift oder gedruckter Text darauf steht. Welche Medien (Foto, Bild, Ton, Video) gehen, legt die Lehrkraft fest.
 - [[Text erkennen]] liest den Text auf dem Bild; vergleicht ihn mit dem Bild, bevor ihr ihn verwendet.
 
 ## Weiterverwenden

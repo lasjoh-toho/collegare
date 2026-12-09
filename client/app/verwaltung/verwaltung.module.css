@@ -24,3 +24,5 @@
   .opt { display: none; }
   .acts { justify-content: flex-start; }
 }
+.mediaGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; margin: 6px 0 4px; }
+.mediaGrid { align-items: end; }

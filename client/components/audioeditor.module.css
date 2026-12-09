@@ -44,3 +44,12 @@
 .handle::after { content: ''; position: absolute; left: 3px; right: 3px; top: 7px; bottom: 7px; border-left: 1px solid #fff; border-right: 1px solid #fff; }
 .handle[data-side='l'] { left: -2px; }
 .handle[data-side='r'] { right: -2px; }
+
+/* Tonaufnahmen aus den Notizen (0.7.53) */
+.noteSounds { border: 1px solid var(--ui-border); border-radius: 10px; background: var(--ui-bg); padding: 10px 12px; margin-bottom: 10px; max-height: 300px; overflow: auto; box-shadow: var(--shadow); }
+.noteSounds ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.noteSoundsHead { display: flex; align-items: center; gap: 8px; }
+.noteSound { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.noteSound:hover { background: var(--ui-bg-2); }
+.noteSound span { display: flex; flex-direction: column; }
+.noteSound small { font-size: 12px; }

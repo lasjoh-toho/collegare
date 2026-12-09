@@ -101,11 +101,11 @@ describe('Bilder aus dem Netz in Notizen und Quellen', () => {
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: ids })).json.codes as J[];
     const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code })).json.token as string;
     const clara = (await call('POST', '/api/access/redeem', undefined, { code: codes[1].code })).json.token as string;
-    return { t, project, anna, clara, scope: 'g' + g1 };
+    return { t, at, project, anna, clara, scope: 'g' + g1 };
   }
 
   it('holt Bilder über den Server, liest Seiten, legt Bildquellen mit Datei an', async () => {
-    const { t, project, anna, clara, scope } = await setup();
+    const { t, at, project, anna, clara, scope } = await setup();
     expect((await call('GET', '/api/bild-holen?url=' + encodeURIComponent(web + '/bild.png'))).status).toBe(401);
     const img = await call('GET', '/api/bild-holen?url=' + encodeURIComponent(web + '/bild.png'), anna);
     expect(img).toMatchObject({ status: 200, type: 'image/png' });
@@ -118,6 +118,14 @@ describe('Bilder aus dem Netz in Notizen und Quellen', () => {
     expect(page).toMatchObject({ title: 'Brot und Geld', author: 'Ben Bild', license: 'CC BY 4.0', images: [{ url: web + '/bild.png', caption: 'Bäckerei 1923' }] });
     const info = (await call('GET', `/api/bild-info?url=${encodeURIComponent(web + '/bild.png')}&seite=${encodeURIComponent(web + '/seite.html')}`, anna)).json;
     expect(info).toMatchObject({ title: 'Bäckerei 1923', credit: 'Ben Bild', license: 'CC BY 4.0', origin: web + '/seite.html', via: 'page' });
+
+    // Medienformate (Wunsch Jo, 9. Dezember 2026): ohne Einstellung nur Fotos aus dem Scanner
+    expect((await call('GET', `/api/projects/${project}/notizen/speicher`, anna)).json).toMatchObject({ formats: { foto: true, bild: false, ton: false, video: false }, quotaMb: 200, used: 0 });
+    expect((await call('POST', `/api/projects/${project}/notizen/datei`, anna, { scope, url: web + '/bild.png' })).json).toMatchObject({ code: 'off' });
+    expect((await call('POST', `/api/projects/${project}/notizen/datei?scope=${scope}&name=x.png`, anna, undefined, PNG)).json).toMatchObject({ code: 'off' });
+    expect((await call('POST', `/api/projects/${project}/notizen/datei?scope=${scope}&name=x.png&art=foto`, anna, undefined, PNG)).status).toBe(200);
+    expect((await call('POST', `/api/projects/${project}/notizen/datei?scope=${scope}&name=x.png&art=vorschau`, anna, undefined, PNG)).status).toBe(200);
+    expect((await call('PATCH', `/api/projects/${project}`, t, { settings: { notesImages: true, notesAudio: true, notesVideo: true } })).status).toBe(200);
 
     // Datei: vom Server geholt oder hochgeladen; fremde Gruppe und Nicht-Bilder abgewiesen
     const up = (await call('POST', `/api/projects/${project}/notizen/datei`, anna, { scope, url: web + '/bild.png' })).json;
@@ -171,6 +179,27 @@ describe('Bilder aus dem Netz in Notizen und Quellen', () => {
     expect((await call('PATCH', `/api/projects/${project}`, t, { settings: { notesAudio: false, notesMediaMb: 1 } })).status).toBe(200);
     expect((await call('POST', `/api/projects/${project}/notizen/datei?scope=${scope}&name=a.webm&art=audio`, anna, undefined, WEBM)).status).toBe(403);
     const ph = (await call('POST', `/api/projects/${project}/notizen/datei?scope=${scope}&name=zettel.png`, anna, undefined, PNG)).json;
-    expect((await emit(sa, 'notes:add', { projectId: project, scope, note: { kind: 'hand', body: 'Ursachen der Inflation: Kriegsschulden', file: ph.file } })).ok).toBe(true);
+    expect((await emit(sa, 'notes:add', { projectId: project, scope, note: { kind: 'hand', body: 'Ursachen der Inflation: Kriegsschulden', file: ph.file, scan: 'print' } })).ok).toBe(true);
+
+    // Tonschnitt: Tonaufnahmen der Notizen, die die Person sehen darf
+    const sounds = (await call('GET', `/api/projects/${project}/notizen/ton`, anna)).json.sounds as J[];
+    expect(sounds.map((x) => x.title)).toEqual(['Interview Oma']);
+    expect((await call('GET', `/api/projects/${project}/notizen/ton`, clara)).json.sounds).toEqual([]);
+    expect((await call('GET', `/api/projects/${project}/notizen/ton`, t)).json.sounds).toHaveLength(1);
+
+    // Größe je Format und Datenmenge je Person (Administration)
+    const frame = (await call('GET', '/api/admin/frame', at)).json.frame as J;
+    const used = (await call('GET', `/api/projects/${project}/notizen/speicher`, anna)).json.used as number;
+    expect(used).toBeGreaterThan(0);
+    expect((await call('PUT', '/api/admin/frame', at, { ...frame, quotaMb: 1, mediaMb: { ...frame.mediaMb, foto: 1 } })).status).toBe(200);
+    const BIG = Buffer.concat([PNG, Buffer.alloc(1024 * 1024)]);
+    expect((await call('POST', `/api/projects/${project}/notizen/datei?scope=${scope}&name=gross.png&art=foto`, anna, undefined, BIG)).json).toMatchObject({ code: 'toolarge' });
+    const HALF = Buffer.concat([PNG, Buffer.alloc(1024 * 1024 - used - 100)]);
+    const half = (await call('POST', `/api/projects/${project}/notizen/datei?scope=${scope}&name=halb.png&art=foto`, anna, undefined, HALF)).json;
+    expect((await emit(sa, 'notes:add', { projectId: project, scope, note: { kind: 'hand', title: 'Seite 2', file: half.file } })).ok).toBe(true);
+    const MORE = Buffer.concat([PNG, Buffer.alloc(200)]);
+    expect((await call('POST', `/api/projects/${project}/notizen/datei?scope=${scope}&name=noch.png&art=foto`, anna, undefined, MORE)).json).toMatchObject({ code: 'quota' });
+    // Lehrkräfte zählen nicht mit
+    expect((await call('POST', `/api/projects/${project}/notizen/datei?scope=${scope}&name=noch.png&art=foto`, t, undefined, MORE)).status).toBe(200);
   });
 });

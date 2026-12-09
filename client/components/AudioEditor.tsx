@@ -29,6 +29,16 @@ export interface AudioEditorProps {
   compact?: boolean;
   /** Änderungsstand nach außen melden */
   onDirty?: (dirty: boolean) => void;
+  /** Tonaufnahmen aus „Notizen und Quellen“ zum Importieren (Wunsch Jo, 9. Dezember 2026) */
+  noteSounds?: () => Promise<NoteSound[]>;
+}
+
+/** eine Tonaufnahme aus den Notizen: Titel, wer/wo (Gruppe, Person), Adresse der Datei */
+export interface NoteSound {
+  id: number;
+  title: string;
+  info: string;
+  src: string;
 }
 
 type Sel = { a: number; b: number } | null;
@@ -58,7 +68,8 @@ function cover(t: A.Track, pos: number): { t: A.Track; local: number } {
   return { t, local: pos - t.offset };
 }
 
-export function AudioEditor({ src, tracksSrc, quality: q0 = 'speech', saveLabel = 'Speichern', onSave, onCancel, maxBytes, compact = false, onDirty }: AudioEditorProps) {
+export function AudioEditor({ src, tracksSrc, quality: q0 = 'speech', saveLabel = 'Speichern', onSave, onCancel, maxBytes, compact = false, onDirty, noteSounds }: AudioEditorProps) {
+  const [sounds, setSounds] = useState<NoteSound[] | 'loading' | null>(null);
   const [tracks, setTracks] = useState<A.Track[]>([]);
   const [cur, setCur] = useState<string | null>(null);
   const [cursor, setCursor] = useState(0);
@@ -339,6 +350,24 @@ export function AudioEditor({ src, tracksSrc, quality: q0 = 'speech', saveLabel 
     setBusy(false);
     if (next !== tracks) commit(next, { cur: added.at(-1)?.id ?? cur });
     if (failed.length) setError(`Nicht als Ton lesbar: ${failed.join(', ')} (MP3, WAV, M4A, OGG oder WebM gehen).`);
+  }
+  /** Liste der Tonaufnahmen aus den Notizen öffnen */
+  function openNoteSounds() {
+    if (!noteSounds) return;
+    setSounds('loading');
+    noteSounds().then(setSounds, (e) => (setSounds(null), setError(`Die Notizen ließen sich nicht laden: ${e instanceof Error ? e.message : e}`)));
+  }
+  async function takeNoteSound(x: NoteSound) {
+    setSounds(null);
+    try {
+      const r = await fetch(x.src, { credentials: 'include' });
+      if (!r.ok) throw new Error(String(r.status));
+      const b = await r.blob();
+      importNew.current = true;
+      await importFiles([new File([b], `${x.title.slice(0, 40) || 'Notiz'}.${b.type.includes('webm') ? 'webm' : 'ton'}`, { type: b.type })]);
+    } catch (e) {
+      setError(`Die Aufnahme ließ sich nicht laden: ${e instanceof Error ? e.message : e}`);
+    }
   }
   const openImport = (asNew: boolean) => {
     importNew.current = asNew;
@@ -680,6 +709,7 @@ export function AudioEditor({ src, tracksSrc, quality: q0 = 'speech', saveLabel 
     <G label="Sounds">
       <B lock={lockAll} icon="upload" label="Importieren" onClick={() => openImport(true)} title="Tondateien als neue Spuren an der Schreibmarke einfügen (MP3, WAV, M4A, OGG, WebM; mehrere auf einmal)" />
       <B lock={lockAll} icon="paste" label="In Spur" onClick={() => openImport(false)} disabled={!ct} title={`Tondatei in ${curName} an der Schreibmarke einfügen`} />
+      {noteSounds && <B lock={lockAll} icon="notes" label="Aus Notizen" onClick={openNoteSounds} title="Tonaufnahme aus „Notizen und Quellen“ als neue Spur an der Schreibmarke einfügen" />}
     </G>
   );
 
@@ -817,6 +847,36 @@ export function AudioEditor({ src, tracksSrc, quality: q0 = 'speech', saveLabel 
       <input ref={file} type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm" multiple hidden onChange={(e) => (e.target.files?.length && void importFiles([...e.target.files]), (e.target.value = ''))} />
       <div className={st.body}>
         {error && <div className="error">{error}</div>}
+        {sounds && (
+          <div className={st.noteSounds} role="dialog" aria-label="Tonaufnahmen aus den Notizen">
+            <div className={st.noteSoundsHead}>
+              <strong>Tonaufnahmen aus den Notizen</strong>
+              <span className="grow" />
+              <button className="btn icon" onClick={() => setSounds(null)} aria-label="Schließen" title="Schließen">
+                ×
+              </button>
+            </div>
+            {sounds === 'loading' ? (
+              <span className="muted">Lädt …</span>
+            ) : !sounds.length ? (
+              <span className="muted">In den Notizen gibt es noch keine Tonaufnahme. Nimm in „Notizen und Quellen“ etwas auf oder lade eine Tondatei hoch.</span>
+            ) : (
+              <ul>
+                {sounds.map((x) => (
+                  <li key={x.id}>
+                    <button className={st.noteSound} onClick={() => void takeNoteSound(x)} title="Als neue Spur an der Schreibmarke einfügen">
+                      <Icon name="mic" size={15} />
+                      <span>
+                        {x.title}
+                        <small className="muted">{x.info}</small>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         <div
           className={st.mixer}
           ref={box}
@@ -883,6 +943,11 @@ export function AudioEditor({ src, tracksSrc, quality: q0 = 'speech', saveLabel 
                   <button className="btn big" onClick={() => openImport(true)}>
                     <Icon name="upload" size={18} /> Sounds importieren
                   </button>
+                  {noteSounds && (
+                    <button className="btn big" onClick={openNoteSounds}>
+                      <Icon name="notes" size={18} /> Aus Notizen
+                    </button>
+                  )}
                   <span className="muted">oder Tondateien hierher ziehen</span>
                 </>
               )}

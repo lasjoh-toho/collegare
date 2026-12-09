@@ -89,8 +89,17 @@ div.phase { opacity: 0.75; }
 @media (max-width: 560px) {
   .actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
   .where { display: none; }
-  .whereBox { flex: 0 0 auto; }
+  /* Chat und Notizen bleiben oben rechts wie am Rechner (Wunsch Jo, 9. Dezember 2026) */
+  .whereBox { flex: 1 1 0; }
   .whereBox.centerBox { flex: 1 1 auto; }
+}
+/* Handy: größere Knöpfe oben, damit Notizen und Chat leicht zu treffen sind */
+@media (max-width: 560px) and (pointer: coarse) {
+  .shell { --head-h: 48px; }
+  .actions { gap: 2px; }
+  .actions :global(.btn.icon) { min-width: 40px; min-height: 40px; justify-content: center; }
+  .actions :global(.btn.icon svg) { width: 20px; height: 20px; }
+  .shell .chat { width: 100vw; }
 }
 
 /* Chat als Leiste am rechten Rand (zuschaltbar in der Kopfzeile); schmal: über dem Inhalt */

@@ -54,6 +54,19 @@
         // am Handy gleich die Kamera öffnen (am Rechner erst auf Knopfdruck, oft gibt es dort keine)
         if (q.get('kamera') === '1' && matchMedia('(pointer: coarse)').matches) setTimeout(() => window.showCamera && window.showCamera(), 0);
         if (max > 1) $('targetHint').textContent = 'Bis zu ' + max + ' Bilder, in der richtigen Reihenfolge';
+        // Einzeln hochladen (Wunsch Jo, 9. Dezember 2026): Ist das Bild zugeschnitten und mit „Übernehmen“ bestätigt,
+        // geht es sofort an die Notiz, ohne Sammeln und „Hochladen“. Mit ?stapel=1 bleibt die Sammelansicht.
+        // Erst nach quality.js umhüllen (setTimeout), damit dessen Prüfung auf Unschärfe mitläuft.
+        if (max === 1 && q.get('stapel') !== '1') setTimeout(() => {
+            const add = window.addThumbnail;
+            if (typeof add !== 'function') return;
+            window.addThumbnail = async function () {
+                const t = await add.apply(this, arguments);
+                document.querySelectorAll('#thumbnailGrid .thumbnail.checked').forEach((x) => { if (x !== t) { x.classList.remove('checked'); const c = x.querySelector('.thumbnail-checkbox'); if (c) c.checked = false; } });
+                if (typeof window.uploadImages === 'function') window.uploadImages();
+                return t;
+            };
+        }, 0);
     });
 
     window.AutografiDevice = { upload, showDone };

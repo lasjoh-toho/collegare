@@ -421,14 +421,15 @@ export default function Einstellungen() {
             <label>Höchstgröße je Datei (MB, Rahmen: {f.maxFileMb})</label>
             <input type="number" min={1} max={f.maxFileMb} value={s.maxFileMb} onChange={(ev) => set('maxFileMb', Math.min(Number(ev.target.value), f.maxFileMb))} />
           </div>
-          <h4>Ton und Video in den Notizen</h4>
-          <p className="muted">Aufnahmen und hochgeladene Filme brauchen viel Speicher. Links auf Videos gehen immer.</p>
+          <h4>Medien in den Notizen</h4>
+          <p className="muted">
+            Was Lernende in „Notizen und Quellen“ ablegen dürfen. Ohne Änderung nur Fotos. Links auf Webseiten und Videos gehen immer. Größen und Speicher je Person legt die Administration fest
+            {f.mediaMb ? ` (Foto ${f.mediaMb.foto} MB, Bild ${f.mediaMb.bild} MB, Ton ${f.mediaMb.ton} MB, Video ${f.mediaMb.video} MB je Datei${f.quotaMb ? `, ${f.quotaMb} MB je Person und Projekt` : ''})` : ''}.
+          </p>
+          <Check label="Foto mit dem Dokumentenscanner aufnehmen" checked={s.notesPhoto !== false} onChange={(v) => set('notesPhoto', v)} />
+          <Check label="Bilder vom Gerät oder aus dem Netz übernehmen" checked={!!s.notesImages} onChange={(v) => set('notesImages', v)} />
           <Check label="Ton aufnehmen und hochladen" checked={s.notesAudio} disabled={f.notesAudio === false} onChange={(v) => set('notesAudio', v)} />
           <Check label="Video aufnehmen und hochladen" checked={s.notesVideo} disabled={f.notesVideo === false} onChange={(v) => set('notesVideo', v)} />
-          <div className="field" style={{ maxWidth: 260 }}>
-            <label>Höchstgröße je Aufnahme (MB, Rahmen: {f.notesMediaMb})</label>
-            <input type="number" min={1} max={f.notesMediaMb} value={s.notesMediaMb} onChange={(ev) => set('notesMediaMb', Math.max(1, Math.min(Number(ev.target.value) || 1, f.notesMediaMb)))} />
-          </div>
           <h4>Texterkennung</h4>
           <Check label="Text in aufgenommenen Bildern erkennen (KI)" checked={s.notesOcr} disabled={f.ocr === false} onChange={(v) => set('notesOcr', v)} />
         </AccBox>

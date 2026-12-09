@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import { AudioEditor } from '@/components/AudioEditor';
+import { noteSounds } from '@/lib/noteSounds';
 import { fileUrl } from '@/components/Materials';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
@@ -17,7 +18,7 @@ const INFO = `## Spuren
 Jede Aufnahme und jeder importierte Sound liegt auf einer eigenen Spur. Abgespielt und gespeichert wird die Mischung aller Spuren. Links an jeder Spur: Name, M (stumm), S (nur diese Spur hören) und die Lautstärke. Die farbige Leiste über dem Ton ziehst du, um die Spur zeitlich zu verschieben; unter „Spuren“ geht das auch mit Knöpfen, dazu Teilen, Doppeln, Reihenfolge und Zusammenmischen.
 
 ## Aufnehmen und Sounds importieren
-„Aufnehmen“ nimmt in die gewählte Spur an der Schreibmarke auf, „In neue Spur“ in eine neue, z. B. Sprache über Musik. Die anderen Spuren laufen beim Aufnehmen mit. „Importieren“ legt Tondateien (MP3, WAV, M4A, OGG, WebM, auch mehrere) als neue Spuren an die Schreibmarke; Dateien lassen sich auch einfach auf die Spuren ziehen.
+„Aufnehmen“ nimmt in die gewählte Spur an der Schreibmarke auf, „In neue Spur“ in eine neue, z. B. Sprache über Musik. Die anderen Spuren laufen beim Aufnehmen mit. „Importieren“ legt Tondateien (MP3, WAV, M4A, OGG, WebM, auch mehrere) als neue Spuren an die Schreibmarke; Dateien lassen sich auch einfach auf die Spuren ziehen. „Aus Notizen“ holt Tonaufnahmen aus „Notizen und Quellen“ dieses Projekts als neue Spur.
 
 ## Markieren und schneiden
 Klick in eine Spur wählt sie und setzt die Schreibmarke, Ziehen markiert, Umschalt+Klick erweitert die Markierung. Schneiden, Effekte und Lautstärke wirken auf die gewählte Spur: auf die Markierung oder ohne Markierung auf die ganze Spur.
@@ -149,7 +150,7 @@ export default function AudioPage() {
     >
       {error && <div className="error">{error}</div>}
       {canEdit ? (
-        <AudioEditor src={src} tracksSrc={tracksSrc} onSave={save} saveLabel="Speichern" maxBytes={(project.settings.maxFileMb ?? 50) * 1024 * 1024} onDirty={setDirty} />
+        <AudioEditor src={src} tracksSrc={tracksSrc} onSave={save} saveLabel="Speichern" maxBytes={(project.settings.maxFileMb ?? 50) * 1024 * 1024} onDirty={setDirty} noteSounds={() => noteSounds(id)} />
       ) : (
         src && (
           <div style={{ padding: 24 }}>

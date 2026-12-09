@@ -89,6 +89,74 @@ export function webImageRoutes(app: FastifyInstance, s: Services, allowed: Allow
     return { userId: sess.userId, projectId };
   }
 
+  const FORMAT_NAME = { foto: 'Fotos', bild: 'Bilder', ton: 'Tonaufnahmen', video: 'Videos' } as const;
+  /** Format einer Notiz-Datei: Foto (Dokumentenscanner), Vorschaubild eines Links, Bild, Ton oder Video */
+  function formatOf(mime: string, art: string): keyof typeof FORMAT_NAME | 'vorschau' {
+    if (mime.startsWith('image/')) return art === 'foto' ? 'foto' : art === 'vorschau' ? 'vorschau' : 'bild';
+    return mime.startsWith('audio/') || (art === 'audio' && (mime === 'video/webm' || mime === 'video/mp4')) ? 'ton' : 'video';
+  }
+  /** [Status, Meldung, Code] oder null, wenn die Datei hochgeladen werden darf */
+  async function mediaCheck(userId: number, projectId: number, mime: string, art: string, size: number): Promise<[number, string, string] | null> {
+    const p = await s.projects.get(projectId);
+    const frame = await s.frame.get();
+    const set = clampToFrame(p?.settings ?? DEFAULT_SETTINGS, frame);
+    const teacher = (await s.projects.roleOf(userId, projectId)) === 'teacher';
+    const fmt = formatOf(mime, art);
+    if (!teacher) {
+      const on = { foto: set.notesPhoto, bild: set.notesImages, ton: set.notesAudio, video: set.notesVideo, vorschau: true }[fmt];
+      if (!on)
+        return [
+          403,
+          fmt === 'video' ? 'Videos sind in diesem Projekt ausgeschaltet. Ein Link auf ein Video geht trotzdem.' : fmt === 'bild' ? 'Bilder vom Gerät oder aus dem Netz sind in diesem Projekt ausgeschaltet. Fotos gehen mit „Foto aufnehmen“.' : `${FORMAT_NAME[fmt as "foto" | "ton"]} sind in diesem Projekt ausgeschaltet.`,
+          'off',
+        ];
+    }
+    const key = fmt === 'vorschau' ? 'bild' : fmt;
+    // Größe je Format legt seit 0.7.53 die Administration fest (notesMediaMb der Lehrkraft gilt nicht mehr)
+    const mb = frame.mediaMb[key];
+    if (size > Math.min(mb * 1024 * 1024, MEDIA_MAX_BYTES)) return [413, `Die Datei ist größer als ${mb} MB (Grenze für ${FORMAT_NAME[key]}).`, 'toolarge'];
+    if (!teacher && frame.quotaMb > 0) {
+      const used = await s.notes.usedBytes(projectId, userId);
+      if (used + size > frame.quotaMb * 1024 * 1024) return [413, `Dein Speicher in diesem Projekt ist voll (${frame.quotaMb} MB). Lösche ältere Aufnahmen oder frage deine Lehrkraft.`, 'quota'];
+    }
+    return null;
+  }
+
+  /** Was die Notizen in diesem Projekt an Medien dürfen und wie viel Speicher die Person schon belegt */
+  app.get<{ Params: { id: string } }>('/api/projects/:id/notizen/speicher', async (req, reply) => {
+    const a = await project(req, reply);
+    if (!a) return;
+    const role = await s.projects.roleOf(a.userId, a.projectId);
+    if (!role) return reply.code(403).send({ error: 'Kein Zugriff auf dieses Projekt' });
+    const frame = await s.frame.get();
+    const p = await s.projects.get(a.projectId);
+    const set = clampToFrame(p?.settings ?? DEFAULT_SETTINGS, frame);
+    const t = role === 'teacher';
+    return {
+      formats: { foto: t || set.notesPhoto, bild: t || set.notesImages, ton: t || set.notesAudio, video: t || set.notesVideo },
+      mb: frame.mediaMb,
+      quotaMb: t ? 0 : frame.quotaMb,
+      used: await s.notes.usedBytes(a.projectId, a.userId),
+    };
+  });
+
+  /** Tonaufnahmen aus den Notizen, die die Person sehen darf (für den Tonschnitt, Wunsch Jo, 9. Dezember 2026) */
+  app.get<{ Params: { id: string } }>('/api/projects/:id/notizen/ton', async (req, reply) => {
+    const a = await project(req, reply);
+    if (!a) return;
+    const r = await mapScopes(s, a.userId, a.projectId);
+    if (!r) return reply.code(403).send({ error: 'Kein Zugriff auf dieses Projekt' });
+    const viewer = { userId: a.userId, role: r.role };
+    const out: { id: number; title: string; scope: string; scopeTitle: string; author: string; mime: string; size: number; updatedAt: number }[] = [];
+    for (const sc of r.scopes) {
+      for (const n of await s.notes.list(a.projectId, sc.scope, viewer)) {
+        if (!n.file || !(n.kind === 'audio' || n.file.mime.startsWith('audio/'))) continue;
+        out.push({ id: n.id, title: n.title || n.body.slice(0, 60) || 'Tonaufnahme', scope: sc.scope, scopeTitle: sc.title, author: n.name, mime: n.file.mime, size: n.file.size, updatedAt: n.updatedAt });
+      }
+    }
+    return { sounds: out.sort((x, y) => y.updatedAt - x.updatedAt) };
+  });
+
   const FromUrl = z.object({ scope: z.string().max(20), url: z.string().max(2000) });
   app.post<{ Params: { id: string }; Querystring: { scope?: string; name?: string; art?: string } }>('/api/projects/:id/notizen/datei', { bodyLimit: MEDIA_MAX_BYTES + 64 * 1024 }, async (req, reply) => {
     const a = await project(req, reply);
@@ -114,17 +182,10 @@ export function webImageRoutes(app: FastifyInstance, s: Services, allowed: Allow
     scope = target;
     const mime = sniffNoteFile(data);
     if (!mime) return reply.code(415).send({ error: 'Nur Bilder (PNG, JPEG, GIF, WebP, AVIF, SVG), Ton (MP3, M4A, OGG, WAV, FLAC, WebM) und Video (MP4, WebM, MOV)', code: 'type' });
-    if (mime.startsWith('image/')) {
-      if (data.length > IMAGE_MAX_BYTES) return fail(reply, 'toolarge');
-    } else {
-      // Audio und Video: erlaubt und begrenzt von Lehrkraft und Administration (notesAudio, notesVideo, notesMediaMb)
-      const p = await s.projects.get(a.projectId);
-      const set = clampToFrame(p?.settings ?? DEFAULT_SETTINGS, await s.frame.get());
-      const audio = mime.startsWith('audio/') || (req.query.art === 'audio' && (mime === 'video/webm' || mime === 'video/mp4'));
-      if (audio ? !set.notesAudio : !set.notesVideo) return reply.code(403).send({ error: audio ? 'Tonaufnahmen sind in diesem Projekt ausgeschaltet.' : 'Videos sind in diesem Projekt ausgeschaltet. Ein Link auf ein Video geht trotzdem.', code: 'off' });
-      const mb = set.notesMediaMb;
-      if (data.length > Math.min(mb * 1024 * 1024, MEDIA_MAX_BYTES)) return reply.code(413).send({ error: `Die Datei ist größer als ${mb} MB (Grenze in den Projekt-Einstellungen).`, code: 'toolarge' });
-    }
+    // Medienformate (Wunsch Jo, 9. Dezember 2026): die Lehrkraft gibt frei, die Administration begrenzt die Größe je
+    // Format und die Datenmenge je Person und Projekt. Lehrkräfte dürfen jedes Format und zählen nicht mit.
+    const check = await mediaCheck(a.userId, a.projectId, mime, req.query.art ?? (Buffer.isBuffer(req.body) ? '' : 'bild'), data.length);
+    if (check) return reply.code(check[0]).send({ error: check[1], code: check[2] });
     const file = await s.notes.files.store(a.projectId, scope, name, data);
     return { file, mime, size: data.length };
   });

@@ -78,8 +78,8 @@ export default function Rahmen() {
               </div>
             </section>
             <section className={`panel ${v.box}`}>
-              <h2>Ton und Video in den Notizen</h2>
-              <p className="muted" style={{ margin: '0 0 8px' }}>Aufnehmen und Hochladen braucht viel Speicher. Links auf Videos gehen immer.</p>
+              <h2>Medien in den Notizen</h2>
+              <p className="muted" style={{ margin: '0 0 8px' }}>Welche Formate die Lernenden nutzen, legt die Lehrkraft je Projekt fest (ohne Änderung nur Fotos). Hier: was überhaupt geht und wie groß es sein darf. Links auf Videos gehen immer.</p>
               <label className={v.check}>
                 <input type="checkbox" checked={frame.notesAudio} onChange={(e) => change({ ...frame, notesAudio: e.target.checked })} />
                 <span>Ton aufnehmen und hochladen</span>
@@ -88,9 +88,25 @@ export default function Rahmen() {
                 <input type="checkbox" checked={frame.notesVideo} onChange={(e) => change({ ...frame, notesVideo: e.target.checked })} />
                 <span>Video aufnehmen und hochladen</span>
               </label>
-              <div className="field" style={{ maxWidth: 260 }}>
-                <label>Höchstgröße je Aufnahme (MB)</label>
-                <input type="number" min={1} max={200} value={frame.notesMediaMb} onChange={(e) => change({ ...frame, notesMediaMb: Math.max(1, Math.min(200, Number(e.target.value) || 1)) })} />
+              <div className={v.mediaGrid}>
+                {(
+                  [
+                    ['foto', 'Foto (Scanner)'],
+                    ['bild', 'Bild (Datei, Netz)'],
+                    ['ton', 'Ton'],
+                    ['video', 'Video'],
+                  ] as const
+                ).map(([k, l]) => (
+                  <div key={k} className="field">
+                    <label>{l}: MB je Datei</label>
+                    <input type="number" min={1} max={200} value={frame.mediaMb?.[k] ?? 10} onChange={(e) => change({ ...frame, mediaMb: { ...frame.mediaMb, [k]: Math.max(1, Math.min(200, Number(e.target.value) || 1)) } })} />
+                  </div>
+                ))}
+              </div>
+              <div className="field" style={{ maxWidth: 320 }}>
+                <label>Datenmenge je Person und Projekt (MB, 0 = ohne Grenze)</label>
+                <input type="number" min={0} max={100000} value={frame.quotaMb ?? 200} onChange={(e) => change({ ...frame, quotaMb: Math.max(0, Math.min(100000, Math.round(Number(e.target.value) || 0))) })} />
+                <span className="muted" style={{ fontSize: 12 }}>Summe aller Fotos, Bilder, Ton- und Videodateien, die eine Schülerin oder ein Schüler in einem Projekt ablegt. Lehrkräfte zählen nicht mit.</span>
               </div>
             </section>
             <section className={`panel ${v.box}`}>

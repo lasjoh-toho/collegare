@@ -122,6 +122,12 @@ export const SettingsSchema = z.object({
   notesAudio: z.boolean(),
   notesVideo: z.boolean(),
   notesMediaMb: z.number().min(1).max(200),
+  /**
+   * Medienformate der Notizen (Wunsch Jo, 9. Dezember 2026): Die Lehrkraft legt fest, was zur Verfügung steht; ohne
+   * Einstellung nur Fotos. Foto = mit dem Dokumentenscanner aufgenommen; Bild = Bilddatei vom Gerät oder aus dem Netz.
+   */
+  notesPhoto: z.boolean(),
+  notesImages: z.boolean(),
   /** Texterkennung für aufgenommene Bilder in den Notizen (Wunsch Jo, 24. November 2026), braucht eine KI-Modellkarte */
   notesOcr: z.boolean(),
   logbookRequired: z.boolean(),
@@ -187,9 +193,11 @@ export const DEFAULT_SETTINGS: ProjectSettings = {
   pasteThreshold: 200,
   pasteOutside: 'allow',
   pasteLogAll: true,
-  notesAudio: true,
-  notesVideo: true,
+  notesAudio: false,
+  notesVideo: false,
   notesMediaMb: 25,
+  notesPhoto: true,
+  notesImages: false,
   notesOcr: true,
   logbookRequired: true,
   aiFeedback: false,
@@ -246,6 +254,12 @@ export const FrameSchema = z.object({
   notesAudio: z.boolean(),
   notesVideo: z.boolean(),
   notesMediaMb: z.number().min(1).max(200),
+  /**
+   * Größte Datei je Medienformat in MB (Wunsch Jo, 9. Dezember 2026) und Datenmenge je Person und Projekt
+   * (Summe ihrer Notiz-Dateien, 0 = ohne Grenze). Lehrkräfte zählen nicht mit.
+   */
+  mediaMb: z.object({ foto: z.number().min(1).max(200), bild: z.number().min(1).max(200), ton: z.number().min(1).max(200), video: z.number().min(1).max(200) }),
+  quotaMb: z.number().int().min(0).max(100_000),
   /** Texterkennung (Bild aufnehmen in den Notizen) überhaupt erlauben */
   ocr: z.boolean(),
 });
@@ -262,6 +276,8 @@ export const DEFAULT_FRAME: Frame = {
   notesAudio: true,
   notesVideo: true,
   notesMediaMb: 100,
+  mediaMb: { foto: 10, bild: 10, ton: 50, video: 100 },
+  quotaMb: 200,
   ocr: true,
 };
 
@@ -279,6 +295,8 @@ export function parseSettings(json: string | null | undefined): ProjectSettings 
   if (!('infos' in raw) && (raw.mapHelp === false || (typeof raw.mapHelpText === 'string' && raw.mapHelpText.trim()))) {
     raw.infos = { mindmap: { text: typeof raw.mapHelpText === 'string' ? raw.mapHelpText.slice(0, 2000) : '', start: raw.mapHelp !== false } };
   }
+  // bis 0.7.52 gab es keine Wahl der Medienformate: Bilder waren immer erlaubt, also in alten Projekten weiter an
+  if (Object.keys(raw).length && 'notesAudio' in raw && !('notesImages' in raw)) raw.notesImages = true;
   const out: Record<string, unknown> = { ...DEFAULT_SETTINGS };
   for (const [k, def] of Object.entries(DEFAULT_SETTINGS)) {
     if (!(k in raw)) continue;
@@ -301,7 +319,7 @@ export function clampToFrame(s: ProjectSettings, f: Frame): ProjectSettings {
     aiFeedback: s.aiFeedback && f.ai,
     notesAudio: s.notesAudio && f.notesAudio,
     notesVideo: s.notesVideo && f.notesVideo,
-    notesMediaMb: Math.min(s.notesMediaMb, f.notesMediaMb),
+    notesMediaMb: Math.min(s.notesMediaMb, Math.max(f.mediaMb.ton, f.mediaMb.video)),
     notesOcr: s.notesOcr && f.ocr,
   };
 }
@@ -319,7 +337,13 @@ export class FrameStore {
   async get(): Promise<Frame> {
     const row = await this.db.selectFrom('kv').select('v').where('k', '=', FRAME_KEY).executeTakeFirst();
     if (!row) return DEFAULT_FRAME;
-    const parsed = FrameSchema.partial().safeParse(JSON.parse(row.v));
+    const raw = JSON.parse(row.v) as Record<string, unknown>;
+    // bis 0.7.52 eine Grenze für Ton und Video zusammen (notesMediaMb)
+    if (raw && typeof raw === 'object' && !raw.mediaMb && typeof raw.notesMediaMb === 'number') {
+      const mb = Math.max(1, Math.min(200, raw.notesMediaMb));
+      raw.mediaMb = { ...DEFAULT_FRAME.mediaMb, ton: mb, video: mb };
+    }
+    const parsed = FrameSchema.partial().safeParse(raw);
     return parsed.success ? { ...DEFAULT_FRAME, ...parsed.data } : DEFAULT_FRAME;
   }
 

@@ -13,6 +13,7 @@
  * Filter „Quellenangabe fehlt“ statt eines Hinweises unter jeder Notiz; Ton und Video nur, wenn erlaubt.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Socket } from 'socket.io-client';
 import { get, href, projectSocket } from '@/lib/api';
 import { isChatDrag, setChatDrag } from '@/lib/chatDrag';
@@ -28,6 +29,8 @@ import { NoteSplit, type SplitNoteInput } from './NoteSplit';
 import { Linked } from './Linked';
 import { PasteNotes } from './PasteNotes';
 import { ScanDialog } from './ScanDialog';
+import { AudioEditor, type NoteSound } from './AudioEditor';
+import { noteSounds } from '@/lib/noteSounds';
 import { logRecognised, ocrState, recognizeText, SCRIPT_LABEL, type OcrState, type Script } from '@/lib/ocr';
 import type { Me, ProjectView } from '@/lib/types';
 
@@ -115,7 +118,7 @@ const KINDS: { kind: Kind; label: string; plural: string; hint: string }[] = [
   { kind: 'image', label: 'Bild', plural: 'Bilder', hint: 'Bild mit Urheber, Lizenz und Ursprungsseite. Bilder aus anderen Tabs einfach hierher ziehen oder einfügen.' },
   { kind: 'video', label: 'Video', plural: 'Videos', hint: 'Video aufnehmen, hochladen oder verlinken' },
   { kind: 'audio', label: 'Audio', plural: 'Audio', hint: 'Ton aufnehmen oder hochladen, z. B. ein Interview' },
-  { kind: 'hand', label: 'Handschrift', plural: 'Handschrift', hint: 'Foto einer handschriftlichen Notiz mit dem Text dazu' },
+  { kind: 'hand', label: 'Scan', plural: 'Scans', hint: 'Foto aus dem Dokumentenscanner (Handschrift oder gedruckter Text) mit dem Text dazu' },
 ];
 /** Arten mit Datei und was der Dateiwähler annimmt */
 const FILE_KINDS: Partial<Record<Kind, { accept: string; capture?: 'environment' | 'user'; what: string }>> = {
@@ -214,7 +217,7 @@ function VisSelect({ value, onChange, allowed, small = false }: { value: Visibil
 }
 
 /** Aufnahme mit Mikrofon oder Kamera (MediaRecorder); das Ergebnis geht wie eine gewählte Datei hoch */
-function Recorder({ video, onDone, onError }: { video: boolean; onDone: (f: File) => void; onError: (m: string) => void }) {
+function Recorder({ video, onDone, onError, autoStart = false }: { video: boolean; onDone: (f: File) => void; onError: (m: string) => void; autoStart?: boolean }) {
   const [rec, setRec] = useState<{ r: MediaRecorder; stream: MediaStream; t0: number } | null>(null);
   const [secs, setSecs] = useState(0);
   const live = useRef<HTMLVideoElement>(null);
@@ -247,6 +250,10 @@ function Recorder({ video, onDone, onError }: { video: boolean; onDone: (f: File
       onError(video ? 'Kein Zugriff auf Kamera und Mikrofon.' : 'Kein Zugriff auf das Mikrofon.');
     }
   }
+  useEffect(() => {
+    if (autoStart) void start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <span className={c.recorder} data-recording={rec ? '' : undefined}>
       {rec && video && <video ref={live} autoPlay muted playsInline />}
@@ -270,12 +277,28 @@ function Media({ src, mime, kind, title, className }: { src: string; mime?: stri
   return <img className={className} src={src} alt={title ?? ''} loading="lazy" draggable={false} />;
 }
 
-/** Was Ton und Video in diesem Projekt dürfen (Einstellungen notesAudio, notesVideo, notesMediaMb) */
-interface MediaRules {
+/**
+ * Medienformate der Notizen (Wunsch Jo, 9. Dezember 2026): Die Lehrkraft gibt frei (ohne Einstellung nur Fotos aus dem
+ * Dokumentenscanner), die Administration begrenzt die Größe je Format und den Speicher je Person und Projekt.
+ * Kommt vom Server (GET …/notizen/speicher); Lehrkräfte dürfen alles.
+ */
+export interface MediaRules {
+  photo: boolean;
+  images: boolean;
   audio: boolean;
   video: boolean;
-  mb: number;
+  mb: { foto: number; bild: number; ton: number; video: number };
+  /** Datenmenge je Person und Projekt in MB (0 = ohne Grenze) und schon belegt (Byte) */
+  quotaMb: number;
+  used: number;
 }
+
+export async function mediaRules(projectId: number): Promise<MediaRules> {
+  const r = await get<{ formats: { foto: boolean; bild: boolean; ton: boolean; video: boolean }; mb: MediaRules['mb']; quotaMb: number; used: number }>(`/api/projects/${projectId}/notizen/speicher`);
+  return { photo: r.formats.foto, images: r.formats.bild, audio: r.formats.ton, video: r.formats.video, mb: r.mb, quotaMb: r.quotaMb, used: r.used };
+}
+
+const fmtMb = (b: number) => (b < 1024 * 1024 ? `${Math.max(0.1, b / 1024 / 1024).toFixed(1)}` : `${Math.round(b / 1024 / 1024)}`).replace('.', ',');
 
 const VIDEO_URL = /(youtube\.com\/|youtu\.be\/|vimeo\.com\/|\.(mp4|webm|mov|m4v)(\?|#|$))/i;
 const AUDIO_URL = /\.(mp3|m4a|ogg|oga|wav|flac|opus)(\?|#|$)/i;
@@ -311,6 +334,8 @@ function Editor({
   media,
   ocr,
   recognize,
+  sounds,
+  start,
 }: {
   draft: Draft;
   setDraft: (d: Draft) => void;
@@ -320,8 +345,8 @@ function Editor({
   adding?: boolean;
   visAllowed?: Visibility[];
   showVis?: boolean;
-  /** Datei vom Gerät (oder Aufnahme) hochladen; setzt file, preview und mime im Entwurf */
-  pickImage: (f: File, d: Draft) => void;
+  /** Datei vom Gerät (oder Aufnahme) hochladen; setzt file, preview und mime im Entwurf. art „foto“: aus dem Scanner */
+  pickImage: (f: File, d: Draft, art?: 'foto') => void;
   /** Adresse im Feld Material: Bild holen, Seite lesen */
   fromUrl: (url: string, d: Draft) => void;
   guard: PasteGuard;
@@ -330,13 +355,19 @@ function Editor({
   ocr: OcrState | null;
   /** Text im Bild des Entwurfs erkennen */
   recognize: (src: string) => Promise<{ text: string; script: Script }>;
+  /** Tonaufnahmen der Notizen für den Tonschnitt */
+  sounds?: () => Promise<NoteSound[]>;
+  /** gleich beginnen: Foto im Scanner, Ton- oder Videoaufnahme (Schnellknöpfe unter den Notizen) */
+  start?: 'scan' | 'audio' | 'video';
 }) {
   const fk = FILE_KINDS[draft.kind];
   const hasFile = !!(draft.file || draft.preview);
   const [err, setErr] = useState('');
   const [sel, setSel] = useState('');
-  const [scan, setScan] = useState(false);
+  const [scan, setScan] = useState(start === 'scan');
   const [reading, setReading] = useState(false);
+  /** Tonschnitt der Aufnahme dieser Notiz (Wunsch Jo, 9. Dezember 2026) */
+  const [cutting, setCutting] = useState(false);
   const root = useRef<HTMLFormElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
   const ok = NEEDS_FILE.includes(draft.kind)
@@ -380,9 +411,11 @@ function Editor({
     setErr('');
     const k = kindForFile(f, draft.kind);
     if (!k) return setErr('Als Material gehen Bilder, Ton und Video. Andere Dateien gehören ins Material der Lehrkraft oder in die Ausarbeitung.');
+    if ((k === 'image' || k === 'hand') && !media.images) return setErr('Bilder vom Gerät sind in diesem Projekt ausgeschaltet. Fotos gehen mit „Foto aufnehmen“.');
     if (k === 'audio' && !media.audio) return setErr('Ton ist in diesem Projekt ausgeschaltet.');
     if (k === 'video' && !media.video) return setErr('Videos lassen sich hier nicht hochladen. Ein Link auf ein Video geht.');
-    if ((k === 'audio' || k === 'video') && f.size > media.mb * 1024 * 1024) return setErr(`Die Datei ist größer als ${media.mb} MB.`);
+    const mb = k === 'audio' ? media.mb.ton : k === 'video' ? media.mb.video : media.mb.bild;
+    if (f.size > mb * 1024 * 1024) return setErr(`Die Datei ist größer als ${mb} MB.`);
     pickImage(f, { ...draft, kind: k });
   }
 
@@ -440,7 +473,7 @@ function Editor({
 
   const kindSelect = (
     <select className={c.visSmall} value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as Kind })} aria-label="Art der Notiz" title="Art der Notiz">
-      {KINDS.filter((x) => x.kind !== 'audio' || media.audio || draft.kind === 'audio').map((x) => (
+      {KINDS.filter((x) => x.kind === draft.kind || (x.kind === 'audio' ? media.audio : x.kind === 'image' ? media.images : x.kind === 'hand' ? media.photo || media.images : true)).map((x) => (
         <option key={x.kind} value={x.kind} title={x.hint}>
           {x.label}
         </option>
@@ -507,30 +540,73 @@ function Editor({
           onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== draft.url && draft.kind !== 'image' && material(e.target.value)}
           aria-label="Material"
         />
-        <label className="btn" title="Bild, Ton oder Video vom Gerät">
-          <Icon name="upload" size={15} /> Datei
-          <input type="file" accept={['image/*', media.audio ? 'audio/*,.m4a,.mp3,.ogg,.wav' : '', media.video ? 'video/*' : ''].filter(Boolean).join(',')} hidden onChange={(e) => e.target.files?.[0] && file(e.target.files[0])} />
-        </label>
-        <button type="button" className="btn" title="Blatt, Buchseite oder Tafelbild mit der Kamera aufnehmen: Ecken werden erkannt und entzerrt" onClick={() => setScan(true)}>
-          <Icon name="camera" size={15} /> Bild aufnehmen
-        </button>
-        {media.audio && <Recorder video={false} onDone={(f) => pickImage(f, { ...draft, kind: 'audio' })} onError={setErr} />}
-        {media.video && <Recorder video onDone={(f) => pickImage(f, { ...draft, kind: 'video' })} onError={setErr} />}
+        {(media.images || media.audio || media.video) && (
+          <label className="btn" title={[media.images && 'Bild', media.audio && 'Ton', media.video && 'Video'].filter(Boolean).join(', ') + ' vom Gerät'}>
+            <Icon name="upload" size={15} /> Datei
+            <input type="file" accept={[media.images ? 'image/*' : '', media.audio ? 'audio/*,.m4a,.mp3,.ogg,.wav' : '', media.video ? 'video/*' : ''].filter(Boolean).join(',')} hidden onChange={(e) => e.target.files?.[0] && file(e.target.files[0])} />
+          </label>
+        )}
+        {media.photo && (
+          <button type="button" className="btn" title="Blatt, Buchseite, Tafelbild oder Gegenstand mit dem Dokumentenscanner fotografieren: Ecken werden erkannt und entzerrt, die Farben bleiben" onClick={() => setScan(true)}>
+            <Icon name="camera" size={15} /> Foto aufnehmen
+          </button>
+        )}
+        {media.audio && <Recorder video={false} autoStart={start === 'audio'} onDone={(f) => pickImage(f, { ...draft, kind: 'audio' })} onError={setErr} />}
+        {media.video && <Recorder video autoStart={start === 'video'} onDone={(f) => pickImage(f, { ...draft, kind: 'video' })} onError={setErr} />}
       </div>
       {scan && (
         <ScanDialog
           onClose={() => setScan(false)}
           onImage={(f) => {
             setErr('');
-            // aufgenommenes Blatt: Notiz mit Bild und Text dazu (Art „Handschrift“), außer es ist schon eine Bildquelle
-            pickImage(f, { ...draft, kind: draft.kind === 'image' ? 'image' : 'hand' });
+            // aufgenommenes Blatt: Notiz mit Foto und Text dazu (Art „Scan“), außer es ist schon eine Bildquelle
+            pickImage(f, { ...draft, kind: draft.kind === 'image' ? 'image' : 'hand' }, 'foto');
           }}
         />
       )}
+      {cutting &&
+        // außerhalb des Formulars (Portal): die Knöpfe des Editors würden sonst die Notiz abschicken
+        createPortal(
+          <div className="modal-bg" data-recording="" role="dialog" aria-modal="true" aria-label="Tonschnitt">
+            <div className={`modal ${c.cutModal}`}>
+              <div className={c.row}>
+                <strong>Tonschnitt</strong>
+                <span className="muted">schneiden, kürzen, weitere Aufnahmen aus den Notizen dazulegen; gespeichert wird die Mischung</span>
+                <span className="grow" />
+                <button type="button" className="btn icon" onClick={() => setCutting(false)} aria-label="Schließen">
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
+              <AudioEditor
+                compact
+                src={draft.preview}
+                saveLabel="Übernehmen"
+                maxBytes={media.mb.ton * 1024 * 1024}
+                noteSounds={sounds}
+                onCancel={() => setCutting(false)}
+                onSave={(wav) => {
+                  setCutting(false);
+                  pickImage(new File([wav], `${(draft.title || 'ton').slice(0, 40)}.wav`, { type: 'audio/wav' }), { ...draft, kind: 'audio' });
+                }}
+              />
+            </div>
+          </div>,
+          document.body,
+        )}
       {err && <span className="error">{err}</span>}
+      {media.quotaMb > 0 && (media.used > media.quotaMb * 1024 * 1024 * 0.5 || NEEDS_FILE.includes(draft.kind)) && (
+        <span className={`muted ${c.quota}`}>
+          Dein Speicher in diesem Projekt: {fmtMb(media.used)} von {media.quotaMb} MB belegt
+        </span>
+      )}
       {(hasFile || (fk && NEEDS_FILE.includes(draft.kind))) && !pair && (
         <div className={c.imageEdit}>
-          {draft.preview ? <Media src={draft.preview} mime={draft.mime} kind={draft.kind} /> : <span className="muted">{draft.kind === 'hand' ? 'Fotografiere deine handschriftliche Notiz.' : `Noch kein${draft.kind === 'audio' ? 'e Aufnahme' : ' Bild'}: oben wählen oder aufnehmen.`}</span>}
+          {draft.preview && draft.kind === 'audio' && (
+            <button type="button" className="btn" onClick={() => setCutting(true)} title="Aufnahme schneiden, kürzen, lauter machen oder mit anderen Tonaufnahmen aus den Notizen mischen">
+              <Icon name="scissors" size={15} /> Tonschnitt
+            </button>
+          )}
+          {draft.preview ? <Media src={draft.preview} mime={draft.mime} kind={draft.kind} /> : <span className="muted">{draft.kind === 'hand' ? 'Fotografiere das Blatt oder die Seite mit „Foto aufnehmen“.' : `Noch kein${draft.kind === 'audio' ? 'e Aufnahme' : ' Bild'}: oben wählen oder aufnehmen.`}</span>}
         </div>
       )}
       <div className={c.row}>
@@ -557,12 +633,12 @@ function Editor({
               Erkannten Text wiederherstellen
             </button>
           )}
-          {draft.scan && (
-            <label className="muted" title="Die KI schätzt die Schrift. Stimmt es nicht, hier umstellen.">
-              Vermerk: Scan –{' '}
-              <select value={draft.scan} onChange={(e) => setDraft({ ...draft, scan: e.target.value as Script })} aria-label="Schrift des erkannten Texts">
+          {(draft.scan || draft.kind === 'hand') && (
+            <label className="muted" title="Die Notiz speichert, ob auf dem Foto Handschrift oder gedruckter Text steht. Die Texterkennung schätzt es; stimmt es nicht, hier umstellen.">
+              Grundlage:{' '}
+              <select value={draft.scan ?? 'hand'} onChange={(e) => setDraft({ ...draft, scan: e.target.value as Script })} aria-label="Grundlage des Texts: Handschrift oder gedruckter Text">
                 <option value="hand">Handschrift</option>
-                <option value="print">Druckschrift</option>
+                <option value="print">Gedruckter Text</option>
               </select>
             </label>
           )}
@@ -668,6 +744,7 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
   const [level, setLevel] = useState<Visibility>('group');
   const [draft, setDraft] = useState<Draft>(empty());
   const [adding, setAdding] = useState(false);
+  const [startWith, setStartWith] = useState<'scan' | 'audio' | 'video' | undefined>();
   const [edit, setEdit] = useState<{ id: number; d: Draft } | null>(null);
   const [reporting, setReporting] = useState<{ id: number; reason: string } | null>(null);
   const [kind, setKind] = useState<Kind | 'all'>('all');
@@ -702,7 +779,18 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
   const toBottom = useRef(false);
 
   const st = project.settings;
-  const media = { audio: st.notesAudio !== false, video: st.notesVideo !== false, mb: st.notesMediaMb ?? 25 };
+  const [media, setMedia] = useState<MediaRules>({
+    photo: st.notesPhoto !== false,
+    images: !!st.notesImages || project.role === 'teacher',
+    audio: !!st.notesAudio,
+    video: !!st.notesVideo,
+    mb: { foto: 10, bild: 10, ton: 50, video: 100 },
+    quotaMb: 0,
+    used: 0,
+  });
+  const loadMedia = () => void mediaRules(id).then(setMedia, () => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(loadMedia, [id, st.notesPhoto, st.notesImages, st.notesAudio, st.notesVideo]);
   const [ocr, setOcr] = useState<OcrState | null>(null);
   useEffect(() => void ocrState(id).then(setOcr, () => setOcr({ available: false, reason: 'Texterkennung gerade nicht erreichbar.' })), [id]);
   const recognize = (src: string) => recognizeText(id, src);
@@ -836,18 +924,20 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
       if (pageLink) setPageImport(pageLink);
       return;
     }
+    if (!media.images) return show('Bilder aus anderen Seiten oder vom Gerät sind in diesem Projekt ausgeschaltet. Fotos gehen mit „Foto aufnehmen“.');
     const r = await takeImages(id, scope, images, addImageNote, (d, all) => all > 1 && d < all && show(`Bild ${d + 1} von ${all} …`));
     if (r.page) return setPageImport(r.page);
     if (!r.added) return show(r.error ?? 'Kein Bild übernommen');
     show(`${r.added === 1 ? 'Bild' : r.added + ' Bilder'} übernommen${r.error ? ` (${r.error})` : ''}. Prüf Urheber, Lizenz und Ursprungsseite.`);
   }
 
-  async function pickImage(f: File, d: Draft, put: (d: Draft) => void) {
+  async function pickImage(f: File, d: Draft, put: (d: Draft) => void, art?: 'foto') {
     if (!scope) return;
     try {
       if (d.kind === 'audio' || d.kind === 'video') show('Wird hochgeladen …');
-      const up = await uploadImage(id, scope, { file: f, art: d.kind === 'audio' ? 'audio' : undefined });
-      put({ ...d, ocr: undefined, ocrNew: false, scan: null, file: up.file, mime: up.mime, preview: URL.createObjectURL(f), title: d.title || (d.kind === 'image' ? f.name.replace(/\.[a-z0-9]+$/i, '') : '') });
+      const up = await uploadImage(id, scope, { file: f, art: d.kind === 'audio' ? 'audio' : art });
+      // Scan: die Notiz speichert, ob Handschrift oder gedruckter Text die Grundlage ist (Wunsch Jo, 9. Dezember 2026)
+      put({ ...d, ocr: undefined, ocrNew: false, scan: d.kind === 'hand' ? 'hand' : null, file: up.file, mime: up.mime, preview: URL.createObjectURL(f), title: d.title || (d.kind === 'image' ? f.name.replace(/\.[a-z0-9]+$/i, '') : '') });
     } catch (e) {
       show(e instanceof Error ? e.message : 'Hochladen fehlgeschlagen');
     }
@@ -876,7 +966,7 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
       // Vorschaubild der Seite (og:image bzw. erstes Bild) als Datei der Notiz: bleibt, auch wenn die Seite sich ändert
       const thumb = pg.images[0]?.url;
       if (thumb && !d.file && (next.kind === 'link' || next.kind === 'source')) {
-        const up = await uploadImage(id, scope, { url: thumb }).catch(() => null);
+        const up = await uploadImage(id, scope, { url: thumb, art: 'vorschau' }).catch(() => null);
         if (up) put({ ...next, file: up.file, mime: up.mime, preview: proxied(thumb) });
       }
     } catch {
@@ -884,9 +974,11 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
     }
   }
 
-  function openAdd() {
+  function openAdd(how?: 'scan' | 'audio' | 'video') {
     // neue Notiz bekommt die Stufe, die gerade im Filter steht
-    setDraft(empty('note', teacher ? (shared ? 'all' : 'group') : level));
+    const kind: Kind = how === 'scan' ? 'hand' : (how ?? 'note');
+    setDraft(empty(kind, teacher ? (shared ? 'all' : 'group') : level));
+    setStartWith(how);
     setEdit(null);
     setAdding(true);
   }
@@ -898,6 +990,7 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
     sock.current.emit('notes:add', { projectId: id, scope, note: payload(draft) }, (r: Res) => {
       setBusy(false);
       if (r.ok) {
+        if (draft.file) loadMedia();
         if (r.id) addGuard.flush(`note:${r.id}`);
         if (r.id && draft.ocrNew && draft.ocr) void logRecognised(id, r.id, draft.ocr, draft.scan ?? 'hand');
         setDraft(empty('note', draft.visibility));
@@ -979,7 +1072,8 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
         onCancel={() => setEdit(null)}
         busy={busy}
         visAllowed={allowedFor(n)}
-        pickImage={(f, d) => void pickImage(f, d, putEdit(n))}
+        pickImage={(f, d, art) => void pickImage(f, d, putEdit(n), art)}
+        sounds={() => noteSounds(id)}
         fromUrl={(u, d) => void fromUrl(u, d, putEdit(n))}
         guard={editGuard}
         media={media}
@@ -997,7 +1091,9 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
       busy={busy}
       adding
       showVis={!shared}
-      pickImage={(f, d) => void pickImage(f, d, setDraft)}
+      pickImage={(f, d, art) => void pickImage(f, d, setDraft, art)}
+      sounds={() => noteSounds(id)}
+      start={startWith}
       fromUrl={(u, d) => void fromUrl(u, d, setDraft)}
       guard={addGuard}
       media={media}
@@ -1260,8 +1356,8 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
                     </p>
                   )}
                   {n.rows && n.rows.length > 0 && <Table rows={n.rows} />}
-                  {n.scan && n.body && (
-                    <p className={c.scanMark} title="Der Text wurde mit der Texterkennung aus dem Bild gelesen und danach überarbeitet.">
+                  {n.scan && (n.body || n.kind === 'hand') && (
+                    <p className={c.scanMark} title={n.body ? 'Foto aus dem Dokumentenscanner; der Text dazu wurde abgetippt oder mit der Texterkennung gelesen und überarbeitet.' : 'Foto aus dem Dokumentenscanner'}>
                       <Icon name="scan" size={13} /> Scan – {SCRIPT_LABEL[n.scan]}
                     </p>
                   )}
@@ -1275,9 +1371,32 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
                 </article>
               );
             })}
-            {join && scope && (adding ? <div className={`${c.note} ${c.editing}`}>{addEditor}</div> : <button className={c.addBig} onClick={openAdd}>
-                <span aria-hidden>+</span> Neue Notiz
-              </button>)}
+            {join && scope &&
+              (adding ? (
+                <div className={`${c.note} ${c.editing}`}>{addEditor}</div>
+              ) : (
+                // Schnellknöpfe (Wunsch Jo, 9. Dezember 2026): am Handy mit einem Tipp ein Foto, eine Ton- oder Videonotiz
+                <div className={c.addRow}>
+                  <button className={c.addBig} onClick={() => openAdd()}>
+                    <span aria-hidden>+</span> Neue Notiz
+                  </button>
+                  {media.photo && (
+                    <button className={`${c.addBig} ${c.addQuick}`} onClick={() => openAdd('scan')} title="Foto mit dem Dokumentenscanner aufnehmen">
+                      <Icon name="camera" size={20} /> Foto
+                    </button>
+                  )}
+                  {media.audio && (
+                    <button className={`${c.addBig} ${c.addQuick}`} onClick={() => openAdd('audio')} title="Ton aufnehmen">
+                      <Icon name="mic" size={20} /> Ton
+                    </button>
+                  )}
+                  {media.video && (
+                    <button className={`${c.addBig} ${c.addQuick}`} onClick={() => openAdd('video')} title="Video aufnehmen">
+                      <Icon name="video" size={20} /> Video
+                    </button>
+                  )}
+                </div>
+              ))}
           </div>
         </div>
         {lineView && !panel && !shared && scope && (

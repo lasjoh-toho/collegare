@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioEditor } from '@/components/AudioEditor';
+import { noteSounds } from '@/lib/noteSounds';
 import { Icon } from '@/components/Icon';
 import { ImageMenu, fetchWebImage } from '@/components/ImageMenu';
 import { ProjectShell } from '@/components/ProjectShell';
@@ -469,6 +470,7 @@ export default function UebungPage() {
               src={audio.src}
               saveLabel="Übernehmen"
               maxBytes={2_500_000}
+              noteSounds={Number.isInteger(id) ? () => noteSounds(id) : undefined}
               onCancel={() => setAudio(null)}
               onSave={async (wav) => {
                 audio.done(await blobToDataUrl(wav));

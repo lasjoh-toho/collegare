@@ -90,7 +90,7 @@ export async function prepareForOcr(src: string): Promise<Blob> {
 
 /** hand = Handschrift, print = Druckschrift (schätzt die KI; die Notiz vermerkt „Scan – …“) */
 export type Script = 'hand' | 'print';
-export const SCRIPT_LABEL: Record<Script, string> = { hand: 'Handschrift', print: 'Druckschrift' };
+export const SCRIPT_LABEL: Record<Script, string> = { hand: 'Handschrift', print: 'gedruckter Text' };
 
 export async function recognizeText(projectId: number, src: string): Promise<{ text: string; script: Script }> {
   const blob = await prepareForOcr(src);
