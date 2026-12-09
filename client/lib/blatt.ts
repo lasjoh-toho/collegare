@@ -10,6 +10,7 @@
  * später andere Ausgaben (Ausarbeitung als Broschüre, Autogra.fi) denselben Satz nutzen.
  */
 import { renderMarkdown } from './markdown';
+import { linkifyHtml } from './linkify';
 import temml from 'temml';
 import { effectCached, hasFx, imageFilter } from './blattImage';
 
@@ -1434,7 +1435,7 @@ function render(b: Block, ctx: Ctx, part: Part = {}): HTMLElement {
     }
     case 'quote':
       box.appendChild(field('div', 'bl-quote-text', 'md', html || '<p class="bl-ph">Zitat …</p>', part.range));
-      if (part.last !== false) box.appendChild(field('div', 'bl-quote-src', 'source', esc(b.source) || (ctx.editing ? '<span class="bl-ph">Quelle</span>' : '')));
+      if (part.last !== false) box.appendChild(field('div', 'bl-quote-src', 'source', (ctx.editing ? esc(b.source) : linkifyHtml(esc(b.source))) || (ctx.editing ? '<span class="bl-ph">Quelle</span>' : '')));
       break;
     case 'image': {
       const fig = el('figure', 'bl-fig bl-align-' + (b.align ?? 'center'));
@@ -1739,7 +1740,7 @@ function prepare(b: Block, ctx: Ctx): Part {
       let mark = '';
       if (b.source?.trim()) {
         const n = ++t.fn;
-        t.notes.set(n, esc(b.source));
+        t.notes.set(n, linkifyHtml(esc(b.source)));
         mark = `<sup class="bl-fn" data-fn="${n}">${n}</sup>`;
       }
       return { title, mark, paras: paragraphs(b.md, t) };

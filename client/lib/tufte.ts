@@ -16,6 +16,7 @@
  *
  * Alles wird maskiert; Adressen nur https/http, Bilder zusätzlich data:image. Kein HTML aus dem Text.
  */
+import { linkifyHtml } from './linkify';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -225,7 +226,7 @@ export function renderTufte(src: string): string {
         else q.push(l);
         i++;
       }
-      out.push(`<blockquote><p>${inline(q.join(' '), ctx)}</p>${who ? `<footer>${inline(who, ctx)}</footer>` : ''}</blockquote>`);
+      out.push(`<blockquote><p>${inline(q.join(' '), ctx)}</p>${who ? `<footer>${linkifyHtml(inline(who, ctx))}</footer>` : ''}</blockquote>`);
       continue;
     }
     if (/^([-*]|\d+[.)]) /.test(t)) {

@@ -16,6 +16,7 @@ import { CITE_RULE, PASTE_ANSWERS } from '@/lib/pasteRules';
 import { trace, TRACE_COLORS } from '@/lib/trace';
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
+import { Linked } from '@/components/Linked';
 import s from './einfuegen.module.css';
 
 type Answer = (typeof PASTE_ANSWERS)[number]['key'];
@@ -158,7 +159,7 @@ export default function PastesPage() {
                     </div>
                     <div className={s.answer}>
                       Herkunft: <strong>{label(p.answer)}</strong>
-                      {p.note ? ` – ${p.note}` : ''}
+                      {p.note ? <> – <Linked text={p.note} /></> : ''}
                     </div>
                     {!p.answer && p.userId === me.id && <AnswerForm projectId={id} paste={p} onDone={load} />}
                   </li>
@@ -244,7 +245,7 @@ function TraceView({ projectId, target }: { projectId: number; target: string })
             <span className={s.swatch} style={{ background: color(i) }} aria-hidden />
             <span>
               <strong>Vorlage {i + 1}</strong> · {p.name} · {fmt(p.at)} · {ORIGIN[p.origin] ?? ORIGIN.paste} · Herkunft: {label(p.answer)}
-              {p.note ? ` – ${p.note}` : ''}
+              {p.note ? <> – <Linked text={p.note} /></> : ''}
               <br />
               <span className="muted">
                 {t.stats[i].runs ? `${pct(t.stats[i].share)} des Texts, ${pct(t.stats[i].kept)} der Vorlage noch enthalten${t.stats[i].reordered ? ', Reihenfolge umgestellt' : ''}` : 'im heutigen Text nicht mehr wiederzufinden'}

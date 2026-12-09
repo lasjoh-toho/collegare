@@ -3,6 +3,8 @@
  * Zeilen „Quelle: …“ (Karten-Editor, Konzept 8d.3).
  * Erst wird alles maskiert, dann werden nur diese Auszeichnungen erzeugt; HTML aus dem Text kommt nie durch.
  */
+import { linkifyHtml } from './linkify';
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 function inline(s: string): string {
@@ -37,7 +39,7 @@ export function renderMarkdown(text: string): string {
     }
     close();
     if (h) out.push(`<h${h[1].length + 2}>${inline(h[2])}</h${h[1].length + 2}>`);
-    else if (/^Quelle:\s/.test(line)) out.push(`<p class="md-source">${inline(line)}</p>`);
+    else if (/^Quelle:\s/.test(line)) out.push(`<p class="md-source">${linkifyHtml(inline(line))}</p>`);
     else if (line) out.push(`<p>${inline(line)}</p>`);
   }
   close();
@@ -71,6 +73,8 @@ export function htmlToMarkdown(root: Node): string {
     if (tag === 'CODE') return inner ? '`' + inner.replace(/`/g, "'") + '`' : '';
     if (tag === 'A') {
       const url = n.getAttribute('href') ?? '';
+      // bloße Adresse (z. B. in „Quelle: …“) bleibt bloße Adresse; renderMarkdown macht sie dort wieder zum Link
+      if (inner.trim() === url) return url;
       return /^https?:\/\//.test(url) && inner.trim() ? `[${inner.replace(/[[\]]/g, '')}](${url.replace(/[\s)]/g, encodeURIComponent)})` : inner;
     }
     return inner;

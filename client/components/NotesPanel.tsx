@@ -25,6 +25,7 @@ import { usePasteGuard, type PasteGuard } from '@/lib/usePasteGuard';
 import { Icon } from './Icon';
 import { ImageImport } from './ImageImport';
 import { NoteSplit, type SplitNoteInput } from './NoteSplit';
+import { Linked } from './Linked';
 import { PasteNotes } from './PasteNotes';
 import { ScanDialog } from './ScanDialog';
 import { logRecognised, ocrState, recognizeText, SCRIPT_LABEL, type OcrState, type Script } from '@/lib/ocr';
@@ -1265,7 +1266,7 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
                     </p>
                   )}
                   {n.body && <p className={c.body}>{n.body}</p>}
-                  {n.source && <p className={c.place}>{n.kind === 'data' ? 'Quelle' : 'Fundstelle'}: {n.source}</p>}
+                  {n.source && <p className={c.place}>{n.kind === 'data' ? 'Quelle' : 'Fundstelle'}: <Linked text={n.source} /></p>}
                   {n.url && n.kind !== 'image' && (
                     <a className={c.url} href={n.url} target="_blank" rel="noopener noreferrer">
                       {n.url.replace(/^https?:\/\//, '')}
