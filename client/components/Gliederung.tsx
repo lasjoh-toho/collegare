@@ -12,6 +12,7 @@
  *
  * Gesendet wird die ganze Gliederung als Map-Op `lines`; der Server leitet daraus `pick` und `outline` ab.
  */
+import { createPortal } from 'react-dom';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { get } from '@/lib/api';
 import { isChatDrag, readChatDrop } from '@/lib/chatDrag';
@@ -1148,13 +1149,13 @@ function Parallel(ctx: LineCtx) {
       })}
       {editable && (
         <div className={g.row}>
-          <div className={`${g.left} ${g.mirror}`}>
+          <div className={`${g.left} ${g.mirror}`} data-side="left">
             <ol className={`${g.track} ${g.endTrack}`} style={{ ['--metro' as string]: LINE_COLOR.praes }}>
               <EndPlus ctx={ctx} kind="praes" dz={dzA} />
             </ol>
           </div>
           <div className={g.bridge} aria-hidden />
-          <div className={g.right}>
+          <div className={g.right} data-side="right">
             <ol className={`${g.track} ${g.endTrack}`} style={{ ['--metro' as string]: LINE_COLOR.ausarb }}>
               <EndPlus ctx={ctx} kind="ausarb" dz={dzB} />
             </ol>
@@ -1169,7 +1170,7 @@ function Parallel(ctx: LineCtx) {
  * Seite „Gliederung“ (Jo, 22. November 2026): beide Linien nebeneinander oder eine Linie links (die Seite zeigt daneben
  * die Ausarbeitung bzw. die Präsentation). Sperre und „nur meine“ stehen oben rechts über der Fläche.
  */
-export function GliederungBoard(props0: GliederungProps & { mode: 'both' | LineKind }) {
+export function GliederungBoard(props0: GliederungProps & { mode: 'both' | LineKind; toolsSlot?: HTMLElement | null }) {
   const ask = useTeacherAsk(props0.teacher, props0.send);
   const props = { ...props0, send: ask.guarded };
   const { map, send, mode } = props;
@@ -1180,9 +1181,9 @@ export function GliederungBoard(props0: GliederungProps & { mode: 'both' | LineK
   const put = (next: Lines) => send({ type: 'lines', lines: next });
   const hasItems = (['praes', 'ausarb'] as const).some((k) => flatPoints(lines[k].points).some((r) => r.p.items.length));
   const ctx: LineCtx = { ...props, lines, editable, put, mine, compare };
-  return (
-    <div className={`${g.board} ${mode === 'both' ? '' : g.boardSingle}`} style={{ ['--metro' as string]: LINE_COLOR[mode === 'both' ? 'ausarb' : mode] }}>
-      <div className={g.boardTools}>
+  // Sperre und Filter: im Kopf der Seite, wenn sie einen Platz dafür gibt (Jo, 9. Dezember 2026), sonst über der Fläche
+  const tools = (
+    <div className={`${g.boardTools} ${props.toolsSlot ? g.inHeader : ''}`}>
         {(hasItems || lines.locked) && props.canEdit && (
           <button
             className={`btn icon ${lines.locked ? 'on' : ''}`}
@@ -1203,6 +1204,10 @@ export function GliederungBoard(props0: GliederungProps & { mode: 'both' | LineK
           <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> nur meine
         </label>
       </div>
+  );
+  return (
+    <div className={`${g.board} ${mode === 'both' ? '' : g.boardSingle}`} style={{ ['--metro' as string]: LINE_COLOR[mode === 'both' ? 'ausarb' : mode] }}>
+      {props.toolsSlot ? createPortal(tools, props.toolsSlot) : tools}
       {mode === 'both' ? <Parallel {...ctx} /> : <Line {...ctx} kind={mode} />}
       {ask.dialog}
     </div>

@@ -17,6 +17,8 @@
 .pinned .mid { left: calc(var(--red) + 24px); width: calc(var(--blue) - var(--red) - 48px); min-width: 28px; }
 .pinned .lineBtn.on { box-shadow: none; }
 .scope { height: 30px; max-width: 200px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
+.tools { display: inline-flex; align-items: center; margin-inline-end: 6px; }
+.tools:empty { display: none; }
 .notice { margin: 24px auto; max-width: 520px; }
 
 .both { display: flex; height: 100%; min-height: 0; }

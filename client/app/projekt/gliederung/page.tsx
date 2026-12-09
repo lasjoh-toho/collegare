@@ -44,6 +44,8 @@ export default function GliederungPage() {
   const [mode, setMode] = useState<'both' | LineKind>('both');
   const [toast, setToast] = useState('');
   const [sock, setSock] = useState<Socket | null>(null);
+  // Platz im Kopf für Sperre und Filter der Gliederung (Jo, 9. Dezember 2026: oben über der Fläche störten sie)
+  const [toolsEl, setToolsEl] = useState<HTMLSpanElement | null>(null);
   const version = useRef(0);
   // Präsentation und Ausarbeitung im Kopf genau über ihren Linien, auch wenn ein Seitenmenü die Fläche verschiebt
   // (Jo, 22. November 2026): die Linie beginnt direkt unter dem Knopf und berührt ihn
@@ -175,7 +177,9 @@ export default function GliederungPage() {
         ) : undefined
       }
       actions={
-        join?.scopes && join.scopes.length > 1 ? (
+        <>
+        <span ref={setToolsEl} className={s.tools} />
+        {join?.scopes && join.scopes.length > 1 ? (
           <select className={s.scope} value={scope ?? ''} onChange={(e) => sock && doJoin(sock, e.target.value)} title="Welche Gruppe?" aria-label="Welche Gruppe?">
             {join.scopes
               .filter((x) => x.scope !== 'p')
@@ -185,14 +189,15 @@ export default function GliederungPage() {
                 </option>
               ))}
           </select>
-        ) : undefined
+        ) : null}
+        </>
       }
     >
       {join && !scope && <div className={`panel ${s.notice}`}>{project.role === 'teacher' ? 'Noch keine Gruppen. Bilde zuerst die Gruppen auf dem Board.' : 'Du bist noch keiner Gruppe zugeordnet. Sobald die Gruppen stehen, erscheint hier eure Gliederung.'}</div>}
       {map && scope && (
         <div className={shown === 'both' ? s.both : s.split} key={shown}>
           <div className={shown === 'both' ? s.bothCol : s.lineCol}>
-            <GliederungBoard map={map} send={send} people={join?.people ?? []} canEdit={!join?.readOnly} meId={me.id} kinds={kinds} tab={shown === 'both' ? 'ausarb' : shown} onTab={() => {}} show={show} mode={shown} docs={{ project: id, scope }} teacher={teacherGroup({ role: project.role, scope, scopes: join?.scopes, sock, projectId: id })} notes={noteAccess(sock, id)} />
+            <GliederungBoard map={map} send={send} people={join?.people ?? []} canEdit={!join?.readOnly} meId={me.id} kinds={kinds} tab={shown === 'both' ? 'ausarb' : shown} onTab={() => {}} show={show} mode={shown} toolsSlot={toolsEl} docs={{ project: id, scope }} teacher={teacherGroup({ role: project.role, scope, scopes: join?.scopes, sock, projectId: id })} notes={noteAccess(sock, id)} />
           </div>
           {shown !== 'both' && (
             <div className={s.work}>

@@ -216,6 +216,9 @@
 .boardSingle .boardTools { position: static; justify-content: flex-end; padding: 6px 12px 0; }
 /* beide Linien: Werkzeuge in einer eigenen Zeile über der Fläche, damit sie keinen Punkt überdecken (9. Dezember 2026) */
 .board:not(.boardSingle) .boardTools { position: static; flex: none; justify-content: flex-end; padding: 6px 14px 2px; }
+/* im Kopf der Seite neben der Gruppenwahl */
+.board .boardTools.inHeader, .boardTools.inHeader { position: static; padding: 0; gap: 10px; }
+.inHeader .mine { white-space: nowrap; }
 .parallel .sharedMark { display: none; }
 /* Farbe des Asts bzw. Clusters, mit übernommen: Kreis in dieser Farbe gefüllt */
 .colored.l0 > .head .stop, .colored.l1 > .head .stop { background: var(--pc); }
