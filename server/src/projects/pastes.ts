@@ -17,7 +17,11 @@ export const PASTE_ANSWERS = ['quote', 'draft', 'ai', 'other'] as const;
 export const SAMPLE_CHARS = 300;
 /** so viel vom eingesetzten Text bleibt für die Spur im Text */
 export const FULL_CHARS = 50_000;
-export const PASTE_ORIGINS = ['paste', 'print', 'hand'] as const;
+/**
+ * carry (Wunsch Jo, 9. Dezember 2026): Text aus dem Projekt, der eine Quellenangabe trägt, wurde an anderer Stelle
+ * eingesetzt. Der Eintrag hält die Quelle beim neuen Ziel fest und zählt nicht zur Grenze für Text von außen.
+ */
+export const PASTE_ORIGINS = ['paste', 'print', 'hand', 'carry'] as const;
 export type PasteOrigin = (typeof PASTE_ORIGINS)[number];
 /** Ziel eines Eintrags: Karte der Mindmap oder Notiz */
 export const TARGET = /^(card|note):[A-Za-z0-9_-]{1,40}$/;
@@ -29,6 +33,8 @@ export const PasteInput = z.object({
   answer: z.enum(PASTE_ANSWERS).nullable().default(null),
   note: z.string().max(1000).default(''),
   target: z.string().regex(TARGET).or(z.literal('')).default(''),
+  /** Text aus dem Projekt mit mitgenommener Quellenangabe (origin carry) */
+  carried: z.boolean().default(false),
 });
 export type PasteInput = z.infer<typeof PasteInput>;
 
@@ -85,7 +91,7 @@ export class Pastes {
         sample: chars.slice(0, SAMPLE_CHARS).join(''),
         full_text: chars.slice(0, FULL_CHARS).join(''),
         target: p.target,
-        origin: extra.origin ?? 'paste',
+        origin: extra.origin ?? (p.carried ? 'carry' : 'paste'),
         note_id: extra.noteId ?? null,
         hash: sha256(p.text),
         answer: p.answer,
@@ -102,7 +108,7 @@ export class Pastes {
    * Erkennungsdienst aufgerufen, sobald Collegare mit Autogra.fi verbunden ist (Konzept 8d.4).
    */
   async addOcr(projectId: number, scope: string, userId: number, o: { noteId: number; script: 'print' | 'hand'; text: string; place: string }) {
-    return this.add(projectId, userId, { scope, place: o.place, text: o.text, answer: null, note: '', target: `note:${o.noteId}` }, { origin: o.script, noteId: o.noteId });
+    return this.add(projectId, userId, { scope, place: o.place, text: o.text, answer: null, note: '', target: `note:${o.noteId}`, carried: false }, { origin: o.script, noteId: o.noteId });
   }
 
   /** Wie viele Zeichen hat die Person schon von außen in dieses Ziel eingesetzt? (Grenze je Ziel) */
@@ -141,6 +147,25 @@ export class Pastes {
       at: Number(r.created_at),
       text: r.full_text ?? r.sample,
     }));
+  }
+
+  /**
+   * Eingesetzte Texte mit Quellenangabe in den genannten Bereichen (neueste zuerst). Der Browser hängt die Quelle an,
+   * wenn jemand einen solchen Text in Collegare weiterkopiert (client/lib/clip.ts).
+   */
+  async sources(projectId: number, scopes: string[], max = 300, chars = 20_000): Promise<{ text: string; answer: NonNullable<Paste['answer']>; note: string }[]> {
+    if (!scopes.length) return [];
+    const rows = await this.db
+      .selectFrom('pastes')
+      .select(['full_text', 'sample', 'answer', 'note'])
+      .where('project_id', '=', projectId)
+      .where('scope', 'in', scopes)
+      .where('answer', 'is not', null)
+      .where('note', '!=', '')
+      .orderBy('id', 'desc')
+      .limit(max)
+      .execute();
+    return rows.map((r) => ({ text: [...(r.full_text ?? r.sample)].slice(0, chars).join(''), answer: r.answer as NonNullable<Paste['answer']>, note: r.note }));
   }
 
   async get(id: number) {

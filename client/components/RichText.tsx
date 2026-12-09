@@ -7,6 +7,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
 import { htmlToMarkdown, renderMarkdown } from '@/lib/markdown';
+import { deferToSource } from '@/lib/sourcePaste';
 import r from './richtext.module.css';
 
 export type Cmd = 'bold' | 'italic' | 'heading' | 'ul' | 'ol' | 'quote' | 'link' | 'source';
@@ -250,6 +251,8 @@ export function RichText({
     }
     onPaste?.(ev);
     if (ev.defaultPrevented) return;
+    // Text von außen: erst die Quelle (lib/sourcePaste.ts), der Wächter setzt danach reinen Text ein
+    if (deferToSource(ev.nativeEvent)) return;
     // nur reiner Text: Formatierung und HTML von außen kommen nie herein
     ev.preventDefault();
     const text = ev.clipboardData.getData('text/plain');

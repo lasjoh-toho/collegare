@@ -5,7 +5,9 @@
  * Vorbild ist die Info aus /lernen in Autogra.fi. Auf breiten Bildschirmen lässt sich das Menü anheften.
  */
 import { useEffect, useState } from 'react';
-import { watchCopy } from '@/lib/clip';
+import { loadSources, watchCopy, type ClipSource, type SourceAnswer } from '@/lib/clip';
+import { watchPaste, type SourceRequest } from '@/lib/sourcePaste';
+import { SourceAsk } from './SourceAsk';
 import { get, href, post } from '@/lib/api';
 import { groupColor } from '@/lib/colors';
 import { conceptOf, currentPhase, phaseDone, phaseList, phasePath, type DocSummary, type PhaseKey } from '@/lib/phases';
@@ -110,6 +112,22 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
   }
   // Herkunftsmarke beim Kopieren innerhalb des Projekts (Karten-Editor, Konzept 8d.3)
   useEffect(() => watchCopy(project.id, me.name), [project.id, me.name]);
+  // Text von außen nur mit Quellenangabe, in allen Eingabefeldern der Projektseiten (Wunsch Jo, 9. Dezember 2026)
+  const [srcAsk, setSrcAsk] = useState<{ req: SourceRequest; done: (s: ClipSource | null) => void } | null>(null);
+  const [srcToast, setSrcToast] = useState('');
+  const pasteScope = project.role === 'teacher' ? `t${me.id}` : project.mode === 'single' ? `u${me.id}` : project.myGroupId ? `g${project.myGroupId}` : null;
+  useEffect(() => {
+    void loadSources(project.id, () => get<{ items: { text: string; answer: SourceAnswer; note: string }[] }>(`/api/projects/${project.id}/einfuegen/quellen`));
+    return watchPaste({
+      projectId: project.id,
+      scope: pasteScope,
+      ask: (req) => new Promise((done) => setSrcAsk({ req, done })),
+      notify: (msg) => {
+        setSrcToast(msg);
+        setTimeout(() => setSrcToast(''), 8000);
+      },
+    });
+  }, [project.id, pasteScope]);
   useEffect(() => {
     try {
       const v = localStorage.getItem(SIDE_KEY) ?? (localStorage.getItem('collegare-chat-offen') === '1' ? 'chat' : '');
@@ -432,6 +450,20 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
           <div className={sh.sideGrip} onPointerDown={dragSide} title="Breite ziehen" aria-hidden="true" />
           <NotesPanel me={me} project={project} panel onClose={() => toggleSide(null)} />
         </aside>
+      )}
+      {srcAsk && (
+        <SourceAsk
+          req={srcAsk.req}
+          onDone={(src) => {
+            setSrcAsk(null);
+            srcAsk.done(src);
+          }}
+        />
+      )}
+      {srcToast && (
+        <div className="notice" role="status" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 70, maxWidth: 'min(560px, calc(100% - 32px))', boxShadow: 'var(--shadow)' }}>
+          {srcToast}
+        </div>
       )}
     </div>
   );

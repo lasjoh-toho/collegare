@@ -7,11 +7,15 @@
  *   eingesetzt hat; so lässt sie sich nicht absatzweise umgehen. Darüber wird je nach Einstellung erlaubt, nach der
  *   Herkunft gefragt oder abgewiesen.
  * - Ohne Ziel (neue Notiz, noch nicht gespeichert) sammeln sich die Einträge und gehen mit flush(ziel) hinaus.
+ * - Seit 9. Dezember 2026 (Wunsch Jo): Text von außen geht nur mit Quellenangabe hinein. Die Frage stellt der Wächter
+ *   aller Projektseiten (lib/sourcePaste.ts); dieser Haken hängt Ziel und Ort an das Ereignis und protokolliert, sobald
+ *   die Quelle feststeht (lastSource). Text aus dem Projekt mit Quelle bekommt beim neuen Ziel einen Eintrag „carry“.
  */
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
 import { get, post } from './api';
-import { clipOrigin, type ClipMark } from './clip';
+import { clipOrigin, type ClipMark, type ClipSource } from './clip';
 import { PASTE_ANSWERS, type PasteRules } from './pasteRules';
+import { GUARD_KEY, isTrivial, sourceWatchOn, type GuardHook } from './sourcePaste';
 
 export type PasteAnswerKey = (typeof PASTE_ANSWERS)[number]['key'];
 
@@ -19,6 +23,7 @@ interface Pending {
   text: string;
   answer: PasteAnswerKey | null;
   note: string;
+  carried?: boolean;
 }
 
 export interface PasteGuard {
@@ -40,6 +45,8 @@ export interface PasteGuard {
   flush: (target: string) => void;
   /** wurde in dieser Bearbeitung etwas von außen eingesetzt? */
   pastedOutside: boolean;
+  /** zuletzt angegebene oder mitgebrachte Quelle (Notizen tragen sie als Fundstelle ein) */
+  lastSource: (ClipSource & { n: number }) | null;
 }
 
 /**
@@ -53,6 +60,7 @@ export function usePasteGuard(rules: PasteRules | null, target: string | null, p
   const [answer, setAnswer] = useState<PasteAnswerKey>('quote');
   const [note, setNote] = useState('');
   const [pastedOutside, setPastedOutside] = useState(false);
+  const [lastSource, setLastSource] = useState<(ClipSource & { n: number }) | null>(null);
   // schon von außen eingesetzt (Server) plus was in dieser Bearbeitung dazukam
   const total = useRef(0);
   const ids = useRef<number[]>([]);
@@ -72,9 +80,9 @@ export function usePasteGuard(rules: PasteRules | null, target: string | null, p
     };
   }, [projectId, target]);
 
-  function send(text: string, tgt: string, a: PasteAnswerKey | null = null, n = '') {
+  function send(text: string, tgt: string, a: PasteAnswerKey | null = null, n = '', carried = false) {
     if (!rules) return;
-    post<{ id: number; total: number }>(`/api/projects/${rules.projectId}/einfuegen`, { scope: rules.scope, place: place().slice(0, 300), text, target: tgt, answer: a, note: n }).then(
+    post<{ id: number; total: number }>(`/api/projects/${rules.projectId}/einfuegen`, { scope: rules.scope, place: place().slice(0, 300), text, target: tgt, answer: a, note: n, carried }).then(
       (r) => {
         if (!a) ids.current.push(r.id);
         total.current = Math.max(total.current, r.total);
@@ -89,8 +97,19 @@ export function usePasteGuard(rules: PasteRules | null, target: string | null, p
     if (!pasted.trim()) return;
     const from = clipOrigin(ev.clipboardData, rules.projectId, pasted);
     setWarn('');
+    const hook = (h: GuardHook) => Object.assign(ev.nativeEvent, { [GUARD_KEY]: h });
     if (from) {
       setOrigin(from);
+      if (from.source)
+        hook({
+          place: place(),
+          target: target ?? '',
+          sourced: (text, src) => {
+            setLastSource((cur) => ({ ...src, n: (cur?.n ?? 0) + 1 }));
+            if (target) send(text, target, src.answer, src.note, true);
+            else pending.current.push({ text, answer: src.answer, note: src.note, carried: true });
+          },
+        });
       return;
     }
     const chars = [...pasted].length;
@@ -104,6 +123,22 @@ export function usePasteGuard(rules: PasteRules | null, target: string | null, p
           ? `Von außen lassen sich hier insgesamt höchstens ${rules.threshold - 1} Zeichen einsetzen, ${left ? `noch ${left}` : 'es ist nichts mehr frei'}. Schreib den Gedanken in eigenen Worten oder zitiere eine kurze Stelle mit Quelle.`
           : `Von außen lassen sich hier höchstens ${rules.threshold - 1} Zeichen einsetzen. Schreib den Gedanken in eigenen Worten oder zitiere eine kurze Stelle mit Quelle.`,
       );
+      return;
+    }
+    if (sourceWatchOn()) {
+      // die Frage nach der Quelle stellt der Wächter; protokolliert wird, wenn sie feststeht
+      if (isTrivial(pasted)) return;
+      hook({
+        place: place(),
+        target: target ?? '',
+        sourced: (text, src) => {
+          setPastedOutside(true);
+          setLastSource((cur) => ({ ...src, n: (cur?.n ?? 0) + 1 }));
+          total.current += [...text].length;
+          if (target) send(text, target, src.answer, src.note);
+          else pending.current.push({ text, answer: src.answer, note: src.note });
+        },
+      });
       return;
     }
     const insist = alwaysAsk && chars >= 30;
@@ -131,8 +166,8 @@ export function usePasteGuard(rules: PasteRules | null, target: string | null, p
   }
 
   function flush(tgt: string) {
-    for (const p of pending.current.splice(0)) send(p.text, tgt, p.answer, p.note);
+    for (const p of pending.current.splice(0)) send(p.text, tgt, p.answer, p.note, !!p.carried);
   }
 
-  return { onPaste, origin, setOrigin, warn, setWarn, ask, setAsk, answer, setAnswer, note, setNote, answerPaste, flush, pastedOutside };
+  return { onPaste, origin, setOrigin, warn, setWarn, ask, setAsk, answer, setAnswer, note, setNote, answerPaste, flush, pastedOutside, lastSource };
 }

@@ -18,7 +18,7 @@ import { get, href, projectSocket } from '@/lib/api';
 import { isChatDrag, setChatDrag } from '@/lib/chatDrag';
 import { imageInfo, imagesFrom, looksLikeImage, mayHoldImages, noteFileUrl, proxied, readPage, setImageDrag, takeImages, uploadImage, type ImageNoteInput } from '@/lib/imageDrop';
 import { post } from '@/lib/api';
-import { clipOrigin } from '@/lib/clip';
+import { clipOrigin, rememberSource } from '@/lib/clip';
 import type { PasteRules } from '@/lib/pasteRules';
 import { blocksFrom, textLength, type Block } from '@/lib/splitPaste';
 import { usePasteGuard, type PasteGuard } from '@/lib/usePasteGuard';
@@ -346,6 +346,15 @@ function Editor({
   // aktuelle Werte für den Klick daneben
   // offene Frage nach der Herkunft eines eingefügten Texts: erst beantworten (oder „Später“), dann speichern
   const asking = !!guard.ask?.open;
+  // Quelle zum eingefügten Text (lib/sourcePaste.ts) wird Fundstelle der Notiz, wenn dort noch keine steht
+  const sourceN = guard.lastSource?.n ?? 0;
+  useEffect(() => {
+    const src = guard.lastSource;
+    if (!src || draft.source.trim()) return;
+    const prefix = src.answer === 'ai' ? 'KI: ' : src.answer === 'draft' ? 'Eigener Vorentwurf: ' : '';
+    setDraft({ ...draft, source: (prefix + src.note).slice(0, 500), kind: draft.kind === 'note' ? 'source' : draft.kind });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceN]);
   const now = useRef({ ok, busy, onSave, onCancel, asking });
   now.current = { ok, busy, onSave, onCancel, asking };
   useEffect(() => {
@@ -1004,10 +1013,10 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
     });
   }
   /** Text von außen, der über „Auf Notizen verteilen“ kam, ins Protokoll */
-  function logSplit(text: string, noteId: number, title: string) {
+  function logSplit(text: string, noteId: number, title: string, source: string) {
     if (!rules || shared) return;
-    if (!rules.logAll && [...text].length < rules.threshold) return;
-    void post(`/api/projects/${id}/einfuegen`, { scope: rules.scope, place: `Notiz „${(title || text.split('\n')[0]).slice(0, 120)}“`, text, target: `note:${noteId}` }).catch(() => {});
+    rememberSource(id, text, { answer: 'quote', note: source });
+    void post(`/api/projects/${id}/einfuegen`, { scope: rules.scope, place: `Notiz „${(title || text.split('\n')[0]).slice(0, 120)}“`, text, target: `note:${noteId}`, answer: source ? 'quote' : null, note: source.slice(0, 1000) }).catch(() => {});
   }
 
 
@@ -1130,6 +1139,9 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
               return (
                 <article
                   key={n.id}
+                  // Herkunft und Fundstelle wandern beim Kopieren aus der Notiz mit (lib/clip.ts)
+                  data-clip={`Notiz „${(n.title || n.body.split('\n')[0] || 'Ohne Titel').slice(0, 80)}“`}
+                  data-clip-source={n.source?.trim() || (n.kind === 'image' ? [n.credit, n.license, n.origin].filter(Boolean).join(', ') : n.kind === 'link' ? n.url : '') || undefined}
                   className={`${c.note} ${c[n.kind]} ${n.visibility === 'all' && !shared ? c.released : ''} ${n.visibility === 'private' ? c.private : ''} ${n.reported ? c.reported : ''}`}
                   draggable={!n.reported}
                   onDoubleClick={(e) => {

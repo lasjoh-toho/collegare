@@ -49,7 +49,7 @@ export function NoteSplit({
   limit: number | null;
   addNote: (x: SplitNoteInput) => Promise<{ ok: boolean; id?: number; error?: string }>;
   /** Text von außen ins Protokoll „Arbeitsprozess“ */
-  logPaste: (text: string, noteId: number, title: string) => void;
+  logPaste: (text: string, noteId: number, title: string, source: string) => void;
   onClose: () => void;
   onDone: (msg: string) => void;
 }) {
@@ -59,6 +59,10 @@ export function NoteSplit({
   const firstPage = blocks.find((b): b is Extract<Block, { type: 'img' }> => b.type === 'img' && !!b.page)?.page ?? '';
   const [origin, setOrigin] = useState(firstPage);
   const [page, setPage] = useState<{ title: string; author: string; license: string } | null>(null);
+  // Text von außen nur mit Quellenangabe (Wunsch Jo, 9. Dezember 2026); liest der Server die Seite, steht sie schon da
+  const [source, setSource] = useState('');
+  const pageSource = page?.title ? [page.author, page.title].filter(Boolean).join(': ').slice(0, 500) : '';
+  const citeAs = (source.trim() || pageSource || (/^https?:\/\//i.test(origin.trim()) ? origin.trim() : '')).slice(0, 500);
   const [skip, setSkip] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -102,7 +106,7 @@ export function NoteSplit({
             file: up.file,
           };
         } else {
-          input = { kind: 'source', title: x.title.slice(0, 200), body: x.body.slice(0, 10_000), source: page?.title ? [page.author, page.title].filter(Boolean).join(': ').slice(0, 500) : '', url: o, credit: '', license: '', origin: '' };
+          input = { kind: 'source', title: x.title.slice(0, 200), body: x.body.slice(0, 10_000), source: source.trim().slice(0, 500) || pageSource, url: o, credit: '', license: '', origin: '' };
         }
         const r = await addNote(input);
         if (!r.ok) {
@@ -110,7 +114,7 @@ export function NoteSplit({
           continue;
         }
         added++;
-        if (r.id && x.body.trim()) logPaste(x.body, r.id, x.title || page?.title || '');
+        if (r.id && x.body.trim()) logPaste(x.body, r.id, x.title || page?.title || '', citeAs);
       } catch (e) {
         firstError ??= e instanceof Error ? e.message : String(e);
       }
@@ -122,6 +126,7 @@ export function NoteSplit({
   }
 
   const count = notes.filter((x, i) => !skip.has(i) && !tooLong(x)).length;
+  const needsCite = notes.some((x, i) => !skip.has(i) && !tooLong(x) && !!x.body.trim()) && !citeAs;
   return (
     <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className={`modal ${c.modal}`} role="dialog" aria-label="Auf Notizen verteilen">
@@ -144,6 +149,9 @@ export function NoteSplit({
         )}
         <div className={c.form}>
           <input type="url" value={origin} onChange={(e) => setOrigin(e.target.value)} onBlur={() => void readOrigin()} placeholder="Ursprungsseite: Adresse der Seite, von der das stammt (https://…)" aria-label="Ursprungsseite" />
+        </div>
+        <div className={c.form} data-paste-free>
+          <input value={source} onChange={(e) => setSource(e.target.value)} maxLength={500} placeholder={pageSource || 'Quelle: Buch, Seite, Autor, KI-Werkzeug … (ohne Quelle kein Text von außen)'} aria-label="Quelle" />
         </div>
         <p className={`muted ${c.meta}`}>
           {page ? `Seite: ${[page.title, page.author, page.license].filter(Boolean).join(' · ')}` : 'Die Seite steht dann bei jeder Notiz. Browser geben sie beim Kopieren nicht mit: Adresse im anderen Tab kopieren und hier einfügen.'}
@@ -178,7 +186,7 @@ export function NoteSplit({
           <button type="button" className="btn" onClick={onClose} disabled={!!busy}>
             Abbrechen
           </button>
-          <button type="button" className="btn primary" onClick={() => void take()} disabled={!!busy || !count}>
+          <button type="button" className="btn primary" onClick={() => void take()} disabled={!!busy || !count || needsCite} title={needsCite ? 'Erst Quelle oder Ursprungsseite angeben' : undefined}>
             {count === 1 ? 'Eine Notiz anlegen' : `${count} Notizen anlegen`}
           </button>
         </div>

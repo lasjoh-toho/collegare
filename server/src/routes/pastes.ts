@@ -34,8 +34,15 @@ export function pasteRoutes(app: FastifyInstance, s: Services) {
     if (!body.success) return reply.code(400).send({ error: 'Ungültiger Eintrag' });
     if (!a.scopes.some((x) => x.scope === body.data.scope)) return reply.code(403).send({ error: 'Kein Zugriff auf diesen Bereich' });
     const id = await s.pastes.add(a.projectId, a.userId, body.data);
-    await s.audit.append({ actorId: a.userId, action: 'paste.outside', projectId: a.projectId, data: { id, scope: body.data.scope, chars: [...body.data.text].length } });
+    await s.audit.append({ actorId: a.userId, action: body.data.carried ? 'paste.carry' : 'paste.outside', projectId: a.projectId, data: { id, scope: body.data.scope, chars: [...body.data.text].length } });
     return { id, total: await s.pastes.totalFor(a.projectId, a.userId, body.data.target) };
+  });
+
+  /** Eingesetzte Texte mit Quellenangabe (die Quelle wandert beim Weiterkopieren mit, Wunsch Jo 9. Dezember 2026) */
+  app.get<{ Params: { id: string } }>('/api/projects/:id/einfuegen/quellen', async (req, reply) => {
+    const a = await member(req, reply);
+    if (!a) return;
+    return { items: await s.pastes.sources(a.projectId, a.scopes.map((x) => x.scope)) };
   });
 
   /** Was die Person schon von außen in dieses Ziel eingesetzt hat (die Grenze zählt je Karte bzw. Notiz zusammen) */

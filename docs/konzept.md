@@ -1013,6 +1013,24 @@ Aufnehmen und Hochladen von Ton und Video ist datenintensiv. Die Lehrkraft schal
 `notesVideo`) und legt die Größe je Aufnahme fest (`notesMediaMb`); der Rahmen der Administration begrenzt beides. Der
 Server prüft beim Hochladen. Links auf Videos gehen immer.
 
+### 8g.5 Einfügen nur mit Quellenangabe (9. Dezember 2026)
+
+Wunsch Jo: „Text in alle Editoren nur mit Quellenangabe einfügen, es sei denn, er wurde vorher aus Collegare kopiert;
+Texte mit Quellenangabe behalten diese auch beim Kopieren.“
+
+- Ein Wächter für alle Eingabefelder der Projektseiten (`client/lib/sourcePaste.ts`, eingeschaltet in `ProjectShell`)
+  hält Einsetzen und Hineinziehen von Text ohne Herkunftsmarke an und fragt nach der Quelle (Art wie in 8g.1 plus
+  Angabe, Pflicht). Erst dann kommt der Text als reiner Text an die Stelle der Schreibmarke. Abbrechen = nichts.
+- Frei bleiben einzelne Wörter, Namen und Adressen, Felder für Adressen und Zahlen und das Feld für die Quelle selbst
+  (`data-paste-free`). Die Grenze aus 8d.3 („Nicht mehr einsetzen lassen“) gilt weiter vor der Frage.
+- Text aus dem Projekt geht ohne Frage hinein. Trägt er eine Quelle, steht sie in der Herkunftsmarke
+  (`ClipMark.source`): aus der Fundstelle der Notiz (`data-clip-source`) oder aus der Liste der mit Quelle eingesetzten
+  Texte (`GET /einfuegen/quellen`). Beim neuen Ziel hält ein Eintrag mit `origin = carry` sie fest; er zählt nicht zur
+  Grenze. In Notizen wird die Quelle Fundstelle, wenn dort noch keine steht.
+- „Auf Notizen verteilen“ legt Text von außen nur mit Quelle oder Ursprungsseite an.
+- Nicht erfasst: Editoren in eigenen Rahmen (Folien/Bento, Pinnwand, OnlyOffice), Tabellen-Einfügen in Daten-Notizen
+  (die Notiz fragt dort ohnehin nach der Fundstelle).
+
 ## 8h. Gliederung als U-Bahn-Linien, Mindmap mit Abzweigungen (20. November 2026)
 
 Wünsche von Jo vom 20. November 2026 zu Mindmap, Gliederung und der Linie neben den Notizen. Sie ersetzen das

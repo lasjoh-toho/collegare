@@ -849,6 +849,14 @@ describe('Mindmap in Echtzeit', () => {
     expect(spur.text).toBeNull();
     own = (await call('GET', `/api/projects/${project}/einfuegen`, t)).json.pastes as J[];
     expect(own[0]).toMatchObject({ target: 'card:k1', origin: 'paste', noteId: null });
+
+    // Quellen wandern mit (Wunsch Jo, 9. Dezember 2026): beantwortete Einträge der eigenen Gruppe, carry zählt nicht zur Grenze
+    const q = (await call('GET', `/api/projects/${project}/einfuegen/quellen`, ben)).json.items as J[];
+    expect(q).toEqual([{ text, answer: 'quote', note: 'Schulbuch S. 42' }]);
+    const r3 = (await call('POST', `/api/projects/${project}/einfuegen`, ben, { scope: 'g' + g1, place: 'Karte „Geld“', text: part, target: 'card:k2', answer: 'quote', note: 'Schulbuch S. 42', carried: true })).json;
+    expect(r3.total).toBe(0);
+    own = (await call('GET', `/api/projects/${project}/einfuegen`, t)).json.pastes as J[];
+    expect(own[0]).toMatchObject({ target: 'card:k2', origin: 'carry', answer: 'quote' });
   });
 
   it('Pinnwand: Präsentation als eigenständige Datei', async () => {

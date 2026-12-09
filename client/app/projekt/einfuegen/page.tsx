@@ -32,7 +32,7 @@ interface Paste {
   at: number;
   answeredAt: number | null;
   target: string;
-  origin: 'paste' | 'print' | 'hand';
+  origin: 'paste' | 'print' | 'hand' | 'carry';
   noteId: number | null;
 }
 interface Data {
@@ -43,7 +43,7 @@ interface Data {
 
 const fmt = (ms: number) => new Date(ms).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const label = (a: Answer | null) => PASTE_ANSWERS.find((o) => o.key === a)?.label ?? 'noch offen';
-const ORIGIN = { paste: 'Eingesetzt', print: 'Texterkennung · Druckschrift', hand: 'Texterkennung · Handschrift' } as const;
+const ORIGIN = { paste: 'Eingesetzt', print: 'Texterkennung · Druckschrift', hand: 'Texterkennung · Handschrift', carry: 'Aus dem Projekt, Quelle mitgenommen' } as const;
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 
 /** Einträge nach Ziel; ältere Einträge ohne Ziel nach Ort */
@@ -149,8 +149,8 @@ export default function PastesPage() {
                         {fmt(p.at)} · {p.chars} Zeichen
                       </span>
                     </div>
-                    <div className={p.noteId && p.origin !== 'paste' ? s.withImage : undefined}>
-                      {p.noteId && p.origin !== 'paste' && <img className={s.thumb} src={noteFileUrl(id, p.noteId, p.at)} alt="Bild zur Texterkennung" loading="lazy" />}
+                    <div className={p.noteId && (p.origin === 'print' || p.origin === 'hand') ? s.withImage : undefined}>
+                      {p.noteId && (p.origin === 'print' || p.origin === 'hand') && <img className={s.thumb} src={noteFileUrl(id, p.noteId, p.at)} alt="Bild zur Texterkennung" loading="lazy" />}
                       <blockquote className={s.sample}>
                         {p.sample}
                         {p.chars > p.sample.length ? ' …' : ''}
