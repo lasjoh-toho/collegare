@@ -108,6 +108,13 @@
 }
 .item:active { cursor: grabbing; }
 .item.before { box-shadow: 0 -3px 0 var(--metro); }
+/* aktiver Punkt (Jo, 9. Dezember 2026): Kreis durchgehend mit gelber Füllung, Punkt und offenes Objekt mit Schatten */
+.active > .head .stop, .dashed.active > .head .stop { border: 4.5px solid var(--metro); background: #ffd23f; }
+.l1.active > .head .stop { border-width: 3.5px; }
+.l2.active > .head .stop { width: 9px; height: 9px; border: 2px solid var(--metro); }
+.active > .head::before { content: ''; position: absolute; inset-block: 0; inset-inline: 26px 0; border-radius: 8px; background: var(--bg-elev); box-shadow: 0 2px 10px rgb(0 0 0 / 0.16); }
+.active > .head > :not(.stop) { position: relative; }
+.item:has(> .itemBody) { cursor: default; background: var(--bg-elev); box-shadow: 0 3px 14px rgb(0 0 0 / 0.18); }
 .hiddenItem { opacity: 0.5; border-style: dashed; }
 .itemHead { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .itemHead :global(.btn.icon) { width: 22px; height: 22px; flex: none; }

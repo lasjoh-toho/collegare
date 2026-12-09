@@ -639,6 +639,9 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState('');
   const [flip, setFlip] = useState(false);
+  // aktiver Punkt (Jo, 9. Dezember 2026): Titel in Bearbeitung oder ein Objekt aufgeklappt → gelb gefüllt, Schatten
+  const [itemOpen, setItemOpen] = useState(false);
+  const active = edit || itemOpen;
   const card = p.card ? map.cards[p.card] : null;
   const ownerId = p.noOwners ? p.owner : (card?.owner ?? p.owner);
   const owner = ownerId != null ? people.find((x) => x.id === ownerId)?.name : null;
@@ -661,7 +664,7 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
   }
 
   return (
-    <li className={`${g.point} ${g['l' + level]} ${p.card ? '' : g.dashed} ${p.hidden ? g.hiddenPt : ''} ${p.color ? g.colored : ''}`} style={p.color ? { ['--pc' as string]: p.color } : undefined}>
+    <li className={`${g.point} ${g['l' + level]} ${active ? g.active : ''} ${p.card ? '' : g.dashed} ${p.hidden ? g.hiddenPt : ''} ${p.color ? g.colored : ''}`} style={p.color ? { ['--pc' as string]: p.color } : undefined}>
       <div
         className={`${g.head} ${dz.over === key ? g.over : ''}`}
         data-row={p.id}
@@ -773,7 +776,7 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
         )}
       </div>
       {flip && shared && <Backside ctx={ctx} kind={kind} p={p} onClose={() => setFlip(false)} />}
-      {p.items.length > 0 && <Items ctx={ctx} kind={kind} point={p.id} items={p.items} dz={dz} depth={0} />}
+      {p.items.length > 0 && <Items ctx={ctx} kind={kind} point={p.id} items={p.items} dz={dz} depth={0} onActive={setItemOpen} />}
     </li>
   );
 }
@@ -852,9 +855,13 @@ function sameParent(rows: { level: number }[], i: number, j: number): boolean {
   return true;
 }
 
-function Items({ ctx, kind, point, items, dz, depth }: { ctx: LineCtx; kind: LineKind; point: string; items: LineItem[]; dz: ReturnType<typeof useDrops>; depth: number }) {
+function Items({ ctx, kind, point, items, dz, depth, onActive }: { ctx: LineCtx; kind: LineKind; point: string; items: LineItem[]; dz: ReturnType<typeof useDrops>; depth: number; onActive?: (on: boolean) => void }) {
   const { lines, editable, put, mine, meId, map } = ctx;
   const [open, setOpen] = useState<string | null>(null);
+  const [subOpen, setSubOpen] = useState(false);
+  useEffect(() => {
+    onActive?.(open !== null || subOpen);
+  }, [open, subOpen, onActive]);
   const shared = ctx.kinds.length > 1 ? sharedKeys(lines) : new Set<string>();
   return (
     <ul className={g.items}>
@@ -921,7 +928,7 @@ function Items({ ctx, kind, point, items, dz, depth }: { ctx: LineCtx; kind: Lin
                 )}
               </div>
               {open === it.id && <ItemEditor ctx={ctx} it={it} label={label} onClose={() => setOpen(null)} />}
-              {it.items.length > 0 && <Items ctx={ctx} kind={kind} point={point} items={it.items} dz={dz} depth={depth + 1} />}
+              {it.items.length > 0 && <Items ctx={ctx} kind={kind} point={point} items={it.items} dz={dz} depth={depth + 1} onActive={setSubOpen} />}
             </li>
           );
         })}
