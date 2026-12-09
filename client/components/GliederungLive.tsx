@@ -10,7 +10,7 @@ import { href } from '@/lib/api';
 import { visibleKinds, type LineKind } from '@/lib/lines';
 import type { MapOp, MindMap, ProjectView } from '@/lib/types';
 import { teacherGroup } from './TeacherAsk';
-import { Gliederung, useLineTab } from './Gliederung';
+import { noteAccess, Gliederung, useLineTab } from './Gliederung';
 
 export function GliederungLive({ sock, project, scope: wanted, meId, noteInfo, show, onClose, side = 'right', prefer }: { sock: Socket | null; project: ProjectView; scope?: string | null; meId: number; noteInfo?: (id: number) => { label: string; kind: string } | undefined; show: (m: string) => void; onClose?: () => void; side?: 'left' | 'right'; prefer?: LineKind }) {
   const [map, setMap] = useState<MindMap | null>(null);
@@ -69,5 +69,5 @@ export function GliederungLive({ sock, project, scope: wanted, meId, noteInfo, s
   );
 
   if (!map) return <p className="muted" style={{ padding: 12 }}>Gliederung wird geladen …</p>;
-  return <Gliederung map={map} send={send} people={people} canEdit={!readOnly} meId={meId} kinds={kinds} tab={tab} onTab={setTab} noteInfo={noteInfo} show={show} onClose={onClose} side={side} bothHref={href(`/projekt/gliederung/?id=${project.id}&bereich=${scope}`)} teacher={teacherGroup({ role: project.role, scope, scopes, sock, projectId: project.id })} />;
+  return <Gliederung map={map} send={send} people={people} canEdit={!readOnly} meId={meId} kinds={kinds} tab={tab} onTab={setTab} noteInfo={noteInfo} show={show} onClose={onClose} side={side} bothHref={href(`/projekt/gliederung/?id=${project.id}&bereich=${scope}`)} teacher={teacherGroup({ role: project.role, scope, scopes, sock, projectId: project.id })} notes={noteAccess(sock, project.id)} />;
 }

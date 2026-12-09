@@ -144,6 +144,48 @@ export function notesSocket(nsp: Namespace, s: Services) {
       }
     });
 
+    /**
+     * Eine Notiz einzeln holen (Gliederung: eingezogene Notiz aufklappen, 9. Dezember 2026), mit canEdit = darf ändern.
+     */
+    socket.on('notes:one', async (msg: { projectId?: unknown; id?: unknown }, ack?: Ack) => {
+      try {
+        const o = await load(msg, false);
+        if (!o.row) return ack?.({ ok: false, error: o.error });
+        const canEdit = o.viewer.role === 'teacher' || o.row.userId === o.viewer.userId;
+        ack?.({ ok: true, note: Notes.viewFor(o.row, o.viewer), canEdit });
+      } catch (e) {
+        fail(ack, e, 'Laden fehlgeschlagen');
+      }
+    });
+
+    /** Nur Titel und/oder Text einer Notiz ändern, alles andere bleibt (Gliederung, 9. Dezember 2026) */
+    socket.on('notes:patch', async (msg: { projectId?: unknown; id?: unknown; patch?: { title?: unknown; body?: unknown } }, ack?: Ack) => {
+      try {
+        const o = await load(msg, true);
+        if (!o.row) return ack?.({ ok: false, error: o.error });
+        const p = msg.patch ?? {};
+        const r = o.row;
+        const input = NoteInput.safeParse({
+          kind: r.kind,
+          title: typeof p.title === 'string' ? p.title : r.title,
+          body: typeof p.body === 'string' ? p.body : r.body,
+          source: r.source,
+          url: r.url ?? '',
+          credit: r.credit,
+          license: r.license,
+          origin: r.origin ?? '',
+          ...(r.rows ? { rows: r.rows } : {}),
+        });
+        if (!input.success) return ack?.({ ok: false, error: input.error.issues[0]?.message ?? 'Ungültige Notiz' });
+        const row = await s.notes.update(r.id, input.data, r.visibility);
+        await sendTo(row);
+        await syncMap(row);
+        ack?.({ ok: true, note: Notes.viewFor(row, o.viewer) });
+      } catch (e) {
+        fail(ack, e, 'Speichern fehlgeschlagen');
+      }
+    });
+
     socket.on('notes:delete', async (msg: { projectId?: unknown; id?: unknown }, ack?: Ack) => {
       try {
         const o = await load(msg, true);

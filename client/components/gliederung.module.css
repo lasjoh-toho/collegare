@@ -62,7 +62,8 @@
 .l1 .title { font-weight: 560; font-size: 13.5px; }
 .l2 .title { font-weight: 500; font-size: 13px; }
 .l3 .title { font-weight: 450; font-size: 12.5px; color: var(--fg-muted); }
-.titleInput { flex: 1; min-width: 0; height: 28px; padding: 0 6px; border: 1px solid var(--metro); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+.editableTitle { cursor: text; }
+.titleInput { flex: 1; min-width: 0; min-height: 28px; padding: 4px 6px; resize: none; field-sizing: content; line-height: 1.35; font-weight: 600; border: 1px solid var(--metro); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
 .owner { flex: none; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--bg-sunken); color: var(--fg-muted); }
 .ownerSel { height: 24px; max-width: 110px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 11.5px; }
 .actions { display: none; align-items: center; gap: 2px; flex: none; }
@@ -111,7 +112,19 @@
 .itemHead { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .itemHead :global(.btn.icon) { width: 22px; height: 22px; flex: none; }
 .kind { flex: none; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); }
-.itemTitle { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.itemTitle { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.itemTitle:hover { text-decoration: underline; text-underline-offset: 2px; }
+/* aufgeklapptes Objekt: ganzer Text, bei eigenen Notizen zum Bearbeiten (9. Dezember 2026) */
+.itemBody { display: flex; flex-direction: column; gap: 5px; margin-top: 5px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--metro) 25%, var(--line)); font-size: 12.5px; color: var(--fg-muted); cursor: default; }
+.itemField { width: 100%; box-sizing: border-box; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
+.itemField:focus { outline: none; border-color: var(--metro); }
+.itemText { min-height: 70px; max-height: 260px; resize: vertical; line-height: 1.45; field-sizing: content; }
+.itemRead { white-space: pre-wrap; color: var(--fg); font-size: 13px; line-height: 1.45; max-height: 260px; overflow: auto; }
+.itemReadTitle { font-weight: 650; color: var(--fg); }
+.itemErr { color: var(--danger, #b42318); }
+.itemBtns { display: flex; align-items: center; gap: 6px; }
+.itemBtns :global(.btn) { height: 26px; padding: 0 10px; font-size: 12px; }
+.itemHint { font-size: 11.5px; color: var(--fg-faint); }
 .bothTag { flex: none; font-size: 10px; padding: 0 5px; border-radius: 6px; border: 1.5px solid var(--fg); background: #fff; color: #111; }
 
 .head[draggable='true'] { cursor: grab; }

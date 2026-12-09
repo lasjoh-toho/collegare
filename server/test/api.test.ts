@@ -734,6 +734,12 @@ describe('Mindmap in Echtzeit', () => {
     const m = await seen;
     expect(m.map.cards.notiz1).toMatchObject({ title: 'Brotpreis November 1923', text: '233 Mrd. Mark\n\nFundstelle: DHM' });
     expect(((await emit(sa, 'notes:join', { projectId: project })).notes as J[])[0]).toMatchObject({ kind: 'source', name: 'Anna' });
+    // Gliederung (9. Dezember 2026): einzeln holen und nur Titel/Text ändern, Art und Fundstelle bleiben
+    expect(await emit(sa, 'notes:one', { projectId: project, id: add.id })).toMatchObject({ ok: true, canEdit: true, note: { title: 'Brotpreis November 1923' } });
+    expect((await emit(sc, 'notes:one', { projectId: project, id: add.id })).ok).toBe(false);
+    expect((await emit(sc, 'notes:patch', { projectId: project, id: add.id, patch: { body: 'x' } })).ok).toBe(false);
+    const p = await emit(sa, 'notes:patch', { projectId: project, id: add.id, patch: { title: 'Brotpreis 1923', body: '233 Milliarden Mark' } });
+    expect(p).toMatchObject({ ok: true, note: { kind: 'source', title: 'Brotpreis 1923', body: '233 Milliarden Mark', source: 'DHM' } });
     expect((await emit(sa, 'notes:delete', { projectId: project, id: add.id })).ok).toBe(true);
   });
 

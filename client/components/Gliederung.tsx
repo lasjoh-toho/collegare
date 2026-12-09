@@ -44,6 +44,7 @@ import {
   type LinePoint,
   type Lines,
 } from '@/lib/lines';
+import type { Socket } from 'socket.io-client';
 import type { MapOp, MindMap } from '@/lib/types';
 import { Icon } from './Icon';
 import { useTeacherAsk, type TeacherGroup } from './TeacherAsk';
@@ -76,6 +77,28 @@ export interface GliederungProps {
   docs?: { project: number; scope: string | null };
   /** Lehrkraft in einer Gruppe: vor dem Ändern nachfragen (Nachricht an die Gruppe oder trotzdem ändern) */
   teacher?: TeacherGroup;
+  /** eingezogene Notizen aufklappen und bearbeiten (Jo, 9. Dezember 2026) */
+  notes?: NoteAccess;
+}
+
+/** Zugriff auf einzelne Notizen aus der Gliederung heraus */
+export interface NoteAccess {
+  one: (id: number) => Promise<{ title: string; body: string; canEdit: boolean } | null>;
+  /** null = gespeichert, sonst Fehlermeldung */
+  patch: (id: number, patch: { title: string; body: string }) => Promise<string | null>;
+}
+export function noteAccess(sock: Socket | null, projectId: number): NoteAccess | undefined {
+  if (!sock) return undefined;
+  return {
+    one: (id) =>
+      new Promise((res) =>
+        sock.emit('notes:one', { projectId, id }, (r: { ok: boolean; note?: { title: string; body: string }; canEdit?: boolean }) =>
+          res(r?.ok && r.note ? { title: r.note.title ?? '', body: r.note.body ?? '', canEdit: !!r.canEdit } : null),
+        ),
+      ),
+    patch: (id, patch) =>
+      new Promise((res) => sock.emit('notes:patch', { projectId, id, patch }, (r: { ok: boolean; error?: string }) => res(r?.ok ? null : (r?.error ?? 'Speichern fehlgeschlagen')))),
+  };
 }
 
 /** Ziel eines Ablegens aus der Mindmap (Zeiger, kein HTML-Ziehen): steht als data-line-drop an Punkten und am Ende */
@@ -658,20 +681,30 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
       >
         <span className={g.stop} data-stop aria-hidden />
         {edit ? (
-          <input
+          <textarea
             className={g.titleInput}
             autoFocus
+            rows={1}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => setDraft(e.target.value.replace(/\n/g, ' '))}
+            onFocus={(e) => e.currentTarget.select()}
             onBlur={() => void rename()}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                (e.target as HTMLTextAreaElement).blur();
+              }
               if (e.key === 'Escape') setEdit(false);
             }}
             maxLength={200}
+            aria-label="Titel des Punkts"
           />
         ) : (
-          <span className={g.title} onDoubleClick={() => editable && (setDraft(titleOf(map, p)), setEdit(true))} title={`${titleOf(map, p)}\n${p.card ? 'aus der Mindmap' : 'nur in der Gliederung (nicht in der Mindmap)'}`}>
+          <span
+            className={`${g.title} ${editable ? g.editableTitle : ''}`}
+            onClick={() => editable && (setDraft(titleOf(map, p)), setEdit(true))}
+            title={`${titleOf(map, p)}\n${p.card ? 'aus der Mindmap' : 'nur in der Gliederung (nicht in der Mindmap)'}${editable ? ' · Klicken zum Bearbeiten' : ''}`}
+          >
             {titleOf(map, p)}
           </span>
         )}
@@ -821,6 +854,7 @@ function sameParent(rows: { level: number }[], i: number, j: number): boolean {
 
 function Items({ ctx, kind, point, items, dz, depth }: { ctx: LineCtx; kind: LineKind; point: string; items: LineItem[]; dz: ReturnType<typeof useDrops>; depth: number }) {
   const { lines, editable, put, mine, meId, map } = ctx;
+  const [open, setOpen] = useState<string | null>(null);
   const shared = ctx.kinds.length > 1 ? sharedKeys(lines) : new Set<string>();
   return (
     <ul className={g.items}>
@@ -837,7 +871,7 @@ function Items({ ctx, kind, point, items, dz, depth }: { ctx: LineCtx; kind: Lin
               key={it.id}
               className={`${g.item} ${it.visible ? '' : g.hiddenItem} ${dz.over === key ? g.over : ''} ${dz.over === 'b:' + it.id ? g.before : ''}`}
               style={{ ['--lvl' as string]: depth }}
-              draggable={editable}
+              draggable={editable && open !== it.id}
               onDragStart={(e) => {
                 e.stopPropagation();
                 e.dataTransfer.setData(ITEM_MIME, it.id);
@@ -859,7 +893,15 @@ function Items({ ctx, kind, point, items, dz, depth }: { ctx: LineCtx; kind: Lin
             >
               <div className={g.itemHead}>
                 <span className={g.kind}>{kindLabel}</span>
-                <span className={g.itemTitle}>{label}</span>
+                <button
+                  type="button"
+                  className={g.itemTitle}
+                  onClick={() => setOpen((o) => (o === it.id ? null : it.id))}
+                  aria-expanded={open === it.id}
+                  title={open === it.id ? 'Zuklappen' : it.note ? 'Aufklappen: ganzen Text lesen und bearbeiten' : 'Aufklappen und bearbeiten'}
+                >
+                  {label}
+                </button>
                 {both && <span className={g.bothTag}>in beiden</span>}
                 {editable && (
                   <>
@@ -878,11 +920,101 @@ function Items({ ctx, kind, point, items, dz, depth }: { ctx: LineCtx; kind: Lin
                   </>
                 )}
               </div>
+              {open === it.id && <ItemEditor ctx={ctx} it={it} label={label} onClose={() => setOpen(null)} />}
               {it.items.length > 0 && <Items ctx={ctx} kind={kind} point={point} items={it.items} dz={dz} depth={depth + 1} />}
             </li>
           );
         })}
     </ul>
+  );
+}
+
+/**
+ * Aufgeklapptes Objekt (Jo, 9. Dezember 2026): eine Notiz zeigt Titel und ganzen Text und lässt sich hier ändern
+ * (eigene Notiz oder Lehrkraft; der Server prüft). Die Änderung gilt für die Notiz selbst, also auch im Thread und in
+ * der Mindmap. Ein Chat-Beitrag ohne Notiz hat nur seine Beschriftung in der Gliederung.
+ */
+function ItemEditor({ ctx, it, label, onClose }: { ctx: LineCtx; it: LineItem; label: string; onClose: () => void }) {
+  const { lines, editable, put } = ctx;
+  const [state, setState] = useState<'load' | 'ok' | 'none'>(it.note ? 'load' : 'ok');
+  const [can, setCan] = useState(!it.note && editable);
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState(it.note ? '' : it.label);
+  const [orig, setOrig] = useState({ title: '', body: it.note ? '' : it.label });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!it.note) return;
+    let live = true;
+    void (ctx.notes?.one(it.note) ?? Promise.resolve(null)).then((n) => {
+      if (!live) return;
+      if (!n) return setState('none');
+      setTitle(n.title);
+      setBody(n.body);
+      setOrig({ title: n.title, body: n.body });
+      setCan(n.canEdit);
+      setState('ok');
+    });
+    return () => {
+      live = false;
+    };
+    // nur beim Aufklappen laden: ctx.notes ist bei jedem Rendern ein neues Objekt
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [it.note]);
+  const dirty = title !== orig.title || body !== orig.body;
+  async function save() {
+    if (!dirty || busy) return;
+    setBusy(true);
+    setErr(null);
+    if (it.note && ctx.notes) {
+      const e = await ctx.notes.patch(it.note, { title: title.trim(), body });
+      if (e) {
+        setBusy(false);
+        return setErr(e);
+      }
+      // Schnappschuss in der Gliederung nachziehen (die Seite „Gliederung“ kennt die Notizen nicht)
+      const nl = (title.trim() || body.split('\n')[0] || label).slice(0, 200);
+      if (editable && nl !== it.label) await put(patchItem(lines, it.id, (x) => (x.label = nl)));
+    } else {
+      const nl = body.replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (nl) await put(patchItem(lines, it.id, (x) => (x.label = nl)));
+    }
+    setBusy(false);
+    setOrig({ title, body });
+    onClose();
+  }
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') onClose();
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      void save();
+    }
+  };
+  if (state === 'load') return <div className={g.itemBody}>Lädt …</div>;
+  if (state === 'none') return <div className={g.itemBody}>Diese Notiz gibt es nicht mehr oder du kannst sie nicht sehen.</div>;
+  if (!can)
+    return (
+      <div className={g.itemBody}>
+        {title && <div className={g.itemReadTitle}>{title}</div>}
+        <div className={g.itemRead}>{body || label}</div>
+      </div>
+    );
+  return (
+    <div className={g.itemBody} onKeyDown={keys}>
+      {it.note && <input className={g.itemField} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="Titel (frei lassen: erste Zeile)" aria-label="Titel der Notiz" />}
+      <textarea className={`${g.itemField} ${g.itemText}`} autoFocus value={body} onChange={(e) => setBody(e.target.value)} maxLength={it.note ? 10000 : 200} aria-label={it.note ? 'Text der Notiz' : 'Beschriftung'} />
+      {err && <div className={g.itemErr}>{err}</div>}
+      <div className={g.itemBtns}>
+        {it.note && <span className={g.itemHint}>Ändert die Notiz überall</span>}
+        <span className="grow" />
+        <button className="btn" onClick={onClose}>
+          Abbrechen
+        </button>
+        <button className="btn primary" disabled={!dirty || busy} onClick={() => void save()} title="Speichern (Strg+Enter)">
+          Speichern
+        </button>
+      </div>
+    </div>
   );
 }
 
