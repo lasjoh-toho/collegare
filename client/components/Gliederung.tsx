@@ -335,7 +335,7 @@ function useDrops(ctx: LineCtx, kind: LineKind) {
       let l = lines;
       let target = point;
       if (!target) {
-        const f = fresh(l, findItemLabel(lines, moving) ?? 'Neuer Punkt');
+        const f = fresh(l, shortTitle(findItemLabel(lines, moving) ?? 'Neuer Punkt'));
         l = f.l;
         target = f.id;
       }
@@ -346,7 +346,8 @@ function useDrops(ctx: LineCtx, kind: LineKind) {
     const label = (d.note?.title || d.body.split('\n')[0] || 'Beitrag').slice(0, 200);
     const it = { note: d.note?.id ?? null, card: null, label, kind: d.note ? 'note' : 'chat', visible: true, by: meId };
     if (!point) {
-      const f = fresh(lines, label);
+      // neuer Punkt: kurzer Titel aus den ersten Wörtern, der ganze Text bleibt in der Notiz darunter
+      const f = fresh(lines, shortTitle(label));
       return void put(addItem(f.l, kind, f.id, it));
     }
     let l = addItem(lines, kind, point, it, into);
@@ -368,6 +369,16 @@ function useDrops(ctx: LineCtx, kind: LineKind) {
     if (over !== key) setOver(key);
   };
   return { over, setOver, drop, allow };
+}
+/** Titel für einen Punkt aus einem Objekt: erster Satz bzw. höchstens etwa 50 Zeichen, an einer Wortgrenze gekürzt */
+function shortTitle(text: string, max = 50): string {
+  const t = text.replace(/\s+/g, ' ').trim();
+  const sentence = t.match(/^.{12,}?[^\d\s][.!?](?=\s+[A-ZÄÖÜ]|$)/)?.[0];
+  if (sentence && sentence.length <= max) return sentence.replace(/[.]$/, '');
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const sp = cut.lastIndexOf(' ');
+  return (sp > max * 0.5 ? cut.slice(0, sp) : cut).replace(/[\s,;:–-]+$/, '') + '\u00a0…';
 }
 function findItemLabel(l: Lines, id: string): string | null {
   for (const k of ['praes', 'ausarb'] as const)
@@ -660,7 +671,7 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
             maxLength={200}
           />
         ) : (
-          <span className={g.title} onDoubleClick={() => editable && (setDraft(titleOf(map, p)), setEdit(true))} title={p.card ? 'aus der Mindmap' : 'nur in der Gliederung (nicht in der Mindmap)'}>
+          <span className={g.title} onDoubleClick={() => editable && (setDraft(titleOf(map, p)), setEdit(true))} title={`${titleOf(map, p)}\n${p.card ? 'aus der Mindmap' : 'nur in der Gliederung (nicht in der Mindmap)'}`}>
             {titleOf(map, p)}
           </span>
         )}

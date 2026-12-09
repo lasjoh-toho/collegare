@@ -41,14 +41,24 @@
 /* Strich: steht 1 mm aus der Linie zur Beschriftung hin */
 .l3 .stop { inset-inline-start: calc(var(--cx) + var(--lw) / 2 - 1px); width: 6px; height: 2.5px; border: 0; border-radius: 1px; background: var(--metro); transform: translateY(-50%); }
 /* Neuer Punkt: gestrichelter Ring; die Lücken zeigen die Linienfarbe hell, damit der Kreis geschlossen wirkt (Jo, 22. November 2026) */
-.dashed > .head .stop { border-style: dashed; background: linear-gradient(#fff, #fff) padding-box, color-mix(in srgb, var(--metro) 28%, #fff) border-box; }
-.dashed > .head .title { text-decoration: underline dashed color-mix(in srgb, var(--metro) 60%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+/*
+ * 9. Dezember 2026 (Jo: „unschöner Verbindungspunkt“): die Striche kommen aus einem Kegelverlauf statt aus
+ * border-style: dashed. So sind alle Striche gleich lang und gleich verteilt, in jedem Browser.
+ */
+.dashed > .head .stop {
+  border-color: transparent;
+  background: linear-gradient(#fff, #fff) padding-box,
+    repeating-conic-gradient(from -14deg, var(--metro) 0 28deg, color-mix(in srgb, var(--metro) 30%, #fff) 28deg 45deg) border-box;
+}
+.dashed > .head .title { text-decoration: underline dashed color-mix(in srgb, var(--metro) 60%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 /* Ausgeblendet: Beschriftung blass, Station deckend und hell, damit die Linie nicht durchscheint */
 .hiddenPt > .head > :not(.stop) { opacity: 0.45; }
 .hiddenPt > .head .stop { border-color: color-mix(in srgb, var(--metro) 38%, #fff); }
 .l2.hiddenPt > .head .stop { background: color-mix(in srgb, var(--metro) 45%, #fff); }
 .hiddenPt > .head .title { text-decoration: line-through dotted; }
-.title { min-width: 0; flex: 1; font-weight: 650; font-size: 14px; overflow-wrap: anywhere; cursor: default; }
+.title { min-width: 0; flex: 1; font-weight: 650; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; cursor: default; }
+/* lange Titel (z. B. aus einer hineingezogenen Notiz) höchstens zwei Zeilen, der ganze Titel steht im Tooltip */
+.head > .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .l1 .title { font-weight: 560; font-size: 13.5px; }
 .l2 .title { font-weight: 500; font-size: 13px; }
 .l3 .title { font-weight: 450; font-size: 12.5px; color: var(--fg-muted); }
@@ -184,6 +194,8 @@
 .boardTools :global(.btn.icon) { width: 28px; height: 28px; }
 .boardSingle .line { padding: 4px 10px 30px 12px; }
 .boardSingle .boardTools { position: static; justify-content: flex-end; padding: 6px 12px 0; }
+/* beide Linien: Werkzeuge in einer eigenen Zeile über der Fläche, damit sie keinen Punkt überdecken (9. Dezember 2026) */
+.board:not(.boardSingle) .boardTools { position: static; flex: none; justify-content: flex-end; padding: 6px 14px 2px; }
 .parallel .sharedMark { display: none; }
 /* Farbe des Asts bzw. Clusters, mit übernommen: Kreis in dieser Farbe gefüllt */
 .colored.l0 > .head .stop, .colored.l1 > .head .stop { background: var(--pc); }
