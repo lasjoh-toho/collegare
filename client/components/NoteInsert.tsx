@@ -82,7 +82,7 @@ export function NoteInsert({ media, onPick, onClose }: { media: Rules; onPick: (
     },
     { key: 'link', icon: 'globe', label: 'Link', hint: 'Webseite mit Vorschaubild', pick: { kind: 'link' } },
     { key: 'source', icon: 'doc', label: 'Quelle', hint: 'Buch, Artikel, Zitat mit Fundstelle', pick: { kind: 'source' } },
-    { key: 'data', icon: 'grid', label: 'Daten', hint: 'kleine Tabelle', pick: { kind: 'data' } },
+    { key: 'data', icon: 'chart', label: 'Daten/Diagramm', hint: 'Tabelle mit Zahlen, auch aus einer Tabellenkalkulation', pick: { kind: 'data' } },
   ];
   const shown = sub?.sub ?? items;
 
