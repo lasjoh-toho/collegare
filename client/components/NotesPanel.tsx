@@ -29,6 +29,7 @@ import { NoteSplit, type SplitNoteInput } from './NoteSplit';
 import { Linked } from './Linked';
 import { PasteNotes } from './PasteNotes';
 import { ScanDialog } from './ScanDialog';
+import { NoteInsert, type InsertChoice } from './NoteInsert';
 import { AudioEditor, type NoteSound } from './AudioEditor';
 import { noteSounds } from '@/lib/noteSounds';
 import { logRecognised, ocrState, recognizeText, SCRIPT_LABEL, type OcrState, type Script } from '@/lib/ocr';
@@ -298,6 +299,9 @@ export async function mediaRules(projectId: number): Promise<MediaRules> {
   return { photo: r.formats.foto, images: r.formats.bild, audio: r.formats.ton, video: r.formats.video, mb: r.mb, quotaMb: r.quotaMb, used: r.used };
 }
 
+/** womit eine neue Notiz gleich beginnt */
+type Start = 'scan' | 'audio' | 'video' | 'file' | 'url';
+
 const fmtMb = (b: number) => (b < 1024 * 1024 ? `${Math.max(0.1, b / 1024 / 1024).toFixed(1)}` : `${Math.round(b / 1024 / 1024)}`).replace('.', ',');
 
 const VIDEO_URL = /(youtube\.com\/|youtu\.be\/|vimeo\.com\/|\.(mp4|webm|mov|m4v)(\?|#|$))/i;
@@ -357,8 +361,8 @@ function Editor({
   recognize: (src: string) => Promise<{ text: string; script: Script }>;
   /** Tonaufnahmen der Notizen für den Tonschnitt */
   sounds?: () => Promise<NoteSound[]>;
-  /** gleich beginnen: Foto im Scanner, Ton- oder Videoaufnahme (Schnellknöpfe unter den Notizen) */
-  start?: 'scan' | 'audio' | 'video';
+  /** gleich beginnen: Foto im Scanner, Ton- oder Videoaufnahme, Datei wählen, Adresse eingeben (Einfügen, Schnellknöpfe) */
+  start?: Start;
 }) {
   const fk = FILE_KINDS[draft.kind];
   const hasFile = !!(draft.file || draft.preview);
@@ -370,6 +374,14 @@ function Editor({
   const [cutting, setCutting] = useState(false);
   const root = useRef<HTMLFormElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
+  const fileIn = useRef<HTMLInputElement>(null);
+  const matIn = useRef<HTMLInputElement>(null);
+  // aus „Einfügen“: gleich die Dateiauswahl öffnen oder ins Feld für die Adresse
+  useEffect(() => {
+    if (start === 'file') fileIn.current?.click();
+    if (start === 'url') setTimeout(() => matIn.current?.focus(), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const ok = NEEDS_FILE.includes(draft.kind)
     ? hasFile
     : draft.kind === 'video'
@@ -525,6 +537,7 @@ function Editor({
     >
       <div className={c.material}>
         <input
+          ref={matIn}
           type="url"
           value={draft.kind === 'image' ? draft.origin || draft.url : draft.url}
           maxLength={2000}
@@ -543,7 +556,7 @@ function Editor({
         {(media.images || media.audio || media.video) && (
           <label className="btn" title={[media.images && 'Bild', media.audio && 'Ton', media.video && 'Video'].filter(Boolean).join(', ') + ' vom Gerät'}>
             <Icon name="upload" size={15} /> Datei
-            <input type="file" accept={[media.images ? 'image/*' : '', media.audio ? 'audio/*,.m4a,.mp3,.ogg,.wav' : '', media.video ? 'video/*' : ''].filter(Boolean).join(',')} hidden onChange={(e) => e.target.files?.[0] && file(e.target.files[0])} />
+            <input ref={fileIn} type="file" accept={[media.images ? 'image/*' : '', media.audio ? 'audio/*,.m4a,.mp3,.ogg,.wav' : '', media.video ? 'video/*' : ''].filter(Boolean).join(',')} hidden onChange={(e) => e.target.files?.[0] && file(e.target.files[0])} />
           </label>
         )}
         {media.photo && (
@@ -735,7 +748,28 @@ const host = (u: string) => {
   }
 };
 
-export function NotesPanel({ me, project, panel = false, onClose, wanted = null }: { me: Me; project: ProjectView; panel?: boolean; onClose?: () => void; wanted?: string | null }) {
+export function NotesPanel({
+  me,
+  project,
+  panel = false,
+  onClose,
+  wanted = null,
+  line,
+  head,
+}: {
+  me: Me;
+  project: ProjectView;
+  panel?: boolean;
+  onClose?: () => void;
+  wanted?: string | null;
+  /** Gliederung neben den Notizen, geschaltet über das Symbol oben rechts (eigene Seite) */
+  line?: { on: boolean; set: (on: boolean) => void };
+  /**
+   * eigene Seite (Wunsch Jo, 10. Dezember 2026): die Auswahl Privat/Gruppe/Allgemein steht unter dem Namen oben links,
+   * „Einfügen“ (+ im Kreis) oben rechts; die Leiste über den Notizen entfällt
+   */
+  head?: { under: HTMLElement | null; actions: HTMLElement | null };
+}) {
   const id = project.id;
   const [join, setJoin] = useState<JoinAck | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -744,7 +778,7 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
   const [level, setLevel] = useState<Visibility>('group');
   const [draft, setDraft] = useState<Draft>(empty());
   const [adding, setAdding] = useState(false);
-  const [startWith, setStartWith] = useState<'scan' | 'audio' | 'video' | undefined>();
+  const [startWith, setStartWith] = useState<Start | undefined>();
   const [edit, setEdit] = useState<{ id: number; d: Draft } | null>(null);
   const [reporting, setReporting] = useState<{ id: number; reason: string } | null>(null);
   const [kind, setKind] = useState<Kind | 'all'>('all');
@@ -753,19 +787,25 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
   // Stück einer Webseite mit Text und Bildern: auf Notizen verteilen
   const [split, setSplit] = useState<Block[] | null>(null);
   // Gliederung rechts neben dem Thread (Konzept 8h, früher „Meine Linie“), nur auf der eigenen Seite, nicht in der Leiste
-  const [lineView, setLineView] = useState(false);
+  const [ownLine, setOwnLine] = useState(false);
   useEffect(() => {
+    if (line) return;
     try {
       const v = localStorage.getItem('collegare-notizen-gliederung');
-      setLineView(v ? v === '1' : window.innerWidth >= 1000);
+      setOwnLine(v ? v === '1' : window.innerWidth >= 1000);
     } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const lineView = line ? line.on : ownLine;
   const toggleLine = (on: boolean) => {
-    setLineView(on);
+    if (line) return line.set(on);
+    setOwnLine(on);
     try {
       localStorage.setItem('collegare-notizen-gliederung', on ? '1' : '0');
     } catch {}
   };
+  /** Auswahl „Einfügen“ offen */
+  const [inserting, setInserting] = useState(false);
   // Bilder aus dem Netz: Auswahl von einer Seite, Hervorheben beim Ziehen
   const [pageImport, setPageImport] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
@@ -974,13 +1014,20 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
     }
   }
 
-  function openAdd(how?: 'scan' | 'audio' | 'video') {
+  function openAdd(how?: Start, as?: Kind) {
     // neue Notiz bekommt die Stufe, die gerade im Filter steht
-    const kind: Kind = how === 'scan' ? 'hand' : (how ?? 'note');
+    const kind: Kind = as ?? (how === 'scan' ? 'hand' : how === 'audio' || how === 'video' ? how : 'note');
     setDraft(empty(kind, teacher ? (shared ? 'all' : 'group') : level));
     setStartWith(how);
     setEdit(null);
     setAdding(true);
+  }
+
+  /** Auswahl aus „Einfügen“ */
+  function pickInsert(x: InsertChoice) {
+    setInserting(false);
+    if (x.kind === 'image' && x.start === 'page') return setPageImport('');
+    openAdd('start' in x ? (x.start as Start) : undefined, x.kind);
   }
 
   function add() {
@@ -1120,6 +1167,33 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
   // Ablegen nur für Bilder und Links von außen, nicht für eigene Karten (die gehen in die Mindmap)
   const canDrop = (e: React.DragEvent) => !!scope && !isChatDrag(e) && mayHoldImages(e.dataTransfer);
 
+
+  // Auswahl der Notizen: Lehrkraft wählt die Gruppe, Lernende Privat/Gruppe/Allgemein (auf der eigenen Seite unter dem Namen)
+  const scopeSelect = teacher ? (
+    <select value={scope ?? ''} onChange={(e) => doJoin(e.target.value)} aria-label="Welche Gruppe?" title="Welche Gruppe?">
+      {scopes.map((x) => (
+        <option key={x.scope} value={x.scope}>
+          {x.title}
+        </option>
+      ))}
+      <option value={SHARED}>Allgemein (alle Gruppen)</option>
+    </select>
+  ) : join && ownScope.current ? (
+    <select className={head ? undefined : c.vis} value={level} onChange={(e) => chooseLevel(e.target.value as Visibility)} aria-label="Welche Notizen zeigen?" title="Privat: nur deine eigenen. Gruppe: alles deiner Gruppe. Allgemein: was die Gruppen für alle freigegeben haben.">
+      {VIS.map((x) => (
+        <option key={x.v} value={x.v}>
+          {head && x.v === 'group' && title ? `Gruppe „${title}“` : x.label}
+        </option>
+      ))}
+    </select>
+  ) : null;
+  // „Einfügen“ (Wunsch Jo, 10. Dezember 2026): nur ein + im Kreis; die Auswahl öffnet sich darunter wie in der Pinnwand
+  const insertBtn = (
+    <button className={`btn icon ${inserting ? 'on' : ''}`} onClick={() => setInserting(true)} title="Einfügen: Notiz, Foto, Bild, Ton, Video, Link, Quelle, Daten" aria-label="Einfügen">
+      <Icon name="plusCircle" size={18} />
+    </button>
+  );
+
   return (
     <div
       className={`${c.wrap} ${panel ? c.panel : ''} ${dropping ? c.dropping : ''}`}
@@ -1149,76 +1223,44 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
       }}
       tabIndex={-1}
     >
-      <div className={c.bar}>
-        {panel && <strong className={c.barTitle}>Notizen und Quellen</strong>}
-        {teacher ? (
-          <select value={scope ?? ''} onChange={(e) => doJoin(e.target.value)} aria-label="Welche Gruppe?" title="Welche Gruppe?">
-            {scopes.map((x) => (
-              <option key={x.scope} value={x.scope}>
-                {x.title}
-              </option>
-            ))}
-            <option value={SHARED}>Allgemein (alle Gruppen)</option>
-          </select>
-        ) : (
-          join &&
-          ownScope.current && (
-            <>
-              <select className={c.vis} value={level} onChange={(e) => chooseLevel(e.target.value as Visibility)} aria-label="Welche Notizen zeigen?" title="Privat: nur deine eigenen. Gruppe: alles deiner Gruppe. Allgemein: was die Gruppen für alle freigegeben haben.">
-                {VIS.map((x) => (
-                  <option key={x.v} value={x.v}>
-                    {x.label}
-                  </option>
-                ))}
-              </select>
-              {!panel && title && <span className={`muted ${c.barScope}`}>{title}</span>}
-            </>
-          )
-        )}
-        {!panel && scope && !shared && (
-          <button className={`btn ${lineView ? 'on' : ''}`} aria-pressed={lineView} onClick={() => toggleLine(!lineView)} title="Gliederung als U-Bahn-Linie rechts neben den Notizen: Notizen auf die Punkte ziehen">
-            <Icon name="outline" size={14} /> Gliederung
-          </button>
-        )}
-        <span className="grow" />
-        {scope && (
-          <button className={`btn icon ${c.fromPage}`} onClick={() => setPageImport('')} title="Bilder von einer Seite übernehmen: Adresse einfügen, Bilder auswählen. Einzelne Bilder kannst du auch einfach aus einem anderen Tab hierher ziehen." aria-label="Bilder von einer Seite">
-            <Icon name="image" />
-          </button>
-        )}
-        {onClose && (
-          <button className={`btn icon ${c.close}`} onClick={onClose} title="Schließen" aria-label="Notizen schließen">
-            <Icon name="close" />
-          </button>
-        )}
-      </div>
+      {head ? (
+        <>
+          {head.under && scopeSelect && createPortal(scopeSelect, head.under)}
+          {head.actions && scope && createPortal(insertBtn, head.actions)}
+        </>
+      ) : (
+        <div className={c.bar}>
+          {panel && <strong className={c.barTitle}>Notizen und Quellen</strong>}
+          {scopeSelect}
+          {!panel && title && !teacher && <span className={`muted ${c.barScope}`}>{title}</span>}
+          {!panel && scope && !shared && (
+            <button className={`btn ${lineView ? 'on' : ''}`} aria-pressed={lineView} onClick={() => toggleLine(!lineView)} title="Gliederung als U-Bahn-Linie rechts neben den Notizen: Notizen auf die Punkte ziehen">
+              <Icon name="outline" size={14} /> Gliederung
+            </button>
+          )}
+          <span className="grow" />
+          {scope && insertBtn}
+          {onClose && (
+            <button className={`btn icon ${c.close}`} onClick={onClose} title="Schließen" aria-label="Notizen schließen">
+              <Icon name="close" />
+            </button>
+          )}
+        </div>
+      )}
+      {inserting && <NoteInsert media={media} onPick={pickInsert} onClose={() => setInserting(false)} />}
       {join && !scope ? (
         <div className={`panel ${c.notice}`}>{teacher ? 'Noch keine Gruppen.' : 'Du bist noch keiner Gruppe zugeordnet.'}</div>
       ) : (
         <div className={lineView && !panel && !shared ? c.split : c.single}>
         <div className={c.list} ref={listRef}>
           <div className={c.inner}>
-            <div className={c.filter}>
-              <span className="seg" role="group" aria-label="Zeigen">
-                {([['all', 'Alle'], ...KINDS.map((k) => [k.kind, k.plural])] as [Kind | 'all', string][]).map(([k, label]) => (
-                  <button key={k} className={`btn ${kind === k ? 'on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}>
-                    {label}
-                  </button>
-                ))}
-              </span>
-              <span className="seg" role="group" aria-label="Quellenangabe">
-                {(
-                  [
-                    ['all', 'Alle'],
-                    ['with', 'Mit Quellenangabe'],
-                    ['missing', `Quellenangabe fehlt${missingCount ? ` (${missingCount})` : ''}`],
-                  ] as const
-                ).map(([k, label]) => (
-                  <button key={k} className={`btn ${cited === k ? 'on' : ''} ${k === 'missing' && missingCount ? c.missingBtn : ''}`} aria-pressed={cited === k} onClick={() => setCited(k)}>
-                    {label}
-                  </button>
-                ))}
-              </span>
+            {/* Reiter nach Art (Wunsch Jo, 10. Dezember 2026): wie echte Karteireiter, verbunden mit den Notizen darunter */}
+            <div className={c.tabs} role="tablist" aria-label="Zeigen">
+              {([['all', 'Alle'], ...KINDS.map((k) => [k.kind, k.plural])] as [Kind | 'all', string][]).map(([k, label]) => (
+                <button key={k} role="tab" className={`${c.tab} ${kind === k ? c.tabOn : ''}`} aria-selected={kind === k} onClick={() => setKind(k)}>
+                  {label}
+                </button>
+              ))}
             </div>
             {join && shown.length === 0 && (
               <p className={`muted ${c.empty}`}>
@@ -1397,6 +1439,22 @@ export function NotesPanel({ me, project, panel = false, onClose, wanted = null 
                   )}
                 </div>
               ))}
+            {/* Filter Quellenangabe unten (Wunsch Jo, 10. Dezember 2026) */}
+            <div className={c.filter}>
+              <span className="seg" role="group" aria-label="Quellenangabe">
+                {(
+                  [
+                    ['all', 'Alle'],
+                    ['with', 'Mit Quellenangabe'],
+                    ['missing', `Quellenangabe fehlt${missingCount ? ` (${missingCount})` : ''}`],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button key={k} className={`btn ${cited === k ? 'on' : ''} ${k === 'missing' && missingCount ? c.missingBtn : ''}`} aria-pressed={cited === k} onClick={() => setCited(k)}>
+                    {label}
+                  </button>
+                ))}
+              </span>
+            </div>
           </div>
         </div>
         {lineView && !panel && !shared && scope && (

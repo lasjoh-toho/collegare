@@ -133,3 +133,15 @@ div.phase { opacity: 0.75; }
 /* Werkstatt: Weg zurück ins Portal gleich neben dem Namen */
 .portalBack { flex: none; gap: 5px; padding: 5px 10px; border: 1px solid var(--ui-border); }
 @media (max-width: 640px) { .portalBackText { display: none; } }
+
+/* Name oben links mit kleiner Auswahl darunter (Notizen: Privat/Gruppe/Allgemein, 10. Dezember 2026) */
+.whoBox { position: relative; flex: 0 1 auto; min-width: 0; display: flex; align-items: center; align-self: stretch; }
+.whoNameSmall { position: relative; top: -8px; font-size: 13px; }
+.underName { position: absolute; left: 33px; bottom: 2px; display: flex; align-items: center; white-space: nowrap; z-index: 1; }
+.underName select {
+  height: 17px; padding: 0 14px 0 3px; margin-left: -3px; border: 0; border-radius: 5px; background-color: transparent; color: var(--ui-accent);
+  font: inherit; font-size: 11.5px; font-weight: 600; line-height: 17px; max-width: 52vw; cursor: pointer;
+}
+.underName select:hover { background-color: var(--ui-sunken); }
+/* Vollbild am Handy unnötig (Jo, 10. Dezember 2026) */
+@media (max-width: 560px) and (pointer: coarse) { .fullscreen { display: none !important; } }

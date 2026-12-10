@@ -71,10 +71,12 @@ interface Props {
   undo?: UndoSpec;
   /** Seite hat ihre eigene Gliederung am Rand (Mindmap): das Symbol oben rechts schaltet diese statt der Leiste */
   outline?: { on: boolean; toggle: () => void };
+  /** klein unter dem Namen oben links, z. B. die Auswahl Privat/Gruppe/Allgemein der Notizen (Wunsch Jo, 10. Dezember 2026) */
+  underName?: React.ReactNode;
   children: React.ReactNode;
 }
 
-export function ProjectShell({ me, project, where, phase = null, actions, docs, fill = false, info, crumbs, center, undo, outline, children }: Props) {
+export function ProjectShell({ me, project, where, phase = null, actions, docs, fill = false, info, crumbs, center, undo, outline, underName, children }: Props) {
   const [open, setOpen] = useState(false);
   const [pinPref, setPinPref] = useState(false);
   const [wide, setWide] = useState(false);
@@ -230,10 +232,13 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
   return (
     <div className={`${sh.shell} ${pinned ? sh.pinned : ''} ${pushed ? sh.pushed : ''} ${fill ? sh.fill : ''} ${showChat || showNotes || showHistory || showInfo ? sh.chatOpen : ''}`} style={{ '--side-w': `${sideW}px` } as React.CSSProperties}>
       <header className={sh.head}>
-        <button className={sh.who} onClick={() => (pinned ? pin(false) : (open || announceSide('left', 'menu'), setOpen((o) => !o)))} aria-expanded={open || pinned} aria-controls="seitenmenue" title="Seitenmenü">
-          <Icon name="menu" size={18} />
-          <span className={sh.whoName}>{me.name}</span>
-        </button>
+        <div className={sh.whoBox}>
+          <button className={sh.who} onClick={() => (pinned ? pin(false) : (open || announceSide('left', 'menu'), setOpen((o) => !o)))} aria-expanded={open || pinned} aria-controls="seitenmenue" title="Seitenmenü">
+            <Icon name="menu" size={18} />
+            <span className={`${sh.whoName} ${underName ? sh.whoNameSmall : ''}`}>{me.name}</span>
+          </button>
+          {underName && <div className={sh.underName}>{underName}</div>}
+        </div>
         {project.werkstatt && (
           // Werkstatt: der Kopf führt zurück ins Portal (Jo, 22. November 2026), sonst hängt man in den Werkzeugen fest
           <a className={`btn ${sh.portalBack}`} href={href(where === 'Material' ? '/materialien/' : '/werkzeuge/')} title="Zurück zum Portal">
@@ -579,7 +584,7 @@ function FullscreenButton() {
   if (!can) return null;
   const toggle = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
   return (
-    <button className={`btn icon ${on ? 'on' : ''}`} onClick={toggle} title={on ? 'Vollbild beenden (Esc)' : 'Vollbild'} aria-pressed={on} aria-label="Vollbild">
+    <button className={`btn icon ${sh.fullscreen} ${on ? 'on' : ''}`} onClick={toggle} title={on ? 'Vollbild beenden (Esc)' : 'Vollbild'} aria-pressed={on} aria-label="Vollbild">
       <Icon name={on ? 'fullscreenExit' : 'fullscreen'} size={16} />
     </button>
   );

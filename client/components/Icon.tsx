@@ -56,6 +56,7 @@ const PATHS: Record<string, string> = {
   up: 'M12 19V5M5 12l7-7 7 7',
   down: 'M12 5v14M19 12l-7 7-7-7',
   plus: 'M12 5v14M5 12h14',
+  plusCircle: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 8v8M8 12h8',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   parallel: 'M9 3v18M15 3v18',
   fullscreen: 'M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5',
