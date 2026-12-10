@@ -1136,9 +1136,11 @@ export function NotesPanel({
 
   const scopes = join?.scopes ?? [];
   const title = scopes.find((x) => x.scope === scope)?.title ?? '';
+  const groupTitle = scopes.find((x) => x.scope === ownScope.current)?.title ?? '';
   // Thread wie ein Chat: alt oben, neu unten (Server liefert neu zuerst)
   const ordered = [...notes].reverse();
-  const byLevel = !teacher && !shared && level === 'private' ? ordered.filter((n) => n.visibility === 'private' && n.userId === me.id) : ordered;
+  // mit dem eigenen Namen: alle eigenen Notizen samt den privaten (Jo, 10. Dezember 2026)
+  const byLevel = !teacher && !shared && level === 'private' ? ordered.filter((n) => n.userId === me.id) : ordered;
   const byKind = kind === 'all' ? byLevel : byLevel.filter((n) => n.kind === kind);
   const missingCount = byKind.filter((n) => needsSource(n) && !hasSource(n)).length;
   const shown = cited === 'all' ? byKind : cited === 'with' ? byKind.filter(hasSource) : byKind.filter((n) => needsSource(n) && !hasSource(n));
@@ -1203,7 +1205,8 @@ export function NotesPanel({
   const canDrop = (e: React.DragEvent) => !!scope && !isChatDrag(e) && mayHoldImages(e.dataTransfer);
 
 
-  // Auswahl der Notizen: Lehrkraft wählt die Gruppe, Lernende Privat/Gruppe/Allgemein (auf der eigenen Seite unter dem Namen)
+  // Auswahl der Notizen: Lehrkraft wählt die Gruppe, Lernende Privat/Gruppe/Allgemein; auf der eigenen Seite steht sie statt des Namens
+  // oben links und zeigt nur den Namen, die Gruppe oder das Projekt (Jo, 10. Dezember 2026)
   const scopeSelect = teacher ? (
     <select value={scope ?? ''} onChange={(e) => doJoin(e.target.value)} aria-label="Welche Gruppe?" title="Welche Gruppe?">
       {scopes.map((x) => (
@@ -1211,13 +1214,13 @@ export function NotesPanel({
           {x.title}
         </option>
       ))}
-      <option value={SHARED}>Allgemein (alle Gruppen)</option>
+      <option value={SHARED}>{head ? project.title : 'Allgemein (alle Gruppen)'}</option>
     </select>
   ) : join && ownScope.current ? (
-    <select className={head ? undefined : c.vis} value={level} onChange={(e) => chooseLevel(e.target.value as Visibility)} aria-label="Welche Notizen zeigen?" title="Privat: nur deine eigenen. Gruppe: alles deiner Gruppe. Allgemein: was die Gruppen für alle freigegeben haben.">
+    <select className={head ? undefined : c.vis} value={level} onChange={(e) => chooseLevel(e.target.value as Visibility)} aria-label="Welche Notizen zeigen?" title={head ? 'Dein Name: deine eigenen Notizen, auch die privaten. Gruppe: was deine Gruppe sieht. Projekt: was für alle freigegeben ist.' : 'Privat: nur deine eigenen. Gruppe: alles deiner Gruppe. Allgemein: was die Gruppen für alle freigegeben haben.'}>
       {VIS.map((x) => (
         <option key={x.v} value={x.v}>
-          {head && x.v === 'group' && title ? `Gruppe „${title}“` : x.label}
+          {!head ? x.label : x.v === 'private' ? me.name : x.v === 'group' ? groupTitle || 'Gruppe' : project.title}
         </option>
       ))}
     </select>

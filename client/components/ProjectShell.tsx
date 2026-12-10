@@ -71,7 +71,7 @@ interface Props {
   undo?: UndoSpec;
   /** Seite hat ihre eigene Gliederung am Rand (Mindmap): das Symbol oben rechts schaltet diese statt der Leiste */
   outline?: { on: boolean; toggle: () => void };
-  /** klein unter dem Namen oben links, z. B. die Auswahl Privat/Gruppe/Allgemein der Notizen (Wunsch Jo, 10. Dezember 2026) */
+  /** steht oben links statt des Namens, z. B. die Auswahl der Notizen: eigener Name, Gruppe oder Projekt (Wunsch Jo, 10. Dezember 2026) */
   underName?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -235,9 +235,9 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
         <div className={sh.whoBox}>
           <button className={sh.who} onClick={() => (pinned ? pin(false) : (open || announceSide('left', 'menu'), setOpen((o) => !o)))} aria-expanded={open || pinned} aria-controls="seitenmenue" title="Seitenmenü">
             <Icon name="menu" size={18} />
-            <span className={`${sh.whoName} ${underName ? sh.whoNameSmall : ''}`}>{me.name}</span>
+            {!underName && <span className={sh.whoName}>{me.name}</span>}
           </button>
-          {underName && <div className={sh.underName}>{underName}</div>}
+          {underName && <div className={sh.nameSlot}>{underName}</div>}
         </div>
         {project.werkstatt && (
           // Werkstatt: der Kopf führt zurück ins Portal (Jo, 22. November 2026), sonst hängt man in den Werkzeugen fest

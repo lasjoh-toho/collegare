@@ -56,7 +56,7 @@ Haltet hier fest, was ihr bei der Recherche findet: Gedanken als Notiz, Bücher 
 - [[Text erkennen]] liest den Text auf dem Bild; vergleicht ihn mit dem Bild, bevor ihr ihn verwendet.
 
 ## Weiterverwenden
-- Das Auswahlfeld oben zeigt eure privaten Notizen, die der Gruppe oder das, was alle für alle freigegeben haben.
+- Oben links wählt ihr, was ihr seht: mit deinem Namen deine eigenen Notizen samt den privaten, mit dem Namen der Gruppe alles, was die Gruppe sieht, mit dem Projekttitel, was für alle freigegeben ist.
 - Jede Notiz lässt sich in die Mindmap ziehen; überarbeitet ihr sie, ändert sich die Karte mit.
 - [[icon:outline|Gliederung]]: Notizen auf einen Punkt ziehen hängt sie an, auf die Linie gezogen entsteht ein neuer Punkt.` }} where="Notizen und Quellen" phase="research" fill>
       <NotesPanel me={me} project={project} wanted={wanted} line={{ on: lineOn, set: setLine }} head={{ under, actions }} />
