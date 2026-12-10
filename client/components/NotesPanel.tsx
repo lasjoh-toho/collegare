@@ -431,8 +431,11 @@ function Editor({
     pickImage(f, { ...draft, kind: k });
   }
 
+  /** zuletzt ausgewertete Adresse: getippte Adressen werden beim Verlassen des Felds erkannt (Video, Bild, Seite) */
+  const parsed = useRef(draft.url.trim());
   function material(raw: string) {
     const url = raw.trim();
+    parsed.current = url;
     setErr('');
     if (!url) return;
     if (!/^https?:\/\//i.test(url)) return setErr('Eine Adresse beginnt mit http:// oder https://');
@@ -550,7 +553,7 @@ function Editor({
               material(t);
             }
           }}
-          onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== draft.url && draft.kind !== 'image' && material(e.target.value)}
+          onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== parsed.current && draft.kind !== 'image' && material(e.target.value)}
           aria-label="Material"
         />
         {(media.images || media.audio || media.video) && (

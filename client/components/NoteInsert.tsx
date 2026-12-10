@@ -9,12 +9,13 @@ import { Icon } from './Icon';
 import c from './noteinsert.module.css';
 
 export type InsertChoice =
-  | { kind: 'note' | 'source' | 'link' | 'data' }
+  | { kind: 'note' | 'source' | 'data' }
+  | { kind: 'link'; start: 'url' }
   | { kind: 'hand'; start: 'scan' }
   | { kind: 'image'; start: 'file' | 'url' }
   | { kind: 'image'; start: 'page' }
   | { kind: 'audio'; start: 'audio' | 'file' }
-  | { kind: 'video'; start: 'video' | 'file' | 'url' };
+  | { kind: 'video'; start: 'video' | 'file' };
 
 interface Rules {
   photo: boolean;
@@ -23,7 +24,7 @@ interface Rules {
   video: boolean;
 }
 
-type Item = { key: string; icon: string; label: string; hint: string; pick?: InsertChoice; sub?: Item[] };
+type Item = { key: string; icon: string | string[]; label: string; hint: string; pick?: InsertChoice; sub?: Item[] };
 
 export function NoteInsert({ media, onPick, onClose }: { media: Rules; onPick: (c: InsertChoice) => void; onClose: () => void }) {
   const [sub, setSub] = useState<Item | null>(null);
@@ -51,36 +52,29 @@ export function NoteInsert({ media, onPick, onClose }: { media: Rules; onPick: (
           },
         ]
       : []),
-    ...(media.audio
+    // Aufnehmen (Wunsch Jo, 10. Dezember 2026): eine Kachel mit Mikrofon und Kamera, nur mit den erlaubten Symbolen
+    ...(media.audio || media.video
       ? [
           {
-            key: 'ton',
-            icon: 'mic',
-            label: 'Ton',
-            hint: 'aufnehmen oder Tondatei',
+            key: 'auf',
+            icon: [media.audio && 'mic', media.video && 'video'].filter(Boolean) as string[],
+            label: 'Aufnehmen',
+            hint: media.audio && media.video ? 'Ton oder Video, auch als Datei' : media.audio ? 'Ton, auch als Datei' : 'Video, auch als Datei',
             sub: [
-              { key: 'auf', icon: 'mic', label: 'Aufnehmen', hint: 'mit dem Mikrofon', pick: { kind: 'audio', start: 'audio' } as InsertChoice },
-              { key: 'datei', icon: 'upload', label: 'Vom Gerät', hint: 'MP3, M4A, OGG, WAV', pick: { kind: 'audio', start: 'file' } as InsertChoice },
+              ...(media.audio ? [{ key: 'ton', icon: 'mic', label: 'Ton', hint: 'mit dem Mikrofon', pick: { kind: 'audio', start: 'audio' } as InsertChoice }] : []),
+              ...(media.video ? [{ key: 'video', icon: 'video', label: 'Video', hint: 'mit der Kamera', pick: { kind: 'video', start: 'video' } as InsertChoice }] : []),
+              {
+                key: 'datei',
+                icon: 'upload',
+                label: 'Vom Gerät',
+                hint: [media.audio && 'MP3, M4A, OGG, WAV', media.video && 'MP4, WebM, MOV'].filter(Boolean).join(', '),
+                pick: { kind: media.video ? 'video' : 'audio', start: 'file' } as InsertChoice,
+              },
             ],
           },
         ]
       : []),
-    {
-      key: 'video',
-      icon: 'video',
-      label: 'Video',
-      hint: media.video ? 'aufnehmen, Datei oder Link' : 'Link auf ein Video',
-      ...(media.video
-        ? {
-            sub: [
-              { key: 'auf', icon: 'video', label: 'Aufnehmen', hint: 'mit der Kamera', pick: { kind: 'video', start: 'video' } as InsertChoice },
-              { key: 'datei', icon: 'upload', label: 'Vom Gerät', hint: 'MP4, WebM, MOV', pick: { kind: 'video', start: 'file' } as InsertChoice },
-              { key: 'link', icon: 'globe', label: 'Link', hint: 'YouTube, Vimeo oder andere Adresse', pick: { kind: 'video', start: 'url' } as InsertChoice },
-            ],
-          }
-        : { pick: { kind: 'video', start: 'url' } as InsertChoice }),
-    },
-    { key: 'link', icon: 'globe', label: 'Link', hint: 'Webseite mit Vorschaubild', pick: { kind: 'link' } },
+    { key: 'link', icon: 'globe', label: 'Link', hint: 'Webseite oder Video (YouTube, Vimeo …), wird erkannt', pick: { kind: 'link', start: 'url' } },
     { key: 'source', icon: 'doc', label: 'Quelle', hint: 'Buch, Artikel, Zitat mit Fundstelle', pick: { kind: 'source' } },
     { key: 'data', icon: 'chart', label: 'Daten/Diagramm', hint: 'Tabelle mit Zahlen, auch aus einer Tabellenkalkulation', pick: { kind: 'data' } },
   ];
@@ -111,8 +105,12 @@ export function NoteInsert({ media, onPick, onClose }: { media: Rules; onPick: (
                 if (x.pick) onPick(x.pick);
               }}
             >
-              <span className={c.icon}>
-                <Icon name={x.icon} size={22} />
+              <span className={c.icons}>
+                {(Array.isArray(x.icon) ? x.icon : [x.icon]).map((ic) => (
+                  <span key={ic} className={c.icon}>
+                    <Icon name={ic} size={22} />
+                  </span>
+                ))}
               </span>
               <span className={c.label}>
                 {x.label}
