@@ -157,7 +157,7 @@ export function aiRoutes(app: FastifyInstance, s: Services) {
         continue;
       }
       const uses = (c.uses ?? []).includes('ocr') || ocrIndex === i ? (['ocr'] as const) : [];
-      const input = CardInput.safeParse({ name, type, url: c.url ?? '', model: c.model ?? '', description: c.description ?? '', region: c.region ?? undefined, think: !!c.think, uses: [...uses], apiKey: keys[name] ?? '' });
+      const input = CardInput.safeParse({ name, type, url: c.url ?? '', model: c.model ?? '', description: c.description ?? '', region: c.region ?? undefined, think: !!c.think, plain: !!(c.plain ?? c.single_line) || /nanonets/i.test(c.model ?? ''), uses: [...uses], apiKey: keys[name] ?? '' });
       if (!input.success) {
         errors.push(`„${name}“: Angaben unvollständig`);
         continue;

@@ -31,6 +31,9 @@ export interface ModelCard {
   uses: CardUse[];
   /** Denkteil erlauben (Ollama, z. B. Qwen 3) */
   think: boolean;
+  /** Antwort als reiner Text statt JSON (Modelle wie Nanonets-OCR, die auf ihre eigene Anweisung trainiert sind).
+   * Ältere gespeicherte Karten haben das Feld nicht: gilt dann als false. */
+  plain?: boolean;
   apiKey: string;
 }
 /** Was Browser sehen: ohne Schlüssel */
@@ -45,6 +48,7 @@ export const CardInput = z.object({
   region: z.enum(REGIONS).optional(),
   uses: z.array(z.enum(CARD_USES)).max(CARD_USES.length).default([]),
   think: z.boolean().default(false),
+  plain: z.boolean().default(false),
   /** leer = Schlüssel bleibt (beim Ändern) bzw. keiner (Ollama) */
   apiKey: z.string().max(400).optional(),
 });
@@ -93,7 +97,7 @@ export class ModelCards {
     const apiKey = d.apiKey?.trim() ? d.apiKey.trim() : (old?.apiKey ?? '');
     if (d.type === 'gemini' && !apiKey) throw new CardError('Gemini braucht einen API-Schlüssel.');
     const region = d.region ?? (d.type === 'ollama' ? 'self-hosted' : d.type === 'gemini' ? 'other' : 'eu');
-    return { id: old?.id ?? randomBytes(6).toString('hex'), name: d.name, type: d.type, url, model: d.model, description: d.description, region, uses: [...new Set(d.uses)], think: d.type === 'ollama' && d.think, apiKey };
+    return { id: old?.id ?? randomBytes(6).toString('hex'), name: d.name, type: d.type, url, model: d.model, description: d.description, region, uses: [...new Set(d.uses)], think: d.type === 'ollama' && d.think, plain: d.plain, apiKey };
   }
 
   async add(d: CardInputT): Promise<PublicCard> {
@@ -155,6 +159,11 @@ export const ImportFile = z.object({
         description: z.string().nullish(),
         region: z.string().nullish(),
         think: z.boolean().nullish(),
+        /** Collegare: Antwort als reiner Text */
+        plain: z.boolean().nullish(),
+        /** Autogra.fi: eine Zeile je Aufruf mit freier Antwort (z. B. Nanonets-OCR); hier gibt es keine Zeilen,
+         * das Modell liest die ganze Seite, aber ebenso ohne JSON */
+        single_line: z.boolean().nullish(),
         uses: z.array(z.string()).nullish(),
       }),
     )
@@ -168,7 +177,7 @@ export function exportCards(list: ModelCard[]) {
     format: 'autografi-modellkarten' as const,
     version: 1,
     exported_at: new Date().toISOString(),
-    cards: list.map((c) => ({ name: c.name, type: c.type, url: c.url, model: c.model, description: c.description, region: c.region, think: c.think, uses: c.uses })),
+    cards: list.map((c) => ({ name: c.name, type: c.type, url: c.url, model: c.model, description: c.description, region: c.region, think: c.think, plain: !!c.plain, single_line: !!c.plain, uses: c.uses })),
     assigned: Object.fromEntries(CARD_USES.map((u) => [u, list.findIndex((c) => c.uses.includes(u))]).filter(([, i]) => (i as number) >= 0)),
   };
 }

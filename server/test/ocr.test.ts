@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { answerJson } from '../src/ai/ocr.js';
+import { answerJson, PLAIN_NUM_CTX, PLAIN_PROMPT, plainText } from '../src/ai/ocr.js';
 import { buildApp, type App } from '../src/app.js';
 import { createServices, type Services } from '../src/services.js';
 
@@ -12,6 +12,13 @@ describe('Antwort der KI lesen', () => {
     expect(answerJson('<think>hm</think>\n```json\n{"text":"Hallo"}\n```')).toEqual({ text: 'Hallo' });
     expect(answerJson('Hier: {"text":"a\\nb"} fertig')).toEqual({ text: 'a\nb' });
     expect(answerJson('kein json')).toBeNull();
+  });
+  it('freie Antwort (Nanonets) als Notiztext: Seitenzahl, Bildbeschreibung und Tags weg, Tabelle als Zeilen', () => {
+    const a =
+      '<page_number>3</page_number>\nLiebe Tante,\n<img>Eine Zeichnung eines Hauses</img>\nwie geht es dir?\n\n\n\n' +
+      '<table><tr><th>Jahr</th><th>Preis</th></tr><tr><td>1923</td><td>1 Bio. &amp; mehr</td></tr></table>\n<watermark>KOPIE</watermark>';
+    expect(plainText(a)).toBe('Liebe Tante,\n\nwie geht es dir?\n\nJahr | Preis\n1923 | 1 Bio. & mehr');
+    expect(plainText('```markdown\nHallo\n```')).toBe('Hallo');
   });
 });
 
@@ -101,6 +108,55 @@ describe('KI-Modellkarten und Texterkennung', () => {
     const up = (await call('POST', `/api/admin/ki-karten/${imp.cards[1].id}/hoch`, at)).json;
     expect(up.cards[0].name).toBe('Qwen');
     expect((await s.aiCards.forUse('ocr'))?.name).toBe('Qwen');
+
+    // Nanonets aus Autogra.fi: „eine Zeile je Aufruf“ (single_line) wird hier „Antwort als reiner Text“; der Name
+    // allein reicht auch. Export trägt beides, damit Autogra.fi die Karte ebenso übernimmt.
+    const nano = {
+      format: 'autografi-modellkarten',
+      cards: [
+        { name: 'Nanonets', type: 'ollama', url: 'http://ollama.schule:11434', model: 'yasserrmd/Nanonets-OCR2-3B', single_line: true, uses: ['ocr'] },
+        { name: 'Nanonets ohne Angabe', type: 'ollama', url: 'http://ollama.schule:11434', model: 'yasserrmd/Nanonets-OCR2-3B' },
+        { name: 'Qwen2', type: 'ollama', url: 'http://ollama.schule:11434', model: 'qwen2.5vl:7b', single_line: null },
+      ],
+    };
+    const ni = (await call('POST', '/api/admin/ki-karten/import', at, { file: nano })).json;
+    expect(ni.cards.filter((c: J) => /Nano|Qwen2/.test(c.name)).map((c: J) => [c.name, c.plain])).toEqual([
+      ['Nanonets', true],
+      ['Nanonets ohne Angabe', true],
+      ['Qwen2', false],
+    ]);
+    const ex2 = (await call('GET', '/api/admin/ki-karten/export', at)).json;
+    expect(ex2.cards.find((c: J) => c.name === 'Nanonets')).toMatchObject({ plain: true, single_line: true });
+    const sw = await call('PUT', `/api/admin/ki-karten/${ni.cards.find((c: J) => c.name === 'Qwen2').id}`, at, { name: 'Qwen2', type: 'ollama', url: 'http://ollama.schule:11434', model: 'qwen2.5vl:7b', plain: true });
+    expect(sw.json.card.plain).toBe(true);
+  });
+
+  it('Karte mit „Antwort als reiner Text“ (Nanonets): Anweisung des Modells, kein JSON, ganze Seite', async () => {
+    const { at, project, anna } = await setup();
+    const prev = answer;
+    await call('POST', '/api/admin/ki-karten', at, { name: 'Nanonets', type: 'ollama', url: 'http://ollama.schule:11434', model: 'yasserrmd/Nanonets-OCR2-3B', plain: true, uses: ['ocr'] });
+    answer = () => new Response(JSON.stringify({ message: { content: '<page_number>1</page_number>\nLiebe Tante,\nwie geht es dir?' }, prompt_eval_count: 5000, eval_count: 20 }));
+    const r = await call('POST', `/api/projects/${project}/notizen/erkennen`, anna, undefined, JPEG);
+    expect(r).toMatchObject({ status: 200, json: { text: 'Liebe Tante,\nwie geht es dir?', script: 'hand' } });
+    expect(calls[0].url).toBe('http://ollama.schule:11434/api/chat');
+    expect(calls[0].body.messages).toHaveLength(1);
+    expect(calls[0].body.messages[0]).toMatchObject({ role: 'user', content: PLAIN_PROMPT });
+    expect(calls[0].body.messages[0].images).toHaveLength(1);
+    expect(calls[0].body.format).toBeUndefined();
+    expect(calls[0].body.options.num_ctx).toBe(PLAIN_NUM_CTX);
+    // OpenAI-kompatibel (z. B. vLLM): ebenso ohne Systemanweisung und ohne JSON-Vorgabe
+    await call('POST', '/api/admin/ki-karten', at, { name: 'vLLM', type: 'openai', url: 'https://vllm.schule.de/v1', model: 'nanonets/Nanonets-OCR2-3B', plain: true, uses: ['ocr'] });
+    const list = (await call('GET', '/api/admin/ki-karten', at)).json.cards as J[];
+    await call('POST', `/api/admin/ki-karten/${list[1].id}/hoch`, at);
+    answer = () => new Response(JSON.stringify({ choices: [{ message: { content: 'Reichsbank' } }] }));
+    expect((await call('POST', `/api/projects/${project}/notizen/erkennen`, anna, undefined, JPEG)).json).toEqual({ text: 'Reichsbank', script: 'hand' });
+    expect(calls[1].body.messages).toHaveLength(1);
+    expect(calls[1].body.response_format).toBeUndefined();
+    expect(calls[1].body.messages[0].content[1]).toEqual({ type: 'text', text: PLAIN_PROMPT });
+    // leere Antwort bleibt ein Fehler
+    answer = () => new Response(JSON.stringify({ choices: [{ message: { content: '<page_number>2</page_number>' } }] }));
+    expect((await call('POST', `/api/projects/${project}/notizen/erkennen`, anna, undefined, JPEG)).json.error).toMatch(/keinen Text/);
+    answer = prev;
   });
 
   it('erkennt Text eines Bildes, Lehrkraft kann abschalten, Herkunft im Einfüge-Protokoll', async () => {

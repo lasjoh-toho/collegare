@@ -23,6 +23,7 @@ interface Card {
   region: 'eu' | 'self-hosted' | 'other';
   uses: 'ocr'[];
   think: boolean;
+  plain?: boolean;
   hasKey: boolean;
 }
 interface Form {
@@ -35,6 +36,7 @@ interface Form {
   region: Card['region'];
   ocr: boolean;
   think: boolean;
+  plain: boolean;
   apiKey: string;
   hasKey: boolean;
 }
@@ -47,7 +49,7 @@ const TYPES: Record<CardType, { label: string; url: string; hint: string }> = {
 const REGION: Record<Card['region'], string> = { eu: 'EU', 'self-hosted': 'selbst betrieben', other: 'andere' };
 const USES: Record<'ocr', string> = { ocr: 'Texterkennung' };
 
-const blank = (): Form => ({ id: null, name: '', type: 'ollama', url: TYPES.ollama.url, model: '', description: '', region: 'self-hosted', ocr: true, think: false, apiKey: '', hasKey: false });
+const blank = (): Form => ({ id: null, name: '', type: 'ollama', url: TYPES.ollama.url, model: '', description: '', region: 'self-hosted', ocr: true, think: false, plain: false, apiKey: '', hasKey: false });
 
 export default function KiPage() {
   const [me] = useMe();
@@ -73,6 +75,7 @@ export default function KiPage() {
       region: c.region,
       ocr: c.uses.includes('ocr'),
       think: c.think,
+      plain: !!c.plain,
       apiKey: '',
       hasKey: c.hasKey,
     });
@@ -90,6 +93,7 @@ export default function KiPage() {
       region: form.region,
       uses: form.ocr ? ['ocr'] : [],
       think: form.think,
+      plain: form.plain,
       apiKey: form.apiKey,
     };
     try {
@@ -198,7 +202,10 @@ export default function KiPage() {
                   {TYPES[c.type].label} · {c.model} · Region {REGION[c.region]}
                   {c.type !== 'ollama' && (c.hasKey ? ' · Schlüssel gesetzt' : ' · ohne Schlüssel')}
                 </small>
-                <small>{c.uses.length ? 'Verwendung: ' + c.uses.map((u) => USES[u]).join(', ') : 'keine Verwendung'}</small>
+                <small>
+                  {c.uses.length ? 'Verwendung: ' + c.uses.map((u) => USES[u]).join(', ') : 'keine Verwendung'}
+                  {c.plain && ' · Antwort als reiner Text'}
+                </small>
                 {probe[c.id] && <small style={{ color: probe[c.id].busy ? undefined : probe[c.id].ok ? 'var(--ok)' : 'var(--danger, #b42318)' }}>{probe[c.id].text}</small>}
               </div>
               <div className={v.acts}>
@@ -262,7 +269,11 @@ function CardForm({ form, setForm, onSave }: { form: Form; setForm: (f: Form | n
           <input
             value={form.model}
             maxLength={160}
-            onChange={(e) => set('model', e.target.value)}
+            onChange={(e) => {
+              // Nanonets-OCR liefert kein JSON: beim Eintippen des Namens gleich „Antwort als reiner Text“ anhaken
+              const model = e.target.value;
+              setForm({ ...form, model, plain: form.plain || (/nanonets/i.test(model) && !/nanonets/i.test(form.model)) });
+            }}
             placeholder={form.type === 'gemini' ? 'gemini-2.5-flash' : form.type === 'ollama' ? 'qwen2.5vl:7b' : 'pixtral-large-latest'}
           />
         </div>
@@ -303,6 +314,16 @@ function CardForm({ form, setForm, onSave }: { form: Form; setForm: (f: Form | n
         <span>
           Texterkennung
           <small>Bild aufnehmen in Notizen und Quellen: Text auf dem Bild erkennen. Das Modell muss Bilder lesen können.</small>
+        </span>
+      </label>
+      <label className={v.check}>
+        <input type="checkbox" checked={form.plain} onChange={(e) => set('plain', e.target.checked)} />
+        <span>
+          Antwort als reiner Text
+          <small>
+            Für Erkennungsmodelle wie Nanonets-OCR, die kein JSON liefern. Collegare schickt dann die Anweisung, auf die das Modell trainiert ist, und übernimmt den
+            Text, wie er kommt. Seitenzahlen und Bildbeschreibungen fallen weg, Tabellen werden zu Zeilen. In Autogra.fi heißt das „eine Zeile je Aufruf“.
+          </small>
         </span>
       </label>
       {form.type === 'ollama' && (
