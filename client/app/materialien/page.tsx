@@ -14,6 +14,17 @@ import { blankDoc } from '@/lib/blatt';
 import { useMe, useQuery } from '@/lib/useMe';
 import m from '../projekt/material/material.module.css';
 
+/** Arbeitsblatt zur Auswahl für „Arbeitsblatt erstellen“ aus Autogra.fi */
+interface AgSheet {
+  pid: number;
+  project: string;
+  id: number;
+  title: string;
+  createdAt: number;
+  body: string;
+  ag: number | null;
+}
+
 type Sort = 'own' | 'title' | 'new' | 'kind';
 const SORT_KEY = 'collegare-materialien-sortierung';
 
@@ -27,6 +38,8 @@ export default function Materialien() {
   const agOrigTitle = useQuery('original_titel');
   const [agBusy, setAgBusy] = useState(false);
   const agDone = useRef(false);
+  const [agSheets, setAgSheets] = useState<AgSheet[] | null>(null);
+  const [agPick, setAgPick] = useState('neu');
   const [w, setW] = useState<number | null>(null);
   const [maxMb, setMaxMb] = useState(50);
   const [list, setList] = useState<Material[] | null>(null);
@@ -64,24 +77,23 @@ export default function Materialien() {
   }, [me]);
 
   /**
-   * Blatt zur Aufgabe aus Autogra.fi öffnen: vorhandenes (doc.ag) wieder öffnen, sonst neu anlegen und gleich verbinden.
-   * Nachschrift (&original=…, Wunsch Jo, 10. Dezember 2026): sonst das Blatt der Originalklausur kopieren (verbunden über
-   * doc.ag, ersatzweise gleicher Titel), in dasselbe Projekt, und die Kopie mit der Nachschrift verbinden.
+   * „Arbeitsblatt erstellen“ aus Autogra.fi (Wunsch Jo, 10. Dezember 2026): Auswahl „Neues Blatt“ oder „Vorhandenes
+   * Blatt verwenden“ (alle Blätter aus den Materialien und den Projekten der Lehrkraft), danach öffnet der Editor.
+   * Vorausgewählt: das schon mit der Aufgabe verbundene Blatt, in einer Nachschrift (&original=…) das Blatt der
+   * Originalklausur (verbunden über doc.ag, ersatzweise gleicher Titel), sonst „Neu“.
    */
   useEffect(() => {
     const aid = Number(agParam);
     if (!aid || neu !== 'blatt' || w === null || !list || agDone.current) return;
     agDone.current = true;
     setAgBusy(true);
-    const open = (pid: number, mid: number) => location.replace(href(`/projekt/material/blatt/?id=${pid}&m=${mid}`));
-    type Found = { pid: number; id: number; title: string; body: string; doc: { ag?: { assessment?: number } } };
-    const sheets = async (pid: number, mats: Material[]): Promise<Found[]> => {
-      const blatts = mats.filter((x) => x.kind === 'blatt').sort((a, b) => b.createdAt - a.createdAt);
+    const sheets = async (pid: number, ptitle: string, mats: Material[]): Promise<AgSheet[]> => {
+      const blatts = mats.filter((x) => x.kind === 'blatt');
       const pages = await Promise.all(blatts.map((x) => get<{ page: { id: number; title: string; body: string } }>(`/api/projects/${pid}/materials/${x.id}`).then((r) => r.page, () => null)));
-      return pages.flatMap((p) => {
+      return pages.flatMap((p, i) => {
         if (!p) return [];
         try {
-          return [{ pid, id: p.id, title: p.title, body: p.body, doc: JSON.parse(p.body || '{}') as Found['doc'] }];
+          return [{ pid, project: ptitle, id: p.id, title: p.title, createdAt: blatts[i].createdAt, body: p.body, ag: (JSON.parse(p.body || '{}') as { ag?: { assessment?: number } }).ag?.assessment ?? null }];
         } catch {
           return [];
         }
@@ -89,40 +101,21 @@ export default function Materialien() {
     };
     void (async () => {
       try {
+        let all = await sheets(w, '', list);
+        for (const t of targets.length ? targets : await loadTargets().catch(() => [] as Target[])) {
+          if (t.id === w) continue;
+          const mats = await get<{ materials: Material[] }>(`/api/projects/${t.id}/materials`).then((r) => r.materials, () => [] as Material[]);
+          all = all.concat(await sheets(t.id, t.title, mats));
+        }
+        all.sort((a, b) => b.createdAt - a.createdAt);
         const orig = Number(agOrig) || 0;
         const origTitle = (agOrigTitle ?? '').trim();
-        let all = await sheets(w, list);
-        const byAg = (n: number) => all.find((x) => x.doc.ag?.assessment === n);
-        const pickOrig = () => (orig ? byAg(orig) ?? (origTitle ? all.find((x) => x.title.trim() === origTitle) : undefined) : undefined);
-        let hit = byAg(aid);
-        if (hit) return open(hit.pid, hit.id);
-        let src = pickOrig();
-        if (!src) {
-          // auch in den Projekten suchen, in denen die Lehrkraft Blätter hat
-          for (const t of targets.length ? targets : await loadTargets().catch(() => [] as Target[])) {
-            if (t.id === w) continue;
-            const mats = await get<{ materials: Material[] }>(`/api/projects/${t.id}/materials`).then((r) => r.materials, () => [] as Material[]);
-            all = all.concat(await sheets(t.id, mats));
-          }
-          hit = byAg(aid);
-          if (hit) return open(hit.pid, hit.id);
-          src = pickOrig();
-        }
-        const title = (agTitle ?? '').trim().slice(0, 200) || 'Arbeitsblatt';
-        const pid = src?.pid ?? w;
-        let body: string;
-        if (src) {
-          const copy = { ...(src.doc as object), ag: { assessment: aid, title } };
-          body = JSON.stringify(copy);
-        } else {
-          const doc = blankDoc(title);
-          doc.ag = { assessment: aid, title };
-          doc.page.header.qr = 'first';
-          body = JSON.stringify(doc);
-        }
-        const note = src ? `Kopie von „${src.title}“ für die Nachschrift in Autogra.fi` : 'Zur Aufgabe in Autogra.fi';
-        const r = await post<{ id: number }>(`/api/projects/${pid}/materials/page`, { kind: 'blatt', title, note, visible: pid === w, body });
-        open(pid, r.id);
+        const pre =
+          all.find((x) => x.ag === aid) ??
+          (orig ? all.find((x) => x.ag === orig) ?? (origTitle ? all.find((x) => x.title.trim() === origTitle) : undefined) : undefined);
+        setAgSheets(all);
+        setAgPick(pre ? `${pre.pid}:${pre.id}` : 'neu');
+        setAgBusy(false);
       } catch (e) {
         setAgBusy(false);
         fail(e);
@@ -130,6 +123,40 @@ export default function Materialien() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agParam, neu, w, list]);
+
+  /** Auswahl ausführen: neues Blatt, verbundenes öffnen, unverbundenes verbinden (nicht in der Nachschrift) oder kopieren. */
+  async function agOpen() {
+    const aid = Number(agParam);
+    if (!aid || w === null || !agSheets) return;
+    setAgBusy(true);
+    const open = (pid: number, mid: number) => location.replace(href(`/projekt/material/blatt/?id=${pid}&m=${mid}`));
+    try {
+      const title = (agTitle ?? '').trim().slice(0, 200) || 'Arbeitsblatt';
+      const src = agSheets.find((x) => `${x.pid}:${x.id}` === agPick);
+      if (src && src.ag === aid) return open(src.pid, src.id);
+      if (src && src.ag === null && !agOrig) {
+        // eigener Entwurf ohne Verbindung: diesen verbinden, keine Kopie
+        const doc = { ...(JSON.parse(src.body || '{}') as object), ag: { assessment: aid, title } };
+        await patch(`/api/projects/${src.pid}/materials/${src.id}`, { body: JSON.stringify(doc) });
+        return open(src.pid, src.id);
+      }
+      let body: string;
+      if (src) body = JSON.stringify({ ...(JSON.parse(src.body || '{}') as object), ag: { assessment: aid, title } });
+      else {
+        const doc = blankDoc(title);
+        doc.ag = { assessment: aid, title };
+        doc.page.header.qr = 'first';
+        body = JSON.stringify(doc);
+      }
+      const pid = src?.pid ?? w;
+      const note = src ? `Kopie von „${src.title}“ für ${agOrig ? 'die Nachschrift' : 'eine Aufgabe'} in Autogra.fi` : 'Zur Aufgabe in Autogra.fi';
+      const r = await post<{ id: number }>(`/api/projects/${pid}/materials/page`, { kind: 'blatt', title, note, visible: pid === w, body });
+      open(pid, r.id);
+    } catch (e) {
+      setAgBusy(false);
+      fail(e);
+    }
+  }
 
   const allTags = useMemo(() => [...new Set((list ?? []).flatMap((x) => x.tags))].sort((a, b) => a.localeCompare(b, 'de')), [list]);
   const shown = useMemo(() => {
@@ -190,7 +217,47 @@ export default function Materialien() {
       </PortalHead>
       <div className={m.wrap} style={{ maxWidth: 980, margin: 0, padding: 0 }}>
         {error && <div className="error">{error}</div>}
-        {agBusy && <div className="notice">Arbeitsblatt zu „{agTitle || 'Aufgabe aus Autogra.fi'}“ wird geöffnet …</div>}
+        {agBusy && <div className="notice">Arbeitsblatt zu „{agTitle || 'Aufgabe aus Autogra.fi'}“ wird vorbereitet …</div>}
+        {agSheets && !agBusy && (
+          <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && setAgSheets(null)}>
+            <div className="modal" role="dialog" aria-label="Arbeitsblatt für Autogra.fi">
+              <h2>{agOrig ? 'Arbeitsblatt der Nachschrift' : 'Arbeitsblatt erstellen'}</h2>
+              <p className="muted">
+                Für „{agTitle || 'Aufgabe aus Autogra.fi'}“. Das Blatt wird mit dieser Aufgabe verbunden: Punkte gehen beim Speichern in ihre Bewertung, der Druckdialog wählt sie aus.
+              </p>
+              <label className="row" style={{ gap: 8 }}>
+                <input type="radio" checked={agPick === 'neu'} onChange={() => setAgPick('neu')} /> Neues Blatt anlegen
+              </label>
+              <label className="row" style={{ gap: 8, alignItems: 'center' }}>
+                <input type="radio" checked={agPick !== 'neu'} disabled={!agSheets.length} onChange={() => agSheets[0] && setAgPick(`${agSheets[0].pid}:${agSheets[0].id}`)} /> {agOrig ? 'Blatt kopieren:' : 'Vorhandenes Blatt verwenden:'}
+                <select className="input" style={{ flex: 1, minWidth: 0 }} value={agPick === 'neu' ? '' : agPick} disabled={!agSheets.length} onChange={(e) => setAgPick(e.target.value || 'neu')}>
+                  {agPick === 'neu' && <option value="">{agSheets.length ? '– Blatt wählen –' : 'noch keine Blätter'}</option>}
+                  {agSheets.map((x) => (
+                    <option key={`${x.pid}:${x.id}`} value={`${x.pid}:${x.id}`}>
+                      {x.title || 'Ohne Titel'}
+                      {x.project ? ` (${x.project})` : ''}
+                      {x.ag === Number(agParam) ? ' · schon verbunden' : x.ag !== null && x.ag === Number(agOrig) ? ' · Originalklausur' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {(() => {
+                const src = agSheets.find((x) => `${x.pid}:${x.id}` === agPick);
+                const what = !src ? 'Ein leeres Blatt mit QR-Code wird angelegt.' : src.ag === Number(agParam) ? 'Dieses Blatt ist schon verbunden und wird geöffnet.' : src.ag === null && !agOrig ? 'Dieses Blatt wird verbunden und geöffnet.' : 'Eine Kopie wird angelegt und verbunden; das gewählte Blatt bleibt unverändert.';
+                return <p className="muted">{what}</p>;
+              })()}
+              <div className="row">
+                <span className="grow" />
+                <button className="btn" onClick={() => setAgSheets(null)}>
+                  Abbrechen
+                </button>
+                <button className="btn primary" onClick={() => void agOpen()}>
+                  Editor öffnen
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {notice && (
           <div className="notice">
             {notice.text}{' '}
