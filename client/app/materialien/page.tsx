@@ -5,11 +5,12 @@
  * Kopie, für alle Lernenden, bestimmte Gruppen oder Einzelne, zum Beispiel als einführendes Material.
  * Gespeichert in der Werkstatt der Lehrkraft (siehe /werkzeuge).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { AddForm, CopyDialog, MaterialBody, OpenButtons, TagEditor, kindLabel, loadTargets, type Material, type Target } from '@/components/Materials';
 import { PortalHead, PortalShell } from '@/components/PortalShell';
-import { ApiError, del, get, href, patch } from '@/lib/api';
+import { ApiError, del, get, href, patch, post } from '@/lib/api';
+import { blankDoc } from '@/lib/blatt';
 import { useMe, useQuery } from '@/lib/useMe';
 import m from '../projekt/material/material.module.css';
 
@@ -19,6 +20,11 @@ const SORT_KEY = 'collegare-materialien-sortierung';
 export default function Materialien() {
   const [me] = useMe();
   const neu = useQuery('neu');
+  // Aus Autogra.fi „Arbeitsblatt erstellen“ (Wunsch Jo, 10. Dezember 2026): ?neu=blatt&autografi=<Aufgabe>&titel=…
+  const agParam = useQuery('autografi');
+  const agTitle = useQuery('titel');
+  const [agBusy, setAgBusy] = useState(false);
+  const agDone = useRef(false);
   const [w, setW] = useState<number | null>(null);
   const [maxMb, setMaxMb] = useState(50);
   const [list, setList] = useState<Material[] | null>(null);
@@ -43,7 +49,7 @@ export default function Materialien() {
       if (s) setSort(s);
     } catch {}
   }, []);
-  useEffect(() => setAdding(!!neu), [neu]);
+  useEffect(() => setAdding(!!neu && !agParam), [neu, agParam]);
   useEffect(() => {
     if (me === null) location.replace(href('/'));
     if (!me) return;
@@ -54,6 +60,39 @@ export default function Materialien() {
     }, fail);
     loadTargets().then(setTargets, () => {});
   }, [me]);
+
+  /** Blatt zur Aufgabe aus Autogra.fi öffnen: vorhandenes (doc.ag) wieder öffnen, sonst neu anlegen und gleich verbinden. */
+  useEffect(() => {
+    const aid = Number(agParam);
+    if (!aid || neu !== 'blatt' || w === null || !list || agDone.current) return;
+    agDone.current = true;
+    setAgBusy(true);
+    const open = (mid: number) => location.replace(href(`/projekt/material/blatt/?id=${w}&m=${mid}`));
+    void (async () => {
+      try {
+        const blatts = list.filter((x) => x.kind === 'blatt').sort((a, b) => b.createdAt - a.createdAt);
+        const pages = await Promise.all(blatts.map((x) => get<{ page: { id: number; body: string } }>(`/api/projects/${w}/materials/${x.id}`).then((r) => r.page, () => null)));
+        const found = pages.find((p) => {
+          try {
+            return p && (JSON.parse(p.body || '{}') as { ag?: { assessment?: number } }).ag?.assessment === aid;
+          } catch {
+            return false;
+          }
+        });
+        if (found) return open(found.id);
+        const title = (agTitle ?? '').trim().slice(0, 200) || 'Arbeitsblatt';
+        const doc = blankDoc(title);
+        doc.ag = { assessment: aid, title };
+        doc.page.header.qr = 'first';
+        const r = await post<{ id: number }>(`/api/projects/${w}/materials/page`, { kind: 'blatt', title, note: 'Zur Aufgabe in Autogra.fi', visible: true, body: JSON.stringify(doc) });
+        open(r.id);
+      } catch (e) {
+        setAgBusy(false);
+        fail(e);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agParam, neu, w, list]);
 
   const allTags = useMemo(() => [...new Set((list ?? []).flatMap((x) => x.tags))].sort((a, b) => a.localeCompare(b, 'de')), [list]);
   const shown = useMemo(() => {
@@ -114,6 +153,7 @@ export default function Materialien() {
       </PortalHead>
       <div className={m.wrap} style={{ maxWidth: 980, margin: 0, padding: 0 }}>
         {error && <div className="error">{error}</div>}
+        {agBusy && <div className="notice">Arbeitsblatt zu „{agTitle || 'Aufgabe aus Autogra.fi'}“ wird geöffnet …</div>}
         {notice && (
           <div className="notice">
             {notice.text}{' '}
