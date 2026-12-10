@@ -2,7 +2,8 @@
 /**
  * „Einfügen“ in den Notizen (Wunsch Jo, 10. Dezember 2026): ein Knopf „+“ öffnet eine Auswahl wie in der Pinnwand.
  * Bilder sind eine Unterauswahl (vom Gerät, Adresse, von einer Seite), Video ebenso (aufnehmen, vom Gerät, Link).
- * Gezeigt wird nur, was die Lehrkraft freigegeben hat (MediaRules); Links gehen immer.
+ * Gezeigt wird nur, was die Lehrkraft freigegeben hat (MediaRules); Links gehen immer. Die Kacheln zeigen nur Symbol und
+ * Namen, die Erklärung steht als Tooltip und in der Ansicht, die sich öffnet (Jo: Erklärtexte lenken eher ab).
  */
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
@@ -100,6 +101,7 @@ export function NoteInsert({ media, onPick, onClose }: { media: Rules; onPick: (
             <button
               key={x.key}
               className={c.tile}
+              title={x.hint}
               onClick={() => {
                 if (x.sub) return setSub(x);
                 if (x.pick) onPick(x.pick);
@@ -116,7 +118,6 @@ export function NoteInsert({ media, onPick, onClose }: { media: Rules; onPick: (
                 {x.label}
                 {x.sub && <span aria-hidden> ›</span>}
               </span>
-              <span className={c.hint}>{x.hint}</span>
             </button>
           ))}
         </div>

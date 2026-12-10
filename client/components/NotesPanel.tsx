@@ -304,6 +304,37 @@ type Start = 'scan' | 'audio' | 'video' | 'file' | 'url';
 
 const fmtMb = (b: number) => (b < 1024 * 1024 ? `${Math.max(0.1, b / 1024 / 1024).toFixed(1)}` : `${Math.round(b / 1024 / 1024)}`).replace('.', ',');
 
+const minutes = (n: number) => (n < 1 ? 'knapp eine Minute' : n < 1.5 ? 'etwa eine Minute' : `etwa ${Math.round(n)} Minuten`);
+
+/**
+ * Hinweis zur gewählten Art im Editor (Wunsch Jo, 10. Dezember 2026: Erklärungen stehen in der Ansicht, nicht auf den
+ * Kacheln von „Einfügen“): Formate, Größe, bei Ton und Video die ungefähre Länge.
+ * Länge geschätzt: Aufnahme im Browser und MP3 etwa 1 MB je Minute, WAV etwa 10 MB, Video etwa 20 MB je Minute.
+ */
+function kindInfo(kind: Kind, media: MediaRules): string {
+  const mb = media.mb;
+  switch (kind) {
+    case 'hand':
+      return `Foto mit dem Dokumentenscanner: Ecken werden erkannt und entzerrt, die Farben bleiben. Bis ${mb.foto} MB je Foto. Den Text kannst du danach erkennen lassen und überarbeiten.`;
+    case 'image':
+      return `Bild vom Gerät, von einer Adresse oder einer Webseite: JPEG, PNG, GIF, WebP, AVIF, SVG bis ${mb.bild} MB.`;
+    case 'audio':
+      return `Ton bis ${mb.ton} MB, das sind ${minutes(mb.ton)} Aufnahme (als WAV ${minutes(mb.ton / 10)}). Formate: MP3, M4A, OGG, WAV, FLAC, WebM.`;
+    case 'video':
+      return media.video
+        ? `Video bis ${mb.video} MB, das sind ${minutes(mb.video / 20)} Aufnahme. Formate: MP4, WebM, MOV. Videos von YouTube oder Vimeo gehen als Adresse.`
+        : 'Adresse eines Videos (YouTube, Vimeo …) einfügen.';
+    case 'link':
+      return 'Adresse einer Webseite einfügen. Ein Video (YouTube, Vimeo …) oder ein Bild wird erkannt.';
+    case 'source':
+      return 'Buch, Artikel oder Zitat mit Fundstelle.';
+    case 'data':
+      return 'Tabelle mit Zahlen, auch aus einer Tabellenkalkulation einfügen.';
+    default:
+      return '';
+  }
+}
+
 const VIDEO_URL = /(youtube\.com\/|youtu\.be\/|vimeo\.com\/|\.(mp4|webm|mov|m4v)(\?|#|$))/i;
 const AUDIO_URL = /\.(mp3|m4a|ogg|oga|wav|flac|opus)(\?|#|$)/i;
 const NEEDS_FILE: Kind[] = ['image', 'audio', 'hand'];
@@ -564,7 +595,7 @@ function Editor({
         )}
         {media.photo && (
           <button type="button" className="btn" title="Blatt, Buchseite, Tafelbild oder Gegenstand mit dem Dokumentenscanner fotografieren: Ecken werden erkannt und entzerrt, die Farben bleiben" onClick={() => setScan(true)}>
-            <Icon name="camera" size={15} /> Foto aufnehmen
+            <Icon name="camera" size={15} /> {draft.kind === 'note' && !hasFile ? 'Handschriftliche Notiz übernehmen' : 'Foto aufnehmen'}
           </button>
         )}
         {media.audio && <Recorder video={false} autoStart={start === 'audio'} onDone={(f) => pickImage(f, { ...draft, kind: 'audio' })} onError={setErr} />}
@@ -610,6 +641,7 @@ function Editor({
           document.body,
         )}
       {err && <span className="error">{err}</span>}
+      {kindInfo(draft.kind, media) && <span className={`muted ${c.quota}`}>{kindInfo(draft.kind, media)}</span>}
       {media.quotaMb > 0 && (media.used > media.quotaMb * 1024 * 1024 * 0.5 || NEEDS_FILE.includes(draft.kind)) && (
         <span className={`muted ${c.quota}`}>
           Dein Speicher in diesem Projekt: {fmtMb(media.used)} von {media.quotaMb} MB belegt
