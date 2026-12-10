@@ -41,3 +41,6 @@
 /* Zählmarke der Randnotiz zeigt nur der Schreibeditor der Ausarbeitung (Text und Rand nebeneinander) */
 .box :global(.ed-mark) { display: none; }
 .box mark { background: color-mix(in srgb, #ffd84d 55%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
+/* KI-Hilfe unter dem Feld, solange die Leiste nicht angeheftet ist */
+.kiRow { display: flex; gap: 2px; justify-content: flex-end; margin-top: -2px; }
+.kiRow :global(.btn) { height: 26px; padding: 0 8px; font-size: 12px; }

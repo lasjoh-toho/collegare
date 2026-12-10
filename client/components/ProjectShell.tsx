@@ -4,6 +4,7 @@
  * das Seitenmenü mit Projekt, Gruppe, Phasen (Anleitung, Zustand, Link) und unten dem Tag/Nacht-Schalter.
  * Vorbild ist die Info aus /lernen in Autogra.fi. Auf breiten Bildschirmen lässt sich das Menü anheften.
  */
+import { AiHelpContext, type AiHelp } from '@/lib/aiHelp';
 import { useEffect, useState } from 'react';
 import { loadSources, watchCopy, type ClipSource, type SourceAnswer } from '@/lib/clip';
 import { watchPaste, type SourceRequest } from '@/lib/sourcePaste';
@@ -112,6 +113,14 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
     addEventListener('pointermove', move);
     addEventListener('pointerup', up);
   }
+  // KI-Hilfe in den Editoren (Wunsch Jo, 10. Dezember 2026): einmal fragen, was hier freigegeben ist
+  const [aiHelp, setAiHelp] = useState<AiHelp | null>(null);
+  useEffect(() => {
+    get<{ write: { available: boolean }; spelling: { available: boolean; fix: boolean } }>(`/api/projects/${project.id}/ki-hilfe`).then(
+      (r) => setAiHelp(r.write.available || r.spelling.available ? { projectId: project.id, write: r.write.available, spelling: r.spelling.available, fix: r.spelling.fix, teacher: project.role === 'teacher' } : null),
+      () => setAiHelp(null),
+    );
+  }, [project.id, project.role]);
   // Herkunftsmarke beim Kopieren innerhalb des Projekts (Karten-Editor, Konzept 8d.3)
   useEffect(() => watchCopy(project.id, me.name), [project.id, me.name]);
   // Text von außen nur mit Quellenangabe, in allen Eingabefeldern der Projektseiten (Wunsch Jo, 9. Dezember 2026)
@@ -423,7 +432,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
             </div>
           </div>
         ) : (
-          children
+          <AiHelpContext.Provider value={aiHelp}>{children}</AiHelpContext.Provider>
         )}
       </main>
       {showChat && (

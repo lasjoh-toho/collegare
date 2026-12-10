@@ -11,6 +11,10 @@
  *   GET    /api/projects/:id/texterkennung       ob die Erkennung hier geht (und warum nicht)
  *   POST   /api/projects/:id/notizen/erkennen    aufbereitetes Bild (Bytes) → {text}; nichts wird gespeichert
  *   POST   /api/projects/:id/notizen/:nid/erkannt erkannten Text der eigenen Notiz ins Einfüge-Protokoll (Herkunft)
+ * KI-Hilfe beim Schreiben (Wunsch Jo, 10. Dezember 2026, ai/textAssist.ts):
+ *   GET    /api/projects/:id/ki-hilfe            was hier geht: Schreiben (Lehrkräfte), Sprachrichtigkeit; sonst der Grund
+ *   POST   /api/projects/:id/ki/schreiben        {action, text, instruction} → {text}; nur Lehrkräfte
+ *   POST   /api/projects/:id/ki/sprache          {text} → {matches}; Lernende nur mit Erlaubnis von Administration und Lehrkraft
  */
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
@@ -18,6 +22,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { CardError, CardInput, CARD_TYPES, exportCards, ImportFile, type CardInputT } from '../ai/modelCards.js';
 import { OcrError, recognize } from '../ai/ocr.js';
+import { chatText, chunks, cleanWrite, SPELL_SYSTEM, SPELL_TYPES, spellMatches, WRITE_ACTIONS, WRITE_SYSTEM, writePrompt, type SpellMatch } from '../ai/textAssist.js';
 import { requireSession } from '../http/auth.js';
 import { clampToFrame, DEFAULT_SETTINGS } from '../projects/settings.js';
 import { sniffNoteFile } from '../projects/notes.js';
@@ -156,8 +161,12 @@ export function aiRoutes(app: FastifyInstance, s: Services) {
         skipped++;
         continue;
       }
-      const uses = (c.uses ?? []).includes('ocr') || ocrIndex === i ? (['ocr'] as const) : [];
-      const input = CardInput.safeParse({ name, type, url: c.url ?? '', model: c.model ?? '', description: c.description ?? '', region: c.region ?? undefined, think: !!c.think, plain: !!(c.plain ?? c.single_line) || /nanonets/i.test(c.model ?? ''), uses: [...uses], apiKey: keys[name] ?? '' });
+      const from = c.uses ?? [];
+      const uses: CardInputT['uses'] = [];
+      if (from.includes('ocr') || ocrIndex === i) uses.push('ocr');
+      if (from.includes('write')) uses.push('write');
+      if (from.includes('spelling') || from.includes('spelling_ki') || file.assigned?.spelling_ki === i || file.assigned?.spelling === i) uses.push('spelling');
+      const input = CardInput.safeParse({ name, type, url: c.url ?? '', model: c.model ?? '', description: c.description ?? '', region: c.region ?? undefined, think: !!c.think, plain: !!(c.plain ?? c.single_line) || /nanonets/i.test(c.model ?? ''), uses, apiKey: keys[name] ?? '' });
       if (!input.success) {
         errors.push(`„${name}“: Angaben unvollständig`);
         continue;
@@ -239,5 +248,121 @@ export function aiRoutes(app: FastifyInstance, s: Services) {
     if (!n || n.projectId !== a.projectId || n.userId !== a.userId) return reply.code(404).send({ error: 'Notiz nicht gefunden' });
     const id = await s.pastes.addOcr(a.projectId, n.scope, a.userId, { noteId: n.id, script: body.data.script, text: body.data.text, place: 'Notizen und Quellen' });
     return { id };
+  });
+
+  // ---- KI-Hilfe beim Schreiben ----
+
+  /** Was die Person hier mit KI tun darf; ohne Erlaubnis der Grund in Worten */
+  async function assist(projectId: number, role: 'teacher' | 'student') {
+    const frame = await s.frame.get();
+    const p = await s.projects.get(projectId);
+    const set = clampToFrame(p?.settings ?? DEFAULT_SETTINGS, frame);
+    const writeCard = await s.aiCards.forUse('write');
+    const spellCard = (await s.aiCards.forUse('spelling')) ?? writeCard;
+    const write =
+      role !== 'teacher'
+        ? { available: false, reason: 'Nur für Lehrkräfte.' }
+        : !frame.aiWrite
+          ? { available: false, reason: 'Die KI-Hilfe für Lehrkräfte ist von der Administration nicht freigegeben (Verwaltung → Rahmen).' }
+          : !writeCard
+            ? { available: false, reason: 'Es ist noch kein KI-Dienst für Texte eingerichtet (Verwaltung → KI-Konfiguration).' }
+            : { available: true };
+    let spelling: { available: boolean; reason?: string; fix: boolean };
+    if (role === 'teacher') {
+      spelling = !frame.aiWrite && !frame.aiSpelling ? { available: false, reason: 'Von der Administration nicht freigegeben.', fix: true } : !spellCard ? { available: false, reason: 'Es ist noch kein KI-Dienst für die Sprachrichtigkeit eingerichtet.', fix: true } : { available: true, fix: true };
+    } else {
+      spelling = !frame.aiSpelling
+        ? { available: false, reason: 'Von der Administration nicht freigegeben.', fix: false }
+        : !set.aiSpelling
+          ? { available: false, reason: 'Die Lehrkraft hat die Prüfung in diesem Projekt nicht eingeschaltet.', fix: false }
+          : !spellCard
+            ? { available: false, reason: 'Es ist noch kein KI-Dienst für die Sprachrichtigkeit eingerichtet.', fix: false }
+            : { available: true, fix: set.aiSpellingFix };
+    }
+    return { write, spelling, writeCard, spellCard, settings: set, title: p?.title ?? '' };
+  }
+
+  app.get<{ Params: { id: string } }>('/api/projects/:id/ki-hilfe', async (req, reply) => {
+    const a = await member(req, reply);
+    if (!a) return;
+    const r = await assist(a.projectId, a.role);
+    return { write: r.write, spelling: r.spelling, types: SPELL_TYPES };
+  });
+
+  const WriteBody = z.object({ action: z.enum(WRITE_ACTIONS), text: z.string().max(12_000).default(''), instruction: z.string().max(1000).default('') });
+  app.post<{ Params: { id: string } }>('/api/projects/:id/ki/schreiben', async (req, reply) => {
+    const a = await member(req, reply);
+    if (!a) return;
+    const body = WriteBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Text höchstens 12 000 Zeichen, Auftrag höchstens 1000 Zeichen' });
+    const r = await assist(a.projectId, a.role);
+    if (!r.write.available || !r.writeCard) return reply.code(403).send({ error: r.write.reason, code: 'off' });
+    const { action, text, instruction } = body.data;
+    if (action === 'frei' && !instruction.trim()) return reply.code(400).send({ error: 'Bitte schreiben, was die KI tun soll.' });
+    if (action !== 'frei' && !text.trim()) return reply.code(400).send({ error: 'Erst Text markieren oder schreiben.' });
+    const key = 'write:' + a.userId;
+    if (s.ocrLimiter.blocked(key)) return reply.code(429).send({ error: 'Zu viele Anfragen. Bitte in ein paar Minuten noch einmal.' });
+    s.ocrLimiter.fail(key);
+    const card = r.writeCard;
+    const meta = { provider: card.id, type: card.type, model: card.model, region: card.region, action, chars_in: text.length };
+    try {
+      const res = await chatText(card, WRITE_SYSTEM, writePrompt(action, text, instruction, { subject: r.settings.subject, topic: r.settings.brief || r.title }), { json: false, maxTokens: 3000, temperature: 0.4 }, s.aiFetch);
+      const out = cleanWrite(res.content);
+      if (!out) throw new OcrError('Der KI-Dienst hat keinen Text geliefert. Bitte noch einmal versuchen.');
+      await s.audit.append({ actorId: a.userId, action: 'ai.write', projectId: a.projectId, data: { ...meta, ok: true, ms: res.ms, tokens_in: res.tokensIn, tokens_out: res.tokensOut, chars_out: out.length } });
+      return { text: out };
+    } catch (e) {
+      if (!(e instanceof OcrError)) throw e;
+      await s.audit.append({ actorId: a.userId, action: 'ai.write', projectId: a.projectId, data: { ...meta, ok: false, error: e.message.slice(0, 300) } });
+      return reply.code(e.status).send({ error: e.message });
+    }
+  });
+
+  /** Prüfungen der Lernenden je Tag (im Speicher; ein Neustart setzt zurück) */
+  const daily = new Map<string, number>();
+  const SpellBody = z.object({ text: z.string().max(12_000) });
+  app.post<{ Params: { id: string } }>('/api/projects/:id/ki/sprache', async (req, reply) => {
+    const a = await member(req, reply);
+    if (!a) return;
+    const body = SpellBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Höchstens 12 000 Zeichen auf einmal. Bitte einen Teil markieren.' });
+    const r = await assist(a.projectId, a.role);
+    if (!r.spelling.available || !r.spellCard) return reply.code(403).send({ error: r.spelling.reason, code: 'off' });
+    const text = body.data.text;
+    if (!text.trim()) return reply.code(400).send({ error: 'Kein Text zum Prüfen.' });
+    const key = 'spell:' + a.userId;
+    if (s.ocrLimiter.blocked(key)) return reply.code(429).send({ error: 'Zu viele Prüfungen. Bitte in ein paar Minuten noch einmal.' });
+    if (a.role === 'student') {
+      const day = `${a.userId}:${a.projectId}:${new Date().toISOString().slice(0, 10)}`;
+      const n = daily.get(day) ?? 0;
+      if (n >= r.settings.aiSpellingDaily) return reply.code(429).send({ error: `Für heute sind alle ${r.settings.aiSpellingDaily} Prüfungen verbraucht.` });
+      if (daily.size > 5000) daily.clear();
+      daily.set(day, n + 1);
+    }
+    s.ocrLimiter.fail(key);
+    const card = r.spellCard;
+    const meta = { provider: card.id, type: card.type, model: card.model, region: card.region, role: a.role, chars_in: text.length };
+    const matches: SpellMatch[] = [];
+    const taken: [number, number][] = [];
+    let ms = 0;
+    let tokensIn = 0;
+    let tokensOut = 0;
+    try {
+      for (const part of chunks(text)) {
+        if (!part.text.trim()) continue;
+        const res = await chatText(card, SPELL_SYSTEM, part.text, { json: true, maxTokens: 2500, temperature: 0 }, s.aiFetch);
+        ms += res.ms;
+        tokensIn += res.tokensIn;
+        tokensOut += res.tokensOut;
+        matches.push(...spellMatches(res.content, part.text, part.at, taken, r.spelling.fix));
+      }
+      await s.audit.append({ actorId: a.userId, action: 'ai.spelling', projectId: a.projectId, data: { ...meta, ok: true, ms, tokens_in: tokensIn, tokens_out: tokensOut, found: matches.length } });
+      matches.sort((x, y) => x.start - y.start);
+      return { matches, fix: r.spelling.fix };
+    } catch (e) {
+      if (!(e instanceof OcrError)) throw e;
+      await s.audit.append({ actorId: a.userId, action: 'ai.spelling', projectId: a.projectId, data: { ...meta, ok: false, error: e.message.slice(0, 300) } });
+      return reply.code(e.status).send({ error: e.message });
+    }
   });
 }

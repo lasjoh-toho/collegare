@@ -129,6 +129,10 @@ export interface ProjectSettings {
   /** Texterkennung für aufgenommene Bilder in den Notizen */
   notesOcr: boolean;
   logbookRequired: boolean;
+  /** Sprachrichtigkeit mit KI für Lernende (braucht Rahmen aiSpelling), mit Verbesserung oder nur Hinweis, Prüfungen je Tag */
+  aiSpelling: boolean;
+  aiSpellingFix: boolean;
+  aiSpellingDaily: number;
   aiFeedback: boolean;
   aiDailyLimit: number;
   slidesImportStudents: boolean;
@@ -177,6 +181,9 @@ export interface Frame {
   quotaMb: number;
   /** Texterkennung (Bild aufnehmen) überhaupt erlauben */
   ocr: boolean;
+  /** KI-Hilfe für Lehrkräfte beim Erstellen und Überarbeiten; Sprachrichtigkeit für Lernende freigeben dürfen */
+  aiWrite: boolean;
+  aiSpelling: boolean;
 }
 
 /** Mindmap (Phase Orientierung), wie vom Server verteilt (server/src/projects/maps.ts). */

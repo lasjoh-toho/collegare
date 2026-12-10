@@ -485,7 +485,29 @@ export default function Einstellungen() {
           {f.typingHints === 'off' && <p className="muted">Tippfluss-Hinweise sind von der Administration abgeschaltet.</p>}
         </AccBox>
 
-        <AccBox open={open.has('ai')} onToggle={toggle} id="ai" title="KI" inactive={!f.ai || !s.aiFeedback}>
+        <AccBox open={open.has('ai')} onToggle={toggle} id="ai" title="KI" inactive={(!f.ai || !s.aiFeedback) && (!f.aiSpelling || !s.aiSpelling)}>
+          <Check
+            label="Sprachrichtigkeit mit KI prüfen lassen"
+            checked={s.aiSpelling && !!f.aiSpelling}
+            disabled={!f.aiSpelling}
+            onChange={(v) => set('aiSpelling', v)}
+            hint="Lernende finden in ihren Texten den Knopf „Sprache“: Rechtschreibung, Zeichensetzung und Grammatik. Jede Prüfung wird protokolliert, der Text nicht."
+          />
+          {f.aiSpelling && s.aiSpelling && (
+            <>
+              <div className="field" style={{ maxWidth: 420 }}>
+                <label>Was Lernende sehen</label>
+                <select value={s.aiSpellingFix ? 'fix' : 'hint'} onChange={(ev) => set('aiSpellingFix', ev.target.value === 'fix')}>
+                  <option value="hint">Stelle, Fehlerart und Hinweis; verbessern selbst</option>
+                  <option value="fix">Auch die Verbesserung zum Übernehmen</option>
+                </select>
+              </div>
+              <div className="field" style={{ maxWidth: 260 }}>
+                <label>Prüfungen je Person und Tag</label>
+                <input type="number" min={1} max={200} value={s.aiSpellingDaily} onChange={(ev) => set('aiSpellingDaily', Math.max(1, Math.min(200, Number(ev.target.value) || 1)))} />
+              </div>
+            </>
+          )}
           <Check
             label="KI-Feedback für Lernende"
             checked={s.aiFeedback}

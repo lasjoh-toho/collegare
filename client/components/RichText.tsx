@@ -8,6 +8,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
 import { htmlToMarkdown, renderMarkdown } from '@/lib/markdown';
 import { deferToSource } from '@/lib/sourcePaste';
+import { useKiHilfe } from './KiHilfe';
 import r from './richtext.module.css';
 
 export type Cmd = 'bold' | 'italic' | 'heading' | 'ul' | 'ol' | 'quote' | 'link' | 'source';
@@ -54,6 +55,7 @@ export function RichText({
   tip = true,
   bar,
   barClass = '',
+  ai = true,
 }: {
   value: string;
   onChange: (md: string) => void;
@@ -80,6 +82,8 @@ export function RichText({
   /** Leiste fest vorgeben (Ausarbeitung: mitlaufender Kopf, solange man im Eintrag schreibt); dann kein 📌 und kein schwebendes Menü */
   bar?: boolean;
   barClass?: string;
+  /** KI-Hilfe (Schreiben für Lehrkräfte, Sprachrichtigkeit), soweit im Projekt freigegeben */
+  ai?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const emitted = useRef<string | null>(null);
@@ -170,6 +174,8 @@ export function RichText({
       sel?.addRange(saved.current);
     } else caretToEnd(el);
   }
+
+  const ki = useKiHilfe({ el: () => box.current, range: () => saved.current, emit: () => emit() });
 
   const api: EditorApi = {
     insertHtml: (html, block = false) => {
@@ -279,6 +285,7 @@ export function RichText({
         </button>
       ))}
       {extraTools?.(api)}
+      {ai && ki.buttons()}
     </>
   );
   const linkForm = linkAsk !== null && (
@@ -347,6 +354,8 @@ export function RichText({
           )}
         </div>
       )}
+      {ki.panel}
+      {ai && ki.available && !pinned && !fixed && <div className={r.kiRow}>{ki.buttons()}</div>}
       {tip && !fixed && !pinned && !float && linkAsk === null && <div className={r.tip}>Text markieren, dann erscheinen die Werkzeuge darüber. 📌 heftet sie als Leiste an.</div>}
     </div>
   );

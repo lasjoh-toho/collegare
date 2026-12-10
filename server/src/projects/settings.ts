@@ -131,6 +131,14 @@ export const SettingsSchema = z.object({
   /** Texterkennung für aufgenommene Bilder in den Notizen (Wunsch Jo, 24. November 2026), braucht eine KI-Modellkarte */
   notesOcr: z.boolean(),
   logbookRequired: z.boolean(),
+  /**
+   * Sprachrichtigkeit mit KI für Lernende (Wunsch Jo, 10. Dezember 2026): nur mit Erlaubnis der Administration
+   * (Rahmen aiSpelling) und einer Karte „Sprachrichtigkeit“. aiSpellingFix: Lernende sehen die Verbesserung, sonst nur
+   * Fehlerart und Hinweis. aiSpellingDaily: Prüfungen je Person und Tag.
+   */
+  aiSpelling: z.boolean(),
+  aiSpellingFix: z.boolean(),
+  aiSpellingDaily: z.number().int().min(1).max(200),
   aiFeedback: z.boolean(),
   aiDailyLimit: z.number().int().min(0).max(100),
   /** Folien: Lernende dürfen PowerPoint, Bento-Dateien und JSON importieren (Wunsch Jo: standardmäßig aus) */
@@ -200,6 +208,9 @@ export const DEFAULT_SETTINGS: ProjectSettings = {
   notesImages: false,
   notesOcr: true,
   logbookRequired: true,
+  aiSpelling: false,
+  aiSpellingFix: false,
+  aiSpellingDaily: 20,
   aiFeedback: false,
   aiDailyLimit: 5,
   slidesImportStudents: false,
@@ -262,6 +273,10 @@ export const FrameSchema = z.object({
   quotaMb: z.number().int().min(0).max(100_000),
   /** Texterkennung (Bild aufnehmen in den Notizen) überhaupt erlauben */
   ocr: z.boolean(),
+  /** KI-Hilfe für Lehrkräfte beim Erstellen und Überarbeiten von Inhalten (Wunsch Jo, 10. Dezember 2026) */
+  aiWrite: z.boolean(),
+  /** Lehrkräfte dürfen Lernenden die Prüfung der Sprachrichtigkeit mit KI freigeben */
+  aiSpelling: z.boolean(),
 });
 export type Frame = z.infer<typeof FrameSchema>;
 
@@ -279,6 +294,8 @@ export const DEFAULT_FRAME: Frame = {
   mediaMb: { foto: 10, bild: 10, ton: 50, video: 100 },
   quotaMb: 200,
   ocr: true,
+  aiWrite: false,
+  aiSpelling: false,
 };
 
 /** Liest gespeichertes JSON robust ein: Standardwerte für Fehlendes, Ungültiges fällt auf den Standard zurück. */
@@ -321,6 +338,7 @@ export function clampToFrame(s: ProjectSettings, f: Frame): ProjectSettings {
     notesVideo: s.notesVideo && f.notesVideo,
     notesMediaMb: Math.min(s.notesMediaMb, Math.max(f.mediaMb.ton, f.mediaMb.video)),
     notesOcr: s.notesOcr && f.ocr,
+    aiSpelling: s.aiSpelling && f.aiSpelling,
   };
 }
 

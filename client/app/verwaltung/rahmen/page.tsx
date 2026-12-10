@@ -137,6 +137,20 @@ export default function Rahmen() {
                   <small>„Bild aufnehmen“ in den Notizen kann den Text auf dem Bild erkennen lassen. Den Dienst legt die KI-Konfiguration fest.</small>
                 </span>
               </label>
+              <label className={v.check}>
+                <input type="checkbox" checked={!!frame.aiWrite} onChange={(e) => change({ ...frame, aiWrite: e.target.checked })} />
+                <span>
+                  KI-Hilfe für Lehrkräfte
+                  <small>Lehrkräfte lassen sich beim Erstellen und Überarbeiten von Inhalten helfen (Arbeitsblatt, Lernseite, Karten): verbessern, kürzen, vereinfachen, Aufgaben formulieren, Sprache prüfen. Braucht eine Modellkarte „Texte“ in der KI-Konfiguration.</small>
+                </span>
+              </label>
+              <label className={v.check}>
+                <input type="checkbox" checked={!!frame.aiSpelling} onChange={(e) => change({ ...frame, aiSpelling: e.target.checked })} />
+                <span>
+                  Sprachrichtigkeit mit KI für Lernende
+                  <small>Lehrkräfte dürfen sie je Projekt einschalten: Rechtschreibung, Zeichensetzung und Grammatik prüfen lassen. Braucht eine Modellkarte „Sprachrichtigkeit“ (sonst die für Texte).</small>
+                </span>
+              </label>
               <p className="muted">Hinweise sind nie eine Bewertung. Ob die Lehrkraft sie sieht, entscheidet sie innerhalb dieses Rahmens je Projekt.</p>
             </section>
             <section className={`panel ${v.box}`}>

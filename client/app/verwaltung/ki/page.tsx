@@ -8,11 +8,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { PortalHead, PortalShell } from '@/components/PortalShell';
-import { ApiError, del, get, post, put } from '@/lib/api';
+import { ApiError, del, get, href, post, put } from '@/lib/api';
 import { useMe } from '@/lib/useMe';
 import v from '../verwaltung.module.css';
 
 type CardType = 'ollama' | 'openai' | 'gemini';
+type Use = 'ocr' | 'write' | 'spelling';
 interface Card {
   id: string;
   name: string;
@@ -21,7 +22,7 @@ interface Card {
   model: string;
   description: string;
   region: 'eu' | 'self-hosted' | 'other';
-  uses: 'ocr'[];
+  uses: Use[];
   think: boolean;
   plain?: boolean;
   hasKey: boolean;
@@ -35,6 +36,8 @@ interface Form {
   description: string;
   region: Card['region'];
   ocr: boolean;
+  write: boolean;
+  spelling: boolean;
   think: boolean;
   plain: boolean;
   apiKey: string;
@@ -47,9 +50,9 @@ const TYPES: Record<CardType, { label: string; url: string; hint: string }> = {
   gemini: { label: 'Gemini', url: '', hint: 'Google, braucht einen API-Schlüssel. Region „andere“.' },
 };
 const REGION: Record<Card['region'], string> = { eu: 'EU', 'self-hosted': 'selbst betrieben', other: 'andere' };
-const USES: Record<'ocr', string> = { ocr: 'Texterkennung' };
+const USES: Record<Use, string> = { ocr: 'Texterkennung', write: 'Texte', spelling: 'Sprachrichtigkeit' };
 
-const blank = (): Form => ({ id: null, name: '', type: 'ollama', url: TYPES.ollama.url, model: '', description: '', region: 'self-hosted', ocr: true, think: false, plain: false, apiKey: '', hasKey: false });
+const blank = (): Form => ({ id: null, name: '', type: 'ollama', url: TYPES.ollama.url, model: '', description: '', region: 'self-hosted', ocr: true, write: false, spelling: false, think: false, plain: false, apiKey: '', hasKey: false });
 
 export default function KiPage() {
   const [me] = useMe();
@@ -74,6 +77,8 @@ export default function KiPage() {
       description: c.description,
       region: c.region,
       ocr: c.uses.includes('ocr'),
+      write: c.uses.includes('write'),
+      spelling: c.uses.includes('spelling'),
       think: c.think,
       plain: !!c.plain,
       apiKey: '',
@@ -91,7 +96,7 @@ export default function KiPage() {
       model: form.model,
       description: form.description,
       region: form.region,
-      uses: form.ocr ? ['ocr'] : [],
+      uses: (['ocr', 'write', 'spelling'] as const).filter((u) => form[u]),
       think: form.think,
       plain: form.plain,
       apiKey: form.apiKey,
@@ -169,7 +174,7 @@ export default function KiPage() {
   return (
     <PortalShell me={me} active="ki">
       <div style={{ maxWidth: 900 }}>
-        <PortalHead title="KI-Konfiguration" sub="Modellkarten wie in Autogra.fi. Bisher nutzt Collegare KI für die Texterkennung beim „Bild aufnehmen“ in den Notizen." />
+        <PortalHead title="KI-Konfiguration" sub="Modellkarten wie in Autogra.fi: Texterkennung beim „Bild aufnehmen“, KI-Hilfe für Lehrkräfte beim Schreiben, Sprachrichtigkeit." />
         {error && <div className="error">{error}</div>}
         <section className={`panel ${v.box}`}>
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
@@ -186,6 +191,18 @@ export default function KiPage() {
             <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => (e.target.files?.[0] && void importCards(e.target.files[0]), (e.target.value = ''))} />
           </div>
           {msg && <p className="muted">{msg}</p>}
+          <p className="muted">
+            {(['write', 'spelling'] as const).map((u) => {
+              const c = cards.find((x) => x.uses.includes(u) && !x.plain) ?? (u === 'spelling' ? cards.find((x) => x.uses.includes('write') && !x.plain) : undefined);
+              return (
+                <span key={u}>
+                  {USES[u]}: {c ? <strong>{c.name}</strong> : <span>keine Karte</span>}
+                  {' · '}
+                </span>
+              );
+            })}
+            Ob Lehrkräfte und Lernende sie nutzen dürfen, legt der <a href={href('/verwaltung/rahmen/')}>Rahmen</a> fest.
+          </p>
           <p className="muted">
             Texterkennung: {ocrCard ? <strong>{ocrCard.name}</strong> : <strong style={{ color: 'var(--warn, #b7472a)' }}>noch keine Karte</strong>}
             {cards.filter((c) => c.uses.includes('ocr')).length > 1 && ' (mehrere Karten: die oberste gilt)'}
@@ -314,6 +331,20 @@ function CardForm({ form, setForm, onSave }: { form: Form; setForm: (f: Form | n
         <span>
           Texterkennung
           <small>Bild aufnehmen in Notizen und Quellen: Text auf dem Bild erkennen. Das Modell muss Bilder lesen können.</small>
+        </span>
+      </label>
+      <label className={v.check}>
+        <input type="checkbox" checked={form.write} onChange={(e) => set('write', e.target.checked)} />
+        <span>
+          Texte
+          <small>KI-Hilfe für Lehrkräfte beim Erstellen und Überarbeiten von Inhalten (Arbeitsblatt, Lernseite, Karten). Gilt nur, wenn der Rahmen es erlaubt. Ein Sprachmodell genügt, z. B. gemma3:12b.</small>
+        </span>
+      </label>
+      <label className={v.check}>
+        <input type="checkbox" checked={form.spelling} onChange={(e) => set('spelling', e.target.checked)} />
+        <span>
+          Sprachrichtigkeit
+          <small>Rechtschreibung, Zeichensetzung und Grammatik prüfen, für Lehrkräfte und, wenn Rahmen und Lehrkraft es erlauben, für Lernende. Ohne eigene Karte übernimmt die Karte für Texte. In Autogra.fi heißt das „KI-Rechtschreibung“.</small>
         </span>
       </label>
       <label className={v.check}>

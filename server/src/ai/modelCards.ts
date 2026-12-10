@@ -12,7 +12,8 @@ import { z } from 'zod';
 import type { Db } from '../db/index.js';
 
 export const CARD_TYPES = ['ollama', 'openai', 'gemini'] as const;
-export const CARD_USES = ['ocr'] as const;
+/** ocr: Texterkennung; write: Lehrkräfte beim Erstellen und Überarbeiten; spelling: Sprachrichtigkeit (10. Dezember 2026) */
+export const CARD_USES = ['ocr', 'write', 'spelling'] as const;
 export const REGIONS = ['eu', 'self-hosted', 'other'] as const;
 export type CardType = (typeof CARD_TYPES)[number];
 export type CardUse = (typeof CARD_USES)[number];
@@ -132,7 +133,9 @@ export class ModelCards {
 
   /** erste Karte mit dieser Verwendung (Reihenfolge der Liste = Vorrang) */
   async forUse(use: CardUse): Promise<ModelCard | null> {
-    return (await this.all()).find((c) => c.uses.includes(use)) ?? null;
+    const list = await this.all();
+    // Texterkennung nur mit Karten für reinen Text, die das Bild lesen; Karten „reiner Text“ (Nanonets) schreiben nicht
+    return list.find((c) => c.uses.includes(use) && (use === 'ocr' || !c.plain)) ?? null;
   }
 
   /** Reihenfolge ändern: Karte eine Stelle nach oben (Vorrang bei gleicher Verwendung) */
@@ -145,7 +148,7 @@ export class ModelCards {
   }
 }
 
-/** Datei aus „Exportieren“ (hier oder in Autogra.fi). Verwendungen aus Autogra.fi: nur „ocr“ zählt hier. */
+/** Datei aus „Exportieren“ (hier oder in Autogra.fi). Verwendungen aus Autogra.fi: „ocr“, dazu „spelling_ki“ (KI-Rechtschreibung) als „spelling“. */
 export const ImportFile = z.object({
   format: z.literal('autografi-modellkarten'),
   version: z.number().optional(),
@@ -177,7 +180,10 @@ export function exportCards(list: ModelCard[]) {
     format: 'autografi-modellkarten' as const,
     version: 1,
     exported_at: new Date().toISOString(),
-    cards: list.map((c) => ({ name: c.name, type: c.type, url: c.url, model: c.model, description: c.description, region: c.region, think: c.think, plain: !!c.plain, single_line: !!c.plain, uses: c.uses })),
-    assigned: Object.fromEntries(CARD_USES.map((u) => [u, list.findIndex((c) => c.uses.includes(u))]).filter(([, i]) => (i as number) >= 0)),
+    // „spelling“ heißt in Autogra.fi „spelling_ki“ (dort ist „spelling“ LanguageTool)
+    cards: list.map((c) => ({ name: c.name, type: c.type, url: c.url, model: c.model, description: c.description, region: c.region, think: c.think, plain: !!c.plain, single_line: !!c.plain, uses: c.uses.map(autografiUse) })),
+    assigned: Object.fromEntries(CARD_USES.map((u) => [autografiUse(u), list.findIndex((c) => c.uses.includes(u))]).filter(([, i]) => (i as number) >= 0)),
   };
 }
+
+const autografiUse = (u: CardUse) => (u === 'spelling' ? 'spelling_ki' : u);

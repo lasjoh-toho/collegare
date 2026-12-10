@@ -86,6 +86,7 @@ import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import { type BrushMode, type Crop, brushCanvas, brushDab, canvasImage, cropImage, imageFilter, kb, loadImage, removeBackground, shrinkImage, srcBytes } from '@/lib/blattImage';
 import { ScanDialog } from '@/components/ScanDialog';
+import { useKiHilfe } from '@/components/KiHilfe';
 import st from './blatt.module.css';
 
 interface Page {
@@ -1271,6 +1272,8 @@ export default function BlattPage() {
               b={selBlock}
               selCol={selCol}
               inline={inline}
+              savedRange={savedRange}
+              multiline={!edit || edit.bid === '__head' || MULTI.includes(edit.field as FieldName)}
               editingText={!!edit}
               cell={edit && selBlock?.type === 'table' && edit.bid === selBlock.id && edit.field.startsWith('cell:') ? { r: Number(edit.field.split(':')[1]), c: Number(edit.field.split(':')[2]) } : null}
               head={headSel}
@@ -2301,9 +2304,13 @@ const QR_SVG =
 const CAM_SVG =
   '<svg class="cb" viewBox="0 0 24 24"><g fill="none" stroke="#3a3a38" stroke-width="1.2" stroke-linejoin="round"><path d="M3.5 7.5h4l1.5-2.5h6l1.5 2.5h4v12h-17z"/><circle cx="12" cy="13" r="3.8"/></g><circle cx="18" cy="10" r=".9" fill="#3a3a38"/></svg>';
 
+/** Funke für die KI-Hilfe (Colibre hat keinen) im selben Strich */
+const KI_SVG =
+  '<svg class="cb" viewBox="0 0 24 24"><g fill="none" stroke="#3a3a38" stroke-width="1.2" stroke-linejoin="round"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></g></svg>';
+
 /** Colibre-Icon (LibreOffice) */
 function Ico({ n, size = 24 }: { n: string; size?: number }) {
-  return <span className={st.ico} style={{ width: size, height: size }} aria-hidden dangerouslySetInnerHTML={{ __html: n === 'qr' ? QR_SVG : n === 'camera' ? CAM_SVG : colibre(n) }} />;
+  return <span className={st.ico} style={{ width: size, height: size }} aria-hidden dangerouslySetInnerHTML={{ __html: n === 'qr' ? QR_SVG : n === 'camera' ? CAM_SVG : n === 'ki' ? KI_SVG : colibre(n) }} />;
 }
 /** Knopf im Menüband: groß (Icon über der Beschriftung) oder klein (Icon, Beschriftung daneben) */
 function RB({ icon, label, big, on, disabled, onClick, title, hideLabel }: { icon: string; label: string; big?: boolean; on?: boolean; disabled?: boolean; onClick: () => void; title?: string; hideLabel?: boolean }) {
@@ -2336,6 +2343,9 @@ const BICON: Record<BlockType, string> = {
 };
 
 type RibbonProps = {
+  /** Markierung im Text auf der Seite und ob das Feld mehrere Absätze hat (für die KI-Hilfe) */
+  savedRange: React.MutableRefObject<Range | null>;
+  multiline: boolean;
   openPoints: () => void;
   brush: { bid: string; mode: BrushMode } | null;
   setBrush: (v: { bid: string; mode: BrushMode } | null) => void;
@@ -2697,6 +2707,10 @@ const KORR_LINE = [
 
 function Ribbon(props: RibbonProps) {
   const { tab, setTab, doc, b, inline, set } = props;
+  // KI-Hilfe (Wunsch Jo, 10. Dezember 2026): arbeitet auf dem Text, in dem gerade geschrieben wird
+  const ki = useKiHilfe({ el: () => (props.editingText ? (inline.current?.el ?? null) : null), range: () => props.savedRange.current, emit: () => inline.current?.emit(), multiline: props.multiline });
+  const kiOff = !props.editingText;
+  const kiTitle = kiOff ? 'Erst in einen Text auf der Seite klicken; markierter Text oder das ganze Feld' : undefined;
   const textBlock = !!b && TEXT_TYPES.includes(b.type);
   const s = b ? styleOf(b) : {};
   // Befehl im Text auf der Seite (Markierung bleibt, weil die Knöpfe den Fokus nicht nehmen)
@@ -2955,6 +2969,11 @@ function Ribbon(props: RibbonProps) {
               />
               <SplitDrop b={b} split={props.split} />
             </Group>
+            {ki.write && (
+              <Group label="KI">
+                <RB icon="ki" label="KI-Hilfe" big on={ki.mode === 'write'} disabled={kiOff} onClick={() => (ki.mode === 'write' ? ki.close() : ki.open('write'))} title={kiTitle ?? 'Markierten Text überarbeiten oder neu schreiben lassen (ohne Markierung: das ganze Feld)'} />
+              </Group>
+            )}
           </>
         )}
         {tab === 'insert' && (
@@ -3173,7 +3192,18 @@ function Ribbon(props: RibbonProps) {
             </Group>
           </>
         )}
-        {tab === 'review' && <ReviewTab {...props} />}
+        {tab === 'review' && (
+          <>
+            {ki.spelling && (
+              <Group label="KI">
+                <RB icon="ki" label="Sprache prüfen" big on={ki.mode === 'spell'} disabled={kiOff} onClick={() => (ki.mode === 'spell' ? ki.close() : ki.open('spell'))} title={kiTitle ?? 'Rechtschreibung, Zeichensetzung und Grammatik mit KI prüfen (markierter Text oder das ganze Feld)'} />
+                {ki.write && <RB icon="ki" label="KI-Hilfe" on={ki.mode === 'write'} disabled={kiOff} onClick={() => (ki.mode === 'write' ? ki.close() : ki.open('write'))} title={kiTitle ?? 'Markierten Text überarbeiten oder neu schreiben lassen'} />}
+              </Group>
+            )}
+            <ReviewTab {...props} />
+          </>
+        )}
+        {ki.panel}
         {tab === 'styles' && (
           <StylesTab
             add={props.add}
