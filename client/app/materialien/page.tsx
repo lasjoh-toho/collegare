@@ -23,6 +23,8 @@ export default function Materialien() {
   // Aus Autogra.fi „Arbeitsblatt erstellen“ (Wunsch Jo, 10. Dezember 2026): ?neu=blatt&autografi=<Aufgabe>&titel=…
   const agParam = useQuery('autografi');
   const agTitle = useQuery('titel');
+  const agOrig = useQuery('original');
+  const agOrigTitle = useQuery('original_titel');
   const [agBusy, setAgBusy] = useState(false);
   const agDone = useRef(false);
   const [w, setW] = useState<number | null>(null);
@@ -61,31 +63,66 @@ export default function Materialien() {
     loadTargets().then(setTargets, () => {});
   }, [me]);
 
-  /** Blatt zur Aufgabe aus Autogra.fi öffnen: vorhandenes (doc.ag) wieder öffnen, sonst neu anlegen und gleich verbinden. */
+  /**
+   * Blatt zur Aufgabe aus Autogra.fi öffnen: vorhandenes (doc.ag) wieder öffnen, sonst neu anlegen und gleich verbinden.
+   * Nachschrift (&original=…, Wunsch Jo, 10. Dezember 2026): sonst das Blatt der Originalklausur kopieren (verbunden über
+   * doc.ag, ersatzweise gleicher Titel), in dasselbe Projekt, und die Kopie mit der Nachschrift verbinden.
+   */
   useEffect(() => {
     const aid = Number(agParam);
     if (!aid || neu !== 'blatt' || w === null || !list || agDone.current) return;
     agDone.current = true;
     setAgBusy(true);
-    const open = (mid: number) => location.replace(href(`/projekt/material/blatt/?id=${w}&m=${mid}`));
+    const open = (pid: number, mid: number) => location.replace(href(`/projekt/material/blatt/?id=${pid}&m=${mid}`));
+    type Found = { pid: number; id: number; title: string; body: string; doc: { ag?: { assessment?: number } } };
+    const sheets = async (pid: number, mats: Material[]): Promise<Found[]> => {
+      const blatts = mats.filter((x) => x.kind === 'blatt').sort((a, b) => b.createdAt - a.createdAt);
+      const pages = await Promise.all(blatts.map((x) => get<{ page: { id: number; title: string; body: string } }>(`/api/projects/${pid}/materials/${x.id}`).then((r) => r.page, () => null)));
+      return pages.flatMap((p) => {
+        if (!p) return [];
+        try {
+          return [{ pid, id: p.id, title: p.title, body: p.body, doc: JSON.parse(p.body || '{}') as Found['doc'] }];
+        } catch {
+          return [];
+        }
+      });
+    };
     void (async () => {
       try {
-        const blatts = list.filter((x) => x.kind === 'blatt').sort((a, b) => b.createdAt - a.createdAt);
-        const pages = await Promise.all(blatts.map((x) => get<{ page: { id: number; body: string } }>(`/api/projects/${w}/materials/${x.id}`).then((r) => r.page, () => null)));
-        const found = pages.find((p) => {
-          try {
-            return p && (JSON.parse(p.body || '{}') as { ag?: { assessment?: number } }).ag?.assessment === aid;
-          } catch {
-            return false;
+        const orig = Number(agOrig) || 0;
+        const origTitle = (agOrigTitle ?? '').trim();
+        let all = await sheets(w, list);
+        const byAg = (n: number) => all.find((x) => x.doc.ag?.assessment === n);
+        const pickOrig = () => (orig ? byAg(orig) ?? (origTitle ? all.find((x) => x.title.trim() === origTitle) : undefined) : undefined);
+        let hit = byAg(aid);
+        if (hit) return open(hit.pid, hit.id);
+        let src = pickOrig();
+        if (!src) {
+          // auch in den Projekten suchen, in denen die Lehrkraft Blätter hat
+          for (const t of targets.length ? targets : await loadTargets().catch(() => [] as Target[])) {
+            if (t.id === w) continue;
+            const mats = await get<{ materials: Material[] }>(`/api/projects/${t.id}/materials`).then((r) => r.materials, () => [] as Material[]);
+            all = all.concat(await sheets(t.id, mats));
           }
-        });
-        if (found) return open(found.id);
+          hit = byAg(aid);
+          if (hit) return open(hit.pid, hit.id);
+          src = pickOrig();
+        }
         const title = (agTitle ?? '').trim().slice(0, 200) || 'Arbeitsblatt';
-        const doc = blankDoc(title);
-        doc.ag = { assessment: aid, title };
-        doc.page.header.qr = 'first';
-        const r = await post<{ id: number }>(`/api/projects/${w}/materials/page`, { kind: 'blatt', title, note: 'Zur Aufgabe in Autogra.fi', visible: true, body: JSON.stringify(doc) });
-        open(r.id);
+        const pid = src?.pid ?? w;
+        let body: string;
+        if (src) {
+          const copy = { ...(src.doc as object), ag: { assessment: aid, title } };
+          body = JSON.stringify(copy);
+        } else {
+          const doc = blankDoc(title);
+          doc.ag = { assessment: aid, title };
+          doc.page.header.qr = 'first';
+          body = JSON.stringify(doc);
+        }
+        const note = src ? `Kopie von „${src.title}“ für die Nachschrift in Autogra.fi` : 'Zur Aufgabe in Autogra.fi';
+        const r = await post<{ id: number }>(`/api/projects/${pid}/materials/page`, { kind: 'blatt', title, note, visible: pid === w, body });
+        open(pid, r.id);
       } catch (e) {
         setAgBusy(false);
         fail(e);

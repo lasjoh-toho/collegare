@@ -366,11 +366,47 @@ export default function BlattPage() {
       await patch(`/api/projects/${id}/materials/${mid}`, { title: title.trim() || 'Ohne Titel', body });
       setSaved((s) => (s === 'saving' ? 'ok' : s));
       setError('');
+      void syncPoints(doc);
     } catch (e) {
       setSaved('dirty');
       setError(e instanceof ApiError ? e.message : String(e));
     }
   }, [doc, canEdit, body, id, mid, title]);
+
+  /**
+   * Verbundenes Blatt (doc.ag, z. B. Nachschrift; Wunsch Jo, 10. Dezember 2026): nach dem Speichern die Aufgaben mit ihren
+   * Punkten als Kriterien in die erste Teilaufgabe der Aufgabe in Autogra.fi übernehmen, damit die Bewertung zum Blatt
+   * passt. Nur wenn sich etwas geändert hat und die Ergebnisse noch nicht freigegeben sind; der Text bleibt unberührt.
+   */
+  const agSynced = useRef('');
+  const [agSync, setAgSync] = useState('');
+  async function syncPoints(d: BlattDoc) {
+    const aid = d.ag?.assessment;
+    const crit = toCriteria(d);
+    const key = JSON.stringify(crit);
+    if (!aid || !crit.length || agSynced.current === `${aid}:${key}`) return;
+    agSynced.current = `${aid}:${key}`;
+    try {
+      let base = '';
+      try {
+        base = localStorage.getItem('collegare-autografi-url') ?? '';
+      } catch {}
+      if (!base) base = await get<{ url: string | null }>('/api/autografi').then((r) => r.url ?? '', () => '');
+      base = (base || `${location.origin}/autografi`).replace(/\/+$/, '');
+      const st = await ag<{ assessment: { status: string; revision: number; items: { task_id: number; title: string; body_md: string; horizon_md: string; criteria: { key: string; label: string; max_points: number }[]; scored: boolean }[] } }>(base, 'GET', `/api/v1/assessments/${aid}/settings`);
+      const items = st.assessment.items.map((it) => ({ task_id: it.task_id, title: it.title, body_md: it.body_md, horizon_md: it.horizon_md, criteria: it.criteria, scored: it.scored }));
+      if (!items.length) return;
+      const same = (a: { key: string; label: string; max_points: number }[]) => a.length === crit.length && a.every((c, i) => c.key === crit[i].key && c.label === crit[i].label && Number(c.max_points) === crit[i].max_points);
+      if (same(items[0].criteria)) return setAgSync('Punkte stimmen mit Autogra.fi überein');
+      if (st.assessment.status === 'released') return setAgSync('Ergebnisse in Autogra.fi sind freigegeben: Punkte dort nicht mehr geändert');
+      items[0] = { ...items[0], criteria: crit };
+      await ag(base, 'PATCH', `/api/v1/assessments/${aid}`, { revision: st.assessment.revision, items });
+      setAgSync(`Punkte in Autogra.fi übernommen (${String(crit.reduce((a, c) => a + c.max_points, 0)).replace('.', ',')} P.)`);
+    } catch (e) {
+      agSynced.current = '';
+      setAgSync(e instanceof ApiError && e.status === 401 ? 'Punkte nicht übernommen: in Autogra.fi nicht angemeldet' : `Punkte nicht übernommen: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   useEffect(() => {
     if (saved !== 'dirty') return;
     const t = setTimeout(() => void save(), 1500);
@@ -1253,6 +1289,11 @@ export default function BlattPage() {
               <span className="muted" style={{ fontSize: 12 }}>
                 {saved === 'ok' ? 'Gespeichert' : saved === 'saving' ? 'Speichert …' : 'Nicht gespeichert'}
               </span>
+              {agSync && doc?.ag && (
+                <span className="muted" style={{ fontSize: 12 }} title="Das Blatt ist mit einer Aufgabe in Autogra.fi verbunden. Beim Speichern gehen die Punkte der Aufgaben als Kriterien in deren Bewertung.">
+                  · {agSync}
+                </span>
+              )}
             </>
           )}
           <button className="btn primary" onClick={() => setPrinting(true)} disabled={!doc}>
@@ -1611,7 +1652,7 @@ export default function BlattPage() {
           }}
         />
       )}
-      {printing && doc && <PrintDialog doc={doc} title={title} head={{ title: title.trim(), course: project.course.title, teacher: me.name }} startNew={startNew} onClose={() => (setPrinting(false), setStartNew(false))} />}
+      {printing && doc && <PrintDialog doc={doc} title={title} head={{ title: title.trim(), course: project.course.title, teacher: me.name }} startNew={startNew} onClose={() => (setPrinting(false), setStartNew(false))} onLinked={(aid, t) => change((d) => ({ ...d, ag: { assessment: aid, title: t } }))} />}
     </ProjectShell>
   );
 }
@@ -4934,7 +4975,7 @@ function MakeupDialog({ doc, title, onClose, onCopy }: { doc: BlattDoc; title: s
   );
 }
 
-function PrintDialog({ doc, title, head, startNew, onClose }: { doc: BlattDoc; title: string; head: HeadCtx; startNew?: boolean; onClose: () => void }) {
+function PrintDialog({ doc, title, head, startNew, onClose, onLinked }: { doc: BlattDoc; title: string; head: HeadCtx; startNew?: boolean; onClose: () => void; onLinked?: (aid: number, title: string) => void }) {
   const [mode, setMode] = useState<'one' | 'ag'>(startNew || doc.page.header.qr !== 'none' ? 'ag' : 'one');
   const [agUrl, setAgUrl] = useState('');
   const [agState, setAgState] = useState<'idle' | 'loading' | 'login' | 'ready' | 'error'>('idle');
@@ -5162,6 +5203,8 @@ function PrintDialog({ doc, title, head, startNew, onClose }: { doc: BlattDoc; t
         const showCode = codeChoice ?? taskMode === 'formative';
         copies = r.items.sort((a, b) => (order.get(a.user_id) ?? 0) - (order.get(b.user_id) ?? 0)).map((it) => ({ name: it.name, printName: withName, code: it.code, showCode, qr: it.qr, klasse: tasks.find((x) => x.id === task)?.class || undefined }));
         if (d.page.header.qr === 'none') d.page.header = { ...d.page.header, show: true, qr: 'first' };
+        // Blatt ohne Verbindung: mit der gedruckten Aufgabe verbinden (Nachschrift findet es so, Punkte gehen in die Bewertung)
+        if (!doc.ag) onLinked?.(task, tasks.find((x) => x.id === task)?.title ?? title);
       }
       printCopies(d, copies, title, head);
       onClose();
