@@ -139,3 +139,5 @@
 .addRow .addBig { flex: 1 1 auto; }
 .addRow .addQuick { flex: 0 1 auto; width: auto; padding: 0 16px; }
 @media (max-width: 560px) { .addRow { flex-wrap: wrap; } .addRow .addBig:first-child { flex-basis: 100%; } .addRow .addQuick { flex: 1 1 0; min-height: 56px; font-size: 16px; } }
+/* Handy (Wunsch Jo, 10. Dezember 2026): Filter unter Notizen und Schnellknöpfen, oben gleich das Neueste und „+ Neue Notiz“ */
+@media (max-width: 560px) { .inner > .filter { order: 10; margin-top: 8px; } }
