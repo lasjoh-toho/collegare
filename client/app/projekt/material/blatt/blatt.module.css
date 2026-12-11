@@ -625,3 +625,34 @@
 .host.editing :global(.bl-pinned:hover) { outline: 1px dashed #9aa7b8; }
 @media print { .host :global(.bl-pin-grip) { display: none !important; } }
 .host :global(.bl-pin-front:not(.bl-image):not(.bl-wordart):not(.bl-shape):not(.bl-formula)) { background: #fff; }
+
+/* Aufgaben und Bewertung, Rahmendaten als Eingabefelder (Wunsch Jo, 11. Dezember 2026) */
+.dialogWide { width: min(900px, calc(100% - 32px)); }
+.autoText { width: 100%; box-sizing: border-box; resize: none; overflow: hidden; font: inherit; font-size: 13.5px; line-height: 1.4; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg, #fff); color: inherit; }
+.autoTextMuted { margin-top: 4px; background: var(--bg-soft, #f6f7f9); font-size: 13px; }
+.linkBtn { background: none; border: 0; padding: 2px 0; color: var(--accent, #2f6db5); cursor: pointer; font-size: 12.5px; }
+.linkBtn:hover { text-decoration: underline; }
+.ptsTable td { vertical-align: top; }
+.agNew { display: grid; grid-template-columns: 2fr 1.4fr 1fr; gap: 8px 12px; align-items: end; }
+.agNew label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.agNew small { grid-column: 1 / -1; }
+.agWhat { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.hdRow { display: grid; grid-template-columns: 110px 1fr; gap: 4px 12px; align-items: center; }
+.hdRow > label, .hdRow > span { font-weight: 600; font-size: 13.5px; }
+.hdRow > small, .hdRow > .hdActions { grid-column: 2; }
+.hdField { display: flex; align-items: center; gap: 8px; }
+.hdField input { flex: 1; min-width: 0; }
+.hdX { border: 1px solid var(--line); background: none; border-radius: 6px; width: 28px; height: 28px; cursor: pointer; font-size: 16px; line-height: 1; color: var(--fg-muted, #667); }
+.hdX:hover { color: #c8414b; border-color: #c8414b; }
+.hdActions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.hdChecks { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13.5px; }
+.host :global(.bl-grade-multi) { margin-bottom: 2mm; }
+.host :global(.bl-grade-pad) { border-color: transparent !important; }
+.host :global(.bl-grade-pts) { display: inline-block; min-width: 4mm; }
+.host :global(.bl-quote-text.bl-numbered) { position: relative; }
+.addItem { display: block; width: 100%; margin-top: 6px; padding: 4px 0; border: 1px dashed var(--line); border-radius: 8px; background: none; color: var(--fg-muted, #667); font-size: 18px; line-height: 1.2; cursor: pointer; }
+.addItem:hover { border-color: var(--accent, #2f6db5); color: var(--accent, #2f6db5); background: var(--bg-soft, #f6f7f9); }
+.miRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px; font-size: 13px; }
+.host :global(.bl-grade-multi) { table-layout: fixed; }
+.host :global(.bl-grade-multi th) { width: 32mm; }
+.host :global(.bl-grade-table td.bl-grade-pad) { border: 0; background: transparent; }

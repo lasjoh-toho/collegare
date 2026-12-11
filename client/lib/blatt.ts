@@ -145,6 +145,12 @@ export interface Block {
   hidden?: boolean;
   /** Kästen (Kasten, Aufgabe im Kasten, Glossar im Kasten, Bewertung): Linienstärke (Wunsch Jo, 24. November 2026) */
   line?: LineWeight;
+  /** Material: ohne Überschrift „Material 1“ (Wunsch Jo, 11. Dezember 2026) */
+  noLabel?: boolean;
+  /** Aufgabe: Breite des Antwortfelds in Prozent der Textbreite (leer = Vorgabe des Blatts) */
+  answerWidth?: number;
+  /** Aufgabe: Erwartungshorizont (wird nicht gedruckt, geht mit „An Autogra.fi senden“ in die Aufgabe) */
+  horizon?: string;
 }
 
 /** Gestaltung der Unterschriften unter Bildern, Diagrammen und Tabellen */
@@ -211,6 +217,12 @@ export interface BlattDoc {
       titleSize?: 's' | 'm' | 'l';
       /** vier Felder in den Ecken des Kopfs, direkt auf der Seite beschrieben (Wunsch Jo, 24. November 2026) */
       corners?: HeadCorners;
+      /**
+       * Rahmendaten als Eingabefelder (Wunsch Jo, 11. Dezember 2026): eigener Wert für einen Platzhalter. Ohne Angabe setzt
+       * das Blatt ihn selbst ein (Titel = Name des Blatts, Datum = Tag des Drucks …); leer = die Zeile erscheint nicht.
+       * Datum als JJJJ-MM-TT.
+       */
+      vals?: Partial<Record<HeadVal, string>>;
     };
     korr: Korr;
     /** Teilaufgaben: a), b) … oder 1.1, 1.2 … */
@@ -227,6 +239,13 @@ export interface BlattDoc {
     earnedMax?: boolean;
     /** Bild- und Tabellenunterschriften (Wunsch Jo, 24. November 2026) */
     caption?: CaptionStyle;
+    /** Überschrift der Materialien (Wunsch Jo, 11. Dezember 2026): Muster mit {n}, z. B. „Material {n}“, „M{n}“; leer = keine */
+    matLabel?: string;
+    /** Zeilenzählung bei Material und Quellen: alle 5 Zeilen (Standard) oder jede Zeile */
+    lineStep?: 1 | 5;
+    /** Antwortfelder der Aufgaben: Breite in Prozent der Textbreite (Standard 100) und Zeilen für neue Aufgaben */
+    answerWidth?: number;
+    answerLines?: number;
     /**
      * Blattvorlage (Wunsch Jo, 24. November 2026, nach dem Vorbild von tufte-css): „book“ = Buchsatz mit breiter
      * Randspalte, Überschriften kursiv statt fett, Zitate als Motto. Fußnoten auf Wunsch als nummerierte Randnoten.
@@ -288,6 +307,31 @@ export function headFields(doc: BlattDoc): Record<HeadKey, HeadField> {
  * wird zur Linie zum Ausfüllen, so lang wie getippt. Platzhalter in geschweiften Klammern setzt das Blatt selbst ein.
  */
 export type CornerKey = 'tl' | 'tr' | 'bl' | 'br';
+/** Platzhalter, die in den Rahmendaten einen eigenen Wert bekommen können */
+export type HeadVal = 'Titel' | 'Fach' | 'Klasse' | 'Lehrkraft' | 'Datum';
+/** Datum JJJJ-MM-TT als TT.MM.JJJJ */
+export function deDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  return m ? `${Number(m[3])}.${Number(m[2])}.${m[1]}` : iso;
+}
+/** Zeilen eines Eckfelds ohne die Platzhalter, die in den Rahmendaten geleert wurden */
+export function visibleCorner(text: string, vals: Partial<Record<HeadVal, string>> | undefined): string {
+  if (!vals) return text;
+  const empty = (Object.keys(vals) as HeadVal[]).filter((k) => vals[k] !== undefined && !vals[k]!.trim());
+  if (!empty.length) return text;
+  const tok = new RegExp(`\\s*[·,]?\\s*\\{(?:${empty.join('|')})\\}`, 'g');
+  const out: string[] = [];
+  for (const l of text.split('\n')) {
+    if (!empty.some((k) => l.includes(`{${k}}`))) {
+      out.push(l);
+      continue;
+    }
+    const rest = l.replace(tok, '').replace(/^\s*[·,]\s*/, '').trim();
+    // nur noch Beschriftung („Datum:“) übrig: ganze Zeile weg
+    if (rest && !/^[\p{L} .]*:?$/u.test(rest)) out.push(rest);
+  }
+  return out.join('\n');
+}
 export type HeadCorners = Partial<Record<CornerKey, string>>;
 export const CORNERS: { key: CornerKey; label: string }[] = [
   { key: 'tl', label: 'oben links' },
@@ -299,6 +343,7 @@ export const HEAD_TOKENS: { key: string; label: string; hint: string }[] = [
   { key: 'Titel', label: 'Titel', hint: 'Name des Blatts' },
   { key: 'Name', label: 'Name', hint: 'beim Druck aus der Klassenliste, sonst eine Linie' },
   { key: 'Klasse', label: 'Klasse', hint: 'Kurs, beim Druck die Klasse aus Autogra.fi' },
+  { key: 'Fach', label: 'Fach', hint: 'Fach des Projekts' },
   { key: 'Lehrkraft', label: 'Lehrkraft', hint: 'dein Name' },
   { key: 'Datum', label: 'Datum', hint: 'Tag des Drucks' },
   { key: 'Punkte', label: 'Punkte', hint: 'Linie und Summe der Aufgaben, z. B. ___ / 24' },
@@ -352,6 +397,7 @@ export function cornerText(text: string, tok: (k: string) => string | null): str
 /** Werte, die der Kopf automatisch einsetzt */
 export interface HeadCtx {
   title?: string;
+  subject?: string;
   course?: string;
   teacher?: string;
 }
@@ -1271,9 +1317,12 @@ interface Ctx {
   earnedMax?: boolean;
   /** automatische Nummer vor der Unterschrift („Abb. 2:“) */
   capLabel?: string;
-  scores?: { label: string; max: string }[];
+  scores?: { id: string; label: string; max: string }[];
   /** Blatt hat einen QR-Code aus Autogra.fi */
   qr?: boolean;
+  /** Muster der Materialüberschrift, Breite der Antwortfelder (Prozent) */
+  matLabel?: string;
+  answerWidth?: number;
 }
 interface Part {
   /** vorbereitete Absätze (einmal gesetzt, damit Fußnoten beim Umbrechen ihre Nummer behalten) */
@@ -1408,6 +1457,22 @@ function defPara(p: string): string {
   return p;
 }
 
+/** Überschrift eines Materials nach dem Muster des Blatts („Material {n}“, „M{n}“ …); leeres Muster = keine */
+export function matLabel(pattern: string | undefined, n: number): string {
+  const p = pattern ?? 'Material {n}';
+  return p.includes('{n}') ? p.replace('{n}', String(n)).trim() : p.trim() ? `${p.trim()} ${n}` : '';
+}
+/** Zitat mit Quelle: Zeilen werden gezählt wie beim Material (Wunsch Jo, 11. Dezember 2026), abschaltbar */
+export const quoteNumbered = (b: Block) => b.type === 'quote' && (b.lineNumbers ?? !!b.source?.trim());
+export const MAT_LABELS: { v: string; l: string }[] = [
+  { v: 'Material {n}', l: 'Material 1' },
+  { v: 'M{n}', l: 'M1' },
+  { v: 'Text {n}', l: 'Text 1' },
+  { v: 'Quelle {n}', l: 'Quelle 1' },
+  { v: 'Q{n}', l: 'Q1' },
+  { v: '', l: 'ohne Überschrift' },
+];
+
 function render(b: Block, ctx: Ctx, part: Part = {}): HTMLElement {
   const box = el('div', 'bl-block bl-' + b.type);
   box.dataset.bid = b.id;
@@ -1423,9 +1488,9 @@ function render(b: Block, ctx: Ctx, part: Part = {}): HTMLElement {
       break;
     case 'material': {
       if (first) {
-        const label = (b.label ?? '').trim() || `Material ${ctx.number}`;
+        const label = b.noLabel ? '' : (b.label ?? '').trim() || matLabel(ctx.matLabel, ctx.number ?? 1);
         const title = part.title ?? '';
-        const t = el('div', 'bl-mat-title', `<span class="bl-mat-label">${esc(label)}:</span> `);
+        const t = el('div', 'bl-mat-title', label ? `<span class="bl-mat-label">${esc(label)}:</span> ` : '');
         t.appendChild(field('span', 'bl-mat-t', 'title', title || '<span class="bl-ph">Titel</span>'));
         if (part.mark) t.insertAdjacentHTML('beforeend', part.mark);
         box.appendChild(t);
@@ -1434,7 +1499,7 @@ function render(b: Block, ctx: Ctx, part: Part = {}): HTMLElement {
       break;
     }
     case 'quote':
-      box.appendChild(field('div', 'bl-quote-text', 'md', html || '<p class="bl-ph">Zitat …</p>', part.range));
+      box.appendChild(field('div', 'bl-quote-text' + (quoteNumbered(b) ? ' bl-numbered' : ''), 'md', html || '<p class="bl-ph">Zitat …</p>', part.range));
       if (part.last !== false) box.appendChild(field('div', 'bl-quote-src', 'source', (ctx.editing ? esc(b.source) : linkifyHtml(esc(b.source))) || (ctx.editing ? '<span class="bl-ph">Quelle</span>' : '')));
       break;
     case 'image': {
@@ -1498,10 +1563,12 @@ function render(b: Block, ctx: Ctx, part: Part = {}): HTMLElement {
           const base = b.align === 'left' ? '0mm' : b.align === 'right' ? `(100% - ${wMm}mm)` : `((100% - ${wMm}mm) / 2)`;
           fig.style.left = `calc(${base} + ${dx}mm)`;
         } else {
+          // verschoben, aber im Textfluss: der Platz wandert mit, damit die Bildunterschrift nicht über dem folgenden Text liegt
           fig.style.position = 'relative';
           fig.style.left = dx + 'mm';
+          box.style.marginTop = `calc(${box.style.marginTop || '0mm'} + ${dy}mm)`;
         }
-        fig.style.top = dy + 'mm';
+        if (overText) fig.style.top = dy + 'mm';
         fig.style.zIndex = b.wrap === 'behind' ? '-1' : '3';
       }
       box.appendChild(fig);
@@ -1547,7 +1614,11 @@ function render(b: Block, ctx: Ctx, part: Part = {}): HTMLElement {
         const style = b.lineStyle ?? 'lines';
         const sp = style === 'grid' ? 5 : Number(b.spacing) || 8;
         const lines = style === 'grid' ? Math.ceil((n * 8) / 5) : n;
-        box.appendChild(ruling(style, ctx.widthMm, lines * sp + (style === 'grid' ? 0 : 1), sp, ctx.korr));
+        // Breite des Antwortfelds (Wunsch Jo, 11. Dezember 2026): eigene der Aufgabe, sonst die Vorgabe des Blatts
+        const aw = Math.max(20, Math.min(100, Number(b.answerWidth ?? ctx.answerWidth) || 100));
+        const r = ruling(style, (ctx.widthMm * aw) / 100, lines * sp + (style === 'grid' ? 0 : 1), sp, ctx.korr);
+        if (aw < 100) (r as HTMLElement).style.width = aw + '%';
+        box.appendChild(r);
       }
       break;
     }
@@ -1632,18 +1703,43 @@ function render(b: Block, ctx: Ctx, part: Part = {}): HTMLElement {
       const scores = ctx.scores ?? [];
       if (b.scoreTable !== false && scores.length) {
         const sum = scores.reduce((a, x) => a + (Number(x.max.replace(',', '.').match(/\d+(?:\.\d+)?/)?.[0]) || 0), 0);
-        const t = el('table', 'bl-grade-table');
-        const tr = (cls: string, head: string, cells: string[], last: string) => {
-          const r = el('tr', cls);
-          r.appendChild(el('th', '', head));
-          for (const c of cells) r.appendChild(el('td', '', c));
-          r.appendChild(el('td', 'bl-grade-sum', last));
-          t.appendChild(r);
-        };
-        tr('bl-grade-h', 'Aufgabe', scores.map((x) => esc(x.label.replace(/[.)]$/, ''))), 'Summe');
-        tr('', 'mögliche Punkte', scores.map((x) => esc(x.max.replace(/\s*(p\.?|pkt\.?|punkte?|be)\s*$/i, ''))), sum ? String(Math.round(sum * 10) / 10).replace('.', ',') : '');
-        tr('bl-grade-e', 'erreichte Punkte', scores.map(() => ''), '');
-        box.appendChild(t);
+        // viele Aufgaben: die Tabelle bricht in mehrere Zeilen um, statt rechts abgeschnitten zu werden (Wunsch Jo, 11. Dezember 2026)
+        const per = Math.max(4, Math.min(12, Math.floor(ctx.widthMm / 15) - 2));
+        const chunks: (typeof scores)[] = [];
+        for (let i = 0; i < scores.length; i += per) chunks.push(scores.slice(i, i + per));
+        chunks.forEach((part, ci) => {
+          const lastChunk = ci === chunks.length - 1;
+          const t = el('table', 'bl-grade-table' + (chunks.length > 1 ? ' bl-grade-multi' : ''));
+          const tr = (cls: string, head: string, cells: (string | HTMLElement)[], last: string) => {
+            const r = el('tr', cls);
+            r.appendChild(el('th', '', head));
+            for (const c of cells) {
+              const td = el('td', '');
+              if (typeof c === 'string') td.innerHTML = c;
+              else td.appendChild(c);
+              r.appendChild(td);
+            }
+            // in mehrzeiligen Tabellen gleich breite Spalten: leere Zellen auffüllen
+            for (let k = part.length; k < (chunks.length > 1 ? per : part.length); k++) r.appendChild(el('td', 'bl-grade-pad'));
+            if (lastChunk) r.appendChild(el('td', 'bl-grade-sum', last));
+            else if (chunks.length > 1) r.appendChild(el('td', 'bl-grade-pad'));
+            t.appendChild(r);
+          };
+          const pts = (x: (typeof scores)[number]) => {
+            const v = esc(x.max.replace(/\s*(p\.?|pkt\.?|punkte?|be)\s*$/i, ''));
+            if (!ctx.editing) return v;
+            // gezeigt ohne „P.“; beim Ändern bleibt die Einheit der Aufgabe erhalten (siehe Seite: Feld „points“)
+            // im Editor direkt hier ändern: das Feld gehört zur Aufgabe
+            const w = el('span', 'bl-grade-pts');
+            w.dataset.bid = x.id;
+            w.appendChild(field('span', '', 'points', v));
+            return w;
+          };
+          tr('bl-grade-h', 'Aufgabe', part.map((x) => esc(x.label.replace(/[.)]$/, ''))), 'Summe');
+          tr('', 'mögliche Punkte', part.map(pts), sum ? String(Math.round(sum * 10) / 10).replace('.', ',') : '');
+          tr('bl-grade-e', 'erreichte Punkte', part.map(() => ''), '');
+          box.appendChild(t);
+        });
       } else if (b.scoreTable !== false && ctx.editing) box.appendChild(el('p', 'bl-ph', 'Hier erscheinen die Aufgaben mit ihren Punkten.'));
       const foot = el('div', 'bl-grade-foot');
       foot.appendChild(el('span', 'bl-grade-note', `${esc(b.text?.trim() || 'Note')}: <span class="bl-gbox"></span>`));
@@ -1767,8 +1863,9 @@ function prepare(b: Block, ctx: Ctx): Part {
 
 /** Zeilennummern alle fünf Zeilen links neben dem Material, fortlaufend über Seiten. */
 function numberLines(blockEl: HTMLElement, start: number): number {
-  const body = blockEl.querySelector<HTMLElement>('.bl-mat-body');
+  const body = blockEl.querySelector<HTMLElement>('.bl-mat-body, .bl-quote-text');
   if (!body) return 0;
+  const step = Number(blockEl.closest<HTMLElement>('.bl-page')?.dataset.lstep) || 5;
   const lh = parseFloat(getComputedStyle(body).lineHeight) || 16;
   let n = start;
   for (const p of [...body.children] as HTMLElement[]) {
@@ -1776,7 +1873,7 @@ function numberLines(blockEl: HTMLElement, start: number): number {
     const lines = Math.max(1, Math.round(p.offsetHeight / lh));
     for (let i = 0; i < lines; i++) {
       n++;
-      if (body.classList.contains('bl-numbered') && n % 5 === 0) {
+      if (body.classList.contains('bl-numbered') && n % step === 0) {
         const s = el('span', 'bl-lno', String(n));
         s.style.top = p.offsetTop + i * lh + 'px';
         body.appendChild(s);
@@ -1817,6 +1914,7 @@ function newPage(doc: BlattDoc, host: HTMLElement, index: number, copy?: Copy, h
   page.style.padding = `${m}mm ${m}mm ${m * 0.8}mm`;
   page.style.fontFamily = FONTS[P.font] ?? FONTS.sans;
   page.style.fontSize = (Number(P.fontSize) || 11) + 'pt';
+  if (P.lineStep === 1) page.dataset.lstep = '1';
   const C = P.caption;
   if (C) {
     if (C.size) page.style.setProperty('--cap-fs', Math.max(60, Math.min(160, C.size)) / 100 + 'em');
@@ -1832,10 +1930,19 @@ function newPage(doc: BlattDoc, host: HTMLElement, index: number, copy?: Copy, h
     head.dataset.head = '1';
     const left = el('div', 'bl-head-left bl-corners');
     const blank = (cls = 'bl-short') => `<span class="bl-blank ${cls}"></span>`;
-    const C = headCorners(doc);
+    const C0 = headCorners(doc);
+    const V = H.vals ?? {};
+    const C = Object.fromEntries(CORNERS.map(({ key }) => [key, visibleCorner(C0[key], V)])) as Required<HeadCorners>;
     const sum = totalPoints(doc);
+    const own = (k: HeadVal) => (V[k]?.trim() ? esc(k === 'Datum' ? deDate(V[k]!) : V[k]!.trim()) : null);
     const tok = (k: string): string | null => {
+      if (k === 'Titel' || k === 'Fach' || k === 'Lehrkraft' || k === 'Datum' || k === 'Klasse') {
+        const v = own(k as HeadVal);
+        if (v) return v;
+      }
       switch (k) {
+        case 'Fach':
+          return headCtx?.subject?.trim() ? esc(headCtx.subject.trim()) : blank('bl-len-m');
         case 'Titel':
           return headCtx?.title?.trim() ? esc(headCtx.title.trim()) : editing ? '<span class="bl-ph">Titel</span>' : '';
         case 'Name': {
@@ -1959,8 +2066,8 @@ export function paginate(doc: BlattDoc, host: HTMLElement, copy?: Copy, opts: { 
   const qr = doc.page.header.show !== false && doc.page.header.qr !== 'none';
   const scores = walk(doc.blocks)
     .filter((b) => b.type === 'task' && b.points?.trim() && !/%/.test(b.points))
-    .map((b) => ({ label: labels.get(b.id) ?? '', max: b.points!.trim() }));
-  const mkCtx = (extra: Partial<Ctx> = {}): Ctx => ({ widthMm: pg.widthMm, book: doc.page.look === 'book', korr, text, terms, editing: opts.editing, tables, earned, earnedMax: doc.page.earnedMax, scores, qr, ...extra });
+    .map((b) => ({ id: b.id, label: labels.get(b.id) ?? '', max: b.points!.trim() }));
+  const mkCtx = (extra: Partial<Ctx> = {}): Ctx => ({ matLabel: doc.page.matLabel, answerWidth: doc.page.answerWidth, widthMm: pg.widthMm, book: doc.page.look === 'book', korr, text, terms, editing: opts.editing, tables, earned, earnedMax: doc.page.earnedMax, scores, qr, ...extra });
   /** Nummer bzw. Bezeichnung eines Bausteins (in Lesereihenfolge, auch in Spalten) */
   const number = (b: Block, ctx: Ctx) => {
     if (b.type === 'task') ctx.label = labels.get(b.id);
@@ -2033,7 +2140,7 @@ export function paginate(doc: BlattDoc, host: HTMLElement, copy?: Copy, opts: { 
         nextKeep();
         p = place(b, ctx, { kids });
       }
-      for (const m of p.e.querySelectorAll<HTMLElement>('.bl-material')) numberLines(m, 0);
+      for (const m of p.e.querySelectorAll<HTMLElement>('.bl-material, .bl-quote')) numberLines(m, 0);
       if (over(pg)) {
         p.e.classList.add('bl-overflow');
         problems.push({ bid: b.id, msg: 'Die Spalten passen nicht auf eine Seite' });
@@ -2054,7 +2161,7 @@ export function paginate(doc: BlattDoc, host: HTMLElement, copy?: Copy, opts: { 
     // fixiert vor oder hinter dem Text: auf die Seite legen, belegt keinen Platz im Text
     if (pinLayered(b) && !(b.type === 'lines' && b.fill)) {
       const p = place(b, ctx, prepare(b, ctx));
-      if (b.type === 'material') numberLines(p.e, 0);
+      if (b.type === 'material' || b.type === 'quote') numberLines(p.e, 0);
       p.e.style.width = pg.body.clientWidth + 'px';
       p.e.style.position = 'absolute';
       pg.page.appendChild(p.e);
@@ -2073,7 +2180,7 @@ export function paginate(doc: BlattDoc, host: HTMLElement, copy?: Copy, opts: { 
         ctx.widthMm = pg.widthMm;
         p = place(b, ctx, prep);
       }
-      if (b.type === 'material') numberLines(p.e, 0);
+      if (b.type === 'material' || b.type === 'quote') numberLines(p.e, 0);
       if (over(pg)) {
         p.e.classList.add('bl-overflow');
         problems.push({ bid: b.id, msg: 'Passt nicht auf eine Seite' });
@@ -2105,7 +2212,7 @@ export function paginate(doc: BlattDoc, host: HTMLElement, copy?: Copy, opts: { 
         p.e.classList.add('bl-overflow');
         problems.push({ bid: b.id, msg: 'Ein Absatz ist länger als eine Seite' });
       }
-      if (b.type === 'material') lineNo += numberLines(p.e, lineNo);
+      if (b.type === 'material' || b.type === 'quote') lineNo += numberLines(p.e, lineNo);
       i = j;
       first = false;
       if (i < paras.length) next();

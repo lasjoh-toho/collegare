@@ -626,3 +626,21 @@ body {
 .confirm-btn svg {
     stroke: #4CAF50;
 }
+/* Bildanleitung statt Text (Jo, 2026-12-11): zeichnet die drei Schritte
+   Glattstreichen, parallel halten, Ecken ziehen. */
+.empty-state-guide {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    height: auto;
+    border-radius: 0.75rem;
+    background: #fff;
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
+}
+.empty-state-note {
+    margin: 1rem 0 0;
+    align-self: stretch;
+    color: #374151;
+    font-size: 0.92rem;
+    line-height: 1.45;
+}

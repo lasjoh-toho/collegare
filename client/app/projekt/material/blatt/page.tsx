@@ -71,6 +71,10 @@ import {
   type BlockType,
   type Copy,
   type HeadCtx,
+  type HeadVal,
+  matLabel,
+  MAT_LABELS,
+  quoteNumbered,
   type Korr,
   type Problem,
   type Ruling,
@@ -106,7 +110,7 @@ const INFO = `## Schreiben
 Hier entsteht ein Arbeitsblatt oder eine Klassenarbeit zum Ausdrucken. Du schreibst direkt auf der Seite wie in Word: Klick in einen Text und tipp los. Ein Klick ins Leere unter dem letzten Baustein schreibt dort weiter; ein neuer Textbaustein öffnet sich gleich zum Schreiben. Esc beendet das Schreiben.
 
 ## Menüband
-Den Namen des Blatts änderst du oben in der Kopfleiste. „Datei“: speichern, „Kopieren“ mit Klappmenü: Arbeitsblatt kopieren (z. B. für Gruppe B), für eine neue Klausur (öffnet gleich den Druckdialog mit neuer Aufgabe) oder „Für Nachschreibeklausur kopieren“ (legt in Autogra.fi die Ersatzklausur für die Angekreuzten an oder nimmt eine vorhandene; die Kopie ist mit ihr verbunden, und der Druckdialog druckt nur für die Nachschreibenden), drucken oder als PDF speichern, als Word-Datei, Webseite oder Text exportieren und das Blatt als Blatt-Datei weitergeben oder öffnen. Das Menüband beginnt mit „Einfügen“ (Textbausteine, Aufgaben, Bild, Tabelle, Diagramm, Spalten, Seitenumbruch, Glossar). „Start“: Format übertragen, Schrift (Größe, Stärke, Laufweite, fett, kursiv, Textmarker), Absatz (Listen, Einzug, Ausrichtung, Zeilen- und Absatzabstand), Formatvorlagen und Rand für Notizen, im Text Fußnote, Randbemerkung und Glossar-Wort. Ohne Markierung gelten fett und kursiv für den ganzen Baustein. „Aufgabe“: neue Aufgaben, Nummern der Teilaufgaben, Nummer, Punkte und Antwortzeilen der gewählten Aufgabe, Rahmendaten, QR-Code und Korrekturrand. „Entwurf“: Schrift des Blatts, Kopfzeile, Textfluss und Typst-Code. „Layout“: Ränder, Hoch- oder Querformat, Format, Umbrüche, Spalten, Seitenfolge (einzeln, zwei Seiten je Blatt, Broschüre) mit fester Seitenzahl (fehlende Seiten werden mit Linien, Karos oder leer aufgefüllt) und Anordnen (Umfluss, Ausrichten, Reihenfolge). Die Klappmenüs zeigen unter dem Knopf, was gerade gewählt ist.
+Den Namen des Blatts änderst du oben in der Kopfleiste. „Datei“: speichern, „Kopieren“ mit Klappmenü: Arbeitsblatt kopieren (z. B. für Gruppe B), für eine neue Klausur (öffnet gleich den Druckdialog mit neuer Aufgabe) oder „Für Nachschreibeklausur kopieren“ (legt in Autogra.fi die Ersatzklausur für die Angekreuzten an oder nimmt eine vorhandene; die Kopie ist mit ihr verbunden, und der Druckdialog druckt nur für die Nachschreibenden), drucken oder als PDF speichern, als Word-Datei, Webseite oder Text exportieren und das Blatt als Blatt-Datei weitergeben oder öffnen. Das Menüband beginnt mit „Einfügen“ (Textbausteine, Aufgaben, Bild, Tabelle, Diagramm, Spalten, Seitenumbruch, Glossar). „Start“: Format übertragen, Schrift (Größe, Stärke, Laufweite, fett, kursiv, Textmarker), Absatz (Listen, Einzug, Ausrichtung, Zeilen- und Absatzabstand), Formatvorlagen und Rand für Notizen, im Text Fußnote, Randbemerkung und Glossar-Wort. Ohne Markierung gelten fett und kursiv für den ganzen Baustein. „Aufgabe“: vorne QR-Code und Rahmendaten (Eingabefelder für Titel, Fach, Klasse, Lehrkraft und Datum mit Kalender, übernommen aus Blatt, Projekt und Konto; ein geleertes Feld erscheint nicht auf dem Blatt, sobald etwas drinsteht, wieder; der Titel kann nur für den Kopf gelten, auch den Namen des Blatts in der Sammlung ändern oder in die verbundene Klausur in Autogra.fi übernommen werden), dann neue Aufgaben mit „Antwortfelder“ (Breite aller Antwortfelder und Zeilen für neue Aufgaben), Nummern der Teilaufgaben, Nummer, Punkte und Antwort der gewählten Aufgabe (eigene Breite möglich), Bewertung und Korrekturrand. Material: unter „Überschrift“ das Muster für alle Materialien („Material 1“, „M1“, „Text 1“, eigenes, keine) oder nur dieses ohne Überschrift; „Zeilen zählen“ ist bei Material und bei Zitaten mit Quelle von selbst an (alle 5 Zeilen oder jede Zeile). Das + unter den Elementen links öffnet „Einfügen“. „Entwurf“: Schrift des Blatts, Kopfzeile, Textfluss und Typst-Code. „Layout“: Ränder, Hoch- oder Querformat, Format, Umbrüche, Spalten, Seitenfolge (einzeln, zwei Seiten je Blatt, Broschüre) mit fester Seitenzahl (fehlende Seiten werden mit Linien, Karos oder leer aufgefüllt) und Anordnen (Umfluss, Ausrichten, Reihenfolge). Die Klappmenüs zeigen unter dem Knopf, was gerade gewählt ist.
 
 ## Format übertragen
 Baustein wählen, „Format übertragen“, dann auf einen anderen Baustein klicken. Doppelklick auf den Knopf überträgt auf mehrere nacheinander; Esc beendet.
@@ -125,7 +129,7 @@ Aufteilen (unter „Start“ → Im Text, bei Aufgaben unter „Aufgabe“, oder
 
 Bilder (Reiter „Bild“, erscheint beim Anklicken eines Bilds): Helligkeit, Kontrast, Graustufen und Rahmen (Linie, runde Ecken, Schatten). „Zuschneiden“ zeigt Griffe am Bild auf der Seite: Ränder wegziehen, Enter oder „Zuschneiden“ übernimmt, Esc bricht ab. „Freistellen“ macht den Hintergrund durchsichtig, der vom Rand her zusammenhängt. „Verkleinern“ macht die Datei kleiner. „Original“ nimmt Zuschneiden, Freistellen und Verkleinern zurück. Ein Bild verschiebst du, indem du es auf der Seite ziehst.
 
-Bewertung (Reiter „Aufgabe“): „Punktefelder“ setzt hinter jede Aufgabe ein Kästchen oder eine Linie für die erreichten Punkte. Mit „Sollpunktzahl zeigen“ steht die mögliche Punktzahl gleich im Feld (z. B. [    / 6 P.]), sonst bleibt sie im Text der Aufgabe. Die Sollpunktzahl schreibst du direkt ins Punktefeld auf der Seite (oder unter „Aufgabe“ → Punkte). „Punktetabelle“ zeigt alle Aufgaben mit ihren Punkten und der Summe zum Abstimmen und überträgt sie als Kriterien in eine Aufgabe von Autogra.fi (ersetzt dort die Kriterien der ersten Teilaufgabe). „Notenkasten“ fügt einen Kasten ein mit den Punkten je Aufgabe, der Summe und einem Feld für die Note; auf Wunsch mit Bemerkung und Unterschrift. Hat das Blatt einen QR-Code aus Autogra.fi, steht unten im Notenkasten „Scannen Sie für ein genaues Feedback erneut den QR-Code.“ (abschaltbar). Die Stärke der Rahmenlinien wählst du bei Kästen unter „Start“ → Formatvorlagen → „Linie“ (Haarlinie bis kräftig), beim Notenkasten auch in seinem Reiter.
+Bewertung (Reiter „Aufgabe“): „Punktefelder“ setzt hinter jede Aufgabe ein Kästchen oder eine Linie für die erreichten Punkte. Mit „Sollpunktzahl zeigen“ steht die mögliche Punktzahl gleich im Feld (z. B. [    / 6 P.]), sonst bleibt sie im Text der Aufgabe. Die Sollpunktzahl schreibst du direkt ins Punktefeld auf der Seite (oder unter „Aufgabe“ → Punkte). „Aufgaben und Punkte“ zeigt alle Aufgaben mit ganzem Text, Punkten und einem Erwartungshorizont je Aufgabe (wird nicht gedruckt) zum Bearbeiten und sendet Aufgabenstellung, Erwartungshorizont und Bewertung (je Aufgabe ein Kriterium mit ihren Punkten) an Autogra.fi: an eine vorhandene Aufgabe oder an eine neue, die auch ohne Klassenliste angelegt werden kann (gedruckt wird dann mit nummerierten QR-Codes, Namen kommen später). Im Notenkasten auf der Seite lassen sich die Punkte direkt ändern; bei vielen Aufgaben bricht die Tabelle in mehrere Zeilen um. „Notenkasten“ fügt einen Kasten ein mit den Punkten je Aufgabe, der Summe und einem Feld für die Note; auf Wunsch mit Bemerkung und Unterschrift. Hat das Blatt einen QR-Code aus Autogra.fi, steht unten im Notenkasten „Scannen Sie für ein genaues Feedback erneut den QR-Code.“ (abschaltbar). Die Stärke der Rahmenlinien wählst du bei Kästen unter „Start“ → Formatvorlagen → „Linie“ (Haarlinie bis kräftig), beim Notenkasten auch in seinem Reiter.
 
 Aufgaben werden von selbst nummeriert; Teilaufgaben heißen a), b) … oder 1.1, 1.2 … (Reiter „Aufgabe“ → Nummern). Eine eigene Nummer wie „1 b)“ trägst du dort ein, wenn die Aufgabe gewählt ist.
 
@@ -207,6 +211,8 @@ export default function BlattPage() {
   // Kopie „für neue Klausur“: gleich den Druckdialog mit „Neue Aufgabe anlegen“ öffnen
   const [startNew, setStartNew] = useState(false);
   const [pointsOpen, setPointsOpen] = useState(false);
+  /** Rahmendaten als Eingabefelder */
+  const [headOpen, setHeadOpen] = useState(false);
   /** „Bild aufnehmen“ mit dem Scanner aus Autogra.fi (Wunsch Jo, 24. November 2026) */
   const [scan, setScan] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -635,7 +641,7 @@ export default function BlattPage() {
     skipRender.current = 0;
     live.current = null;
     inline.current = null;
-    const r = paginate(doc, h, undefined, { editing: canEdit, head: { title: title.trim(), course: project?.course.title ?? '', teacher: me?.name ?? '' } });
+    const r = paginate(doc, h, undefined, { editing: canEdit, head: { title: title.trim(), subject: project?.settings.subject ?? '', course: project?.course.title ?? '', teacher: me?.name ?? '' } });
     setProblems(r.problems);
     setPageCount(r.pages.length);
     pagesRef.current = r.pages;
@@ -713,7 +719,7 @@ export default function BlattPage() {
   // ---------- Bausteine ----------
   const selBlock = doc && sel ? findBlock(doc.blocks, sel) : null;
   function add(type: BlockType, extra: Partial<Block> = {}) {
-    const b = { ...newBlock(type), ...extra };
+    const b = { ...newBlock(type), ...(type === 'task' && doc?.page.answerLines ? { lines: doc.page.answerLines } : {}), ...extra };
     change((d) => ({ ...d, blocks: selCol ? insertIntoCol(d.blocks, selCol.id, selCol.k, b) : insertAfter(d.blocks, sel, b) }));
     setSelCol(null);
     setSel(b.id);
@@ -864,7 +870,7 @@ export default function BlattPage() {
   async function fileAction(a: FileAction) {
     if (!doc) return;
     const name = (title.trim() || 'Arbeitsblatt').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
-    const headCtx = { title: title.trim(), course: project?.course.title ?? '', teacher: me?.name ?? '' };
+    const headCtx = { title: title.trim(), subject: project?.settings.subject ?? '', course: project?.course.title ?? '', teacher: me?.name ?? '' };
     setError('');
     try {
       if (a === 'save') return void (await save());
@@ -1330,6 +1336,7 @@ export default function BlattPage() {
               move={move}
               remove={remove}
               openPoints={() => setPointsOpen(true)}
+              openHeadData={() => setHeadOpen(true)}
               openPw={openPw}
               problems={problems}
               spell={spell}
@@ -1558,6 +1565,11 @@ export default function BlattPage() {
                         ans Ende
                       </div>
                     )}
+                    {editing && !dragId && (
+                      <button type="button" className={st.addItem} onClick={() => setTab('insert')} title="Neues Element einfügen: öffnet den Reiter „Einfügen“ (es kommt hinter das gewählte Element)" aria-label="Element einfügen">
+                        <span aria-hidden>+</span>
+                      </button>
+                    )}
                   </div>
                 </section>
               )}
@@ -1634,7 +1646,8 @@ export default function BlattPage() {
         </div>
       )}
       {scan && <ScanDialog onClose={() => setScan(false)} onImage={(f) => void imageInto(f, selBlock?.type === 'image' ? selBlock.id : null)} />}
-      {pointsOpen && doc && <PointsDialog doc={doc} title={title} setPoints={(id, v) => setBlock(id, { points: v || undefined })} onClose={() => setPointsOpen(false)} />}
+      {pointsOpen && doc && <PointsDialog doc={doc} title={title} setTask={(id, p) => setBlock(id, p)} onLinked={(aid, t) => change((d) => ({ ...d, ag: { ...d.ag, assessment: aid, title: t } }))} onClose={() => setPointsOpen(false)} />}
+      {headOpen && doc && <HeadDataDialog doc={doc} title={title} head={{ title: title.trim(), subject: project.settings.subject ?? '', course: project.course.title, teacher: me.name }} setHeader={setHeader} renameSheet={(t) => (setTitle(t), setSaved('dirty'))} onClose={() => setHeadOpen(false)} />}
       {makeupOpen && doc && (
         <MakeupDialog
           doc={doc}
@@ -1652,7 +1665,7 @@ export default function BlattPage() {
           }}
         />
       )}
-      {printing && doc && <PrintDialog doc={doc} title={title} head={{ title: title.trim(), course: project.course.title, teacher: me.name }} startNew={startNew} onClose={() => (setPrinting(false), setStartNew(false))} onLinked={(aid, t) => change((d) => ({ ...d, ag: { assessment: aid, title: t } }))} />}
+      {printing && doc && <PrintDialog doc={doc} title={title} head={{ title: title.trim(), subject: project.settings.subject ?? '', course: project.course.title, teacher: me.name }} startNew={startNew} onClose={() => (setPrinting(false), setStartNew(false))} onLinked={(aid, t) => change((d) => ({ ...d, ag: { assessment: aid, title: t } }))} />}
     </ProjectShell>
   );
 }
@@ -1661,7 +1674,7 @@ export default function BlattPage() {
 type Tab = 'file' | 'start' | 'insert' | 'styles' | 'task' | 'design' | 'layout' | 'refs' | 'review' | 'block';
 type FileAction = 'save' | 'copy' | 'makeup' | 'newexam' | 'print' | 'docx' | 'html' | 'md' | 'typst' | 'json' | 'open';
 /** Bausteine mit eigenem Reiter (Aufgaben stehen unter „Aufgabe“, Text unter „Start“) */
-const CTX_TYPES: BlockType[] = ['heading', 'material', 'image', 'table', 'chart', 'glossary', 'cols', 'lines', 'pagebreak', 'grade', 'formula', 'wordart', 'shape'];
+const CTX_TYPES: BlockType[] = ['heading', 'material', 'quote', 'image', 'table', 'chart', 'glossary', 'cols', 'lines', 'pagebreak', 'grade', 'formula', 'wordart', 'shape'];
 type Panel = 'search' | 'material' | 'glossary' | 'typst';
 type FieldName = 'md' | 'title' | 'text' | 'source' | 'caption' | 'points' | `cell:${number}:${number}` | `head:${CornerKey}`;
 interface EditTarget {
@@ -2412,6 +2425,8 @@ type RibbonProps = {
   /** Kopf gewählt: Reiter „Kopf“ statt Baustein */
   head: boolean;
   openHead: (corner?: CornerKey) => void;
+  /** Rahmendaten als Eingabefelder */
+  openHeadData: () => void;
   split: (m: SplitMode) => void;
   add: (t: BlockType, extra?: Partial<Block>) => void;
   move: (id: string, dir: -1 | 1) => void;
@@ -3071,8 +3086,33 @@ function Ribbon(props: RibbonProps) {
         )}
         {tab === 'task' && (
           <>
+            <Group label="Kopf">
+              <Drop icon="qr" label="QR-Code" value={H.qr === 'none' ? 'aus' : H.qr === 'all' ? 'jede Seite' : 'Seite 1'} big title="Persönlicher QR-Code aus Autogra.fi, so hoch wie der Kopf: die Abgabe wird beim Scannen gleich zugeordnet">
+                <MH>Persönlicher QR-Code aus Autogra.fi</MH>
+                <MI label="kein QR-Code" on={H.qr === 'none'} onClick={() => props.setHeader({ qr: 'none' })} />
+                <MI label="auf Seite 1" on={H.qr === 'first'} onClick={() => props.setHeader({ qr: 'first', show: true })} />
+                <MI label="auf jeder Seite" on={H.qr === 'all'} onClick={() => props.setHeader({ qr: 'all', show: true })} hint="hilft, wenn Seiten getrennt gescannt werden" />
+                <MH>Nummerncode unter dem QR-Code</MH>
+                <MI label="nach Art der Aufgabe" on={H.qrNumber === undefined} hint="Übung ja, Klausur nein" onClick={() => props.setHeader({ qrNumber: undefined })} stay />
+                <MI label="immer" on={H.qrNumber === true} hint="zum Eintippen, wenn Lernende am PC korrigieren" onClick={() => props.setHeader({ qrNumber: true })} stay />
+                <MI label="nie" on={H.qrNumber === false} onClick={() => props.setHeader({ qrNumber: false })} stay />
+              </Drop>
+              <RB icon="insertheader" label="Rahmendaten" big on={H.show !== false} onClick={props.openHeadData} title="Titel, Fach, Klasse, Lehrkraft, Datum: übernommen und änderbar; leere Felder erscheinen nicht" />
+            </Group>
             <Group label="Neu">
               <RB icon={BICON.task} label="Aufgabe" big onClick={() => props.add('task')} />
+              <Drop icon="togglegridhorizontal" label="Antwortfelder" value={`${P.answerLines ?? 0} Z. · ${P.answerWidth ?? 100} %`} big title="Vorgabe für alle Aufgaben: wie breit das Antwortfeld ist und wie viele Zeilen neue Aufgaben bekommen">
+                <MH>Breite der Antwortfelder (alle Aufgaben)</MH>
+                {[100, 75, 50].map((w) => (
+                  <MI key={w} label={w === 100 ? 'ganze Textbreite' : `${w} % der Textbreite`} on={(P.answerWidth ?? 100) === w} onClick={() => props.setPageOpt({ answerWidth: w === 100 ? undefined : w })} stay />
+                ))}
+                <MH>Zeilen für neue Aufgaben</MH>
+                {[0, 3, 5, 8, 10].map((v) => (
+                  <MI key={v} label={v ? `${v} Zeilen` : 'keine'} on={(P.answerLines ?? 0) === v} onClick={() => props.setPageOpt({ answerLines: v || undefined })} stay />
+                ))}
+                <MH>Gewählte Aufgabe</MH>
+                <span className={st.hint} style={{ padding: '2px 10px' }}>eigene Zeilen und Breite unter „Antwort“</span>
+              </Drop>
               <RB icon="hangingindent" label="Teilaufgabe" big onClick={() => props.add('task', { subtask: true })} />
               <Drop icon="numberformatstandard" label="Nummern" value={(P.sub ?? 'letter') === 'letter' ? 'a), b)' : '1.1, 1.2'} big title="So werden Teilaufgaben nummeriert">
                 <MH>Teilaufgaben nummerieren</MH>
@@ -3102,6 +3142,11 @@ function Ribbon(props: RibbonProps) {
                     <MH>Art</MH>
                     <MI label="Schreiblinien" on={(task.lineStyle ?? 'lines') === 'lines'} onClick={() => set({ lineStyle: 'lines' })} />
                     <MI label="Karos (Mathe)" on={task.lineStyle === 'grid'} onClick={() => set({ lineStyle: 'grid' })} />
+                    <MH>Breite dieses Antwortfelds</MH>
+                    <MI label={`wie alle (${P.answerWidth ?? 100} %)`} on={task.answerWidth === undefined} onClick={() => set({ answerWidth: undefined })} stay />
+                    {[100, 75, 50].map((w) => (
+                      <MI key={w} label={w === 100 ? 'ganze Breite' : `${w} %`} on={task.answerWidth === w} onClick={() => set({ answerWidth: w })} stay />
+                    ))}
                   </Drop>
                   <SplitDrop b={task} split={props.split} />
                   <RB icon={task.hidden ? 'showslide' : 'hideslide'} label={task.hidden ? 'Einblenden' : 'Ausblenden'} big on={!!task.hidden} onClick={() => props.toggleHidden(task.id)} title={task.hidden ? 'Wieder einblenden' : 'Vorübergehend ausblenden: fehlt auf dem Blatt und im Druck, bleibt in „Elemente“'} />
@@ -3113,19 +3158,6 @@ function Ribbon(props: RibbonProps) {
                   Nummer, Punkte, Antwort.
                 </span>
               )}
-            </Group>
-            <Group label="Kopf">
-              <RB icon="insertheader" label="Rahmendaten" big on={H.show !== false} onClick={() => props.openHead()} title="Kopf mit vier Feldern in den Ecken: direkt auf der Seite ausfüllen" />
-              <Drop icon="qr" label="QR-Code" value={H.qr === 'none' ? 'aus' : H.qr === 'all' ? 'jede Seite' : 'Seite 1'} big title="Persönlicher QR-Code aus Autogra.fi, so hoch wie der Kopf: die Abgabe wird beim Scannen gleich zugeordnet">
-                <MH>Persönlicher QR-Code aus Autogra.fi</MH>
-                <MI label="kein QR-Code" on={H.qr === 'none'} onClick={() => props.setHeader({ qr: 'none' })} />
-                <MI label="auf Seite 1" on={H.qr === 'first'} onClick={() => props.setHeader({ qr: 'first', show: true })} />
-                <MI label="auf jeder Seite" on={H.qr === 'all'} onClick={() => props.setHeader({ qr: 'all', show: true })} hint="hilft, wenn Seiten getrennt gescannt werden" />
-                <MH>Nummerncode unter dem QR-Code</MH>
-                <MI label="nach Art der Aufgabe" on={H.qrNumber === undefined} hint="Übung ja, Klausur nein" onClick={() => props.setHeader({ qrNumber: undefined })} stay />
-                <MI label="immer" on={H.qrNumber === true} hint="zum Eintippen, wenn Lernende am PC korrigieren" onClick={() => props.setHeader({ qrNumber: true })} stay />
-                <MI label="nie" on={H.qrNumber === false} onClick={() => props.setHeader({ qrNumber: false })} stay />
-              </Drop>
             </Group>
             <Group label="Bewertung">
               <Drop icon="checkbox" label="Punktefelder" value={P.earned === 'box' || P.earned === 'line' ? (P.earned === 'box' ? 'Kästchen' : 'Linie') + (P.earnedMax === false ? '' : ' / Soll') : 'aus'} big title="Feld für die erreichten Punkte hinter jeder Aufgabe">
@@ -3148,7 +3180,7 @@ function Ribbon(props: RibbonProps) {
                 }}
                 title="Kasten für die Bewertung: Punkte je Aufgabe, Summe und ein Feld für die Note (meist am Ende)"
               />
-              <RB icon="inserttable" label="Punkte­tabelle" big onClick={props.openPoints} title="Punkte aller Aufgaben in einer Tabelle abstimmen und nach Autogra.fi übertragen" />
+              <RB icon="inserttable" label="Aufgaben und Punkte" big onClick={props.openPoints} title="Alle Aufgaben mit ganzem Text, Punkten und Erwartungshorizont bearbeiten und an Autogra.fi senden" />
             </Group>
             <Group label="Korrektur">
               <Drop icon="pagemargin" label="Korrekturrand" value={P.korr.side === 'none' ? 'aus' : `${SIDE_LABEL[P.korr.side]} ${cm(P.korr.width)}`} big title="Freier Rand für die Korrektur neben Linien und Antworten">
@@ -3300,7 +3332,7 @@ function Ribbon(props: RibbonProps) {
                   <MI key={v} label={l} on={(H.titleSize ?? 'm') === v} onClick={() => props.setHeader({ titleSize: v })} stay />
                 ))}
               </Drop>
-              <RB icon="insertheader" label="Rahmendaten" big on={H.show !== false} onClick={() => props.openHead()} title="Kopf mit vier Feldern in den Ecken: direkt auf der Seite ausfüllen" />
+              <RB icon="insertheader" label="Rahmendaten" big on={H.show !== false} onClick={props.openHeadData} title="Titel, Fach, Klasse, Lehrkraft, Datum: übernommen und änderbar; leere Felder erscheinen nicht" />
             </Group>
             <Group label="Seitenhintergrund">
               <Drop icon="watermark" label="Wasserzeichen" value={P.watermark ? P.watermark : 'aus'} big title="Schriftzug quer über jeder Seite">
@@ -3576,6 +3608,49 @@ function Arrange(props: RibbonProps & { b: Block }) {
     <Group label="Anordnen">
       <ArrangeRows {...props} noDelete />
     </Group>
+  );
+}
+
+/** Überschrift des Materials: Muster für alle Materialien des Blatts, oder dieses ohne Überschrift (Wunsch Jo, 11. Dezember 2026) */
+function MatLabelDrop({ doc, b, set, setPageOpt }: { doc: BlattDoc; b: Block; set: (p: Partial<Block>) => void; setPageOpt: (p: Partial<BlattDoc['page']>) => void }) {
+  const pat = doc.page.matLabel ?? 'Material {n}';
+  const [own, setOwn] = useState(MAT_LABELS.some((m) => m.v === pat) ? '' : pat);
+  return (
+    <Drop icon="insertcaptiondialog" label="Überschrift" value={b.noLabel ? 'keine' : b.label?.trim() ? 'eigene' : matLabel(pat, 1) || 'keine'} big title="„Material 1“ über dem Text: Muster für alle Materialien oder nur hier abschalten">
+      <MH>Dieses Material</MH>
+      <MI label="mit Überschrift" on={!b.noLabel} onClick={() => set({ noLabel: undefined })} stay />
+      <MI label="ohne Überschrift" on={!!b.noLabel} onClick={() => set({ noLabel: true })} stay />
+      <MH>Alle Materialien des Blatts</MH>
+      {MAT_LABELS.map((m) => (
+        <MI key={m.v} label={m.l} on={pat === m.v} onClick={() => setPageOpt({ matLabel: m.v })} stay />
+      ))}
+      <label className={st.miRow}>
+        eigenes Muster
+        <input
+          className={st.rIn}
+          value={own}
+          placeholder="z. B. Dokument {n}"
+          onChange={(e) => {
+            setOwn(e.target.value);
+            if (e.target.value.trim()) setPageOpt({ matLabel: e.target.value });
+          }}
+          style={{ width: 150 }}
+          title="{n} steht für die Nummer; ohne {n} wird sie angehängt"
+        />
+      </label>
+    </Drop>
+  );
+}
+/** Zeilen zählen bei Material und Quellen: an/aus und Abstand der Nummern für das ganze Blatt */
+function LineNoDrop({ doc, on, toggle, setPageOpt }: { doc: BlattDoc; on: boolean; toggle: () => void; setPageOpt: (p: Partial<BlattDoc['page']>) => void }) {
+  const step = doc.page.lineStep ?? 5;
+  return (
+    <Drop icon="linenumberingdialog" label="Zeilen zählen" value={on ? (step === 1 ? 'jede Zeile' : 'alle 5') : 'aus'} big title="Zeilennummern am Rand; bei Material und Zitaten mit Quelle von selbst an">
+      <MI label="Zeilen zählen" on={on} onClick={toggle} stay />
+      <MH>Nummer am Rand (ganzes Blatt)</MH>
+      <MI label="alle 5 Zeilen" on={step === 5} onClick={() => setPageOpt({ lineStep: undefined })} stay />
+      <MI label="jede Zeile" on={step === 1} onClick={() => setPageOpt({ lineStep: 1 })} stay />
+    </Drop>
   );
 }
 
@@ -3858,13 +3933,22 @@ function BlockTab(props: RibbonProps & { b: Block }) {
           <RB icon="heading2parastyle" label="Unterstrichen" big on={(b.level ?? 2) === 2} onClick={() => set({ level: 2 })} />
         </Group>
       )}
+      {b.type === 'quote' && (
+        <Group label="Zitat">
+          <div className={st.rows}>
+            <input className={st.rIn} value={b.source ?? ''} onChange={(e) => set({ source: e.target.value })} placeholder="Quelle" aria-label="Quelle" style={{ width: 200 }} />
+          </div>
+          <LineNoDrop doc={props.doc} on={quoteNumbered(b)} toggle={() => set({ lineNumbers: !quoteNumbered(b) })} setPageOpt={props.setPageOpt} />
+        </Group>
+      )}
       {b.type === 'material' && (
         <Group label="Material">
+          <MatLabelDrop doc={props.doc} b={b} set={set} setPageOpt={props.setPageOpt} />
           <div className={st.rows}>
-            <input className={st.rIn} value={b.label ?? ''} onChange={(e) => set({ label: e.target.value })} placeholder="Material 1 (automatisch)" aria-label="Bezeichnung" style={{ width: 170 }} />
+            <input className={st.rIn} value={b.label ?? ''} onChange={(e) => set({ label: e.target.value, noLabel: undefined })} placeholder={b.noLabel ? 'ohne Überschrift' : `${matLabel(props.doc.page.matLabel, 1) || 'ohne'} (automatisch)`} aria-label="Eigene Überschrift" style={{ width: 170 }} disabled={b.noLabel} />
             <input className={st.rIn} value={b.source ?? ''} onChange={(e) => set({ source: e.target.value })} placeholder="Quelle (Fußnote)" aria-label="Quelle" style={{ width: 170 }} />
           </div>
-          <RB icon="linenumberingdialog" label="Zeilen zählen" big on={b.lineNumbers !== false} onClick={() => set({ lineNumbers: b.lineNumbers === false })} title="Zeilennummern alle fünf Zeilen" />
+          <LineNoDrop doc={props.doc} on={b.lineNumbers !== false} toggle={() => set({ lineNumbers: b.lineNumbers === false })} setPageOpt={props.setPageOpt} />
         </Group>
       )}
       {b.type === 'image' && (
@@ -4300,7 +4384,7 @@ function ReviewTab(props: RibbonProps) {
         </Drop>
       </Group>
       <Group label="Punkte">
-        <RB icon="inserttable" label="Punkte­tabelle" big onClick={props.openPoints} title="Punkte aller Aufgaben in einer Tabelle abstimmen und nach Autogra.fi übertragen" />
+        <RB icon="inserttable" label="Aufgaben und Punkte" big onClick={props.openPoints} title="Alle Aufgaben mit ganzem Text, Punkten und Erwartungshorizont bearbeiten und an Autogra.fi senden" />
         <span className={st.hint}>{total !== null ? <>zusammen<br /><strong>{de(total)} Punkte</strong></> : <>Punkte: nicht bei<br />allen Aufgaben</>}</span>
       </Group>
       <Group label="Ansicht">
@@ -4635,20 +4719,9 @@ function splitPoints(v: string | undefined): { n: string; unit: string } {
   return m ? { n: m[1], unit: m[2].trim() } : { n: '', unit: (v ?? '').trim() };
 }
 
-/**
- * Punktetabelle (Wunsch Jo, 25. November 2026): Punkte aller Aufgaben untereinander abstimmen, Summe sehen und als
- * Kriterien in die Aufgabe von Autogra.fi übertragen.
- */
-function PointsDialog({ doc, title, setPoints, onClose }: { doc: BlattDoc; title: string; setPoints: (id: string, v: string) => void; onClose: () => void }) {
-  const tasks = walk(shownBlocks(doc.blocks)).filter((b) => b.type === 'task');
-  const labels = taskLabels(doc);
-  const total = totalPoints(doc);
-  const crit = toCriteria(doc);
+/** Adresse von Autogra.fi (eigene Angabe im Browser, sonst vom Server, sonst gleicher Server unter /autografi) */
+function useAgBase(): string {
   const [agUrl, setAgUrl] = useState('');
-  const [list, setList] = useState<AgAssessment[] | null>(null);
-  const [aid, setAid] = useState<number | null>(null);
-  const [msg, setMsg] = useState('');
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
     let stored = '';
     try {
@@ -4659,40 +4732,128 @@ function PointsDialog({ doc, title, setPoints, onClose }: { doc: BlattDoc; title
       () => setAgUrl(stored || `${location.origin}/autografi`),
     );
   }, []);
-  const base = agUrl.replace(/\/+$/, '');
+  return agUrl.replace(/\/+$/, '');
+}
+
+type AgItem = { task_id: number; title: string; body_md: string; horizon_md: string; criteria: { key: string; label: string; max_points: number }[]; scored: boolean };
+
+/** Erwartungshorizont aller Aufgaben als Markdown für Autogra.fi */
+function horizonMd(doc: BlattDoc): string {
+  const labels = taskLabels(doc);
+  return walk(shownBlocks(doc.blocks))
+    .filter((b) => b.type === 'task' && b.horizon?.trim())
+    .map((b) => `**Aufgabe ${(labels.get(b.id) ?? '').replace(/[.)]$/, '')}**${b.points?.trim() ? ` (${b.points.trim()})` : ''}\n\n${b.horizon!.trim()}`)
+    .join('\n\n');
+}
+
+/** Name der Klasse, in der Aufgaben ohne Klassenliste landen (Wunsch Jo, 11. Dezember 2026: erst mit Nummern arbeiten) */
+const NO_CLASS = 'Ohne Klassenliste';
+
+/**
+ * Aufgaben und Bewertung (Wunsch Jo, 11. Dezember 2026; früher „Punktetabelle“): alle Aufgaben mit ganzem Text, Punkten
+ * und Erwartungshorizont an einer Stelle bearbeiten und nach Autogra.fi senden. Dort muss noch niemand zugeordnet
+ * sein: eine neue Aufgabe kann ohne Klassenliste angelegt werden, die Abgaben kommen dann mit Nummern.
+ */
+function PointsDialog({
+  doc,
+  title,
+  setTask,
+  onLinked,
+  onClose,
+}: {
+  doc: BlattDoc;
+  title: string;
+  setTask: (id: string, p: Partial<Block>) => void;
+  onLinked: (aid: number, title: string) => void;
+  onClose: () => void;
+}) {
+  const tasks = walk(shownBlocks(doc.blocks)).filter((b) => b.type === 'task');
+  const labels = taskLabels(doc);
+  const total = totalPoints(doc);
+  const crit = toCriteria(doc);
+  const base = useAgBase();
+  const [list, setList] = useState<AgAssessment[] | null>(null);
+  const [classes, setClasses] = useState<AgClass[]>([]);
+  const [parents, setParents] = useState<AgClass[]>([]);
+  /** gewählte Aufgabe in Autogra.fi; 0 = neue anlegen */
+  const [aid, setAid] = useState<number | null>(doc.ag?.assessment ?? null);
+  const [newTitle, setNewTitle] = useState(title);
+  /** Klasse der neuen Aufgabe; 0 = ohne Klassenliste */
+  const [newClass, setNewClass] = useState<number>(0);
+  const [newMode, setNewMode] = useState<'summative' | 'formative'>('summative');
+  const [withText, setWithText] = useState(true);
+  const [withHorizon, setWithHorizon] = useState(true);
+  const [withPoints, setWithPoints] = useState(true);
+  const [openH, setOpenH] = useState<Set<string>>(() => new Set(tasks.filter((b) => b.horizon?.trim()).map((b) => b.id)));
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const hor = horizonMd(doc);
   async function load() {
     setMsg('');
     try {
-      const r = await ag<{ teacher: boolean; assessments: AgAssessment[] }>(base, 'GET', '/api/v1/portal');
+      const r = await ag<{ teacher: boolean; assessments: AgAssessment[]; classes: AgClass[]; parents: AgClass[] }>(base, 'GET', '/api/v1/portal');
       if (!r.teacher) return setMsg('In Autogra.fi bist du nicht als Lehrkraft angemeldet.');
       setList(r.assessments);
+      setClasses(r.classes ?? []);
+      setParents(r.parents ?? []);
+      const linked = doc.ag && r.assessments.find((a) => a.id === doc.ag!.assessment);
       const same = r.assessments.find((a) => a.title.trim() === title.trim());
-      setAid(same?.id ?? r.assessments[0]?.id ?? null);
+      setAid(linked?.id ?? same?.id ?? 0);
     } catch (e) {
       setMsg(e instanceof ApiError && e.status === 401 ? 'Bitte melde dich in Autogra.fi an (neuer Tab) und versuch es dann noch einmal.' : 'Autogra.fi ist nicht zu erreichen.');
     }
   }
+  useEffect(() => {
+    if (base && doc.ag) void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base]);
+  async function create(): Promise<number> {
+    let ctx = newClass;
+    if (!ctx) {
+      // ohne Klassenliste: eine gemeinsame Klasse „Ohne Klassenliste“, die Abgaben kommen mit Nummern
+      const have = classes.find((c) => c.title.trim() === NO_CLASS);
+      if (have) ctx = have.id;
+      else {
+        if (!parents.length) throw new Error('Du darfst in Autogra.fi keine Klassen anlegen. Bitte eine vorhandene Klasse wählen.');
+        ctx = (await ag<{ id: number }>(base, 'POST', '/api/v1/portal/classes', { parent_id: parents[0].id, title: NO_CLASS })).id;
+      }
+    }
+    const t = await ag<{ id: number }>(base, 'POST', '/api/v1/portal/tasks', { context_id: ctx, title: newTitle.trim() || title || 'Klassenarbeit', mode: newMode, due: '' });
+    return t.id;
+  }
   async function send() {
-    if (!aid) return;
+    if (aid === null) return;
     setBusy(true);
     setMsg('');
     try {
-      const st = await ag<{ assessment: { revision: number; items: { task_id: number; title: string; body_md: string; horizon_md: string; criteria: { key: string; label: string; max_points: number }[]; scored: boolean }[] } }>(base, 'GET', `/api/v1/assessments/${aid}/settings`);
+      const id = aid || (await create());
+      const st = await ag<{ assessment: { revision: number; title: string; status: string; items: AgItem[] } }>(base, 'GET', `/api/v1/assessments/${id}/settings`);
       const items = st.assessment.items.map((it) => ({ task_id: it.task_id, title: it.title, body_md: it.body_md, horizon_md: it.horizon_md, criteria: it.criteria, scored: it.scored }));
       if (!items.length) throw new Error('Die Aufgabe in Autogra.fi hat keine Teilaufgabe.');
-      items[0] = { ...items[0], criteria: crit };
-      await ag(base, 'PATCH', `/api/v1/assessments/${aid}`, { revision: st.assessment.revision, items });
-      setMsg(`Übertragen: ${crit.length} Kriterien, zusammen ${String(crit.reduce((a, c) => a + c.max_points, 0)).replace('.', ',')} Punkte.`);
+      const done: string[] = [];
+      const it = { ...items[0] };
+      if (withText) (it.body_md = toMarkdown(doc)), done.push('Aufgabenstellung');
+      if (withHorizon && hor) (it.horizon_md = hor), done.push('Erwartungshorizont');
+      if (withPoints && crit.length) (it.criteria = crit), done.push(`${crit.length} Bewertungskriterien (${de(crit.reduce((a, c) => a + c.max_points, 0))} Punkte)`);
+      items[0] = it;
+      await ag(base, 'PATCH', `/api/v1/assessments/${id}`, { revision: st.assessment.revision, items });
+      onLinked(id, st.assessment.title);
+      if (!aid) {
+        await load();
+        setAid(id);
+      }
+      setMsg(`Gesendet: ${done.join(', ') || 'nichts ausgewählt'}. ${aid ? '' : 'Die Aufgabe ist in Autogra.fi angelegt; Lernende kannst du später zuordnen oder mit Nummern drucken.'}`);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   }
+  const toggleH = (id: string) => setOpenH((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])));
   return (
     <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${st.dialog}`} role="dialog" aria-label="Punktetabelle">
-        <h2>Punktetabelle</h2>
+      <div className={`modal ${st.dialog} ${st.dialogWide}`} role="dialog" aria-label="Aufgaben und Bewertung">
+        <h2>Aufgaben und Bewertung</h2>
         {tasks.length ? (
           <table className={st.ptsTable}>
             <thead>
@@ -4706,24 +4867,32 @@ function PointsDialog({ doc, title, setPoints, onClose }: { doc: BlattDoc; title
               {tasks.map((b) => {
                 const { n, unit } = splitPoints(b.points);
                 return (
-                  <tr key={b.id} className={b.subtask ? st.ptsSub : undefined}>
-                    <td>{labels.get(b.id) ?? ''}</td>
-                    <td>{plainMd(b.md ?? '').slice(0, 90) || '…'}</td>
-                    <td>
-                      <input
-                        className={st.rIn}
-                        inputMode="decimal"
-                        value={n}
-                        style={{ width: 64 }}
-                        onChange={(e) => {
-                          const v = e.target.value.replace(/[^\d.,]/g, '');
-                          setPoints(b.id, v ? `${v} ${unit || 'P.'}` : '');
-                        }}
-                        aria-label={`Punkte für Aufgabe ${labels.get(b.id) ?? ''}`}
-                      />{' '}
-                      <small>{unit || 'P.'}</small>
-                    </td>
-                  </tr>
+                  <Fragment key={b.id}>
+                    <tr className={b.subtask ? st.ptsSub : undefined}>
+                      <td>{labels.get(b.id) ?? ''}</td>
+                      <td>
+                        <AutoText value={b.md ?? ''} onChange={(v) => setTask(b.id, { md: v })} label={`Text der Aufgabe ${labels.get(b.id) ?? ''}`} placeholder="Aufgabenstellung …" />
+                        <button type="button" className={st.linkBtn} onClick={() => toggleH(b.id)} aria-expanded={openH.has(b.id)}>
+                          {openH.has(b.id) ? '▾' : '▸'} Erwartungshorizont{b.horizon?.trim() && !openH.has(b.id) ? ' ✓' : ''}
+                        </button>
+                        {openH.has(b.id) && <AutoText value={b.horizon ?? ''} onChange={(v) => setTask(b.id, { horizon: v || undefined })} label={`Erwartungshorizont zu Aufgabe ${labels.get(b.id) ?? ''}`} placeholder="Was eine gute Lösung enthält (wird nicht gedruckt, geht nach Autogra.fi) …" muted />}
+                      </td>
+                      <td>
+                        <input
+                          className={st.rIn}
+                          inputMode="decimal"
+                          value={n}
+                          style={{ width: 64 }}
+                          onChange={(e) => {
+                            const v = e.target.value.replace(/[^\d.,]/g, '');
+                            setTask(b.id, { points: v ? `${v} ${unit || 'P.'}` : undefined });
+                          }}
+                          aria-label={`Punkte für Aufgabe ${labels.get(b.id) ?? ''}`}
+                        />{' '}
+                        <small>{unit || 'P.'}</small>
+                      </td>
+                    </tr>
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -4740,32 +4909,228 @@ function PointsDialog({ doc, title, setPoints, onClose }: { doc: BlattDoc; title
         ) : (
           <p className="muted">Das Blatt hat noch keine Aufgaben.</p>
         )}
-        <h3>Nach Autogra.fi</h3>
+        <h3>An Autogra.fi senden</h3>
         {list === null ? (
           <div className="row">
             <button className="btn" onClick={() => void load()} disabled={!base}>
-              Aufgaben aus Autogra.fi holen
+              {doc.ag ? `Verbunden mit „${doc.ag.title ?? 'Aufgabe'}“: senden …` : 'Aufgabe in Autogra.fi wählen oder anlegen'}
             </button>
           </div>
         ) : (
-          <div className="row">
-            <select value={aid ?? ''} onChange={(e) => setAid(Number(e.target.value) || null)}>
-              {list.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.class ? `${a.class} · ` : ''}
-                  {a.title}
-                </option>
-              ))}
-            </select>
-            <button className="btn primary" onClick={() => void send()} disabled={!aid || busy || !crit.length} title="Je Aufgabe ein Kriterium mit ihrer Punktzahl; ersetzt die Kriterien der ersten Teilaufgabe in Autogra.fi">
-              Punkte übertragen
-            </button>
-          </div>
+          <>
+            <div className="row">
+              <select value={aid ?? 0} onChange={(e) => setAid(Number(e.target.value))} aria-label="Aufgabe in Autogra.fi">
+                <option value={0}>+ Neue Aufgabe in Autogra.fi</option>
+                {list.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.class ? `${a.class} · ` : ''}
+                    {a.title}
+                    {doc.ag?.assessment === a.id ? ' (verbunden)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {aid === 0 && (
+              <div className={st.agNew}>
+                <label>
+                  Titel
+                  <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
+                </label>
+                <label>
+                  Klasse
+                  <select value={newClass} onChange={(e) => setNewClass(Number(e.target.value))}>
+                    <option value={0}>noch keine: mit Nummern arbeiten</option>
+                    {classes
+                      .filter((c) => c.title.trim() !== NO_CLASS)
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.title}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  Art
+                  <select value={newMode} onChange={(e) => setNewMode(e.target.value as 'summative' | 'formative')}>
+                    <option value="summative">Klausur</option>
+                    <option value="formative">Übung</option>
+                  </select>
+                </label>
+                <small className="muted">Lernende musst du jetzt nicht zuordnen: gedruckt wird mit nummerierten QR-Codes („Abgabe 1“, „Abgabe 2“ …), die Namen trägst du später in Autogra.fi ein.</small>
+              </div>
+            )}
+            <div className={st.agWhat}>
+              <label>
+                <input type="checkbox" checked={withText} onChange={(e) => setWithText(e.target.checked)} /> Aufgabenstellung (Text des Blatts)
+              </label>
+              <label title={hor ? '' : 'Noch keine Aufgabe hat einen Erwartungshorizont'}>
+                <input type="checkbox" checked={withHorizon && !!hor} disabled={!hor} onChange={(e) => setWithHorizon(e.target.checked)} /> Erwartungshorizont
+              </label>
+              <label title={crit.length ? '' : 'Dazu braucht jede Aufgabe eine Punktzahl'}>
+                <input type="checkbox" checked={withPoints && !!crit.length} disabled={!crit.length} onChange={(e) => setWithPoints(e.target.checked)} /> Bewertung: je Aufgabe ein Kriterium mit ihren Punkten
+              </label>
+            </div>
+            <div className="row">
+              <button className="btn primary" onClick={() => void send()} disabled={busy || aid === null}>
+                {aid === 0 ? 'Anlegen und senden' : 'Senden'}
+              </button>
+            </div>
+          </>
         )}
-        {!crit.length && tasks.length > 0 && <p className="muted">Zum Übertragen braucht jede Aufgabe eine Punktzahl.</p>}
         {msg && <p className="muted">{msg}</p>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button className="btn" onClick={onClose}>
+            Fertig
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Textfeld, das mit dem Text wächst */
+function AutoText({ value, onChange, label, placeholder, muted }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string; muted?: boolean }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const t = ref.current;
+    if (!t) return;
+    t.style.height = 'auto';
+    t.style.height = t.scrollHeight + 2 + 'px';
+  }, [value]);
+  return <textarea ref={ref} className={`${st.autoText} ${muted ? st.autoTextMuted : ''}`} rows={1} value={value} placeholder={placeholder} aria-label={label} onChange={(e) => onChange(e.target.value)} />;
+}
+
+/**
+ * Rahmendaten als Eingabefelder (Wunsch Jo, 11. Dezember 2026): Die Felder sind mit dem gefüllt, was das Blatt selbst
+ * einsetzt (Titel = Name des Blatts, Klasse, Lehrkraft, Datum = heute). Ein geleertes Feld erscheint nicht auf dem Blatt,
+ * sobald etwas drinsteht, wieder. Der Titel kann nur für den Kopf (Deckblatt) gelten oder auch den Namen in der
+ * Sammlung und den Titel der Klausur in Autogra.fi ändern.
+ */
+function HeadDataDialog({
+  doc,
+  title,
+  head,
+  setHeader,
+  renameSheet,
+  onClose,
+}: {
+  doc: BlattDoc;
+  title: string;
+  head: HeadCtx;
+  setHeader: (p: Partial<BlattDoc['page']['header']>) => void;
+  renameSheet: (t: string) => void;
+  onClose: () => void;
+}) {
+  const H = doc.page.header;
+  const V = H.vals ?? {};
+  const C = headCorners(doc);
+  const base = useAgBase();
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const today = new Date();
+  const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const auto: Record<HeadVal, string> = { Titel: title.trim(), Fach: head.subject ?? '', Klasse: head.course ?? '', Lehrkraft: head.teacher ?? '', Datum: iso };
+  const value = (k: HeadVal) => V[k] ?? auto[k];
+  const inHead = (k: string) => CORNERS.some(({ key }) => (C[key] ?? '').includes(`{${k}}`));
+  function setVal(k: HeadVal, v: string) {
+    const vals = { ...V, [k]: v };
+    // wieder wie automatisch: keinen eigenen Wert merken (der Titel folgt dann dem Namen des Blatts)
+    if (v === auto[k] && k !== 'Datum') delete vals[k];
+    const p: Partial<BlattDoc['page']['header']> = { vals, show: true };
+    // etwas eingetragen, aber noch kein Platz im Kopf: Zeile an ihre Stelle setzen
+    if (v.trim() && !inHead(k)) p.corners = addToken(C, k);
+    setHeader(p);
+  }
+  const token = (k: 'Name' | 'Punkte', on: boolean) => setHeader({ corners: on ? addToken(C, k) : dropToken(C, k), show: true });
+  async function titleToAutografi() {
+    if (!doc.ag) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      const st = await ag<{ assessment: { revision: number } }>(base, 'GET', `/api/v1/assessments/${doc.ag.assessment}/settings`);
+      await ag(base, 'PATCH', `/api/v1/assessments/${doc.ag.assessment}`, { revision: st.assessment.revision, title: value('Titel').trim() });
+      setMsg(`Die Klausur in Autogra.fi heißt jetzt „${value('Titel').trim()}“.`);
+    } catch (e) {
+      setMsg(e instanceof ApiError && e.status === 401 ? 'Bitte melde dich in Autogra.fi an (neuer Tab) und versuch es dann noch einmal.' : e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const row = (k: HeadVal, label: string, extra?: React.ReactNode, type = 'text') => {
+    const v = value(k);
+    return (
+      <div className={st.hdRow}>
+        <label htmlFor={'hd-' + k}>{label}</label>
+        <div className={st.hdField}>
+          <input id={'hd-' + k} type={type} value={v} onChange={(e) => setVal(k, e.target.value)} placeholder="leer: erscheint nicht" />
+          {v ? (
+            <button type="button" className={st.hdX} onClick={() => setVal(k, '')} title={`${label} löschen: erscheint dann nicht auf dem Blatt`} aria-label={`${label} löschen`}>
+              ×
+            </button>
+          ) : (
+            auto[k] && (
+              <button type="button" className={st.linkBtn} onClick={() => setVal(k, auto[k])} title="Wert übernehmen, den das Blatt selbst einsetzt">
+                übernehmen
+              </button>
+            )
+          )}
+        </div>
+        {!v && <small className="muted">erscheint nicht auf dem Blatt</small>}
+        {extra}
+      </div>
+    );
+  };
+  const tv = value('Titel').trim();
+  return (
+    <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`modal ${st.dialog}`} role="dialog" aria-label="Rahmendaten">
+        <h2>Rahmendaten</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          Übernommen aus dem Blatt, dem Projekt und deinem Konto. Was du leerst, steht nicht auf dem Blatt; sobald du etwas einträgst, erscheint es wieder.
+        </p>
+        {row(
+          'Titel',
+          'Titel',
+          tv && (
+            <div className={st.hdActions}>
+              {tv !== title.trim() && (
+                <button type="button" className="btn" onClick={() => {
+                    const { Titel: _t, ...rest } = V;
+                    renameSheet(tv);
+                    setHeader({ vals: rest });
+                  }} title="Das Blatt heißt dann auch in den Materialien so">
+                  Auch als Name des Blatts in der Sammlung
+                </button>
+              )}
+              {doc.ag ? (
+                <button type="button" className="btn" disabled={busy || !base} onClick={() => void titleToAutografi()} title={`Titel der verbundenen Aufgabe „${doc.ag.title ?? ''}“ in Autogra.fi ändern`}>
+                  Titel für die Klausur in Autogra.fi übernehmen
+                </button>
+              ) : (
+                <small className="muted">Mit einer Klausur in Autogra.fi verbunden (Aufgabe → Aufgaben und Bewertung, oder Drucken) lässt sich der Titel auch dorthin übernehmen.</small>
+              )}
+            </div>
+          ),
+        )}
+        {row('Fach', 'Fach')}
+        {row('Klasse', 'Klasse', <small className="muted">Beim Druck mit Autogra.fi steht dort die Klasse der Aufgabe, wenn das Feld nicht geändert wurde.</small>)}
+        {row('Lehrkraft', 'Lehrkraft')}
+        {row('Datum', 'Datum', V.Datum === undefined ? <small className="muted">ohne Änderung: Tag des Drucks</small> : null, 'date')}
+        <div className={st.hdRow}>
+          <span>Zum Ausfüllen</span>
+          <div className={st.hdChecks}>
+            <label>
+              <input type="checkbox" checked={inHead('Name')} onChange={(e) => token('Name', e.target.checked)} /> Name (Linie, beim Druck mit Namen)
+            </label>
+            <label>
+              <input type="checkbox" checked={inHead('Punkte')} onChange={(e) => token('Punkte', e.target.checked)} /> Punkte (___ / Summe)
+            </label>
+          </div>
+        </div>
+        {msg && <p className="muted">{msg}</p>}
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <small className="muted">Wo was im Kopf steht: Klick auf den Kopf der Seite (Reiter „Kopf“).</small>
+          <button className="btn primary" onClick={onClose}>
             Fertig
           </button>
         </div>

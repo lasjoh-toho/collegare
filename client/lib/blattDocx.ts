@@ -6,7 +6,7 @@
  * (als PNG), Glossar. Fußnoten sind echte Word-Fußnoten; Randbemerkungen stehen kursiv in Klammern im Text.
  * Der Seitensatz (Umbruch, Spalten, Broschüre) bleibt Sache von Word. Ohne Abhängigkeiten außer dem kleinen ZIP.
  */
-import { type BlattDoc, type Block, type HeadCtx, chartSvg, cornerText, glossaryTerms, headCorners, LINE_MM, pageGeom, plainMd, shownBlocks, svgSrc, taskLabels, totalPoints, walk } from './blatt';
+import { type BlattDoc, type Block, type HeadCtx, type HeadVal, chartSvg, cornerText, deDate, visibleCorner, glossaryTerms, headCorners, LINE_MM, pageGeom, plainMd, shownBlocks, svgSrc, taskLabels, totalPoints, walk } from './blatt';
 import { makeZip } from './zip';
 import { effectImage, hasFx, imageFilter } from './blattImage';
 
@@ -369,10 +369,14 @@ function headXml(doc: BlattDoc, head: HeadCtx, ctx: Ctx): string {
   const H = doc.page.header;
   if (H.show === false) return '';
   // vier Eckfelder als randlose Tabelle: links Titel und Name, rechts Datum und Punkte
-  const C = headCorners(doc);
+  const V = H.vals ?? {};
+  const C0 = headCorners(doc);
+  const C = { tl: visibleCorner(C0.tl, V), tr: visibleCorner(C0.tr, V), bl: visibleCorner(C0.bl, V), br: visibleCorner(C0.br, V) };
   const sum = totalPoints(doc);
+  const own = (k: string) => (V[k as HeadVal]?.trim() ? (k === 'Datum' ? deDate(V.Datum!) : V[k as HeadVal]!.trim()) : null);
   const tok = (k: string): string | null =>
-    k === 'Titel' ? head.title ?? '' : k === 'Name' ? '_'.repeat(28) : k === 'Klasse' || k === 'Kurs' ? head.course || '_'.repeat(8) : k === 'Lehrkraft' ? head.teacher || '_'.repeat(16) : k === 'Datum' ? new Date().toLocaleDateString('de-DE') : k === 'Punkte' ? `${'_'.repeat(8)}${sum !== null ? ' / ' + String(sum).replace('.', ',') : ''}` : null;
+    own(k) ?? (k === 'Fach' ? head.subject || '_'.repeat(12) : null) ??
+    (k === 'Titel' ? head.title ?? '' : k === 'Name' ? '_'.repeat(28) : k === 'Klasse' || k === 'Kurs' ? head.course || '_'.repeat(8) : k === 'Lehrkraft' ? head.teacher || '_'.repeat(16) : k === 'Datum' ? new Date().toLocaleDateString('de-DE') : k === 'Punkte' ? `${'_'.repeat(8)}${sum !== null ? ' / ' + String(sum).replace('.', ',') : ''}` : null);
   const cell = (k: 'tl' | 'tr' | 'bl' | 'br', w: number) => {
     const lines = cornerText(C[k], tok).split('\n').filter((l, i, a) => l.trim() || a.length === 1);
     const ps = lines.map((l, i) => (k === 'tl' && i === 0 && l.trim() ? para(runs(l), ctx, { style: 'Title' }) : para(runs(l), ctx, { align: k.endsWith('r') ? 'right' : undefined, after: 40 }))).join('') || '<w:p/>';
