@@ -4662,6 +4662,75 @@ interface AgClass {
   id: number;
   title: string;
 }
+/**
+ * Klausur in Autogra.fi suchen (Wunsch Jo, 12. Dezember 2026): Suchfeld über Titel und Klasse, darunter die Treffer
+ * (verbundene zuerst, dann neueste). Ersetzt die langen Auswahllisten in „Aufgaben und Punkte“, Drucken und Nachschreiben.
+ * value 0 = „+ Neue …“ (nur mit newLabel), null = noch nichts gewählt.
+ */
+function AgSearch({
+  list,
+  value,
+  onPick,
+  linked,
+  newLabel,
+  label = 'Klausur in Autogra.fi',
+}: {
+  list: AgAssessment[];
+  value: number | null;
+  onPick: (id: number) => void;
+  linked?: number | null;
+  newLabel?: string;
+  label?: string;
+}) {
+  const [q, setQ] = useState('');
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const sorted = [...list].sort((a, b) => (a.id === linked ? -1 : b.id === linked ? 1 : b.id - a.id));
+  const hits = sorted.filter((a) => {
+    const hay = `${a.title} ${a.class ?? ''} ${a.mode === 'formative' ? 'übung' : 'klausur'}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+  const cur = list.find((a) => a.id === value);
+  const status = (a: AgAssessment) => (a.status === 'released' ? 'freigegeben' : a.status === 'closed' ? 'beendet' : '');
+  return (
+    <div className={st.agSearch}>
+      <input
+        type="search"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder={`${label} suchen (Titel, Klasse) …`}
+        aria-label={`${label} suchen`}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && hits.length) {
+            e.preventDefault();
+            onPick(hits[0].id);
+          }
+        }}
+      />
+      <div className={st.agHits} role="listbox" aria-label={label}>
+        {newLabel && !words.length && (
+          <button type="button" role="option" aria-selected={value === 0} className={value === 0 ? st.agHitOn : undefined} onClick={() => onPick(0)}>
+            {newLabel}
+          </button>
+        )}
+        {hits.map((a) => (
+          <button type="button" role="option" key={a.id} aria-selected={value === a.id} className={value === a.id ? st.agHitOn : undefined} onClick={() => onPick(a.id)}>
+            <span>{a.title}</span>
+            <small>
+              {[a.class, a.mode === 'formative' ? 'Übung' : '', status(a), a.id === linked ? 'verbunden' : ''].filter(Boolean).join(' · ')}
+            </small>
+          </button>
+        ))}
+        {!hits.length && <p className="muted">Keine Klausur passt zu „{q}“.</p>}
+      </div>
+      {cur && words.length > 0 && !hits.some((a) => a.id === cur.id) && (
+        <small className="muted">
+          Gewählt: {cur.class ? `${cur.class} · ` : ''}
+          {cur.title}
+        </small>
+      )}
+    </div>
+  );
+}
 /** „1-25, 30“ wie in Druckdialogen → Nummern (höchstens 200, je bis 500) */
 function parseNumbers(t: string): number[] {
   const out = new Set<number>();
@@ -4918,18 +4987,7 @@ function PointsDialog({
           </div>
         ) : (
           <>
-            <div className="row">
-              <select value={aid ?? 0} onChange={(e) => setAid(Number(e.target.value))} aria-label="Aufgabe in Autogra.fi">
-                <option value={0}>+ Neue Aufgabe in Autogra.fi</option>
-                {list.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.class ? `${a.class} · ` : ''}
-                    {a.title}
-                    {doc.ag?.assessment === a.id ? ' (verbunden)' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <AgSearch list={list} value={aid} onPick={setAid} linked={doc.ag?.assessment} newLabel="+ Neue Aufgabe in Autogra.fi" />
             {aid === 0 && (
               <div className={st.agNew}>
                 <label>
@@ -4972,7 +5030,7 @@ function PointsDialog({
             </div>
             <div className="row">
               <button className="btn primary" onClick={() => void send()} disabled={busy || aid === null}>
-                {aid === 0 ? 'Anlegen und senden' : 'Senden'}
+                {aid === 0 ? 'Anlegen und senden' : `Senden an „${list.find((a) => a.id === aid)?.title ?? 'Klausur'}“`}
               </button>
             </div>
           </>
@@ -5274,14 +5332,7 @@ function MakeupDialog({ doc, title, onClose, onCopy }: { doc: BlattDoc; title: s
           <>
             <div className="field">
               <label>Klausur in Autogra.fi</label>
-              <select value={aid ?? ''} onChange={(e) => Number(e.target.value) && void pick(Number(e.target.value), list)}>
-                {list.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.class ? `${a.class} · ` : ''}
-                    {a.title}
-                  </option>
-                ))}
-              </select>
+              <AgSearch list={list} value={aid} onPick={(id) => id && void pick(id, list)} linked={doc.ag?.assessment} />
             </div>
             {isMakeup && <p className="muted">Das ist schon eine Ersatzklausur. Wähl oben die ursprüngliche Klausur.</p>}
             {people === null ? (
@@ -5627,17 +5678,14 @@ function PrintDialog({ doc, title, head, startNew, onClose, onLinked }: { doc: B
               <>
                 <div className="field">
                   <label>Aufgabe in Autogra.fi</label>
-                  <select value={creating ? 'neu' : (task ?? '')} onChange={(e) => (e.target.value === 'neu' ? (setCreating(true), setTask(null)) : void pickTask(Number(e.target.value)))}>
-                    <option value="" disabled>
-                      bitte wählen
-                    </option>
-                    {tasks.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.class} · {a.title}
-                      </option>
-                    ))}
-                    <option value="neu">+ Neue Aufgabe anlegen …</option>
-                  </select>
+                  <AgSearch
+                    list={tasks}
+                    value={creating ? 0 : task}
+                    onPick={(id) => (id ? void pickTask(id) : (setCreating(true), setTask(null)))}
+                    linked={linked}
+                    newLabel="+ Neue Aufgabe anlegen …"
+                    label="Aufgabe in Autogra.fi"
+                  />
                 </div>
                 {linked && task === linked && <p className={st.hint}>Mit diesem Blatt verbunden{doc.ag?.names?.length ? `; schreiben nach: ${doc.ag.names.join(', ')}` : ''}.</p>}
                 {creating && (

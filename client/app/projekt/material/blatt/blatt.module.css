@@ -656,3 +656,13 @@
 .host :global(.bl-grade-multi) { table-layout: fixed; }
 .host :global(.bl-grade-multi th) { width: 32mm; }
 .host :global(.bl-grade-table td.bl-grade-pad) { border: 0; background: transparent; }
+/* Klausur in Autogra.fi suchen (AgSearch) */
+.agSearch { display: flex; flex-direction: column; gap: 6px; }
+.agSearch input[type='search'] { width: 100%; padding: 6px 10px; font-size: 14px; border: 1px solid var(--border, #c8c8c8); border-radius: 6px; }
+.agHits { display: flex; flex-direction: column; max-height: 220px; overflow-y: auto; border: 1px solid var(--border, #d0d0d0); border-radius: 6px; }
+.agHits button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--border, #e4e4e4); background: none; text-align: left; font: inherit; font-size: 14px; cursor: pointer; }
+.agHits button:last-child { border-bottom: 0; }
+.agHits button:hover { background: var(--bg-hover, rgba(0, 0, 0, 0.04)); }
+.agHits button small { color: var(--fg-muted); font-size: 12px; }
+.agHits .agHitOn, .agHits .agHitOn:hover { background: var(--accent-soft, #e3edf9); box-shadow: inset 3px 0 0 var(--accent, #2b6cb0); }
+.agHits p { margin: 8px 10px; }
