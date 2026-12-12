@@ -123,3 +123,15 @@
   .stateRow, .tools, .release { padding-left: 0; }
   .dates { flex-wrap: wrap; white-space: normal; }
 }
+
+/* Ampel je Oberfläche (Jo, 12. Dezember 2026) */
+.ampelTool { cursor: default; padding-left: 4px; gap: 6px; }
+.ampelTool.lv_hidden { opacity: 0.6; border-style: dashed; }
+.ampelTool.lv_view { border-color: #f5b301; background: rgba(245, 179, 1, 0.1); }
+.ampelTool.lv_edit { border-color: #30a46c; background: rgba(48, 164, 108, 0.1); }
+.general { border-bottom: 1px solid var(--ui-border); padding-bottom: 10px; }
+.general .tools { padding-left: 0; }
+.legend { display: inline-flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--ui-muted); margin-left: auto; }
+.legend .lv_edit { color: #2a8a5a; }
+.legend .lv_view { color: #b58300; }
+.legend .lv_hidden { color: #c8373c; }

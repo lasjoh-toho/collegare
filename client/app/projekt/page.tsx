@@ -18,8 +18,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
-import { ApiError, get, href } from '@/lib/api';
-import { OFFICE_VAR, OVERVIEW_SECTIONS, TILES, TOPIC_MAP_PATH, conceptOf, currentPhase, phaseDone, phaseList, phasePath, toolOn, type DocSummary, type TileDef } from '@/lib/phases';
+import { ApiError, get, href, patch } from '@/lib/api';
+import { Ampel } from '@/components/Ampel';
+import { OFFICE_VAR, OVERVIEW_SECTIONS, TILES, TOPIC_MAP_PATH, conceptOf, currentPhase, phaseDone, phaseList, phasePath, toolLevel, toolOn, toolPatch, type DocSummary, type TileDef, type ToolLevel } from '@/lib/phases';
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import { TeacherActions } from './TeacherActions';
@@ -33,6 +34,8 @@ export default function Projekt() {
   const [project, setProject] = useState<ProjectView | null>(null);
   const [docs, setDocs] = useState<DocSummary | null>(null);
   const [error, setError] = useState('');
+  // Ampel auf den Kacheln: welche gerade gespeichert wird
+  const [busy, setBusy] = useState<string | null>(null);
   // Phase, über der die Maus im Seitenmenü steht (Ereignis aus ProjectShell)
   const [hot, setHot] = useState<string | null>(null);
   useEffect(() => {
@@ -90,8 +93,11 @@ export default function Projekt() {
       const closed = ph?.state === 'closed';
       return { kind: closed ? 'draft' : 'released', open: true, line: closed ? 'Themen-Mindmap, nur lesen' : 'Themen-Mindmap: das Thema gemeinsam umreißen' };
     }
+    const viewOnly = toolLevel(project.settings, tile) === 'view';
     const closed = ph?.state === 'closed';
-    const base = { kind: (closed ? 'draft' : 'released') as 'draft' | 'released', open: true };
+    const base = { kind: (closed || (viewOnly && !teacher) ? 'draft' : 'released') as 'draft' | 'released', open: true };
+    // Ampel gelb: Lernende sehen nur (Jo, 12. Dezember 2026)
+    if (viewOnly && !closed && !['groups', 'outline', 'sections'].includes(tile.key)) return { ...base, line: teacher ? 'Ampel gelb: Lernende sehen nur' : 'Zum Ansehen freigegeben' };
     switch (tile.key) {
       case 'groups':
         if (teacher) return { ...base, line: `${project.board.members.length} Lernende, ${project.board.groups.length} Gruppen` };
@@ -114,11 +120,28 @@ export default function Projekt() {
   const tiles = TILES.filter((tile) => {
     const ph = tile.phase ? phases.find((x) => x.key === tile.phase) : null;
     if (ph?.state === 'off' && !((tile.key === 'map' || tile.key === 'cluster') && onTopic)) return false;
-    // Alternativen je Schritt: abgeschaltete Oberflächen sehen die Lernenden nicht (Jo, 22. November 2026)
-    if (!toolOn(project.settings, tile)) return false;
+    // Alternativen je Schritt: abgeschaltete Oberflächen sehen die Lernenden nicht (Jo, 22. November 2026); die Lehrkraft
+    // sieht rote Kacheln weiter, damit sie die Ampel wieder umstellen kann (Jo, 12. Dezember 2026)
+    if (!toolOn(project.settings, tile) && !(teacher && (tile.path || tile.docType))) return false;
     if (tile.key === 'chat' && project.settings.chatAll === false && (project.settings.chatGroups === false || project.mode !== 'group')) return false;
     return true;
   });
+
+  /** Ampel einer Kachel umstellen und gleich speichern */
+  async function setLevel(tile: TileDef, l: ToolLevel) {
+    if (!project) return;
+    const part = toolPatch(project.settings, tile, l);
+    setBusy(tile.key);
+    setProject({ ...project, settings: { ...project.settings, ...part } });
+    try {
+      await patch(`/api/projects/${project.id}`, { settings: part });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+      load();
+    }
+  }
 
   return (
     <ProjectShell me={me} project={project} where="Übersicht" docs={docs} actions={teacher && <TeacherActions project={project} onChanged={load} />}>
@@ -138,6 +161,8 @@ export default function Projekt() {
         {(() => {
           const card = (tile: TileDef, opts: { bereich?: string; onlyMe?: string } = {}) => {
             const st = status(tile);
+            const level = toolLevel(project.settings, tile);
+            if (teacher && level === 'hidden' && !opts.onlyMe) opts = { ...opts, onlyMe: 'Ampel rot: für Lernende unsichtbar' };
             const color = tile.office ? OFFICE_VAR[tile.office] : 'var(--ui-muted)';
             const tp = tilePath(tile);
             const path = tp ? tp.replace('{id}', String(id)) + (opts.bereich ? `&bereich=${opts.bereich}` : '') : '';
@@ -161,9 +186,19 @@ export default function Projekt() {
                   </span>
                 )}
                 {!open && kind === 'missing' && tile.path && <Icon name="lock" size={14} className={t.lock} />}
+                {!teacher && level === 'view' && (
+                  <span className={t.viewOnly} title="Deine Lehrkraft hat diesen Teil nur zum Ansehen freigegeben">
+                    <Icon name="eye" size={12} /> nur ansehen
+                  </span>
+                )}
+                {teacher && !opts.bereich && (tile.path || tile.docType) && (
+                  <span className={t.ampel}>
+                    <Ampel level={level} title={tile.title} busy={busy === tile.key} onChange={(l) => void setLevel(tile, l)} />
+                  </span>
+                )}
               </>
             );
-            const cls = `${t.tile} ${t[kind]} ${opts.onlyMe ? t.hidden : ''}`;
+            const cls = `${t.tile} ${t[kind]} ${opts.onlyMe || (teacher && level === 'hidden') ? t.hidden : ''} ${teacher ? t['lv_' + level] : ''}`;
             const style = { '--tile-color': color } as React.CSSProperties;
             const key = tile.key + (opts.bereich ?? '');
             return open ? (

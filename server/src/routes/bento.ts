@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { requireSession } from '../http/auth.js';
 import { BentoConflict, blankDeck } from '../projects/bentoDecks.js';
 import type { Services } from '../services.js';
+import { studentMayWrite } from '../projects/settings.js';
 import { folienScopes } from './maps.js';
 
 const SHELL = 'bento/Bento_Slides.bento.html';
@@ -71,7 +72,8 @@ export function bentoRoutes(app: FastifyInstance, s: Services, clientDir?: strin
     const project = await s.projects.get(doc.projectId);
     const teacher = r.role === 'teacher';
     const { lockedBy } = await s.bentoDecks.access(doc.id);
-    const write = deckWritable(teacher, { mine: teacher ? !!scope.test : !scope.demo, test: !!scope.test, lockedBy }, doc.doneAt, sess.userId);
+    // Ampel (Jo, 12. Dezember 2026): gelbe Folien-Präsentation = Lernende sehen nur
+    const write = deckWritable(teacher, { mine: teacher ? !!scope.test : !scope.demo, test: !!scope.test, lockedBy }, doc.doneAt, sess.userId) && studentMayWrite(r.role, project?.settings, 'slides');
     const canImport = write && (teacher || !!project?.settings.slidesImportStudents);
     const webImages = write && (teacher || !!project?.settings.imagesDirect);
     return { userId: sess.userId, doc, write, canImport, webImages, teacher, locked: lockedBy !== null && lockedBy !== sess.userId };

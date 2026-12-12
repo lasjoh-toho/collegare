@@ -5,6 +5,7 @@ import { IMAGE_MAX_BYTES, sniffImage } from '../projects/webImport.js';
 import { MapError, MapOp, type MindMap } from '../projects/maps.js';
 import { groupOfCard, groupStart, syncGroupLinks } from '../projects/groupLinks.js';
 import type { Services } from '../services.js';
+import { studentMayWrite } from '../projects/settings.js';
 
 /**
  * Bereich einer Mindmap: je Gruppe (g<ID>), im Einzelprojekt je Person (u<ID>) und vor der Gruppenbildung die
@@ -51,10 +52,12 @@ export async function mapScopes(s: Services, userId: number, projectId: number, 
     const me = await s.users.byId(userId);
     scopes.push({ scope: testScope(userId), title: werkstatt ? 'Meine Werkstatt' : 'Test / Demo (nur für mich)', people: [{ id: userId, name: me?.name ?? 'Lehrkraft' }], test: true });
   }
+  // Ampel (Jo, 12. Dezember 2026): Sind Mindmap, Cluster und Gliederung für Lernende alle gelb, liest die Gruppe nur
+  if (role === 'student' && !werkstatt && !studentMayWrite(role, project?.settings, 'map', 'cluster', 'outline')) scopes = scopes.map((x) => ({ ...x, readOnly: true }));
   const settings = withTopic && !werkstatt ? project?.settings : undefined;
   if (settings && settings.phases.topic?.state !== 'off') {
     // Titel des zentralen Knotens, also des Projekts (Wunsch Jo, 7. Dezember 2026)
-    scopes.unshift({ scope: TOPIC, title: project?.title || 'Thema (alle)', people: people(() => true), readOnly: role === 'student' && settings.topicMapEdit === 'teacher' });
+    scopes.unshift({ scope: TOPIC, title: project?.title || 'Thema (alle)', people: people(() => true), readOnly: role === 'student' && (settings.topicMapEdit === 'teacher' || !studentMayWrite(role, settings, 'map', 'cluster')) });
   }
   return { role, scopes };
 }
@@ -181,6 +184,13 @@ export function mapSocket(nsp: Namespace, s: Services) {
         if (r.scope.readOnly) return ack?.({ ok: false, error: 'Diese Mindmap bearbeitet die Lehrkraft' });
         const op = MapOp.safeParse(msg.op);
         if (!op.success) return ack?.({ ok: false, error: 'Ungültige Änderung' });
+        if (r.role === 'student') {
+          // Ampel: Gliederungs-Änderungen brauchen eine grüne Gliederung, alles andere eine grüne Mindmap oder Cluster
+          const settings = (await s.projects.get(r.projectId))?.settings;
+          const lineOp = op.data.type === 'outline' || op.data.type === 'lines';
+          if (!(lineOp ? studentMayWrite(r.role, settings, 'outline') : studentMayWrite(r.role, settings, 'map', 'cluster')))
+            return ack?.({ ok: false, error: lineOp ? 'Die Gliederung ist für dich nur zum Lesen freigegeben' : 'Die Mindmap ist für dich nur zum Lesen freigegeben' });
+        }
         if ((op.data.type === 'outline' || op.data.type === 'lines') && r.scope.scope === TOPIC) return ack?.({ ok: false, error: 'Die Gliederung entsteht in den Mindmaps der Gruppen' });
         if (op.data.type === 'group' && (r.scope.scope !== TOPIC || r.role !== 'teacher')) return ack?.({ ok: false, error: 'Mit Gruppen verbindet die Lehrkraft in der Themen-Mindmap' });
         const people = new Set(r.scope.people.map((p) => p.id));

@@ -11,7 +11,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { get, patch } from '@/lib/api';
-import { PHASE_ORDER, fmtDay, fmtDayTime, phaseList, phaseTools, toolOn, type PhaseKey } from '@/lib/phases';
+import { LEVEL_TEXT, PHASE_ORDER, TILES, fmtDay, fmtDayTime, phaseList, phaseTools, toolLevel, toolPatch, type PhaseKey, type ToolLevel } from '@/lib/phases';
+import { Ampel } from './Ampel';
 import type { PhaseSetting, ProjectSettings, ProjectView, Showing } from '@/lib/types';
 import { Icon } from './Icon';
 import st from './steps.module.css';
@@ -167,6 +168,29 @@ export function StepsDialog({ projectId, onClose, onPhases }: { projectId: numbe
         </header>
         <div className={st.dBody}>
           {!s && !err && <p className="muted">Lädt …</p>}
+          {s && (
+            <section className={`${st.step} ${st.general}`}>
+              <div className={st.stepHead}>
+                <strong>Ampel für die Lernenden</strong>
+                <span className={st.legend}>
+                  {(['edit', 'view', 'hidden'] as ToolLevel[]).map((l) => (
+                    <span key={l} className={st['lv_' + l]}>{LEVEL_TEXT[l].replace(/^([^:]+): /, '$1 = ')}</span>
+                  ))}
+                </span>
+              </div>
+              <div className={st.tools} aria-label="Oberflächen für alle Schritte">
+                {TILES.filter((t) => t.phase === null).map((t) => {
+                  const level = toolLevel(s, t);
+                  return (
+                    <span key={t.key} className={`${st.tool} ${st.ampelTool} ${st['lv_' + level]}`} title={t.sub}>
+                      <Ampel small level={level} title={t.title} onChange={(l) => void save(toolPatch(cur.current!, t, l))} />
+                      <Icon name={t.icon} size={13} /> {t.title}
+                    </span>
+                  );
+                })}
+              </div>
+            </section>
+          )}
           {s &&
             PHASE_ORDER.map(({ key, title, icon }) => {
               const ph: PhaseSetting = s.phases[key] ?? { state: 'on', from: null, to: null };
@@ -250,22 +274,17 @@ export function StepsDialog({ projectId, onClose, onPhases }: { projectId: numbe
                       )}
                     </div>
                   )}
-                  {planned && tools.length > 1 && (
+                  {planned && tools.length > 0 && (
                     <div className={st.tools} aria-label={`Oberflächen für ${title}`}>
-                      {tools.map((t) => (
-                        <label key={t.key} className={st.tool} title={t.sub}>
-                          <input
-                            type="checkbox"
-                            checked={toolOn(s, t)}
-                            onChange={(e) =>
-                              void (t.docType
-                                ? save({ docTypes: { ...cur.current!.docTypes, [t.docType]: e.target.checked } })
-                                : save({ tools: { ...(cur.current!.tools ?? {}), [t.key]: e.target.checked } }))
-                            }
-                          />
-                          <Icon name={t.icon} size={13} /> {t.title.replace(/-Präsentation$/, '')}
-                        </label>
-                      ))}
+                      {tools.map((t) => {
+                        const level = toolLevel(s, t);
+                        return (
+                          <span key={t.key} className={`${st.tool} ${st.ampelTool} ${st['lv_' + level]}`} title={t.sub}>
+                            <Ampel small level={level} title={t.title} onChange={(l) => void save(toolPatch(cur.current!, t, l))} />
+                            <Icon name={t.icon} size={13} /> {t.title.replace(/-Präsentation$/, '')}
+                          </span>
+                        );
+                      })}
                     </div>
                   )}
                   {planned && ph.state === 'release' && (

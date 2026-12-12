@@ -142,8 +142,8 @@ export interface ProjectSettings {
   outlineLines?: 'both' | 'praes' | 'ausarb';
   folienDemo: number[];
   infos: Record<string, { text: string; start: boolean }>;
-  /** abgeschaltete Oberflächen (Kachel-Schlüssel → false), Alternativen je Schritt */
-  tools?: Record<string, boolean>;
+  /** Ampel je Oberfläche (Kachel-Schlüssel): true/fehlt grün = bearbeiten, 'view' gelb = nur sehen, false rot = unsichtbar */
+  tools?: Record<string, boolean | 'view'>;
   /** Gruppen bzw. Personen mit freigegebenem Konzept */
   conceptReleased?: number[];
   showings?: Showing[];

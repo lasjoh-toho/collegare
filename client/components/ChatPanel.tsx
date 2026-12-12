@@ -32,6 +32,8 @@ interface JoinAck {
   scope?: string | null;
   messages?: Msg[];
   me?: number;
+  /** Ampel gelb: Lernende lesen nur mit */
+  readOnly?: boolean;
 }
 
 const day = (ms: number) => new Date(ms).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -288,6 +290,10 @@ export function ChatPanel({ me, project, panel = false, onClose, wanted = null }
                 })}
               </div>
             </div>
+            {join?.readOnly ? (
+              <p className={`muted ${c.readOnly}`}>Den Chat kannst du hier nur lesen.</p>
+            ) : (
+              <>
             {pending && (
               <div className={c.pending}>
                 <img src={pending.preview} alt="Aufgenommenes Bild" />
@@ -325,6 +331,8 @@ export function ChatPanel({ me, project, panel = false, onClose, wanted = null }
                 Senden
               </button>
             </form>
+              </>
+            )}
           </>
         )}
       {scan && <ScanDialog onClose={() => setScan(false)} onImage={(f) => void upload(f)} />}

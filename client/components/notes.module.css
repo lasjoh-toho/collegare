@@ -155,3 +155,4 @@
   z-index: 1; padding-top: 6px; background: var(--ui-bg); color: var(--ui-text); font-weight: 600;
   border-bottom-color: var(--ui-bg); box-shadow: 0 -2px 5px rgba(0, 0, 0, 0.08);
 }
+.readOnlyNote { padding: 10px 4px; font-size: 12.5px; }

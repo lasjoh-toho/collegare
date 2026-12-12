@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, del, get, patch, post } from '@/lib/api';
 import { COLUMN_COLORS, groupColor } from '@/lib/colors';
 import type { Board, BoardMember, ProjectSettings } from '@/lib/types';
+import { toolLevel } from '@/lib/phases';
 import k from './board.module.css';
 
 const POOL = '__pool';
@@ -34,8 +35,10 @@ interface Drag {
 
 export function GroupBoard({ projectId, board, settings, role, meId, onError }: Props) {
   const teacher = role === 'teacher';
+  // Ampel (Jo, 12. Dezember 2026): bei gelben „Gruppen“ sehen Lernende das Board nur
+  const viewOnly = !teacher && toolLevel(settings, 'groups') === 'view';
   const choiceOpen =
-    !teacher && settings.groupFormation !== 'teacher' && (settings.choiceDeadline === null || Date.now() <= settings.choiceDeadline);
+    !teacher && !viewOnly && settings.groupFormation !== 'teacher' && (settings.choiceDeadline === null || Date.now() <= settings.choiceDeadline);
   const myGroup = board.members.find((m) => m.userId === meId)?.groupId ?? null;
 
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -141,7 +144,7 @@ export function GroupBoard({ projectId, board, settings, role, meId, onError }: 
   }
 
   const viewed = viewing !== null ? board.members.find((m) => m.userId === viewing) : undefined;
-  const canEditTitle = (gid: number | null) => gid !== null && (teacher || (settings.studentsSetTopic && gid === myGroup));
+  const canEditTitle = (gid: number | null) => gid !== null && (teacher || (!viewOnly && settings.studentsSetTopic && gid === myGroup));
   const count = (gid: number | null) => membersOf(gid).length;
 
   return (
@@ -152,7 +155,9 @@ export function GroupBoard({ projectId, board, settings, role, meId, onError }: 
             ? settings.groupFormation === 'open'
               ? 'Zieh deine Karte in eine Gruppe oder lege eine neue an.'
               : `Zieh deine Karte in eine Gruppe (höchstens ${settings.groupMax} Personen).`
-            : 'Die Gruppen teilt deine Lehrkraft ein.'}
+            : viewOnly
+              ? 'Hier siehst du die Gruppen. Ändern kannst du sie gerade nicht.'
+              : 'Die Gruppen teilt deine Lehrkraft ein.'}
           {choiceOpen && settings.choiceDeadline !== null && ` Wahl offen bis ${new Date(settings.choiceDeadline).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}.`}
         </p>
       )}

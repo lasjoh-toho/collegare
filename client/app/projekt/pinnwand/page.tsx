@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ProjectShell, type UndoEntry } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { BASE_PATH, get, href, post, projectSocket } from '@/lib/api';
+import { mayWrite } from '@/lib/phases';
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import s from './pinnwand.module.css';
@@ -104,6 +105,8 @@ export default function PinnwandPage() {
   }
 
   if (!me || !project) return <Topbar me={me ?? null} />;
+  // Ampel (Jo, 12. Dezember 2026): gelb = Lernende sehen nur; Änderungen lehnt der Server ab
+  const writable = mayWrite(project, 'pinnwand');
   const src = scope ? `${BASE_PATH}/pinnwand/?id=${id}&bereich=${encodeURIComponent(scope)}` : null;
   return (
     <ProjectShell
@@ -140,7 +143,12 @@ export default function PinnwandPage() {
               {people.length > 4 && <span className={s.person}>+{people.length - 4}</span>}
             </span>
           )}
-          {scope && (
+          {!writable && (
+            <span className={s.viewOnly} title="Deine Lehrkraft hat die Pinnwand nur zum Ansehen freigegeben">
+              nur ansehen
+            </span>
+          )}
+          {scope && writable && (
             <button
               className="btn"
               onClick={() => void fromMap()}

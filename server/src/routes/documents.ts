@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireSession } from '../http/auth.js';
 import { DocError, MAX_BODY, collabId } from '../projects/documents.js';
 import type { Services } from '../services.js';
+import { studentMayWrite, type ProjectSettings } from '../projects/settings.js';
 import { deckWritable } from './bento.js';
 import { folienScopes, mapScopes } from './maps.js';
 
@@ -17,6 +18,10 @@ export interface DocEvents {
 }
 
 /** Ausarbeitung: Dokumente je Karte der Gliederung, „Fertig“ und „Wieder öffnen“ (Issue #9). */
+/** Ampel (Jo, 12. Dezember 2026): Text der Ausarbeitung braucht grüne „Textabschnitte“, Text der Präsentationslinie eine grüne Präsentation */
+export const docToolsWritable = (role: string, settings: ProjectSettings | undefined | null, line: string | null | undefined) =>
+  line === 'praes' ? studentMayWrite(role, settings, 'pinnwand', 'slides') : studentMayWrite(role, settings, 'sections');
+
 export function documentRoutes(app: FastifyInstance, s: Services, ev: DocEvents) {
   async function scopeAccess(req: FastifyRequest, reply: FastifyReply, projectId: number, scope?: string) {
     const sess = requireSession(req, reply);
@@ -35,7 +40,13 @@ export function documentRoutes(app: FastifyInstance, s: Services, ev: DocEvents)
     const a = await scopeAccess(req, reply, projectId, req.query.bereich);
     if (!a) return;
     const p = await s.projects.get(projectId);
-    const base = { role: a.role, scopes: a.scopes.map(({ scope, title, test }) => ({ scope, title, test: !!test })), finishLock: p!.settings.finishLock, reopenBy: p!.settings.reopenBy };
+    const base = {
+      role: a.role,
+      scopes: a.scopes.map(({ scope, title, test }) => ({ scope, title, test: !!test })),
+      finishLock: p!.settings.finishLock,
+      reopenBy: p!.settings.reopenBy,
+      readOnly: !docToolsWritable(a.role, p!.settings, lineOf(req.query.linie)),
+    };
     if (!a.scope) return { ...base, scope: null, people: [], docs: [], outlineAt: null };
     const { map } = await s.maps.get(projectId, a.scope.scope);
     const line = lineOf(req.query.linie);
@@ -93,7 +104,7 @@ export function documentRoutes(app: FastifyInstance, s: Services, ev: DocEvents)
     if (!cur) return { ...base, scope: null, doc: null };
     const doc = docs[decks.indexOf(cur)];
     const teacher = r.role === 'teacher';
-    const write = deckWritable(teacher, cur, doc.doneAt, sess.userId);
+    const write = deckWritable(teacher, cur, doc.doneAt, sess.userId) && studentMayWrite(r.role, (await s.projects.get(projectId))?.settings, 'slides');
     return {
       ...base,
       scope: cur.scope,
@@ -127,6 +138,7 @@ export function documentRoutes(app: FastifyInstance, s: Services, ev: DocEvents)
     const a = await deckAccess(req, reply);
     if (!a) return;
     if (!a.mine && !a.teacher) return reply.code(403).send({ error: 'Nur die eigene Präsentation' });
+    if (!a.teacher && !studentMayWrite('student', (await s.projects.get(a.doc.projectId))?.settings, 'slides')) return reply.code(403).send({ error: 'Die Folien sind für dich nur zum Ansehen freigegeben' });
     await s.bentoDecks.setShared(a.doc.id, body.data.shared);
     await s.audit.append({ actorId: a.userId, action: 'folien.freigabe', projectId: a.doc.projectId, data: { doc: a.doc.id, shared: body.data.shared } });
     return { ok: true, shared: body.data.shared };
@@ -158,6 +170,7 @@ export function documentRoutes(app: FastifyInstance, s: Services, ev: DocEvents)
     const a = await scopeAccess(req, reply, projectId, body.data.scope);
     if (!a) return;
     if (!a.scope) return reply.code(403).send({ error: 'Kein Zugriff auf diese Gruppe' });
+    if (a.role === 'student' && !docToolsWritable(a.role, (await s.projects.get(projectId))?.settings, body.data.line)) return reply.code(403).send({ error: 'Dieser Teil ist für dich nur zum Lesen freigegeben' });
     try {
       const { map } = await s.maps.get(projectId, a.scope.scope);
       const r = await s.documents.syncFromOutline(projectId, a.scope.scope, map, body.data.line ?? 'ausarb');
@@ -185,6 +198,7 @@ export function documentRoutes(app: FastifyInstance, s: Services, ev: DocEvents)
     if (!a) return;
     if (!a.settings.finishLock) return reply.code(403).send({ error: 'Die Fertig-Sperre ist in diesem Projekt ausgeschaltet' });
     if (a.role !== 'student') return reply.code(403).send({ error: 'Fertig melden die Lernenden selbst' });
+    if (!writable(a)) return reply.code(403).send({ error: 'Dieser Teil ist für dich nur zum Lesen freigegeben' });
     if (a.doc.ownerId !== null && a.doc.ownerId !== a.userId) return reply.code(403).send({ error: 'Nur die zuständige Person meldet diesen Abschnitt fertig' });
     if (a.doc.doneAt) return { ok: true };
     await s.documents.setDone(a.doc.id, a.userId);
@@ -207,7 +221,8 @@ export function documentRoutes(app: FastifyInstance, s: Services, ev: DocEvents)
   });
 
   /** Darf diese Person den Text schreiben? Gruppe (nicht fertig), Lehrkraft nur im eigenen Testbereich */
-  const writable = (a: { role: string; scope: { test?: boolean } | null; doc: { doneAt: number | null } }) => !a.doc.doneAt && (a.role !== 'teacher' || !!a.scope?.test);
+  const writable = (a: { role: string; scope: { test?: boolean } | null; doc: { doneAt: number | null; line?: string | null }; settings: ProjectSettings }) =>
+    !a.doc.doneAt && (a.role !== 'teacher' || !!a.scope?.test) && docToolsWritable(a.role, a.settings, a.doc.line);
 
   app.put<{ Params: { id: string } }>('/api/documents/:id/text', { bodyLimit: MAX_BODY * 2 + 1000 }, async (req, reply) => {
     const body = z.object({ body: z.string().max(MAX_BODY), rev: z.number().int().min(0) }).safeParse(req.body);
@@ -215,7 +230,8 @@ export function documentRoutes(app: FastifyInstance, s: Services, ev: DocEvents)
     const a = await docAccess(req, reply);
     if (!a) return;
     if (a.doc.kind !== 'word') return reply.code(400).send({ error: 'Kein Textabschnitt' });
-    if (!writable(a)) return reply.code(403).send({ error: a.doc.doneAt ? 'Der Abschnitt ist fertig gemeldet' : 'Lehrkräfte lesen hier nur' });
+    if (!writable(a))
+      return reply.code(403).send({ error: a.doc.doneAt ? 'Der Abschnitt ist fertig gemeldet' : a.role === 'teacher' ? 'Lehrkräfte lesen hier nur' : 'Dieser Teil ist für dich nur zum Lesen freigegeben' });
     const r = await s.documents.saveText(a.doc.id, body.data.body, body.data.rev, a.userId);
     if (!r.ok) return reply.code(409).send({ error: 'Inzwischen hat jemand anderes weitergeschrieben', body: r.current.body ?? '', rev: r.current.rev, by: r.current.textBy });
     ev.text(a.doc.projectId, a.doc.scope, a.doc.id, r.rev, a.userId);
@@ -264,6 +280,7 @@ export function documentRoutes(app: FastifyInstance, s: Services, ev: DocEvents)
     if (!a) return;
     if (!a.scope) return reply.code(403).send({ error: 'Kein Zugriff auf diese Gruppe' });
     if (a.role === 'teacher' && !a.scope.test) return reply.code(403).send({ error: 'Lehrkräfte lesen hier nur' });
+    if (a.role === 'student' && !docToolsWritable(a.role, (await s.projects.get(projectId))?.settings, body.data.line)) return reply.code(403).send({ error: 'Dieser Teil ist für dich nur zum Lesen freigegeben' });
     const line = body.data.line ?? 'ausarb';
     if (what === 'merken') return { saved: await s.documents.snapshotScope(projectId, a.scope.scope, a.userId, line) };
     const n = await s.documents.restoreScope(projectId, a.scope.scope, a.userId, line);
@@ -344,5 +361,7 @@ export async function authorizeDoc(s: Services, sess: { userId: number; projectI
   const sc = r?.scopes.find((x) => x.scope === doc.scope);
   if (!r || !sc) return null;
   // im eigenen Testbereich schreibt die Lehrkraft selbst
-  return { view: doc.doneAt !== null || (r.role === 'teacher' && !sc.test) };
+  const settings = (await s.projects.get(doc.projectId))?.settings;
+  const tool = doc.kind === 'slide' ? studentMayWrite(r.role, settings, 'slides', 'pinnwand') : doc.kind === 'cell' ? studentMayWrite(r.role, settings, 'sheet') : docToolsWritable(r.role, settings, doc.line);
+  return { view: doc.doneAt !== null || (r.role === 'teacher' && !sc.test) || !tool };
 }

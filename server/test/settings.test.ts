@@ -170,3 +170,35 @@ describe('Schritte: Alternativen und Start nach Freigabe', () => {
     expect(releaseEnd({ a: { state: 'release', to: null } }, 1_000)).toBeGreaterThan(1_000 + 100 * 86_400_000);
   });
 });
+
+describe('Ampel je Oberfläche (12. Dezember 2026)', () => {
+  it('grün ohne Eintrag, gelb mit view, rot mit false oder ausgeschalteter Dokumentart', async () => {
+    const { toolLevel, studentMayWrite, SettingsSchema, DEFAULT_SETTINGS } = await import('../src/projects/settings.js');
+    const s = { ...DEFAULT_SETTINGS, tools: { map: 'view' as const, chat: false, slides: 'view' as const }, docTypes: { ...DEFAULT_SETTINGS.docTypes, handout: false } };
+    expect(SettingsSchema.safeParse(s).success).toBe(true);
+    expect(toolLevel(s, 'cluster')).toBe('edit');
+    expect(toolLevel(s, 'map')).toBe('view');
+    expect(toolLevel(s, 'chat')).toBe('hidden');
+    expect(toolLevel(s, 'slides')).toBe('view');
+    expect(toolLevel(s, 'handout')).toBe('hidden');
+    expect(studentMayWrite('student', s, 'map')).toBe(false);
+    expect(studentMayWrite('student', s, 'map', 'cluster')).toBe(true);
+    expect(studentMayWrite('teacher', s, 'chat')).toBe(true);
+  });
+});
+
+describe('Ampel im Server', () => {
+  it('gelbe Gruppen: Lernende wählen keine Gruppe; Ampel speicherbar', async () => {
+    const { t, project, st } = await setup();
+    const g = (await call('POST', `/api/projects/${project}/groups`, t, { title: 'A' })).json.id as number;
+    const p = await call('PATCH', `/api/projects/${project}`, t, { settings: { tools: { groups: 'view', chat: false } } });
+    expect(p.status).toBe(200);
+    const view = (await call('GET', `/api/projects/${project}`, st[0])).json;
+    expect(view.settings.tools).toEqual({ groups: 'view', chat: false });
+    const r = await call('POST', `/api/projects/${project}/choose`, st[0], { groupId: g });
+    expect(r.status).toBe(403);
+    expect(r.json.error).toMatch(/nur zum Ansehen/);
+    await call('PATCH', `/api/projects/${project}`, t, { settings: { tools: {} } });
+    expect((await call('POST', `/api/projects/${project}/choose`, st[0], { groupId: g })).json.error ?? '').not.toMatch(/nur zum Ansehen/);
+  });
+});

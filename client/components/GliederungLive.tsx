@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import { href } from '@/lib/api';
+import { mayWrite } from '@/lib/phases';
 import { visibleKinds, type LineKind } from '@/lib/lines';
 import type { MapOp, MindMap, ProjectView } from '@/lib/types';
 import { teacherGroup } from './TeacherAsk';
@@ -69,5 +70,5 @@ export function GliederungLive({ sock, project, scope: wanted, meId, noteInfo, s
   );
 
   if (!map) return <p className="muted" style={{ padding: 12 }}>Gliederung wird geladen …</p>;
-  return <Gliederung map={map} send={send} people={people} canEdit={!readOnly} meId={meId} kinds={kinds} tab={tab} onTab={setTab} noteInfo={noteInfo} show={show} onClose={onClose} side={side} bothHref={href(`/projekt/gliederung/?id=${project.id}&bereich=${scope}`)} teacher={teacherGroup({ role: project.role, scope, scopes, sock, projectId: project.id })} notes={noteAccess(sock, project.id)} />;
+  return <Gliederung map={map} send={send} people={people} canEdit={!readOnly && mayWrite(project, 'outline')} meId={meId} kinds={kinds} tab={tab} onTab={setTab} noteInfo={noteInfo} show={show} onClose={onClose} side={side} bothHref={href(`/projekt/gliederung/?id=${project.id}&bereich=${scope}`)} teacher={teacherGroup({ role: project.role, scope, scopes, sock, projectId: project.id })} notes={noteAccess(sock, project.id)} />;
 }

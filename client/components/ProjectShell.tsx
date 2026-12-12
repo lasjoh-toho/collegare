@@ -11,7 +11,7 @@ import { watchPaste, type SourceRequest } from '@/lib/sourcePaste';
 import { SourceAsk } from './SourceAsk';
 import { get, href, post } from '@/lib/api';
 import { groupColor } from '@/lib/colors';
-import { conceptOf, currentPhase, phaseDone, phaseList, phasePath, type DocSummary, type PhaseKey } from '@/lib/phases';
+import { conceptOf, currentPhase, phaseDone, phaseList, phasePath, toolLevel, type DocSummary, type PhaseKey } from '@/lib/phases';
 import type { Me, ProjectView } from '@/lib/types';
 import { ChatPanel } from './ChatPanel';
 import { NotesPanel } from './NotesPanel';
@@ -201,11 +201,14 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
   };
 
   const teacher = project.role === 'teacher';
-  const chatOn = project.settings.chatAll !== false || (project.settings.chatGroups !== false && project.mode === 'group');
+  // Ampel (Jo, 12. Dezember 2026): rote Oberflächen fehlen bei den Lernenden auch als Seitenleiste
+  const hiddenTool = (key: string) => !teacher && toolLevel(project.settings, key) === 'hidden';
+  const chatOn = (project.settings.chatAll !== false || (project.settings.chatGroups !== false && project.mode === 'group')) && !hiddenTool('chat');
   const showChat = chatOn && side === 'chat' && where !== 'Chat';
-  const showNotes = side === 'notes' && where !== 'Notizen und Quellen';
+  const notesOn = !hiddenTool('notes');
+  const showNotes = notesOn && side === 'notes' && where !== 'Notizen und Quellen';
   const showHistory = side === 'history' && !!undo?.onGo;
-  const outlineOn = project.settings.phases.orientation?.state !== 'off' && where !== 'Gliederung' && (teacher || project.settings.tools?.outline !== false);
+  const outlineOn = project.settings.phases.orientation?.state !== 'off' && where !== 'Gliederung' && !hiddenTool('outline');
   const showOutline = side === 'outline' && outlineOn && !outline;
   const showInfo = side === 'info' && !!info;
   useSideBus('right', 'shell', showChat || showNotes || showHistory || showOutline || showInfo, () => toggleSide(null));
@@ -298,7 +301,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
               <Icon name="outline" size={16} />
             </button>
           )}
-          {where !== 'Notizen und Quellen' && (
+          {notesOn && where !== 'Notizen und Quellen' && (
             <button className={`btn icon ${showNotes ? 'on' : ''}`} onClick={() => toggleSide(showNotes ? null : 'notes')} title={showNotes ? 'Notizen ausblenden' : 'Notizen zeigen'} aria-pressed={showNotes} aria-label="Notizen und Quellen">
               <Icon name="notes" size={16} />
             </button>

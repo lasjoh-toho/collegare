@@ -162,8 +162,10 @@ export const SettingsSchema = z.object({
    * Alternativen je Schritt (Jo, 22. November 2026): Oberflächen (Kachel-Schlüssel wie mindmap, cluster, pinnwand),
    * die die Lehrkraft für die Lernenden abgeschaltet hat. Fehlt ein Schlüssel, ist die Oberfläche da. Oberflächen mit
    * eigener Dokumentart (Folien, Handout …) schalten weiter über docTypes.
+   * Ampel (Jo, 12. Dezember 2026): true/fehlt = grün (Lernende bearbeiten), 'view' = gelb (Lernende sehen nur),
+   * false = rot (für Lernende unsichtbar).
    */
-  tools: z.record(z.string().max(40), z.boolean()),
+  tools: z.record(z.string().max(40), z.union([z.boolean(), z.literal('view')])),
   /** Gruppen (bei Einzelarbeit Personen), deren Konzept die Lehrkraft freigegeben hat: öffnet Schritte mit state release */
   conceptReleased: z.array(z.number().int()).max(500),
   /** Vorführtermine, im Fenster „Schritte für die Lernenden“ im gezoomten Zeitstrahl gesetzt */
@@ -299,6 +301,25 @@ export const DEFAULT_FRAME: Frame = {
 };
 
 /** Liest gespeichertes JSON robust ein: Standardwerte für Fehlendes, Ungültiges fällt auf den Standard zurück. */
+export type ToolLevel = 'edit' | 'view' | 'hidden';
+
+/** Kachel-Schlüssel mit eigener Dokumentart: Rot schaltet dort die Dokumentart ab (wie im Client, lib/phases.ts) */
+export const TOOL_DOC_TYPES: Record<string, DocType> = { sections: 'section', sheet: 'sheet', slides: 'slides', brochure: 'brochure', handout: 'handout' };
+
+/** Ampel einer Oberfläche für Lernende: grün bearbeiten, gelb nur sehen, rot unsichtbar (Jo, 12. Dezember 2026). */
+export function toolLevel(s: Pick<ProjectSettings, 'tools' | 'docTypes'>, key: string): ToolLevel {
+  const dt = TOOL_DOC_TYPES[key];
+  if (dt && !s.docTypes?.[dt]) return 'hidden';
+  const v = s.tools?.[key];
+  return v === false ? 'hidden' : v === 'view' ? 'view' : 'edit';
+}
+
+/** Dürfen Lernende in einer der Oberflächen schreiben? Lehrkräfte immer. */
+export function studentMayWrite(role: string, s: Pick<ProjectSettings, 'tools' | 'docTypes'> | undefined | null, ...keys: string[]): boolean {
+  if (role === 'teacher' || !s) return true;
+  return keys.some((k) => toolLevel(s, k) === 'edit');
+}
+
 export function parseSettings(json: string | null | undefined): ProjectSettings & { revision: number } {
   let raw: Record<string, unknown> = {};
   try {

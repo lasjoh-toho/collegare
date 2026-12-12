@@ -8,3 +8,4 @@
 }
 .people { display: inline-flex; align-items: center; gap: 2px; }
 .person { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent, #3a6ea5); color: #fff; font-size: 10.5px; font-weight: 700; border: 2px solid var(--bg-elev); }
+.viewOnly { padding: 2px 9px; border-radius: 9px; background: rgba(245, 179, 1, 0.16); color: #9a6f00; font-size: 12px; font-weight: 700; }

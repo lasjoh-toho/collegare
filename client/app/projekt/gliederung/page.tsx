@@ -12,6 +12,7 @@ import { GliederungBoard, noteAccess } from '@/components/Gliederung';
 import { teacherGroup } from '@/components/TeacherAsk';
 import { Icon } from '@/components/Icon';
 import { ProjectShell } from '@/components/ProjectShell';
+import { mayWrite } from '@/lib/phases';
 import { Topbar } from '@/components/Topbar';
 import { get, href, projectSocket } from '@/lib/api';
 import { LINE_COLOR, visibleKinds, type LineKind } from '@/lib/lines';
@@ -197,7 +198,7 @@ export default function GliederungPage() {
       {map && scope && (
         <div className={shown === 'both' ? s.both : s.split} key={shown}>
           <div className={shown === 'both' ? s.bothCol : s.lineCol}>
-            <GliederungBoard map={map} send={send} people={join?.people ?? []} canEdit={!join?.readOnly} meId={me.id} kinds={kinds} tab={shown === 'both' ? 'ausarb' : shown} onTab={() => {}} show={show} mode={shown} toolsSlot={toolsEl} docs={{ project: id, scope }} teacher={teacherGroup({ role: project.role, scope, scopes: join?.scopes, sock, projectId: id })} notes={noteAccess(sock, id)} />
+            <GliederungBoard map={map} send={send} people={join?.people ?? []} canEdit={!join?.readOnly && mayWrite(project, 'outline')} meId={me.id} kinds={kinds} tab={shown === 'both' ? 'ausarb' : shown} onTab={() => {}} show={show} mode={shown} toolsSlot={toolsEl} docs={{ project: id, scope }} teacher={teacherGroup({ role: project.role, scope, scopes: join?.scopes, sock, projectId: id })} notes={noteAccess(sock, id)} />
           </div>
           {shown !== 'both' && (
             <div className={s.work}>

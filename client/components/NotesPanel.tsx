@@ -82,6 +82,8 @@ interface JoinAck {
   scopes?: { scope: string; title: string }[];
   scope?: string | null;
   notes?: Note[];
+  /** Ampel gelb: Lernende lesen nur */
+  readOnly?: boolean;
 }
 interface Draft {
   kind: Kind;
@@ -952,6 +954,7 @@ export function NotesPanel({
 
   const teacher = join?.role === 'teacher';
   const shared = scope === SHARED;
+  const readOnly = !!join?.readOnly;
 
   function chooseLevel(v: Visibility) {
     setLevel(v);
@@ -985,7 +988,7 @@ export function NotesPanel({
 
   /** Bilder aus anderen Tabs, Bildschirmfotos, Dateien: ablegen oder einfügen (lib/imageDrop.ts) */
   async function takeDropped(dt: DataTransfer) {
-    if (!scope) return;
+    if (!scope || readOnly) return;
     // Stück einer Seite mit Text (und vielleicht Bildern): verteilen statt nur Bilder übernehmen
     const html = dt.getData('text/html');
     const plain = dt.getData('text/plain');
@@ -1226,7 +1229,7 @@ export function NotesPanel({
     </select>
   ) : null;
   // „Einfügen“ (Wunsch Jo, 10. Dezember 2026): nur ein + im Kreis; die Auswahl öffnet sich darunter wie in der Pinnwand
-  const insertBtn = (
+  const insertBtn = readOnly ? null : (
     <button className={`btn icon ${inserting ? 'on' : ''}`} onClick={() => setInserting(true)} title="Einfügen: Notiz, Foto, Bild, Ton, Video, Link, Quelle, Daten" aria-label="Einfügen">
       <Icon name="plusCircle" size={18} />
     </button>
@@ -1302,12 +1305,12 @@ export function NotesPanel({
             </div>
             {join && shown.length === 0 && (
               <p className={`muted ${c.empty}`}>
-                {notes.length ? 'Nichts in dieser Auswahl.' : shared ? 'Noch hat niemand etwas für alle freigegeben.' : 'Noch keine Notizen. Mit „Neue Notiz“ unten haltet ihr fest, was ihr gefunden habt.'}
+                {notes.length ? 'Nichts in dieser Auswahl.' : shared ? 'Noch hat niemand etwas für alle freigegeben.' : readOnly ? 'Noch keine Notizen.' : 'Noch keine Notizen. Mit „Neue Notiz“ unten haltet ihr fest, was ihr gefunden habt.'}
               </p>
             )}
             {shown.map((n) => {
               const mine = n.userId === me.id;
-              const canEdit = teacher || mine;
+              const canEdit = (teacher || mine) && !readOnly;
               if (edit?.id === n.id) return <div key={n.id} className={`${c.note} ${c.editing}`}>{editorFor(n)}</div>;
               const startEdit = () => {
                 setAdding(false);
@@ -1451,7 +1454,8 @@ export function NotesPanel({
                 </article>
               );
             })}
-            {join && scope &&
+            {join && scope && readOnly && <p className={`muted ${c.readOnlyNote}`}>Notizen und Quellen kannst du hier nur lesen.</p>}
+            {join && scope && !readOnly &&
               (adding ? (
                 <div className={`${c.note} ${c.editing}`}>{addEditor}</div>
               ) : (

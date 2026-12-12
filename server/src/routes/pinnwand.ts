@@ -12,6 +12,7 @@ import { exportPresentation, fromMap, INSTANCE, METHODS, READ_ONLY, slideMedia, 
 import { buildOutline } from '../projects/maps.js';
 import { PinError } from '../pinnwand/store.js';
 import type { Services } from '../services.js';
+import { studentMayWrite } from '../projects/settings.js';
 import { mapScopes } from './maps.js';
 
 const MESSAGES: Record<string, string> = {
@@ -44,7 +45,9 @@ export function pinnwandRoutes(app: FastifyInstance, s: Services, clientDir?: st
     if (!r || !sc) return void reply.code(403).send({ error: 'Kein Zugriff auf diese Pinnwand' });
     const project = await s.projects.get(projectId);
     const maxBytes = (project?.settings.maxFileMb ?? 25) * 1024 * 1024;
-    return { userId: sess.userId, projectId, scope: sc, role: r.role, scopes: r.scopes, maxBytes, settings: project?.settings };
+    // Ampel (Jo, 12. Dezember 2026): gelbe Pinnwand = Lernende sehen nur
+    const write = studentMayWrite(r.role, project?.settings, 'pinnwand');
+    return { userId: sess.userId, projectId, scope: sc, role: r.role, scopes: r.scopes, maxBytes, settings: project?.settings, write };
   }
 
   /** Freigegebene Bilder der Lehrkräfte dieses Projekts (Pinnwände „Test / Demo“) */
@@ -88,6 +91,7 @@ export function pinnwandRoutes(app: FastifyInstance, s: Services, clientDir?: st
     return {
       ok: true,
       title: a.scope.title,
+      readOnly: !a.write,
       scopes: a.scopes.map(({ scope, title }) => ({ scope, title })),
       config: {
         cmid: a.projectId,
@@ -131,6 +135,7 @@ export function pinnwandRoutes(app: FastifyInstance, s: Services, clientDir?: st
     const name = String(req.body?.methodname ?? '').replace(/^mod_pinnwand_/, '');
     const fn = Object.prototype.hasOwnProperty.call(METHODS, name) ? METHODS[name] : null;
     if (!fn) return reply.code(400).send({ ok: false, error: 'Unbekannte Methode' });
+    if (!a.write && !READ_ONLY.has(name)) return { ok: false, error: 'Die Pinnwand ist für dich nur zum Lesen freigegeben' };
     const args = req.body?.args && typeof req.body.args === 'object' ? req.body.args : {};
     try {
       const data = await s.pinnwand.run(a.projectId, a.scope.scope, (sc) => Promise.resolve(fn(ctx(a, sc), args)));
@@ -146,6 +151,7 @@ export function pinnwandRoutes(app: FastifyInstance, s: Services, clientDir?: st
   app.post<{ Params: P }>('/api/projects/:id/pinnwand/:scope/aus-mindmap', async (req, reply) => {
     const a = await access(req, reply);
     if (!a) return;
+    if (!a.write) return reply.code(403).send({ error: 'Die Pinnwand ist für dich nur zum Lesen freigegeben' });
     const { map } = await s.maps.get(a.projectId, a.scope.scope);
     const sections = buildOutline(map).map((x) => ({ id: x.id, title: x.title, cards: x.cards.map((id) => ({ id, title: map.cards[id]?.title ?? '', text: map.cards[id]?.text ?? '' })) }));
     if (!sections.length) return reply.code(400).send({ error: 'In der Mindmap ist noch nichts „In die Gliederung“ übernommen.' });
@@ -158,6 +164,7 @@ export function pinnwandRoutes(app: FastifyInstance, s: Services, clientDir?: st
   app.post<{ Params: P; Querystring: { name?: string; mime?: string } }>('/api/projects/:id/pinnwand/:scope/medien', { bodyLimit: 500 * 1024 * 1024 }, async (req, reply) => {
     const a = await access(req, reply);
     if (!a) return;
+    if (!a.write) return reply.code(403).send({ error: 'Die Pinnwand ist für dich nur zum Lesen freigegeben' });
     const body = req.body;
     if (!Buffer.isBuffer(body)) return { error: 'failed' };
     return s.pinnwand.run(a.projectId, a.scope.scope, (sc) => slideMedia(ctx(a, sc), String(req.query.name ?? 'datei'), String(req.query.mime ?? ''), body));
@@ -167,6 +174,7 @@ export function pinnwandRoutes(app: FastifyInstance, s: Services, clientDir?: st
   app.post<{ Params: P; Body: { url?: unknown; limit?: unknown } }>('/api/projects/:id/pinnwand/:scope/medien-url', async (req, reply) => {
     const a = await access(req, reply);
     if (!a) return;
+    if (!a.write) return reply.code(403).send({ error: 'Die Pinnwand ist für dich nur zum Lesen freigegeben' });
     const url = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
     if (!/^https?:\/\/\S+$/i.test(url) || url.length > 2000) return { error: 'invalid' };
     const limit = Number(req.body?.limit);

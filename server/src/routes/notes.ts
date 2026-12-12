@@ -10,6 +10,7 @@
 import type { Namespace, Socket } from 'socket.io';
 import { NoteInput, type NoteRow, Notes, type Viewer } from '../projects/notes.js';
 import type { Services } from '../services.js';
+import { studentMayWrite } from '../projects/settings.js';
 import { mapScopes } from './maps.js';
 import { Line } from '../projects/noteLines.js';
 import { buildOutline } from '../projects/maps.js';
@@ -63,6 +64,12 @@ export function notesSocket(nsp: Namespace, s: Services) {
       return { projectId, role: r.role, scopes: r.scopes, all, scope: sc?.scope ?? null };
     }
 
+    /** Ampel (Jo, 12. Dezember 2026): bei gelben „Notizen und Quellen“ lesen Lernende nur */
+    async function notesWritable(projectId: number, role: string) {
+      return role === 'teacher' || studentMayWrite(role, (await s.projects.get(projectId))?.settings, 'notes');
+    }
+    const READ_ONLY = 'Notizen und Quellen sind für dich nur zum Lesen freigegeben';
+
     /** Karten in der Mindmap nachziehen und allen zeigen, die sie offen haben */
     async function syncMap(row: NoteRow, gone = false) {
       const reported = row.reporters.length > 0;
@@ -85,7 +92,7 @@ export function notesSocket(nsp: Namespace, s: Services) {
         await socket.join(room(r.projectId, r.scope));
         const viewer: Viewer = { userId: sess().userId, role: r.role };
         const notes = r.scope === SHARED ? await s.notes.listShared(r.projectId, viewer) : await s.notes.list(r.projectId, r.scope, viewer);
-        ack?.({ ok: true, role: r.role, scopes, scope: r.scope, notes });
+        ack?.({ ok: true, role: r.role, scopes, scope: r.scope, notes, readOnly: !(await notesWritable(r.projectId, r.role)) });
       } catch (e) {
         fail(ack, e, 'Laden fehlgeschlagen');
       }
@@ -95,6 +102,7 @@ export function notesSocket(nsp: Namespace, s: Services) {
       try {
         const r = await resolve(msg?.projectId, msg?.scope);
         if (!r?.scope || typeof msg.scope !== 'string') return ack?.({ ok: false, error: 'Kein Zugriff auf diese Notizen' });
+        if (!(await notesWritable(r.projectId, r.role))) return ack?.({ ok: false, error: READ_ONLY });
         const input = NoteInput.safeParse(msg.note);
         if (!input.success) return ack?.({ ok: false, error: input.error.issues[0]?.message ?? 'Ungültige Notiz' });
         let scope = r.scope;
@@ -124,6 +132,7 @@ export function notesSocket(nsp: Namespace, s: Services) {
       const viewer: Viewer = { userId: sess().userId, role: r.role };
       if (!Notes.canSee(row, viewer, r.all.includes(row.scope))) return { error: 'Notiz nicht gefunden' };
       if (edit && r.role !== 'teacher' && row.userId !== viewer.userId) return { error: 'Nur eigene Notizen lassen sich ändern' };
+      if (edit && !(await notesWritable(row.projectId, r.role))) return { error: READ_ONLY };
       return { row, viewer };
     }
 
@@ -237,6 +246,7 @@ export function notesSocket(nsp: Namespace, s: Services) {
       try {
         const r = await resolve(msg?.projectId, msg?.scope);
         if (!r?.scope || r.scope === SHARED) return ack?.({ ok: false, error: 'Kein Zugriff auf diese Notizen' });
+        if (!(await notesWritable(r.projectId, r.role))) return ack?.({ ok: false, error: READ_ONLY });
         const p = Line.safeParse(msg.line);
         if (!p.success) return ack?.({ ok: false, error: 'Linie ungültig' });
         // nur Notizen dieses Projekts

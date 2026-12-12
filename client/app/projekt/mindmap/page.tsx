@@ -15,6 +15,7 @@ import { bgSrc, prepareImage, type BgHook, type BgView, type GroupItem, type Map
 import bgs from '@/components/mapbackground.module.css';
 import { groupColor } from '@/lib/colors';
 import { ProjectShell } from '@/components/ProjectShell';
+import { mayWrite, toolLevel } from '@/lib/phases';
 import { Topbar } from '@/components/Topbar';
 import { Icon } from '@/components/Icon';
 import { API_URL, BASE_PATH, get, href, post, projectSocket } from '@/lib/api';
@@ -148,6 +149,13 @@ export default function MindmapPage() {
       localStorage.setItem('collegare-mindmap-ansicht', v);
     } catch {}
   };
+  // Ampel: eine rote Ansicht (Mindmap oder Cluster) bekommen Lernende nicht zu sehen
+  const viewHidden = (v: 'aeste' | 'karten') => !!project && project.role !== 'teacher' && toolLevel(project.settings, v === 'karten' ? 'cluster' : 'map') === 'hidden';
+  useEffect(() => {
+    const other = view === 'karten' ? 'aeste' : 'karten';
+    if (viewHidden(view) && !viewHidden(other)) setView(other);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, view]);
   const sock = useRef<Socket | null>(null);
   const version = useRef(0);
   const scopeRef = useRef<string | null>(null);
@@ -367,7 +375,9 @@ export default function MindmapPage() {
   const people = join?.people ?? [];
   const name = (uid: number) => people.find((x) => x.id === uid)?.name ?? 'unbekannt';
   const isTopic = scope === 'p';
-  const canEdit = !join?.readOnly;
+  // Ampel (Jo, 12. Dezember 2026): Mindmap (Äste) und Cluster (Karten) je eigene Farbe, die Gliederung ihre eigene
+  const canEdit = !join?.readOnly && mayWrite(project, view === 'karten' ? 'cluster' : 'map');
+  const canOutline = !join?.readOnly && mayWrite(project, 'outline');
   const hasTopic = !!join?.scopes?.some((x) => x.scope === 'p');
   const empty = !!map && Object.keys(map.cards).length === 0;
   // Erklärung hinter dem i-Knopf (früher eine Blase über der Fläche); Text anpassbar durch die Lehrkraft
@@ -457,12 +467,12 @@ Eine Karte direkt unter den Rand eines Clusters gezogen dockt an eine Linie an: 
               )}
               {!isTopic && <DimButton dim={dim} onDim={setDim} />}
               <span className="seg" role="group" aria-label="Ansicht">
-                <button className={`btn ${view === 'aeste' ? 'on' : ''}`} onClick={() => switchView('aeste')} aria-pressed={view === 'aeste'} title="Mindmap: Thema in der Mitte, Äste">
+                {!viewHidden('aeste') && <button className={`btn ${view === 'aeste' ? 'on' : ''}`} onClick={() => switchView('aeste')} aria-pressed={view === 'aeste'} title="Mindmap: Thema in der Mitte, Äste">
                   <Icon name="map" size={14} /> <span className={s.long}>Mindmap</span>
-                </button>
-                <button className={`btn ${view === 'karten' ? 'on' : ''}`} onClick={() => switchView('karten')} aria-pressed={view === 'karten'} title="Cluster: Karten frei auf der Fläche">
+                </button>}
+                {!viewHidden('karten') && <button className={`btn ${view === 'karten' ? 'on' : ''}`} onClick={() => switchView('karten')} aria-pressed={view === 'karten'} title="Cluster: Karten frei auf der Fläche">
                   <Icon name="grid" size={14} /> <span className={s.long}>Cluster</span>
-                </button>
+                </button>}
               </span>
             
     </DockMore>
@@ -530,7 +540,7 @@ Eine Karte direkt unter den Rand eines Clusters gezogen dockt an eine Linie an: 
           hover: (x, y) => hoverLineTarget(x, y),
           preview: (cid) => setPreview(cid),
           toggle: (c, whole) => {
-            if (!canEdit) return;
+            if (!canOutline) return;
             if (lines.locked) return show('Die Gliederung ist gesperrt. Zum Ändern das Schloss in der Gliederung öffnen.');
             if (cardPoint(lines, lineTab, c.id) && !whole) {
               void send({ type: 'lines', lines: removeCard(lines, lineTab, c.id) });
@@ -541,7 +551,7 @@ Eine Karte direkt unter den Rand eines Clusters gezogen dockt an eine Linie an: 
           drop: (cid, x, y) => {
             const t = lineTargetAt(x, y);
             const c = map.cards[cid];
-            if (!t || !c || !canEdit) return false;
+            if (!t || !c || !canOutline) return false;
             if (lines.locked) {
               show('Die Gliederung ist gesperrt. Zum Ändern das Schloss öffnen.');
               return true;
@@ -635,13 +645,13 @@ Eine Karte direkt unter den Rand eines Clusters gezogen dockt an eine Linie an: 
                 color={LINE_COLOR[lineTab]}
                 onClose={() => setPreview(null)}
                 taken={!!cardPoint(lines, lineTab, preview)}
-                onTake={canEdit && !lines.locked ? () => lineHook?.toggle(map.cards[preview], true) : undefined}
+                onTake={canOutline && !lines.locked ? () => lineHook?.toggle(map.cards[preview], true) : undefined}
               />
             )}
           </div>
           {map && outlineOpen && !isTopic && (
             <aside className={s.outline} aria-label="Gliederung">
-              <Gliederung map={map} send={send} people={people} canEdit={canEdit} meId={me.id} kinds={kinds} tab={lineTab} onTab={setLineTab} show={show} onClose={toggleOutline} bothHref={href(`/projekt/gliederung/?id=${project.id}&bereich=${scope}`)} teacher={teacherGroup({ role: project.role, scope, scopes: join?.scopes, sock: sock.current, projectId: project.id })} />
+              <Gliederung map={map} send={send} people={people} canEdit={canOutline} meId={me.id} kinds={kinds} tab={lineTab} onTab={setLineTab} show={show} onClose={toggleOutline} bothHref={href(`/projekt/gliederung/?id=${project.id}&bereich=${scope}`)} teacher={teacherGroup({ role: project.role, scope, scopes: join?.scopes, sock: sock.current, projectId: project.id })} />
             </aside>
           )}
         </div>

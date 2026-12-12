@@ -202,11 +202,50 @@ export function conceptOf(project: Pick<ProjectView, 'role' | 'mode' | 'myGroupI
   return project.mode === 'single' ? userId : project.myGroupId;
 }
 
-/** Ist die Oberfläche als Alternative ihres Schritts eingeschaltet (Jo, 22. November 2026)? */
+/** Ist die Oberfläche als Alternative ihres Schritts eingeschaltet (Jo, 22. November 2026)? Grün oder gelb. */
 export function toolOn(s: Pick<ProjectSettings, 'docTypes' | 'tools'>, tile: TileDef): boolean {
-  if (tile.docType) return !!s.docTypes?.[tile.docType];
-  return s.tools?.[tile.key] !== false;
+  return toolLevel(s, tile) !== 'hidden';
 }
+
+/**
+ * Ampel (Jo, 12. Dezember 2026): grün = Lernende bearbeiten, gelb = Lernende sehen nur, rot = für Lernende unsichtbar.
+ * Wie im Server (server/src/projects/settings.ts, toolLevel). Oberflächen mit Dokumentart sind rot, wenn die
+ * Dokumentart aus ist.
+ */
+export type ToolLevel = 'edit' | 'view' | 'hidden';
+
+export function toolLevel(s: Pick<ProjectSettings, 'docTypes' | 'tools'>, tile: TileDef | string): ToolLevel {
+  const t = typeof tile === 'string' ? TILES.find((x) => x.key === tile) : tile;
+  const key = typeof tile === 'string' ? tile : tile.key;
+  if (t?.docType && !s.docTypes?.[t.docType]) return 'hidden';
+  const v = s.tools?.[key];
+  return v === false ? 'hidden' : v === 'view' ? 'view' : 'edit';
+}
+
+/** Dürfen Lernende in mindestens einer der Oberflächen schreiben? Lehrkräfte immer. */
+export function mayWrite(p: { role: string; settings: Pick<ProjectSettings, 'docTypes' | 'tools'> }, ...keys: string[]): boolean {
+  return p.role === 'teacher' || keys.some((k) => toolLevel(p.settings, k) === 'edit');
+}
+
+/** Teil der Einstellungen, der eine Oberfläche auf die gewählte Ampelfarbe setzt */
+export function toolPatch(s: Pick<ProjectSettings, 'docTypes' | 'tools'>, tile: TileDef, level: ToolLevel): Partial<ProjectSettings> {
+  const tools = { ...(s.tools ?? {}) };
+  if (tile.docType) {
+    // die Dokumentart bleibt der Schalter für rot; gelb/grün merkt sich tools
+    if (level === 'edit') delete tools[tile.key];
+    else if (level === 'view') tools[tile.key] = 'view';
+    return { docTypes: { ...s.docTypes, [tile.docType]: level !== 'hidden' }, tools };
+  }
+  if (level === 'edit') delete tools[tile.key];
+  else tools[tile.key] = level === 'view' ? 'view' : false;
+  return { tools };
+}
+
+export const LEVEL_TEXT: Record<ToolLevel, string> = {
+  edit: 'Grün: Lernende bearbeiten',
+  view: 'Gelb: Lernende sehen nur',
+  hidden: 'Rot: für Lernende unsichtbar',
+};
 
 /** Oberflächen eines Schritts, zwischen denen die Lehrkraft wählt (nur die gebauten und die mit Dokumentart). */
 export function phaseTools(key: PhaseKey): TileDef[] {

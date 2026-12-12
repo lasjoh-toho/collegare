@@ -33,6 +33,8 @@ export interface DocList {
   reopenBy: 'teacher' | 'group';
   line: LineKind;
   hasPraes: boolean;
+  /** Ampel gelb: Lernende lesen nur */
+  readOnly?: boolean;
 }
 
 const OUTSIDE = '__ohne';
@@ -96,7 +98,7 @@ export function AusarbeitungCards({
   onLoadedRef.current = onLoaded;
   const fail = useCallback((e: unknown) => showRef.current(e instanceof ApiError ? e.message : String(e)), []);
 
-  const writes = (d: DocList | null) => !!d?.scope && (d.role === 'student' || !!d.test);
+  const writes = (d: DocList | null) => !!d?.scope && !d.readOnly && (d.role === 'student' || !!d.test);
   const scope = data?.scope ?? wanted;
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
@@ -349,8 +351,8 @@ export function AusarbeitungCards({
   };
   const commentState = (docId: number, cid: number, change: { done?: boolean; remove?: boolean }) =>
     void post(`/api/documents/${docId}/kommentar/${cid}`, change).then(() => load(data?.scope ?? null), fail);
-  const canEdit = (d: WriteDoc) => (!teacher || inTest) && !d.doneAt;
-  const mayFinish = (d: WriteDoc) => !!data?.finishLock && (!teacher || inTest) && !d.doneAt && (d.ownerId === null || d.ownerId === me.id);
+  const canEdit = (d: WriteDoc) => (!teacher || inTest) && !d.doneAt && !data?.readOnly;
+  const mayFinish = (d: WriteDoc) => !!data?.finishLock && (!teacher || inTest) && !d.doneAt && !data?.readOnly && (d.ownerId === null || d.ownerId === me.id);
   const mayReopen = (d: WriteDoc) => !!d.doneAt && (teacher || data?.reopenBy === 'group');
   const groupTitle = data?.scopes.find((x) => x.scope === data.scope)?.title ?? '';
   const officeUrl = (d: WriteDoc) => `${BASE_PATH}/office/editor/?${new URLSearchParams({ new: 'docx', collab: 'cg' + d.id, name: me.name, uid: String(me.id), title: d.title, editing: '0', lang: 'de' })}`;

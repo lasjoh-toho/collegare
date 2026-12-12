@@ -13,6 +13,7 @@ import { requireSession } from '../http/auth.js';
 import { CHAT_MAX } from '../projects/chat.js';
 import { IMAGE_MAX_BYTES, sniffImage } from '../projects/webImport.js';
 import type { Services } from '../services.js';
+import { toolLevel } from '../projects/settings.js';
 
 type Ack = (r: Record<string, unknown>) => void;
 const room = (projectId: number, scope: string) => `chat:${projectId}:${scope}`;
@@ -22,13 +23,16 @@ export interface ChatScope {
   title: string;
 }
 
-export async function chatScopes(s: Services, userId: number, projectId: number): Promise<{ role: 'teacher' | 'student'; scopes: ChatScope[] } | null> {
+export async function chatScopes(s: Services, userId: number, projectId: number): Promise<{ role: 'teacher' | 'student'; scopes: ChatScope[]; readOnly: boolean } | null> {
   const role = await s.projects.roleOf(userId, projectId);
   if (!role) return null;
   const project = await s.projects.get(projectId);
   if (!project) return null;
   const settings = project.settings;
   const scopes: ChatScope[] = [];
+  // Ampel (Jo, 12. Dezember 2026): rot = kein Chat für Lernende, gelb = mitlesen
+  const level = role === 'teacher' ? 'edit' : toolLevel(settings, 'chat');
+  if (level === 'hidden') return { role, scopes, readOnly: true };
   if (settings.chatAll !== false) scopes.push({ scope: 'p', title: 'Alle im Projekt' });
   const board = await s.projects.board(projectId);
   if (settings.chatGroups !== false && board.mode === 'group') {
@@ -37,7 +41,7 @@ export async function chatScopes(s: Services, userId: number, projectId: number)
       if (role === 'teacher' || me?.groupId === g.id) scopes.push({ scope: 'g' + g.id, title: g.title || `Gruppe ${i + 1}` });
     });
   }
-  return { role, scopes };
+  return { role, scopes, readOnly: level === 'view' };
 }
 
 const Send = z.object({ projectId: z.number().int(), scope: z.string().max(20), text: z.string().max(CHAT_MAX * 2), file: z.string().max(300).optional() });
@@ -55,7 +59,7 @@ export function chatSocket(nsp: Namespace, s: Services) {
       if (!r) return null;
       // ohne Wunsch: der Chat der eigenen Gruppe, sonst der für alle
       const sc = typeof scopeRaw === 'string' ? r.scopes.find((x) => x.scope === scopeRaw) : (r.scopes.find((x) => x.scope !== 'p') ?? r.scopes[0]);
-      return { projectId, role: r.role, scopes: r.scopes, scope: sc ?? null };
+      return { projectId, role: r.role, scopes: r.scopes, scope: sc ?? null, readOnly: r.readOnly };
     }
 
     socket.on('chat:join', async (msg: { projectId?: unknown; scope?: unknown }, ack?: Ack) => {
@@ -63,10 +67,10 @@ export function chatSocket(nsp: Namespace, s: Services) {
         const r = await resolve(msg?.projectId, msg?.scope);
         if (!r) return ack?.({ ok: false, error: 'Kein Zugriff auf dieses Projekt' });
         for (const rm of socket.rooms) if (rm.startsWith('chat:')) void socket.leave(rm);
-        if (!r.scope) return ack?.({ ok: true, role: r.role, scopes: r.scopes, scope: null, messages: [] });
+        if (!r.scope) return ack?.({ ok: true, role: r.role, scopes: r.scopes, scope: null, messages: [], readOnly: r.readOnly });
         await socket.join(room(r.projectId, r.scope.scope));
         const messages = await s.chat.list(r.projectId, r.scope.scope);
-        ack?.({ ok: true, role: r.role, scopes: r.scopes, scope: r.scope.scope, messages, me: sess().userId });
+        ack?.({ ok: true, role: r.role, scopes: r.scopes, scope: r.scope.scope, messages, me: sess().userId, readOnly: r.readOnly });
       } catch (e) {
         ack?.({ ok: false, error: e instanceof Error ? e.message : String(e) });
       }
@@ -84,6 +88,7 @@ export function chatSocket(nsp: Namespace, s: Services) {
         if (!m.success) return ack?.({ ok: false, error: 'Ungültige Nachricht' });
         const r = await resolve(m.data.projectId, m.data.scope);
         if (!r?.scope) return ack?.({ ok: false, error: 'Kein Zugriff auf diesen Chat' });
+        if (r.readOnly) return ack?.({ ok: false, error: 'Den Chat kannst du hier nur lesen' });
         const t = Date.now();
         if (t - lastSend < 400) return ack?.({ ok: false, error: 'Bitte etwas langsamer' });
         lastSend = t;
@@ -124,14 +129,14 @@ export function chatRoutes(app: FastifyInstance, s: Services) {
     if (!Number.isInteger(projectId) || (sess.projectId !== null && sess.projectId !== projectId)) return void reply.code(403).send({ error: 'Kein Zugriff auf dieses Projekt' });
     const r = await chatScopes(s, sess.userId, projectId);
     if (!r) return void reply.code(403).send({ error: 'Kein Zugriff auf dieses Projekt' });
-    return { userId: sess.userId, projectId, scopes: r.scopes };
+    return { userId: sess.userId, projectId, scopes: r.scopes, readOnly: r.readOnly };
   }
 
   app.post<{ Params: { id: string }; Querystring: { scope?: string } }>('/api/projects/:id/chat/bild', { bodyLimit: IMAGE_MAX_BYTES + 64 * 1024 }, async (req, reply) => {
     const a = await member(req, reply);
     if (!a) return;
     const scope = String(req.query.scope ?? '');
-    if (!a.scopes.some((x) => x.scope === scope)) return reply.code(403).send({ error: 'Kein Zugriff auf diesen Chat' });
+    if (!a.scopes.some((x) => x.scope === scope) || a.readOnly) return reply.code(403).send({ error: 'Kein Zugriff auf diesen Chat' });
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) return reply.code(400).send({ error: 'Bild fehlt' });
     const mime = sniffImage(req.body);
     if (!mime || !CHAT_IMAGE.has(mime)) return reply.code(415).send({ error: 'Nur Bilder (JPEG, PNG, WebP, GIF)' });

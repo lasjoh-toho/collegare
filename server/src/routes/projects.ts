@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { Services } from '../services.js';
 import { requireSession } from '../http/auth.js';
 import { ProjectError, type ProjectRole } from '../projects/projects.js';
-import { PRESETS, SettingsSchema, clampToFrame } from '../projects/settings.js';
+import { PRESETS, SettingsSchema, clampToFrame, studentMayWrite } from '../projects/settings.js';
 import { syncGroupLinks } from '../projects/groupLinks.js';
 
 type P = { Params: { id: string } };
@@ -45,6 +45,13 @@ export function projectRoutes(app: FastifyInstance, s: Services, bc: BoardBroadc
       return null;
     }
     return { userId: sess.userId, projectId, role };
+  }
+
+  /** Ampel (Jo, 12. Dezember 2026): bei gelben „Gruppen“ sehen Lernende das Board nur */
+  async function boardReadOnly(a: { role: string | null; projectId: number }, reply: FastifyReply): Promise<boolean> {
+    if (a.role === 'teacher' || studentMayWrite(a.role ?? 'student', (await s.projects.get(a.projectId))?.settings, 'groups')) return false;
+    void reply.code(403).send({ error: 'Die Gruppen sind für dich nur zum Ansehen freigegeben' });
+    return true;
   }
 
   const handle = (reply: FastifyReply, e: unknown) => {
@@ -190,6 +197,7 @@ export function projectRoutes(app: FastifyInstance, s: Services, bc: BoardBroadc
     const body = z.object({ groupId: z.number().int().nullable() }).safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'Gruppe angeben' });
     if (a.role !== 'student') return reply.code(400).send({ error: 'Nur für Lernende; Lehrkräfte verschieben auf dem Board' });
+    if (await boardReadOnly(a, reply)) return;
     try {
       await s.projects.choose(a.projectId, a.userId, body.data.groupId);
     } catch (e) {
@@ -231,6 +239,7 @@ export function projectRoutes(app: FastifyInstance, s: Services, bc: BoardBroadc
     if (!a) return;
     const body = z.object({ title: z.string().max(255).default('') }).safeParse(req.body ?? {});
     if (!body.success) return reply.code(400).send({ error: 'Ungültiger Titel' });
+    if (await boardReadOnly(a, reply)) return;
     if (a.role === 'student') {
       // „Lernende dürfen auch Gruppen anlegen“: neue Säule und gleich hinein
       const p = await s.projects.get(a.projectId);
@@ -290,6 +299,7 @@ export function projectRoutes(app: FastifyInstance, s: Services, bc: BoardBroadc
     const gid = Number(req.params.gid);
     const body = z.object({ title: z.string().max(255).optional(), color: z.string().nullable().optional() }).safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'Ungültige Angaben' });
+    if (await boardReadOnly(a, reply)) return;
     if (a.role === 'student') {
       // Lernende dürfen nur das Thema der eigenen Gruppe setzen, wenn die Lehrkraft es erlaubt
       const p = await s.projects.get(a.projectId);
@@ -343,6 +353,7 @@ export function projectRoutes(app: FastifyInstance, s: Services, bc: BoardBroadc
     if (!a) return;
     const body = z.object({ userId: z.number().int(), label: z.string().max(100).nullable() }).safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'Ungültige Rolle' });
+    if (await boardReadOnly(a, reply)) return;
     if (a.role === 'student') {
       const mine = await s.projects.groupOf(a.projectId, a.userId);
       const theirs = await s.projects.groupOf(a.projectId, body.data.userId);

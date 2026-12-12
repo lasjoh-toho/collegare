@@ -1,0 +1,20 @@
+/* Ampel je Oberfläche (Jo, 12. Dezember 2026): rot unsichtbar, gelb nur sehen, grün bearbeiten */
+.ampel {
+  display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px; border-radius: 999px;
+  background: #2b2b29; border: 1px solid #1a1a19; flex: none; vertical-align: middle;
+}
+.dot {
+  width: 12px; height: 12px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; opacity: 0.28;
+  transition: opacity 0.12s, box-shadow 0.12s, transform 0.12s;
+}
+.dot:hover { opacity: 0.7; transform: scale(1.12); }
+.dot:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+.dot.on { opacity: 1; }
+.red { background: #e5484d; }
+.yellow { background: #f5b301; }
+.green { background: #30a46c; }
+.red.on { box-shadow: 0 0 6px 1px rgba(229, 72, 77, 0.8); }
+.yellow.on { box-shadow: 0 0 6px 1px rgba(245, 179, 1, 0.8); }
+.green.on { box-shadow: 0 0 6px 1px rgba(48, 164, 108, 0.8); }
+.small .dot { width: 10px; height: 10px; }
+.busy { pointer-events: none; opacity: 0.6; }
