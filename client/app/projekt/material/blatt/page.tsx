@@ -641,6 +641,26 @@ export default function BlattPage() {
     skipRender.current = 0;
     live.current = null;
     inline.current = null;
+    // Anker (Fehler Jo, 13. Dezember 2026: eine Aufgabe auf S. 3 verschwand beim Anklicken aus dem Blick): Setzt der
+    // Umbruch die Seiten anders als vorher (z. B. weil ein Bild jetzt anders passt), bleibt der gewählte Baustein an
+    // derselben Stelle im Fenster; verschoben wird der Bildlauf, nicht der Baustein.
+    const anchorId = edit?.bid ?? sel;
+    const sc = center.current;
+    let anchor: { k: number; y: number } | null = null;
+    if (anchorId && sc && view !== 'sheets') {
+      const parts = [...h.querySelectorAll<HTMLElement>(`[data-bid="${anchorId}"]`)];
+      const cr = sc.getBoundingClientRect();
+      const mid = cr.top + cr.height / 2;
+      let best = -1;
+      let bestD = Infinity;
+      parts.forEach((e, k) => {
+        const b = e.getBoundingClientRect();
+        if (b.bottom < cr.top || b.top > cr.bottom) return;
+        const d = Math.abs((b.top + b.bottom) / 2 - mid);
+        if (d < bestD) (bestD = d), (best = k);
+      });
+      if (best >= 0) anchor = { k: best, y: parts[best].getBoundingClientRect().top };
+    }
     const r = paginate(doc, h, undefined, { editing: canEdit, head: { title: title.trim(), subject: project?.settings.subject ?? '', course: project?.course.title ?? '', teacher: me?.name ?? '' } });
     setProblems(r.problems);
     setPageCount(r.pages.length);
@@ -691,9 +711,27 @@ export default function BlattPage() {
     h.querySelectorAll(`[data-bid="${sel}"]`).forEach((e) => e.classList.add('bl-sel'));
     if (selCol) h.querySelector(`[data-col="${selCol.id}:${selCol.k}"]`)?.classList.add('bl-col-sel');
     if (flowView && view !== 'sheets') decorateFlow(h, doc);
+    if (anchor && sc) {
+      const parts = [...h.querySelectorAll<HTMLElement>(`[data-bid="${anchorId}"]`)];
+      const el = parts[Math.min(anchor.k, parts.length - 1)];
+      if (el) {
+        const dy = el.getBoundingClientRect().top - anchor.y;
+        if (Math.abs(dy) > 2) sc.scrollTop += dy;
+      }
+    }
     if (edit && canEdit && view !== 'sheets') activate(h, edit, doc);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, view, canEdit, sel, selCol, edit, zoom, leftTab, title, project, me, tick, flowView]);
+  // Bilder und Schriften laden nach dem ersten Setzen: einmal neu setzen, sobald alles da ist, damit der Umbruch nicht
+  // erst beim ersten Klick umspringt
+  const settled = useRef(false);
+  useEffect(() => {
+    const h = host.current;
+    if (!doc || !h || settled.current) return;
+    settled.current = true;
+    const imgs = [...h.querySelectorAll('img')].filter((i) => !i.complete);
+    void Promise.all([document.fonts?.ready, ...imgs.map((i) => i.decode().catch(() => {}))]).then(() => setTick((x) => x + 1));
+  }, [doc]);
   useEffect(() => {
     setAtom(null);
     if (!edit && idle.current) clearTimeout(idle.current);

@@ -129,6 +129,8 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
   const pasteScope = project.role === 'teacher' ? `t${me.id}` : project.mode === 'single' ? `u${me.id}` : project.myGroupId ? `g${project.myGroupId}` : null;
   useEffect(() => {
     void loadSources(project.id, () => get<{ items: { text: string; answer: SourceAnswer; note: string }[] }>(`/api/projects/${project.id}/einfuegen/quellen`));
+    // Lehrkräfte fügen ohne Pflicht zur Quellenangabe ein (Wunsch Jo, 13. Dezember 2026)
+    if (project.role === 'teacher') return;
     return watchPaste({
       projectId: project.id,
       scope: pasteScope,
@@ -138,7 +140,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
         setTimeout(() => setSrcToast(''), 8000);
       },
     });
-  }, [project.id, pasteScope]);
+  }, [project.id, pasteScope, project.role]);
   useEffect(() => {
     try {
       const v = localStorage.getItem(SIDE_KEY) ?? (localStorage.getItem('collegare-chat-offen') === '1' ? 'chat' : '');
