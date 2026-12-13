@@ -187,6 +187,33 @@ describe('Ampel je Oberfläche (12. Dezember 2026)', () => {
   });
 });
 
+describe('Ampel folgt dem Zeitplan (13. Dezember 2026)', () => {
+  it('vor dem Zeitraum rot, danach gelb, Umstellung gilt nur im selben Zustand', async () => {
+    const { toolLevel, studentMayWrite, SettingsSchema, DEFAULT_SETTINGS } = await import('../src/projects/settings.js');
+    const now = Date.UTC(2026, 11, 13);
+    const day = 86_400_000;
+    const phases = {
+      ...DEFAULT_SETTINGS.phases,
+      presentation: { state: 'scheduled' as const, from: now + day, to: now + 5 * day },
+      drafting: { state: 'scheduled' as const, from: now - 5 * day, to: now - day },
+      orientation: { state: 'scheduled' as const, from: now + day, to: null },
+    };
+    const s = { ...DEFAULT_SETTINGS, phases, toolOverride: { pinnwand: { level: 'edit' as const, when: 'upcoming' as const } } };
+    expect(SettingsSchema.safeParse(s).success).toBe(true);
+    expect(toolLevel(s, 'slides', now)).toBe('hidden');
+    expect(toolLevel(s, 'pinnwand', now)).toBe('edit');
+    expect(toolLevel(s, 'sections', now)).toBe('view');
+    expect(studentMayWrite('student', s, 'sections')).toBe(false);
+    // Mindmap gehört vor der Orientierung zur Themen-Mindmap (offen)
+    expect(toolLevel(s, 'map', now)).toBe('edit');
+    expect(toolLevel(s, 'outline', now)).toBe('hidden');
+    // der Zeitplan springt weiter: die Umstellung für „vorher“ gilt nicht mehr, nach dem Zeitraum gelb
+    expect(toolLevel(s, 'pinnwand', now + 6 * day)).toBe('view');
+    expect(toolLevel(s, 'pinnwand', now + 2 * day)).toBe('edit');
+    expect(toolLevel(s, 'chat', now)).toBe('edit');
+  });
+});
+
 describe('Ampel im Server', () => {
   it('gelbe Gruppen: Lernende wählen keine Gruppe; Ampel speicherbar', async () => {
     const { t, project, st } = await setup();

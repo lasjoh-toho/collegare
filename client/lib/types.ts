@@ -144,6 +144,8 @@ export interface ProjectSettings {
   infos: Record<string, { text: string; start: boolean }>;
   /** Ampel je Oberfläche (Kachel-Schlüssel): true/fehlt grün = bearbeiten, 'view' gelb = nur sehen, false rot = unsichtbar */
   tools?: Record<string, boolean | 'view'>;
+  /** Umstellung der Ampel gegen den Zeitplan, gilt solange der Schritt in diesem Zustand ist (Jo, 13. Dezember 2026) */
+  toolOverride?: Record<string, { level: 'edit' | 'view' | 'hidden'; when: 'upcoming' | 'closed' }>;
   /** Gruppen bzw. Personen mit freigegebenem Konzept */
   conceptReleased?: number[];
   showings?: Showing[];

@@ -11,7 +11,7 @@ import { watchPaste, type SourceRequest } from '@/lib/sourcePaste';
 import { SourceAsk } from './SourceAsk';
 import { get, href, post } from '@/lib/api';
 import { groupColor } from '@/lib/colors';
-import { conceptOf, currentPhase, phaseDone, phaseList, phasePath, toolLevel, type DocSummary, type PhaseKey } from '@/lib/phases';
+import { conceptOf, currentPhase, phaseDone, phaseList, phaseEarly, phasePath, toolLevel, type DocSummary, type PhaseKey } from '@/lib/phases';
 import type { Me, ProjectView } from '@/lib/types';
 import { ChatPanel } from './ChatPanel';
 import { NotesPanel } from './NotesPanel';
@@ -230,7 +230,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
   const mates = myGroup ? project.board.members.filter((m) => m.groupId === myGroup.id && m.userId !== me.id) : [];
   const firstName = me.name.split(' ')[0];
   // Lernende kommen in eine noch nicht freigegebene Phase nur über einen alten Link: freundlich vertrösten
-  const gate = !teacher && phase ? (phases.find((p) => p.key === phase && p.state === 'upcoming') ?? null) : null;
+  const gate = !teacher && phase ? (phases.find((p) => p.key === phase && p.state === 'upcoming' && !phaseEarly(project.settings, p.key)) ?? null) : null;
 
   async function logout() {
     await post('/api/auth/logout').catch(() => {});
@@ -373,7 +373,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
           )}
           {phases.map((p, i) => {
             const path = phasePath(p.key, project.settings);
-            const reachable = !!path && (teacher || p.state === 'open' || p.state === 'closed');
+            const reachable = !!path && (teacher || p.state === 'open' || p.state === 'closed' || (p.state === 'upcoming' && phaseEarly(project.settings, p.key)));
             const cls = [sh.phase, p.key === now ? sh.now : '', p.key === phase ? sh.here : '', done[p.key] ? sh.isDone : '', sh[p.state]].join(' ');
             const body = (
               <>

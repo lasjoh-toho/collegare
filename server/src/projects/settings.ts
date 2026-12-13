@@ -166,6 +166,12 @@ export const SettingsSchema = z.object({
    * false = rot (für Lernende unsichtbar).
    */
   tools: z.record(z.string().max(40), z.union([z.boolean(), z.literal('view')])),
+  /**
+   * Ampel folgt dem Zeitplan (Jo, 13. Dezember 2026): vor dem Zeitraum eines Schritts ist seine Oberfläche rot, danach
+   * (oder „zu“) gelb. Stellt die Lehrkraft die Ampel trotzdem um, gilt die Farbe als Vorgriff oder Verlängerung, solange
+   * der Zeitplan in demselben Zustand ist (when); springt er weiter, gilt wieder die Farbe aus tools und dem Zeitplan.
+   */
+  toolOverride: z.record(z.string().max(40), z.object({ level: z.enum(['edit', 'view', 'hidden']), when: z.enum(['upcoming', 'closed']) })),
   /** Gruppen (bei Einzelarbeit Personen), deren Konzept die Lehrkraft freigegeben hat: öffnet Schritte mit state release */
   conceptReleased: z.array(z.number().int()).max(500),
   /** Vorführtermine, im Fenster „Schritte für die Lernenden“ im gezoomten Zeitstrahl gesetzt */
@@ -221,6 +227,7 @@ export const DEFAULT_SETTINGS: ProjectSettings = {
   folienDemo: [],
   infos: {},
   tools: {},
+  toolOverride: {},
   conceptReleased: [],
   showings: [],
   grading: {
@@ -306,8 +313,62 @@ export type ToolLevel = 'edit' | 'view' | 'hidden';
 /** Kachel-Schlüssel mit eigener Dokumentart: Rot schaltet dort die Dokumentart ab (wie im Client, lib/phases.ts) */
 export const TOOL_DOC_TYPES: Record<string, DocType> = { sections: 'section', sheet: 'sheet', slides: 'slides', brochure: 'brochure', handout: 'handout' };
 
-/** Ampel einer Oberfläche für Lernende: grün bearbeiten, gelb nur sehen, rot unsichtbar (Jo, 12. Dezember 2026). */
-export function toolLevel(s: Pick<ProjectSettings, 'tools' | 'docTypes'>, key: string): ToolLevel {
+/** Schritt, zu dem eine Oberfläche gehört (wie TILES im Client, lib/phases.ts); Material und Chat gehören zu keinem */
+export const TOOL_PHASE: Record<string, (typeof PHASES)[number]> = {
+  map: 'orientation',
+  cluster: 'orientation',
+  outline: 'orientation',
+  groups: 'groups',
+  notes: 'research',
+  pastes: 'research',
+  sheet: 'research',
+  sections: 'drafting',
+  pinnwand: 'presentation',
+  slides: 'presentation',
+  brochure: 'presentation',
+  handout: 'presentation',
+};
+
+type LevelSettings = Pick<ProjectSettings, 'tools' | 'docTypes'> & Partial<Pick<ProjectSettings, 'phases' | 'toolOverride'>>;
+
+/**
+ * Zustand des Zeitplans für eine Oberfläche: 'upcoming' vor dem Zeitraum, 'closed' danach oder bei „zu“, sonst null.
+ * „Nach Freigabe“ hängt an der Gruppe und bleibt hier außen vor (nur das Ende zählt). Mindmap und Cluster folgen der
+ * Themen-Mindmap, solange die Orientierung noch nicht begonnen hat.
+ */
+export function calendarState(s: LevelSettings, key: string, now = Date.now()): 'upcoming' | 'closed' | null {
+  let k = TOOL_PHASE[key];
+  if (!k || !s.phases) return null;
+  const st = (ph: z.infer<typeof PhaseSchema> | undefined) => {
+    if (!ph || ph.state === 'off' || ph.state === 'on') return null;
+    if (ph.state === 'closed') return 'closed' as const;
+    if (ph.state === 'scheduled' && ph.from && now < ph.from) return 'upcoming' as const;
+    if ((ph.state === 'scheduled' || ph.state === 'release') && ph.to && now > ph.to) return 'closed' as const;
+    return null;
+  };
+  if ((key === 'map' || key === 'cluster') && st(s.phases.orientation) === 'upcoming' && s.phases.topic?.state !== 'off') k = 'topic';
+  return st(s.phases[k]);
+}
+
+const RANK: Record<ToolLevel, number> = { hidden: 0, view: 1, edit: 2 };
+
+/**
+ * Ampel einer Oberfläche für Lernende: grün bearbeiten, gelb nur sehen, rot unsichtbar (Jo, 12. Dezember 2026).
+ * Seit 13. Dezember 2026 mit Zeitplan: vor dem Zeitraum rot, danach gelb (die strengere Farbe gilt), außer die
+ * Lehrkraft hat für genau diesen Zustand umgestellt (toolOverride).
+ */
+export function toolLevel(s: LevelSettings, key: string, now = Date.now()): ToolLevel {
+  const own = manualLevel(s, key);
+  const cal = calendarState(s, key, now);
+  if (!cal) return own;
+  const ov = s.toolOverride?.[key];
+  if (ov && ov.when === cal) return ov.level;
+  const byCal: ToolLevel = cal === 'upcoming' ? 'hidden' : 'view';
+  return RANK[byCal] < RANK[own] ? byCal : own;
+}
+
+/** die von der Lehrkraft gesetzte Farbe ohne Zeitplan */
+export function manualLevel(s: Pick<ProjectSettings, 'tools' | 'docTypes'>, key: string): ToolLevel {
   const dt = TOOL_DOC_TYPES[key];
   if (dt && !s.docTypes?.[dt]) return 'hidden';
   const v = s.tools?.[key];
@@ -315,7 +376,7 @@ export function toolLevel(s: Pick<ProjectSettings, 'tools' | 'docTypes'>, key: s
 }
 
 /** Dürfen Lernende in einer der Oberflächen schreiben? Lehrkräfte immer. */
-export function studentMayWrite(role: string, s: Pick<ProjectSettings, 'tools' | 'docTypes'> | undefined | null, ...keys: string[]): boolean {
+export function studentMayWrite(role: string, s: LevelSettings | undefined | null, ...keys: string[]): boolean {
   if (role === 'teacher' || !s) return true;
   return keys.some((k) => toolLevel(s, k) === 'edit');
 }

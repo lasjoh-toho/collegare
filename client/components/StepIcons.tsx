@@ -11,8 +11,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { get, patch } from '@/lib/api';
-import { LEVEL_TEXT, PHASE_ORDER, TILES, fmtDay, fmtDayTime, phaseList, phaseTools, toolLevel, toolPatch, type PhaseKey, type ToolLevel } from '@/lib/phases';
-import { Ampel } from './Ampel';
+import { LEVEL_TEXT, PHASE_ORDER, TILES, fmtDay, fmtDayTime, overridden, phaseList, phaseTools, toolLevel, toolPatch, type PhaseKey, type ToolLevel } from '@/lib/phases';
+import { AmpelIcon } from './Ampel';
 import type { PhaseSetting, ProjectSettings, ProjectView, Showing } from '@/lib/types';
 import { Icon } from './Icon';
 import st from './steps.module.css';
@@ -171,7 +171,7 @@ export function StepsDialog({ projectId, onClose, onPhases }: { projectId: numbe
           {s && (
             <section className={`${st.step} ${st.general}`}>
               <div className={st.stepHead}>
-                <strong>Ampel für die Lernenden</strong>
+                <strong>Freigabe für die Lernenden</strong>
                 <span className={st.legend}>
                   {(['edit', 'view', 'hidden'] as ToolLevel[]).map((l) => (
                     <span key={l} className={st['lv_' + l]}>{LEVEL_TEXT[l].replace(/^([^:]+): /, '$1 = ')}</span>
@@ -183,8 +183,10 @@ export function StepsDialog({ projectId, onClose, onPhases }: { projectId: numbe
                   const level = toolLevel(s, t);
                   return (
                     <span key={t.key} className={`${st.tool} ${st.ampelTool} ${st['lv_' + level]}`} title={t.sub}>
-                      <Ampel small level={level} title={t.title} onChange={(l) => void save(toolPatch(cur.current!, t, l))} />
-                      <Icon name={t.icon} size={13} /> {t.title}
+                      <AmpelIcon size={24} level={level} title={t.title} override={overridden(s, t)} onChange={(l) => void save(toolPatch(cur.current!, t, l))}>
+                        <Icon name={t.icon} size={13} />
+                      </AmpelIcon>
+                      {t.title}
                     </span>
                   );
                 })}
@@ -280,8 +282,10 @@ export function StepsDialog({ projectId, onClose, onPhases }: { projectId: numbe
                         const level = toolLevel(s, t);
                         return (
                           <span key={t.key} className={`${st.tool} ${st.ampelTool} ${st['lv_' + level]}`} title={t.sub}>
-                            <Ampel small level={level} title={t.title} onChange={(l) => void save(toolPatch(cur.current!, t, l))} />
-                            <Icon name={t.icon} size={13} /> {t.title.replace(/-Präsentation$/, '')}
+                            <AmpelIcon size={24} level={level} title={t.title} override={overridden(s, t)} onChange={(l) => void save(toolPatch(cur.current!, t, l))}>
+                              <Icon name={t.icon} size={13} />
+                            </AmpelIcon>
+                            {t.title.replace(/-Präsentation$/, '')}
                           </span>
                         );
                       })}

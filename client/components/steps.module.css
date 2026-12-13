@@ -124,11 +124,15 @@
   .dates { flex-wrap: wrap; white-space: normal; }
 }
 
-/* Ampel je Oberfläche (Jo, 12. Dezember 2026) */
-.ampelTool { cursor: default; padding-left: 4px; gap: 6px; }
-.ampelTool.lv_hidden { opacity: 0.6; border-style: dashed; }
-.ampelTool.lv_view { border-color: #f5b301; background: rgba(245, 179, 1, 0.1); }
-.ampelTool.lv_edit { border-color: #30a46c; background: rgba(48, 164, 108, 0.1); }
+/* Freigabe je Oberfläche (Jo, 13. Dezember 2026): der ganze Abschnitt trägt die Ampelfarbe, das Symbol schaltet sie um */
+.ampelTool { cursor: default; padding: 3px 10px 3px 3px; gap: 6px; }
+.ampelTool.lv_hidden { border-color: #ee9a9e; background: #fdeced; }
+.ampelTool.lv_view { border-color: #f0c94a; background: #fef6d6; }
+.ampelTool.lv_edit { border-color: #7fd3a6; background: #e4f7ec; }
+:global([data-theme='dark']) .ampelTool.lv_hidden { background: #3a1d1f; }
+:global([data-theme='dark']) .ampelTool.lv_view { background: #3a3216; }
+:global([data-theme='dark']) .ampelTool.lv_edit { background: #173827; }
+.ampelTool > span[class] > button { border-radius: 7px; }
 .general { border-bottom: 1px solid var(--ui-border); padding-bottom: 10px; }
 .general .tools { padding-left: 0; }
 .legend { display: inline-flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--ui-muted); margin-left: auto; }

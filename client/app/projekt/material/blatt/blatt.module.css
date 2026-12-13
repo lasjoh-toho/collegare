@@ -532,11 +532,14 @@
 .host :global(.bl-look-book .bl-task-title), .host :global(.bl-look-book .bl-mat-title) { font-weight: 600; }
 .host :global(.bl-mnote.bl-side sup) { font-size: 0.75em; line-height: 0; }
 
-/* Definitionen (z. B. Operatoren): Begriff links, Erklärung rechts */
-.host :global(.bl-def) { display: grid; grid-template-columns: var(--dt, 30mm) minmax(0, 1fr); column-gap: 4mm; }
-.host :global(.bl-def + .bl-def) { border-top: 0.15mm solid #ddd; padding-top: 1mm; }
-.host :global(.bl-dt) { font-weight: 700; text-align: right; }
-.host :global(.bl-tpl-definitionen .bl-def > .bl-dt::after) { content: ''; }
+/* Definitionen (z. B. Operatoren): Begriff mit Doppelpunkt fett, die Erklärungen beginnen an einem gemeinsamen Tabulator
+   (Wunsch Jo, 13. Dezember 2026): die erste Spalte ist so breit wie der längste Begriff des Bausteins, höchstens 45 %. */
+.host :global([data-field]:has(> .bl-def)) { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); align-items: start; }
+.host :global([data-field]:has(> .bl-def) > :not(.bl-def)) { grid-column: 1 / -1; }
+.host :global(.bl-def) { display: contents; }
+.host :global(.bl-def + .bl-def > span) { border-top: 0.2mm solid #ddd; padding-top: 1mm; }
+.host :global(.bl-dt) { font-weight: 700; text-align: left; padding-right: 3mm; }
+.host :global(.bl-dd) { min-width: 0; }
 .ptsTable { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .ptsTable th, .ptsTable td { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 .ptsTable th:last-child, .ptsTable td:last-child { white-space: nowrap; width: 1%; }

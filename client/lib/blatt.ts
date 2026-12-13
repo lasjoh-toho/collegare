@@ -1451,7 +1451,8 @@ function defPara(p: string): string {
       const term = inner.slice(0, i).trim().replace(/<\/?strong>/g, '');
       const rest = inner.slice(i + 1).trim();
       if (!term || term.replace(/<[^>]+>/g, '').length > 40) return p;
-      return `<p class="bl-def"><span class="bl-dt">${term}</span><span class="bl-dd">${rest}</span></p>`;
+      // alles vor dem Doppelpunkt fett, der Doppelpunkt bleibt stehen (Wunsch Jo, 13. Dezember 2026)
+      return `<p class="bl-def"><span class="bl-dt">${term}${c === ':' ? ':' : ''}</span><span class="bl-dd">${rest}</span></p>`;
     }
   }
   return p;

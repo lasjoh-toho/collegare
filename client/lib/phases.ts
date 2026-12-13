@@ -2,7 +2,7 @@
  * Phasen und Oberflächen der Schülerplattform (docs/gestaltung.md, Abschnitte 6 und 7):
  * Seitenmenü und Kacheln lesen beide von hier, damit Reihenfolge, Anleitung und Zustand überall gleich sind.
  */
-import type { ProjectSettings, ProjectView } from './types';
+import type { PhaseSetting, ProjectSettings, ProjectView } from './types';
 
 export type PhaseKey = 'topic' | 'groups' | 'orientation' | 'research' | 'drafting' | 'presentation';
 export type PhaseState = 'open' | 'upcoming' | 'closed' | 'off';
@@ -202,19 +202,19 @@ export function conceptOf(project: Pick<ProjectView, 'role' | 'mode' | 'myGroupI
   return project.mode === 'single' ? userId : project.myGroupId;
 }
 
-/** Ist die Oberfläche als Alternative ihres Schritts eingeschaltet (Jo, 22. November 2026)? Grün oder gelb. */
-export function toolOn(s: Pick<ProjectSettings, 'docTypes' | 'tools'>, tile: TileDef): boolean {
-  return toolLevel(s, tile) !== 'hidden';
-}
-
 /**
  * Ampel (Jo, 12. Dezember 2026): grün = Lernende bearbeiten, gelb = Lernende sehen nur, rot = für Lernende unsichtbar.
  * Wie im Server (server/src/projects/settings.ts, toolLevel). Oberflächen mit Dokumentart sind rot, wenn die
- * Dokumentart aus ist.
+ * Dokumentart aus ist. Seit 13. Dezember 2026 (Jo) folgt die Ampel dem Zeitplan: vor dem Zeitraum des Schritts rot,
+ * danach oder bei „zu“ gelb; eine Umstellung der Lehrkraft gilt als Vorgriff oder Verlängerung, solange der Zeitplan
+ * in demselben Zustand ist (toolOverride).
  */
 export type ToolLevel = 'edit' | 'view' | 'hidden';
+type LevelSettings = Pick<ProjectSettings, 'docTypes' | 'tools'> & Partial<Pick<ProjectSettings, 'phases' | 'toolOverride'>>;
+const RANK: Record<ToolLevel, number> = { hidden: 0, view: 1, edit: 2 };
 
-export function toolLevel(s: Pick<ProjectSettings, 'docTypes' | 'tools'>, tile: TileDef | string): ToolLevel {
+/** die von der Lehrkraft gesetzte Farbe ohne Zeitplan */
+export function manualLevel(s: Pick<ProjectSettings, 'docTypes' | 'tools'>, tile: TileDef | string): ToolLevel {
   const t = typeof tile === 'string' ? TILES.find((x) => x.key === tile) : tile;
   const key = typeof tile === 'string' ? tile : tile.key;
   if (t?.docType && !s.docTypes?.[t.docType]) return 'hidden';
@@ -222,23 +222,86 @@ export function toolLevel(s: Pick<ProjectSettings, 'docTypes' | 'tools'>, tile: 
   return v === false ? 'hidden' : v === 'view' ? 'view' : 'edit';
 }
 
+/** Zustand des Zeitplans für eine Oberfläche: vor dem Zeitraum, danach (oder „zu“), sonst null. Wie im Server. */
+export function calendarState(s: LevelSettings, tile: TileDef | string, now = Date.now()): 'upcoming' | 'closed' | null {
+  const t = typeof tile === 'string' ? TILES.find((x) => x.key === tile) : tile;
+  const key = typeof tile === 'string' ? tile : tile.key;
+  let k = t?.phase ?? null;
+  if (!k || !s.phases) return null;
+  const st = (ph: PhaseSetting | undefined) => {
+    if (!ph || ph.state === 'off' || ph.state === 'on') return null;
+    if (ph.state === 'closed') return 'closed' as const;
+    if (ph.state === 'scheduled' && ph.from && now < ph.from) return 'upcoming' as const;
+    if ((ph.state === 'scheduled' || ph.state === 'release') && ph.to && now > ph.to) return 'closed' as const;
+    return null;
+  };
+  // Mindmap und Cluster sind vor der Orientierung die Themen-Mindmap
+  if ((key === 'map' || key === 'cluster') && st(s.phases.orientation) === 'upcoming' && s.phases.topic?.state !== 'off') k = 'topic';
+  return st(s.phases[k]);
+}
+
+/** Farbe, die der Zeitplan allein vorgibt (strenger als die eigene Farbe zählt er nur, wenn er strenger ist) */
+function byCalendar(s: LevelSettings, tile: TileDef | string, now: number): ToolLevel {
+  const own = manualLevel(s, tile);
+  const cal = calendarState(s, tile, now);
+  if (!cal) return own;
+  const c: ToolLevel = cal === 'upcoming' ? 'hidden' : 'view';
+  return RANK[c] < RANK[own] ? c : own;
+}
+
+/** wirksame Ampel für Lernende */
+export function toolLevel(s: LevelSettings, tile: TileDef | string, now = Date.now()): ToolLevel {
+  const key = typeof tile === 'string' ? tile : tile.key;
+  const cal = calendarState(s, tile, now);
+  const ov = cal ? s.toolOverride?.[key] : undefined;
+  if (ov && ov.when === cal) return ov.level;
+  return byCalendar(s, tile, now);
+}
+
+/** Stellt die Lehrkraft gerade gegen den Zeitplan um (Vorgriff oder Verlängerung)? */
+export function overridden(s: LevelSettings, tile: TileDef, now = Date.now()): boolean {
+  const cal = calendarState(s, tile, now);
+  const ov = cal ? s.toolOverride?.[tile.key] : undefined;
+  return !!ov && ov.when === cal && ov.level !== byCalendar(s, tile, now);
+}
+
+/** Hat die Lehrkraft eine Oberfläche dieses noch nicht begonnenen Schritts vorgezogen (Ampel gelb oder grün)? */
+export function phaseEarly(s: LevelSettings, key: PhaseKey, now = Date.now()): boolean {
+  return TILES.some((t) => t.phase === key && calendarState(s, t, now) === 'upcoming' && toolLevel(s, t, now) !== 'hidden');
+}
+
+/** Ist die Oberfläche als Alternative ihres Schritts eingeschaltet (Jo, 22. November 2026)? Grün oder gelb. */
+export function toolOn(s: LevelSettings, tile: TileDef): boolean {
+  return toolLevel(s, tile) !== 'hidden';
+}
+
 /** Dürfen Lernende in mindestens einer der Oberflächen schreiben? Lehrkräfte immer. */
-export function mayWrite(p: { role: string; settings: Pick<ProjectSettings, 'docTypes' | 'tools'> }, ...keys: string[]): boolean {
+export function mayWrite(p: { role: string; settings: LevelSettings }, ...keys: string[]): boolean {
   return p.role === 'teacher' || keys.some((k) => toolLevel(p.settings, k) === 'edit');
 }
 
-/** Teil der Einstellungen, der eine Oberfläche auf die gewählte Ampelfarbe setzt */
-export function toolPatch(s: Pick<ProjectSettings, 'docTypes' | 'tools'>, tile: TileDef, level: ToolLevel): Partial<ProjectSettings> {
+/**
+ * Teil der Einstellungen, der eine Oberfläche auf die gewählte Ampelfarbe setzt. Gibt der Zeitplan gerade eine Farbe vor
+ * (vor oder nach dem Zeitraum), merkt sich die Umstellung nur diesen Zustand; sonst wird die eigene Farbe gesetzt.
+ */
+export function toolPatch(s: LevelSettings, tile: TileDef, level: ToolLevel, now = Date.now()): Partial<ProjectSettings> {
+  const cal = calendarState(s, tile, now);
+  const over = { ...(s.toolOverride ?? {}) };
+  delete over[tile.key];
+  if (cal) {
+    if (level !== byCalendar(s, tile, now)) over[tile.key] = { level, when: cal };
+    return { toolOverride: over };
+  }
   const tools = { ...(s.tools ?? {}) };
   if (tile.docType) {
     // die Dokumentart bleibt der Schalter für rot; gelb/grün merkt sich tools
     if (level === 'edit') delete tools[tile.key];
     else if (level === 'view') tools[tile.key] = 'view';
-    return { docTypes: { ...s.docTypes, [tile.docType]: level !== 'hidden' }, tools };
+    return { docTypes: { ...s.docTypes, [tile.docType]: level !== 'hidden' }, tools, toolOverride: over };
   }
   if (level === 'edit') delete tools[tile.key];
   else tools[tile.key] = level === 'view' ? 'view' : false;
-  return { tools };
+  return { tools, toolOverride: over };
 }
 
 export const LEVEL_TEXT: Record<ToolLevel, string> = {

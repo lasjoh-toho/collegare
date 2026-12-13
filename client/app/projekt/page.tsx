@@ -19,8 +19,8 @@ import { Icon } from '@/components/Icon';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch } from '@/lib/api';
-import { Ampel } from '@/components/Ampel';
-import { OFFICE_VAR, OVERVIEW_SECTIONS, TILES, TOPIC_MAP_PATH, conceptOf, currentPhase, phaseDone, phaseList, phasePath, toolLevel, toolOn, toolPatch, type DocSummary, type TileDef, type ToolLevel } from '@/lib/phases';
+import { AmpelIcon } from '@/components/Ampel';
+import { OFFICE_VAR, OVERVIEW_SECTIONS, TILES, TOPIC_MAP_PATH, calendarState, conceptOf, currentPhase, overridden, phaseDone, phaseList, phasePath, toolLevel, toolOn, toolPatch, type DocSummary, type TileDef, type ToolLevel } from '@/lib/phases';
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import { TeacherActions } from './TeacherActions';
@@ -87,17 +87,19 @@ export default function Projekt() {
 
   const status = (tile: TileDef): { kind: 'missing' | 'draft' | 'released' | 'done'; line: string; open: boolean } => {
     const ph = (tile.key === 'map' || tile.key === 'cluster') && onTopic ? topicPh : tile.phase ? phases.find((x) => x.key === tile.phase)! : null;
-    if (ph?.state === 'upcoming') return { kind: 'missing', line: `freigegeben ${ph.badge}`, open: teacher && !!tile.path };
+    // vorgezogen (Ampel gegen den Zeitplan, Jo 13. Dezember 2026): für Lernende schon offen
+    const early = ph?.state === 'upcoming' && toolLevel(project.settings, tile) !== 'hidden';
+    if (ph?.state === 'upcoming' && !early) return { kind: 'missing', line: `freigegeben ${ph.badge}`, open: teacher && !!tile.path };
     if (!tile.path) return { kind: 'missing', line: 'folgt in einer der nächsten Versionen', open: false };
     if ((tile.key === 'map' || tile.key === 'cluster') && onTopic) {
       const closed = ph?.state === 'closed';
       return { kind: closed ? 'draft' : 'released', open: true, line: closed ? 'Themen-Mindmap, nur lesen' : 'Themen-Mindmap: das Thema gemeinsam umreißen' };
     }
     const viewOnly = toolLevel(project.settings, tile) === 'view';
-    const closed = ph?.state === 'closed';
+    const closed = ph?.state === 'closed' && toolLevel(project.settings, tile) !== 'edit';
     const base = { kind: (closed || (viewOnly && !teacher) ? 'draft' : 'released') as 'draft' | 'released', open: true };
     // Ampel gelb: Lernende sehen nur (Jo, 12. Dezember 2026)
-    if (viewOnly && !closed && !['groups', 'outline', 'sections'].includes(tile.key)) return { ...base, line: teacher ? 'Ampel gelb: Lernende sehen nur' : 'Zum Ansehen freigegeben' };
+    if (viewOnly && !closed && !['groups', 'outline', 'sections'].includes(tile.key)) return { ...base, line: teacher ? 'Gelb: Lernende sehen nur' : 'Zum Ansehen freigegeben' };
     switch (tile.key) {
       case 'groups':
         if (teacher) return { ...base, line: `${project.board.members.length} Lernende, ${project.board.groups.length} Gruppen` };
@@ -126,6 +128,12 @@ export default function Projekt() {
     if (tile.key === 'chat' && project.settings.chatAll === false && (project.settings.chatGroups === false || project.mode !== 'group')) return false;
     return true;
   });
+
+  /** was der Zeitplan für eine Kachel gerade vorgibt (Tooltip der Ampel) */
+  const calNote = (tile: TileDef) => {
+    const c = calendarState(project.settings, tile);
+    return c === 'upcoming' ? 'Laut Zeitplan noch rot (der Schritt beginnt später)' : c === 'closed' ? 'Laut Zeitplan gelb (der Schritt ist vorbei oder zu)' : undefined;
+  };
 
   /** Ampel einer Kachel umstellen und gleich speichern */
   async function setLevel(tile: TileDef, l: ToolLevel) {
@@ -162,7 +170,9 @@ export default function Projekt() {
           const card = (tile: TileDef, opts: { bereich?: string; onlyMe?: string } = {}) => {
             const st = status(tile);
             const level = toolLevel(project.settings, tile);
-            if (teacher && level === 'hidden' && !opts.onlyMe) opts = { ...opts, onlyMe: 'Ampel rot: für Lernende unsichtbar' };
+            // Ampel im Symbol, nur für die Lehrkraft (Jo, 13. Dezember 2026)
+            const ampelOn = teacher && !opts.bereich && !!(tile.path || tile.docType);
+            if (teacher && level === 'hidden' && !opts.onlyMe) opts = { ...opts, onlyMe: 'Rot: für Lernende unsichtbar' };
             const color = tile.office ? OFFICE_VAR[tile.office] : 'var(--ui-muted)';
             const tp = tilePath(tile);
             const path = tp ? tp.replace('{id}', String(id)) + (opts.bereich ? `&bereich=${opts.bereich}` : '') : '';
@@ -170,8 +180,14 @@ export default function Projekt() {
             const kind = opts.bereich ? 'released' : st.kind;
             const inner = (
               <>
-                <span className={t.icon} style={{ color: kind === 'missing' ? undefined : color }}>
-                  <Icon name={tile.icon} size={26} />
+                <span className={`${t.icon} ${ampelOn ? t.iconAmpel : ''}`} style={{ color: kind === 'missing' ? undefined : color }}>
+                  {ampelOn ? (
+                    <AmpelIcon level={level} title={tile.title} busy={busy === tile.key} size={48} override={overridden(project.settings, tile)} note={calNote(tile)} onChange={(l) => void setLevel(tile, l)}>
+                      <Icon name={tile.icon} size={26} />
+                    </AmpelIcon>
+                  ) : (
+                    <Icon name={tile.icon} size={26} />
+                  )}
                   {kind === 'done' && (
                     <span className={t.tick} title="erledigt">
                       <Icon name="check" size={12} />
@@ -189,11 +205,6 @@ export default function Projekt() {
                 {!teacher && level === 'view' && (
                   <span className={t.viewOnly} title="Deine Lehrkraft hat diesen Teil nur zum Ansehen freigegeben">
                     <Icon name="eye" size={12} /> nur ansehen
-                  </span>
-                )}
-                {teacher && !opts.bereich && (tile.path || tile.docType) && (
-                  <span className={t.ampel}>
-                    <Ampel level={level} title={tile.title} busy={busy === tile.key} onChange={(l) => void setLevel(tile, l)} />
                   </span>
                 )}
               </>
@@ -256,7 +267,8 @@ export default function Projekt() {
                     </h2>
                     <div className={t.grid}>
                       {list.map((x) => {
-                        const ph = teacher ? upcoming((x.key === 'map' || x.key === 'cluster') && onTopic ? 'topic' : x.phase) : undefined;
+                        // vorgezogene Oberflächen (Ampel gelb oder grün gegen den Zeitplan) sehen die Lernende schon
+                        const ph = teacher && toolLevel(project.settings, x) === 'hidden' ? upcoming((x.key === 'map' || x.key === 'cluster') && onTopic ? 'topic' : x.phase) : undefined;
                         return card(x, ph ? { onlyMe: `Für Lernende ${ph.badge} freigegeben` } : {});
                       })}
                     </div>
