@@ -233,6 +233,12 @@ export interface BlattDoc {
     margin?: 'normal' | 'narrow' | 'wide';
     landscape?: boolean;
     nup?: boolean;
+    /**
+     * Mantel für Klausuren (Wunsch Jo, 14. Dezember 2026): zwei Seiten je Blatt in umgekehrter Reihenfolge (2 | 1,
+     * 4 | 3 …). Einseitig gedruckt und gefaltet liegt Seite 1 vorn, Seite 2 hinten, innen bleibt Platz; der Bogen
+     * legt sich um die Antwortblätter. Gilt zusammen mit nup.
+     */
+    mantel?: boolean;
     /** Feld für die erreichten Punkte hinter jeder Aufgabe: Kästchen oder Linie */
     earned?: 'none' | 'box' | 'line';
     /** Sollpunktzahl „/ 6 P.“ im Punktefeld zeigen (Standard an); beim Kästchen steht sie im Kästchen */
@@ -2226,9 +2232,10 @@ export function paginate(doc: BlattDoc, host: HTMLElement, copy?: Copy, opts: { 
   const step = doc.page.booklet ? 4 : doc.page.nup ? 2 : 1;
   const want = Math.max(0, Math.min(64, Number(doc.page.minPages) || 0));
   const minPages = Math.ceil(want / step) * step;
-  if (doc.page.booklet || minPages > pages.length) {
+  const mantel = !doc.page.booklet && !!doc.page.nup && !!doc.page.mantel;
+  if (doc.page.booklet || minPages > pages.length || (mantel && pages.length % 2)) {
     const fill = doc.page.fill ?? 'lines';
-    while (pages.length < minPages || (doc.page.booklet && pages.length % 4)) {
+    while (pages.length < minPages || (doc.page.booklet && pages.length % 4) || (mantel && pages.length % 2)) {
       next();
       pg.page.classList.add('bl-filler');
       if (fill !== 'empty') {
@@ -2336,12 +2343,13 @@ export function toSheets(doc: BlattDoc, pages: HTMLElement[], host: HTMLElement)
     return;
   }
   if (!doc.page.booklet) {
-    // zwei Seiten auf einem Blatt in Lesereihenfolge: 1|2, 3|4 …
+    // zwei Seiten auf einem Blatt in Lesereihenfolge: 1|2, 3|4 …; als Mantel umgekehrt: 2|1, 4|3 …
+    const mantel = !!doc.page.mantel;
     for (let i = 0; i < pages.length; i += 2) {
       const sh = mk('bl-spread' + (pageGeom(doc).w > pageGeom(doc).h ? ' bl-stack' : ''));
-      sh.dataset.label = pages[i + 1] ? `Blatt ${i / 2 + 1}: Seiten ${i + 1} und ${i + 2}` : `Blatt ${i / 2 + 1}: Seite ${i + 1}`;
-      sh.appendChild(pages[i].cloneNode(true));
-      if (pages[i + 1]) sh.appendChild(pages[i + 1].cloneNode(true));
+      sh.dataset.label = pages[i + 1] ? `Blatt ${i / 2 + 1}: Seiten ${mantel ? `${i + 2} und ${i + 1} (Mantel)` : `${i + 1} und ${i + 2}`}` : `Blatt ${i / 2 + 1}: Seite ${i + 1}`;
+      const pair = [pages[i], pages[i + 1]].filter(Boolean);
+      for (const p of mantel ? pair.reverse() : pair) sh.appendChild(p.cloneNode(true));
     }
     return;
   }

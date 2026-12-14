@@ -616,7 +616,7 @@ const ECKEN: [CornerKey, string][] = [
   ['bl', 'unten-links'],
   ['br', 'unten-rechts'],
 ];
-const ORDER_OF = (d: BlattDoc) => (d.page.booklet ? 'broschuere' : d.page.nup ? 'zwei-je-blatt' : 'einzeln');
+const ORDER_OF = (d: BlattDoc) => (d.page.booklet ? 'broschuere' : d.page.nup ? (d.page.mantel ? 'mantel' : 'zwei-je-blatt') : 'einzeln');
 export function toTypst(doc: BlattDoc): string {
   const P = doc.page;
   const H = P.header;
@@ -783,10 +783,11 @@ export function fromTypst(code: string, prev: BlattDoc): BlattDoc {
       page.earnedMax = sp === false ? false : undefined;
       const pn = bool('seitenzahlen');
       if (pn !== undefined) page.pageNumbers = pn;
-      const o = str('seitenfolge', ['einzeln', 'zwei-je-blatt', 'broschuere']);
+      const o = str('seitenfolge', ['einzeln', 'zwei-je-blatt', 'mantel', 'broschuere']);
       if (o) {
         page.booklet = o === 'broschuere';
-        page.nup = o === 'zwei-je-blatt';
+        page.nup = o === 'zwei-je-blatt' || o === 'mantel';
+        page.mantel = o === 'mantel' || undefined;
       }
       if (g('seiten') !== undefined) page.minPages = Math.max(0, Math.round(read(g('seiten')!, 'num', 'seiten', c.line) as number)) || undefined;
       const fill = str('leere-seiten', ['lines', 'grid', 'empty']);
