@@ -7,6 +7,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { Server, type Socket } from 'socket.io';
 import { CoServer, type CoServerOptions } from './collab/coServer.js';
 import { COOKIE, sessionHook } from './http/auth.js';
+import { EMBED_CACHE, embedDirs, inEmbedDir } from './http/embeds.js';
 import { adminRoutes } from './routes/admin.js';
 import { aiRoutes } from './routes/ai.js';
 import { authRoutes } from './routes/auth.js';
@@ -124,7 +125,17 @@ export async function buildApp(opts: AppOptions = {}): Promise<App> {
     }
   }
   if (opts.clientDir && existsSync(opts.clientDir)) {
-    await http.register(fstatic, { root: resolve(opts.clientDir), prefix: '/', extensions: ['html'], index: ['index.html'] });
+    const embeds = embedDirs(opts.clientDir);
+    await http.register(fstatic, {
+      root: resolve(opts.clientDir),
+      prefix: '/',
+      extensions: ['html'],
+      index: ['index.html'],
+      // eingebettete Apps: Pfad enthält den Stand, also ein Jahr im Browser behalten (scripts/eingebettet.list)
+      setHeaders: (res, path) => {
+        if (inEmbedDir(embeds, path)) res.header('Cache-Control', EMBED_CACHE);
+      },
+    });
   }
 
   if (s) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Holt mmmusik (lasjoh-toho/mmmusik, Bildungslizenz wie in LICENSE.md, Aufnahmen CC BY 3.0) in einem festen Stand nach
-# client/public/mmmusik/, damit es vom Collegare-Server läuft statt von GitHub Pages (Wunsch Jo vom 22. Dezember 2026).
+# client/public/mmmusik/<stand>/ (Muster aus scripts/eingebettet.list), damit es vom Collegare-Server läuft statt von GitHub Pages (Wunsch Jo vom 22. Dezember 2026).
 # Schriften (Google Fonts) und VexFlow (jsDelivr) holt das Skript dazu und biegt die Verweise auf den eigenen Server um,
 # damit beim Spielen nichts an fremde Server geht. Klappt das nicht, bleiben die alten Verweise (mit Warnung).
 #   scripts/mmmusik-holen.sh                  Stand aus scripts/mmmusik.ref
@@ -9,7 +9,9 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REF="${1:-$(tr -d '[:space:]' < "$ROOT/scripts/mmmusik.ref")}"
-DEST="$ROOT/client/public/mmmusik"
+APP="$ROOT/client/public/mmmusik"
+STAND="${REF:0:12}"
+DEST="$APP/$STAND"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -22,7 +24,7 @@ else
   SRC="$TMP/src"
 fi
 
-rm -rf "$DEST"
+rm -rf "$APP"
 mkdir -p "$DEST"
 for f in index.html Midi.html LICENSE.md README.md samples songs vendor; do
   [[ -e "$SRC/$f" ]] && cp -r "$SRC/$f" "$DEST/"
@@ -72,5 +74,15 @@ PY
     echo "Warnung: Google Fonts nicht erreichbar, mmmusik lädt die Schriften weiter von dort" >&2
   fi
 fi
-echo "$REF" > "$DEST/STAND"
+echo "$REF" > "$DEST/REF"
+echo "$STAND" > "$APP/STAND"
+# /mmmusik/ leitet auf den aktuellen Stand weiter; nur diese kleine Seite fragt der Browser jedes Mal nach
+cat > "$APP/index.html" <<HTML
+<!doctype html>
+<meta charset="utf-8">
+<title>mmmusik</title>
+<meta http-equiv="refresh" content="0; url=./$STAND/">
+<script>location.replace('./$STAND/' + location.search + location.hash);</script>
+<a href="./$STAND/">mmmusik öffnen</a>
+HTML
 echo "mmmusik $REF -> $DEST ($(du -sh "$DEST" | cut -f1))"

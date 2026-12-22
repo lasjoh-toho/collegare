@@ -75,6 +75,9 @@ sudo collegare aktualisieren 0.3.0   # auf eine bestimmte Version
 ```
 
 Einstellungen und Datenbank bleiben erhalten; die Datenbank wird beim Start automatisch auf den neuen Stand gebracht.
+Geladen wird nur, was sich geändert hat: Node und OnlyOffice nur bei neuer Grundlage, eingebettete Apps wie GeoGebra
+und mmmusik nur bei neuem Stand (sonst übernimmt der Befehl sie aus der installierten Version). Alles neu laden:
+`sudo COLLEGARE_VOLL=1 collegare aktualisieren`.
 Ohne den Befehl `collegare` (Installation vor 0.3.1): den Einzeiler aus der Erstinstallation mit `aktualisieren` statt
 `installieren` und ohne weitere Angaben aufrufen, oder ein neues Paket von Hand entpacken und `sudo ./install.sh`
 aufrufen.

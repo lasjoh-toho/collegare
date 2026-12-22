@@ -7,7 +7,8 @@
 # Danach liegt dieser Befehl als `collegare` auf dem Server:
 #   sudo collegare aktualisieren            neueste Version (auch Vorabversionen)
 #   sudo collegare aktualisieren 0.3.0      bestimmte Version
-#   (lädt nur die App, wenn Node und OnlyOffice gleich bleiben; vollständig: sudo COLLEGARE_VOLL=1 collegare aktualisieren)
+#   (lädt nur die App, wenn Node und OnlyOffice gleich bleiben, eingebettete Apps wie GeoGebra nur bei neuem Stand;
+#    vollständig: sudo COLLEGARE_VOLL=1 collegare aktualisieren)
 #   collegare version                       installierte und neueste Version
 #   sudo collegare zurueck 0.2.0            auf eine vorhandene ältere Version zurück
 #   sudo collegare adresse https://…/collegare   Adresse ändern (Apache wird mit angepasst)
@@ -37,12 +38,36 @@ latest() {
   printf '%s\n' "$json" | grep '"tag_name"' | head -n1 | sed -E 's/.*"v?([^"]+)".*/\1/'
 }
 
+# Eingebettete Apps (client/eingebettet.txt: name pfad stand): gleicher Stand wird aus der installierten Version
+# übernommen, ein neuer Stand als eigenes kleines Paket geladen
+embeds() {
+  local v="$1" base="$2" dest="$3" name pfad stand d e
+  [ -f "$dest/client/eingebettet.txt" ] || return 0
+  while read -r name pfad stand; do
+    [ -n "$name" ] || continue
+    [[ "$name" =~ ^[a-z0-9-]+$ && "$pfad" =~ ^[A-Za-z0-9._/-]+$ && "$stand" =~ ^[A-Za-z0-9._-]+$ && "$pfad" != *..* ]] \
+      || die "Ungültiger Eintrag in eingebettet.txt: $name $pfad $stand"
+    d="client/$pfad/$stand"
+    if [ -d "$PREFIX/current/$d" ]; then
+      echo "== $name $stand bleibt"
+      mkdir -p "$dest/client/$pfad" && cp -a "$PREFIX/current/$d" "$dest/$d"
+    else
+      e="collegare-$v-eingebettet-$name.tar.gz"
+      echo "== Lade $name $stand …"
+      curl -fL --progress-bar "$base/$e" -o "$TMPD/$e" || die "Download fehlgeschlagen: $base/$e"
+      curl -fsSL "$base/$e.sha256" -o "$TMPD/$e.sha256"
+      (cd "$TMPD" && sha256sum -c --quiet "$e.sha256") || die "Prüfsumme stimmt nicht ($e), Abbruch."
+      tar -xzf "$TMPD/$e" -C "$dest" "$d" && rm "$TMPD/$e" "$TMPD/$e.sha256"
+    fi
+  done < "$dest/client/eingebettet.txt"
+}
+
 # Paket holen, prüfen, entpacken und install.sh mit den übrigen Angaben aufrufen
 fetch_and_install() {
   local v="$1"; shift
   [ -n "$v" ] || v="$(latest)"
   [ -n "$v" ] || die "Keine Version auf GitHub gefunden."
-  local pkg="collegare-$v-linux-x64.tar.gz" base="https://github.com/$REPO/releases/download/v$v" slim="" rb=""
+  local pkg="collegare-$v-linux-x64.tar.gz" base="https://github.com/$REPO/releases/download/v$v" slim="" kern="" rb=""
   TMPD="$(mktemp -d /var/tmp/collegare.XXXXXX)"
   trap 'rm -rf "$TMPD"' EXIT
   local tmp="$TMPD"
@@ -51,6 +76,10 @@ fetch_and_install() {
      && rb="$(curl -fsSL "$base/collegare-$v-base.txt" 2>/dev/null)" && [ "$rb" = "$(cat "$PREFIX/current/BASE")" ]; then
     slim=1
     pkg="collegare-$v-app-linux-x64.tar.gz"
+    # ab 0.7.58: Kern ohne eingebettete Apps (GeoGebra, mmmusik, …); die kommen nur bei neuem Stand dazu
+    if curl -fsSL "$base/collegare-$v-kern-linux-x64.tar.gz.sha256" -o /dev/null 2>/dev/null; then
+      kern=1; pkg="collegare-$v-kern-linux-x64.tar.gz"
+    fi
     echo "== Lade Collegare $v (nur die App; Node und OnlyOffice bleiben) …"
   else
     echo "== Lade Collegare $v (vollständig, etwa 700 MB) …"
@@ -67,6 +96,7 @@ fetch_and_install() {
     cp -a "$PREFIX/current/node" "$tmp/collegare-$v/node"
     mkdir -p "$tmp/collegare-$v/office" && cp -a "$PREFIX/current/office/$oo" "$tmp/collegare-$v/office/$oo"
   fi
+  [ -n "$kern" ] && embeds "$v" "$base" "$tmp/collegare-$v"
   # Rückfragen (Name, Passwort) kommen vom Terminal, auch wenn dieses Skript über curl | bash läuft
   if has_tty; then "$tmp/collegare-$v/install.sh" "$@" </dev/tty; else "$tmp/collegare-$v/install.sh" "$@"; fi
 }

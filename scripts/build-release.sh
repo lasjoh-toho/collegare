@@ -28,12 +28,20 @@ echo "== Projektoberfläche"
 [[ -f "$ROOT/client/public/pinnwand/mod/pinnwand/strings.json" ]] || "$ROOT/scripts/pinnwand-holen.sh"
 # Folien-Oberfläche aus Bento (fester Stand aus scripts/bento.ref, braucht npm)
 [[ -f "$ROOT/client/public/bento/Bento_Slides.bento.html" ]] || "$ROOT/scripts/bento-holen.sh"
-# GeoGebra vom eigenen Server (Math Apps Bundle, fester Stand aus scripts/geogebra.ref)
-[[ -f "$ROOT/client/public/geogebra/app/deployggb.js" ]] || "$ROOT/scripts/geogebra-holen.sh"
-# mmmusik vom eigenen Server (fester Stand aus scripts/mmmusik.ref)
-[[ -f "$ROOT/client/public/mmmusik/index.html" ]] || "$ROOT/scripts/mmmusik-holen.sh"
+# Eingebettete Apps (GeoGebra, mmmusik, …) aus scripts/eingebettet.list, je in einem Ordner mit ihrem Stand
+EMBEDS=()
+while read -r name pfad holen; do
+  [[ -z "$name" || "$name" == \#* ]] && continue
+  st="$ROOT/client/public/$pfad/STAND"
+  { [[ -f "$st" ]] && [[ -d "$ROOT/client/public/$pfad/$(cat "$st")" ]]; } || "$ROOT/$holen"
+  stand="$(tr -d '[:space:]' < "$st")"
+  [[ "$stand" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Ungültiger Stand für $name: $stand" >&2; exit 1; }
+  EMBEDS+=("$name $pfad $stand")
+done < "$ROOT/scripts/eingebettet.list"
 ( cd "$ROOT/client" && pnpm install --frozen-lockfile && NEXT_PUBLIC_BASE_PATH="$BASE" NEXT_PUBLIC_API_URL= npx next build )
 cp -r "$ROOT/client/out" "$STAGE/client"
+# Liste für den Server (Browser-Cache ein Jahr unter <pfad>/<stand>/) und für `collegare aktualisieren`
+printf '%s\n' "${EMBEDS[@]}" > "$STAGE/client/eingebettet.txt"
 
 echo "== Office-Editoren"
 ( cd "$ROOT/web" && pnpm install --frozen-lockfile && NEXT_PUBLIC_BASE_PATH="$BASE/office" NEXT_PUBLIC_APP_ROOT="$BASE/office/$OO_ROOT" NEXT_PUBLIC_COLLAB_URL= NEXT_PUBLIC_COLLAB_PATH="$BASE/socket.io" npx next build )
@@ -59,5 +67,18 @@ echo "Fertig: $OUT/$PKG-linux-x64.tar.gz"
 # der installierten Version, wenn BASE gleich ist, und lädt dann nur wenige MB statt 700 MB
 ( cd "$OUT" && tar -czf "$PKG-app-linux-x64.tar.gz" --exclude="$PKG/node" --exclude="$PKG/office/$OO_ROOT" "$PKG" \
     && sha256sum "$PKG-app-linux-x64.tar.gz" > "$PKG-app-linux-x64.tar.gz.sha256" && cp "$STAGE/BASE" "$PKG-base.txt" )
+
+# Kern-Paket ohne Node, OnlyOffice und eingebettete Apps (Wunsch Jo, 22. Dezember 2026): jede eingebettete App liegt
+# als eigenes Paket bei, `collegare aktualisieren` lädt es nur, wenn die installierte Version diesen Stand nicht hat.
+# Das App-Paket oben bleibt für ältere Versionen von `collegare aktualisieren`, die das Kern-Paket nicht kennen.
+EXCL=(--exclude="$PKG/node" --exclude="$PKG/office/$OO_ROOT")
+for e in "${EMBEDS[@]}"; do
+  read -r name pfad stand <<< "$e"
+  EXCL+=(--exclude="$PKG/client/$pfad/$stand")
+  ( cd "$STAGE" && tar -czf "$OUT/$PKG-eingebettet-$name.tar.gz" "client/$pfad/$stand" )
+  ( cd "$OUT" && sha256sum "$PKG-eingebettet-$name.tar.gz" > "$PKG-eingebettet-$name.tar.gz.sha256" )
+done
+( cd "$OUT" && tar -czf "$PKG-kern-linux-x64.tar.gz" "${EXCL[@]}" "$PKG" \
+    && sha256sum "$PKG-kern-linux-x64.tar.gz" > "$PKG-kern-linux-x64.tar.gz.sha256" )
 ls -la "$OUT"/*.tar.gz
 echo "Update-Paket: $OUT/$PKG-app-linux-x64.tar.gz"
