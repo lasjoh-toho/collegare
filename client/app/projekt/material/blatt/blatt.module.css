@@ -367,7 +367,7 @@
 .rbBig .dropVal { display: block; max-width: 110px; white-space: nowrap; }
 .caret { font-size: 9px; color: var(--fg-muted); }
 .menu { position: absolute; top: calc(100% + 3px); left: 0; z-index: 30; min-width: 190px; max-height: 70vh; overflow: auto; background: var(--bg-elev); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); padding: 4px; display: flex; flex-direction: column; }
-.menuWide { min-width: 280px; }
+.menuWide { min-width: 300px; }
 .mi { display: grid; grid-template-columns: 16px auto 1fr; align-items: center; gap: 6px; width: 100%; text-align: left; border: 0; border-radius: 6px; background: none; padding: 5px 8px; font: inherit; font-size: 13px; color: var(--fg); cursor: pointer; }
 .mi:not(:has(> .ico)) { grid-template-columns: 16px 1fr; }
 .mi small { grid-column: -2 / -1; color: var(--fg-muted); font-size: 11.5px; line-height: 1.3; }
@@ -624,10 +624,10 @@
 .cpTitle { font-weight: 700; font-size: 8px; }
 .host :global(.bl-moved) { z-index: 2; }
 .host :global(.bl-pin-grip) { display: none; }
-.host.editing :global(.bl-pinned .bl-pin-grip) { display: grid; place-items: center; position: absolute; left: -6mm; top: 0; width: 5mm; height: 5mm; border-radius: 4px; background: #eef1f6; color: #556; font-size: 10pt; cursor: move; user-select: none; }
+.host.editing :global(.bl-page:not(.bl-sheet .bl-page) .bl-pinned .bl-pin-grip) { display: grid; place-items: center; position: absolute; left: -6mm; top: 0; width: 5mm; height: 5mm; border-radius: 4px; background: #eef1f6; color: #556; font-size: 10pt; cursor: move; user-select: none; }
 .host.editing :global(.bl-pinned:hover) { outline: 1px dashed #9aa7b8; }
 @media print { .host :global(.bl-pin-grip) { display: none !important; } }
-.host :global(.bl-pin-front:not(.bl-image):not(.bl-wordart):not(.bl-shape):not(.bl-formula)) { background: #fff; }
+.host :global(.bl-pin-front:not(.bl-image):not(.bl-wordart):not(.bl-shape):not(.bl-formula):not(.bl-tint)) { background: #fff; }
 
 /* Aufgaben und Bewertung, Rahmendaten als Eingabefelder (Wunsch Jo, 11. Dezember 2026) */
 .dialogWide { width: min(900px, calc(100% - 32px)); }
@@ -669,3 +669,73 @@
 .agHits button small { color: var(--fg-muted); font-size: 12px; }
 .agHits .agHitOn, .agHits .agHitOn:hover { background: var(--accent-soft, #e3edf9); box-shadow: inset 3px 0 0 var(--accent, #2b6cb0); }
 .agHits p { margin: 8px 10px; }
+
+/* ---------- Fanzine, Broschüre, Poster (Wunsch Jo, 22. Dezember 2026) ---------- */
+/* Farben des Blatts */
+.host :global(.bl-page.bl-colored) { background: var(--bl-paper); color: var(--bl-ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.host :global(.bl-colored .bl-heading h2), .host :global(.bl-colored .bl-heading h3), .host :global(.bl-colored .bl-box-title) { color: var(--bl-accent); }
+.host :global(.bl-colored .bl-box) { border-color: var(--bl-accent); }
+.host :global(.bl-colored .bl-quote-text) { border-left-color: var(--bl-accent2); }
+.host :global(.bl-colored .bl-pnum), .host :global(.bl-colored .bl-quote-src), .host :global(.bl-colored figcaption) { color: color-mix(in srgb, var(--bl-ink) 70%, var(--bl-paper)); }
+/* Schrift der Überschriften: kein künstlich gefetteter Schnitt bei Schriften mit nur einem Schnitt */
+.host :global(.bl-hf .bl-heading h2), .host :global(.bl-hf .bl-heading h3), .host :global(.bl-hf .bl-box-title), .host :global(.bl-hf .bl-mat-title), .host :global(.bl-hf .bl-wordart) { font-family: var(--bl-hf); font-synthesis: none; }
+.host :global(.bl-kind-zine .bl-heading h3), .host :global(.bl-kind-poster .bl-heading h3), .host :global(.bl-kind-broschuere .bl-heading h3) { text-decoration: none; }
+.host :global(.bl-kind-poster .bl-heading h2) { font-size: 1.9em; line-height: 1.1; }
+.host :global(.bl-kind-poster .bl-heading h3) { font-size: 1.3em; }
+.host :global(.bl-kind-zine .bl-heading h2) { font-size: 1.7em; line-height: 1.05; }
+.host :global(.bl-kind-zine .bl-heading h3) { font-size: 1.4em; line-height: 1.1; }
+.host :global(.bl-kind-broschuere .bl-heading h2) { font-size: 1.5em; }
+/* Initiale */
+.host :global(.bl-cap) :is(:global(.bl-text), :global(.bl-box-text), :global(.bl-mat-body), :global(.bl-quote-text)) > :global(p:first-child)::first-letter { float: left; font-size: 3.3em; line-height: 0.82; padding: 0.05em 0.08em 0 0; font-family: var(--bl-hf, inherit); color: var(--bl-accent, inherit); font-weight: 700; font-style: normal; }
+/* Farbflächen */
+.host :global(.bl-tint) { padding: 2.5mm 3mm; border-color: transparent !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.host :global(.bl-tint-accent) { background: var(--bl-accent, #2f6db5); color: var(--bl-on-accent, #fff); }
+.host :global(.bl-tint-accent2) { background: var(--bl-accent2, #e07b39); color: var(--bl-on-accent2, #111); }
+.host :global(.bl-tint-ink) { background: var(--bl-ink, #111); color: var(--bl-on-ink, #fff); }
+.host :global(.bl-tint-soft) { background: color-mix(in srgb, var(--bl-accent, #2f6db5) 13%, var(--bl-paper, #fff)); }
+.host :global(.bl-tint:not(.bl-tint-soft)) :is(h2, h3, :global(.bl-box-title), :global(.bl-mat-title), :global(.bl-quote-src)) { color: inherit !important; }
+.host :global(.bl-tint:not(.bl-tint-soft)) :global(p:first-child)::first-letter { color: inherit !important; }
+.host :global(.bl-heading.bl-tint) { padding: 1.5mm 3mm; }
+.host :global(.bl-pin-front.bl-tint) { background-clip: padding-box; }
+/* Linie zwischen den Spalten */
+.host :global(.bl-flow.bl-rule > [data-field='md']) { column-rule: 0.25mm solid color-mix(in srgb, currentColor 45%, transparent); }
+.host :global(.bl-cols.bl-rule > .bl-col + .bl-col) { position: relative; }
+.host :global(.bl-cols.bl-rule > .bl-col + .bl-col)::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--cg, 3mm) * -1); border-left: 0.25mm solid color-mix(in srgb, currentColor 45%, transparent); }
+/* Hintergrund der Seite: Muster oder Bild, hinter allem */
+.host :global(.bl-bgfill) { position: absolute; inset: 0; z-index: -2; pointer-events: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; --pc: color-mix(in srgb, var(--bl-accent2, #888) 22%, transparent); }
+.host :global(.bl-bgfill img) { width: 100%; height: 100%; object-fit: cover; display: block; }
+.host :global(.bl-pat-dots) { background-image: radial-gradient(var(--pc) 0.35mm, transparent 0.4mm); background-size: 5mm 5mm; }
+.host :global(.bl-pat-grid) { background-image: linear-gradient(var(--pc) 0.15mm, transparent 0.15mm), linear-gradient(90deg, var(--pc) 0.15mm, transparent 0.15mm); background-size: 5mm 5mm; }
+.host :global(.bl-pat-lines) { background-image: linear-gradient(var(--pc) 0.15mm, transparent 0.15mm); background-size: 100% 8mm; }
+.host :global(.bl-pat-halftone) { background-image: radial-gradient(var(--pc) 0.42mm, transparent 0.46mm), radial-gradient(var(--pc) 0.42mm, transparent 0.46mm); background-size: 2.4mm 2.4mm; background-position: 0 0, 1.2mm 1.2mm; }
+.host :global(.bl-pat-diagonal) { background-image: repeating-linear-gradient(45deg, var(--pc) 0 0.25mm, transparent 0.25mm 3mm); }
+/* Mini-Zine: acht Seiten auf A4 quer, obere Reihe kopfüber */
+.host :global(.bl-zine) { align-items: center; justify-content: center; }
+.host :global(.bl-zine-grid) { display: flex; flex-wrap: wrap; position: relative; }
+.host :global(.bl-zine-cell) { overflow: hidden; position: relative; outline: 0.15mm dotted #c8c8c8; }
+.host :global(.bl-zine-top > .bl-page) { transform: rotate(180deg); }
+.host :global(.bl-zine-cut) { position: absolute; top: 50%; left: 25%; right: 25%; border-top: 0.3mm dashed #333; }
+.host :global(.bl-zine-cut)::after { content: '✂'; position: absolute; left: -3.5mm; top: -2.4mm; font-size: 3.5mm; line-height: 1; color: #333; }
+@media print { .printHost :global(.bl-zine-cell) { outline-color: #e4e4e4; } }
+/* Poster in Kacheln */
+.host :global(.bl-tile-view) { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.host :global(.bl-tile-view > .bl-page) { box-shadow: none; }
+.host :global(.bl-glue) { position: absolute; pointer-events: none; background: repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.09) 0 1.2mm, transparent 1.2mm 3mm); -webkit-print-color-adjust: exact; print-color-adjust: exact; display: grid; place-items: center; }
+.host :global(.bl-glue span) { font: 7pt var(--font, sans-serif); color: #555; background: rgba(255, 255, 255, 0.85); padding: 0.5mm 1mm; border-radius: 1mm; }
+.host :global(.bl-glue-r) { right: 0; top: 0; bottom: 0; }
+.host :global(.bl-glue-r span) { writing-mode: vertical-rl; }
+.host :global(.bl-glue-b) { left: 0; right: 0; bottom: 0; }
+.host :global(.bl-cutline) { position: absolute; pointer-events: none; }
+.host :global(.bl-cut-l) { top: 0; bottom: 0; border-left: 0.25mm dashed #444; }
+.host :global(.bl-cut-t) { left: 0; right: 0; border-top: 0.25mm dashed #444; }
+.host :global(.bl-tile-no) { position: absolute; left: 1.5mm; top: 1.5mm; font: 700 8pt var(--font, sans-serif); color: #333; background: rgba(255, 255, 255, 0.85); padding: 0.4mm 1.2mm; border-radius: 1mm; }
+/* Menüband: Farbmuster, eigene Farben, Initiale */
+.swatches { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border, #ccc); border-radius: 4px; margin-right: 6px; flex: none; }
+.swatches i { display: block; width: 12px; height: 14px; border-radius: 2px; }
+.colorRow { display: flex; gap: 10px; padding: 4px 10px 8px; }
+.colorRow label { display: grid; justify-items: center; gap: 2px; font-size: 11px; color: var(--fg-muted); cursor: pointer; }
+.colorRow input[type='color'] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--border, #ccc); border-radius: 4px; background: none; cursor: pointer; }
+.miSelect { margin: 2px 10px 6px; min-width: 220px; }
+.capIco { display: grid; place-items: center; width: 24px; height: 24px; font: 700 22px/1 Georgia, serif; color: #1e8bcd; }
+.host :global(.bl-colored .bl-pin-front:not(.bl-image):not(.bl-wordart):not(.bl-shape):not(.bl-formula):not(.bl-tint)) { background: var(--bl-paper); }
+.swatchLabel { display: inline-flex; align-items: center; white-space: nowrap; }

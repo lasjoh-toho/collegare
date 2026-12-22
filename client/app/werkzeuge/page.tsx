@@ -63,6 +63,13 @@ export default function Werkzeuge() {
             <span className={t.title}>Arbeitsblatt und Klassenarbeit</span>
             <span className={t.line}>Zum Ausdrucken: Material, Bilder, Aufgaben, Schreiblinien, Broschüre, QR-Code für Autogra.fi</span>
           </a>
+          <a className={`${t.tile} ${t.released}`} href={href('/materialien/?neu=layout')} style={{ '--tile-color': '#c2410c' } as React.CSSProperties}>
+            <span className={t.icon} style={{ color: '#c2410c' }}>
+              <Icon name="doc" size={26} />
+            </span>
+            <span className={t.title}>Fanzine, Broschüre, Poster</span>
+            <span className={t.line}>Frei gestalten zum Drucken: Farben, Schriften, Textrahmen, Mini-Zine aus einem Blatt, Poster in Kacheln</span>
+          </a>
           <a className={`${t.tile} ${t.released}`} href={href('/materialien/?neu=uebung')} style={{ '--tile-color': '#0f7b6c' } as React.CSSProperties}>
             <span className={t.icon} style={{ color: '#0f7b6c' }}>
               <Icon name="puzzle" size={26} />

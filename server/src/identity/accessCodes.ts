@@ -1,6 +1,7 @@
 import type { Db } from '../db/index.js';
 import { parseSettings, releaseEnd } from '../projects/settings.js';
 import { randomToken, sha256, shortCode } from '../security/crypto.js';
+import { nameMatches } from './nameMatch.js';
 
 export interface IssuedCode {
   userId: number;
@@ -46,7 +47,8 @@ export class AccessCodes {
     return out;
   }
 
-  async redeem(input: { secret?: string; code?: string }): Promise<{ projectId: number; userId: number } | null> {
+  /** Mit `name` (gemeinsames Anmeldefenster): Vor- oder Nachname muss zur Person des Codes passen. */
+  async redeem(input: { secret?: string; code?: string; name?: string }): Promise<{ projectId: number; userId: number } | null> {
     let q = this.db.selectFrom('access_codes').selectAll().where('revoked_at', 'is', null).where('expires_at', '>', this.now());
     if (input.secret) q = q.where('secret_hash', '=', sha256(input.secret));
     else if (input.code) q = q.where('code_hash', '=', sha256(input.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')));
@@ -55,6 +57,10 @@ export class AccessCodes {
     if (!row) return null;
     const member = await this.db.selectFrom('group_members').select('user_id').where('project_id', '=', row.project_id).where('user_id', '=', row.user_id).executeTakeFirst();
     if (!member) return null;
+    if (input.name !== undefined) {
+      const user = await this.db.selectFrom('users').select('name').where('id', '=', row.user_id).executeTakeFirst();
+      if (!user || !nameMatches(user.name ?? '', input.name)) return null;
+    }
     await this.db.updateTable('access_codes').set({ redeem_count: row.redeem_count + 1 }).where('id', '=', row.id).execute();
     return { projectId: row.project_id, userId: row.user_id };
   }

@@ -386,6 +386,26 @@ describe('Projekte und Kanban', () => {
     expect(b.groups.map((g: J) => g.id)).toEqual([g1]);
   });
 
+  it('Ein Anmeldefenster: Name mit Code oder Kürzel mit Passwort', async () => {
+    const { project, ids, t } = await setup();
+    // Lernende „Mue“ neben dem Kürzel MUE geht nicht; Anna heißt wie kein Kürzel
+    const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0]] })).json.codes as J[];
+    const code = codes[0].code as string;
+    const konto = await call('POST', '/api/auth/anmelden', undefined, { name: 'MUE', secret: 'passwort-123' });
+    expect(konto.json).toMatchObject({ ok: true, kind: 'konto' });
+    const anna = await call('POST', '/api/auth/anmelden', undefined, { name: ' anna ', secret: code.toLowerCase().slice(0, 3) + ' ' + code.slice(3) });
+    expect(anna.json).toMatchObject({ ok: true, kind: 'code', projectId: project, name: 'Anna' });
+    // falscher Name, falsches Passwort, unbekannt: immer dieselbe Meldung
+    const errs = [] as string[];
+    for (const [name, secret] of [['Ben', code], ['mue', 'falsch-falsch'], ['xyz', 'irgendwas'], ['Anna', 'ZZZZZZ']]) {
+      const r = await call('POST', '/api/auth/anmelden', undefined, { name, secret });
+      expect(r.status).toBe(401);
+      errs.push(r.json.error);
+    }
+    expect(new Set(errs).size).toBe(1);
+    expect((await call('POST', '/api/auth/anmelden', undefined, { name: '', secret: code })).status).toBe(400);
+  });
+
   it('Zugangscode bindet die Sitzung an das Projekt; Lernende setzen nur das eigene Thema', async () => {
     const { t, project, ids } = await setup();
     const g1 = (await call('POST', `/api/projects/${project}/groups`, t, {})).json.id;

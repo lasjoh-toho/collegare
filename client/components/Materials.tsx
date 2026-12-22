@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import { API_URL, ApiError, BASE_PATH, get, href, patch, post } from '@/lib/api';
 import m from '@/app/projekt/material/material.module.css';
 import { Icon } from './Icon';
-import { blankDoc } from '@/lib/blatt';
+import { blankDoc, kindDoc, KIND_LABEL, type DocKind } from '@/lib/blatt';
 import { blankUebung } from '@/lib/uebung';
 
 export interface Audience {
@@ -407,11 +407,13 @@ export function CopyDialog(props: { werkstatt: number; item?: Material; library?
 /** Ziele (eigene Projekte mit Gruppen und Lernenden) für die Auswahl */
 export const loadTargets = () => get<{ projects: Target[] }>('/api/werkstatt/ziele').then((r) => r.projects);
 
-export type AddKind = 'page' | 'blatt' | 'uebung' | 'audio' | 'link' | 'video' | 'file';
+export type AddKind = 'page' | 'blatt' | 'layout' | 'uebung' | 'audio' | 'link' | 'video' | 'file';
 
 /** Formular zum Anlegen: Lernseite, Arbeitsblatt, Übung, Ton, Webseite, Video, Datei */
-export function AddForm({ projectId, maxMb, onAdded, onError, library = false, initial = 'page' }: { projectId: number; maxMb: number; onAdded: () => void; onError: (e: unknown) => void; library?: boolean; initial?: AddKind }) {
+export function AddForm({ projectId, maxMb, onAdded, onError, library = false, initial = 'page', initialLayout = 'poster' }: { projectId: number; maxMb: number; onAdded: () => void; onError: (e: unknown) => void; library?: boolean; initial?: AddKind; initialLayout?: DocKind }) {
   const [kind, setKind] = useState<AddKind>(initial);
+  /** Fanzine, Broschüre oder Poster (Wunsch Jo, 22. Dezember 2026): derselbe Editor wie das Arbeitsblatt */
+  const [layout, setLayout] = useState<DocKind>(initialLayout);
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
@@ -424,6 +426,11 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
   async function add() {
     setBusy(true);
     try {
+      if (kind === 'layout') {
+        const r = await post<{ id: number }>(`/api/projects/${projectId}/materials/page`, { kind: 'blatt', title: title.trim() || KIND_LABEL[layout], note, visible, body: JSON.stringify(kindDoc(layout, title.trim())) });
+        location.href = href(`/projekt/material/blatt/?id=${projectId}&m=${r.id}`);
+        return;
+      }
       if (kind === 'blatt') {
         const r = await post<{ id: number }>(`/api/projects/${projectId}/materials/page`, { kind: 'blatt', title, note, visible, body: JSON.stringify(blankDoc(title.trim())) });
         location.href = href(`/projekt/material/blatt/?id=${projectId}&m=${r.id}`);
@@ -467,7 +474,7 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
     }
   }
 
-  const ready = kind === 'page' || kind === 'blatt' || kind === 'uebung' || kind === 'audio' ? true : kind === 'file' ? !!file : kind === 'video' ? !!file || url.trim().startsWith('http') : url.trim().startsWith('http');
+  const ready = kind === 'page' || kind === 'blatt' || kind === 'layout' || kind === 'uebung' || kind === 'audio' ? true : kind === 'file' ? !!file : kind === 'video' ? !!file || url.trim().startsWith('http') : url.trim().startsWith('http');
   return (
     <section className={`panel ${m.add}`}>
       <div className="seg" role="group" aria-label="Art">
@@ -475,6 +482,7 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
           [
             ['page', 'Lernseite schreiben'],
             ['blatt', 'Arbeitsblatt oder Klassenarbeit'],
+            ['layout', 'Fanzine, Broschüre, Poster'],
             ['uebung', 'Übung'],
             ['audio', 'Ton aufnehmen'],
             ['link', 'Webseite verlinken'],
@@ -497,6 +505,25 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
           <p className={`muted ${m.span}`}>
             Zum Ausdrucken: Material mit Zeilenzählung, Bilder, Aufgaben, Schreiblinien oder Karos, auf Wunsch als Broschüre und mit persönlichem QR-Code aus Autogra.fi.
           </p>
+        )}
+        {kind === 'layout' && (
+          <div className={m.span}>
+            <div className="seg" role="group" aria-label="Was entsteht">
+              {(['zine', 'broschuere', 'poster'] as const).map((k) => (
+                <button key={k} className={`btn ${layout === k ? 'on' : ''}`} onClick={() => setLayout(k)}>
+                  {KIND_LABEL[k]}
+                </button>
+              ))}
+            </div>
+            <p className="muted">
+              {layout === 'zine'
+                ? 'Ein Mini-Zine mit acht Seiten aus einem A4-Blatt: längs falten, einmal einschneiden, zum Heft falten. Schreibmaschinenschrift und Kopierer-Look als Vorschlag.'
+                : layout === 'broschuere'
+                  ? 'Ein Heft im Format A5, als Broschüre gedruckt (die erste Seite neben der letzten), mit Titelseite, Inhalt und Kapiteln.'
+                  : 'Ein Wissenschaftsposter von A3 bis A0 mit Titelbalken und drei Spalten (Einleitung, Methode, Ergebnisse, Diskussion), auch auf A4-Blättern zum Zusammenkleben druckbar.'}{' '}
+              Farben, Schriften und Hintergrund stellst du im Editor unter „Entwurf“ ein.
+            </p>
+          </div>
         )}
         {kind === 'uebung' && (
           <p className={`muted ${m.span}`}>
@@ -547,7 +574,7 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
         )}
         <span className="grow" />
         <button className="btn primary" disabled={!ready || busy} onClick={add}>
-          {busy ? 'Lädt …' : kind === 'page' ? 'Seite anlegen' : kind === 'blatt' ? 'Blatt anlegen' : kind === 'uebung' ? 'Übung anlegen' : kind === 'audio' ? 'Audioeditor öffnen' : library ? 'Anlegen' : visible ? 'Veröffentlichen' : 'Anlegen (noch unsichtbar)'}
+          {busy ? 'Lädt …' : kind === 'page' ? 'Seite anlegen' : kind === 'blatt' ? 'Blatt anlegen' : kind === 'layout' ? `${KIND_LABEL[layout]} anlegen` : kind === 'uebung' ? 'Übung anlegen' : kind === 'audio' ? 'Audioeditor öffnen' : library ? 'Anlegen' : visible ? 'Veröffentlichen' : 'Anlegen (noch unsichtbar)'}
         </button>
       </div>
     </section>
