@@ -1,7 +1,7 @@
 'use client';
 /**
- * Startseite wie /anmelden in Autogra.fi (Vorbild welcome.php): Kopfbereich im Markenverlauf, darunter die
- * Code-Karte für Lernende, „Lehrkräfte – Zum Login“ und Erklärkarten. Collegare trägt den rot-orangen Verlauf
+ * Startseite wie /anmelden in Autogra.fi (Vorbild welcome.php): Kopfbereich im Markenverlauf, darunter ein
+ * Anmeldefenster für alle („Name oder Kürzel“, „Code oder Passwort“, Jo 22. Dezember 2026) und Erklärkarten. Collegare trägt den rot-orangen Verlauf
  * (docs/gestaltung.md, Abschnitt 2). Das QR-Geheimnis kommt im URL-Fragment (#k=…) und geht nie in Server-Logs.
  */
 import { useEffect, useState } from 'react';
@@ -10,12 +10,10 @@ import { Icon } from './Icon';
 import { ThemeSwitch } from './ThemeSwitch';
 import w from './welcome.module.css';
 
-export function Welcome({ onLogin, showLogin = true, forApp = false }: { onLogin?: () => void; showLogin?: boolean; forApp?: boolean }) {
-  const [code, setCode] = useState('');
+export function Welcome({ onLogin, forApp = false }: { onLogin?: () => void; showLogin?: boolean; forApp?: boolean }) {
   const [codeError, setCodeError] = useState('');
   const [hello, setHello] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [loginOpen, setLoginOpen] = useState(forApp);
   const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -47,17 +45,23 @@ export function Welcome({ onLogin, showLogin = true, forApp = false }: { onLogin
     }
   }, []);
 
+  /** Ein Anmeldefenster wie in Autogra.fi: der Server erkennt Kürzel mit Passwort oder Name mit Code vom Zettel. */
   async function submitLogin(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setLoginError('');
     try {
-      await post('/api/auth/login', { login, password });
+      const r = await post<{ kind: 'konto' | 'code'; projectId?: number; name?: string }>('/api/auth/anmelden', { name: login, secret: password });
+      if (r.kind === 'code' && r.projectId) {
+        setHello(r.name ?? '');
+        setTimeout(() => location.replace(href(`/projekt/?id=${r.projectId}`)), 700);
+        return;
+      }
       if (onLogin) onLogin();
       else location.replace(href('/'));
     } catch (err) {
       setLoginError(err instanceof ApiError ? err.message : 'Keine Verbindung zum Server');
-    } finally {
+      setPassword('');
       setBusy(false);
     }
   }
@@ -90,70 +94,33 @@ export function Welcome({ onLogin, showLogin = true, forApp = false }: { onLogin
         ) : (
           <>
             <h2>
-              <Icon name="qr" size={18} /> Mit Code anmelden
+              <Icon name="lock" size={18} /> Anmelden
             </h2>
-            <p className={w.lead}>Gib den Code von deinem Zettel ein. Oder scanne den QR-Code auf dem Zettel einfach mit der Handykamera.</p>
-            <form
-              autoComplete="off"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void redeem({ code: code.trim() });
-              }}
-            >
-              <div className={w.codeRow}>
-                <input
-                  className={w.code}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
-                  maxLength={6}
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                  placeholder="z. B. AB3K7X"
-                  aria-label="Code"
-                  autoFocus={!showLogin}
-                />
-                <button className={w.go} disabled={busy || code.length < 6} aria-label="Weiter zum Projekt">
-                  <Icon name="arrow" size={20} />
-                </button>
-              </div>
-              {codeError && <div className={w.err}>{codeError}</div>}
-            </form>
+            <p className={w.lead}>Mit deinem Namen und dem Code von deinem Zettel. Oder scanne den QR-Code auf dem Zettel einfach mit der Handykamera. Lehrkräfte melden sich hier mit Kürzel und Passwort an.</p>
+            {codeError && <div className={w.err}>{codeError}</div>}
           </>
         )}
 
-        {showLogin && !hello && (
-          <>
-            {!forApp && <div className={w.divider}>Lehrkräfte</div>}
-          </>
-        )}
-        {showLogin && !hello && (
-          <>
-            {!loginOpen ? (
-              <button type="button" className={w.toggle} onClick={() => setLoginOpen(true)}>
-                <Icon name="lock" size={16} /> Zum Login
-              </button>
-            ) : (
-              <form onSubmit={submitLogin} autoComplete="on" className={w.login}>
-                <div className="field">
-                  <label htmlFor="login">Kürzel</label>
-                  <input id="login" autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} autoFocus />
-                </div>
-                <div className="field">
-                  <label htmlFor="pw">Passwort</label>
-                  <div className={w.pwWrap}>
-                    <input id="pw" type={showPw ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-                    <button type="button" className={w.eye} onClick={() => setShowPw((v) => !v)} title={showPw ? 'Passwort verbergen' : 'Passwort zeigen'}>
-                      {showPw ? 'verbergen' : 'zeigen'}
-                    </button>
-                  </div>
-                </div>
-                {loginError && <div className={w.err}>{loginError}</div>}
-                <button className={w.wide} disabled={busy || !login || !password}>
-                  Anmelden
+        {!hello && (
+          <form onSubmit={submitLogin} autoComplete="on" className={w.login}>
+            <div className="field">
+              <label htmlFor="login">Name oder Kürzel</label>
+              <input id="login" autoComplete="username" autoCapitalize="words" spellCheck={false} placeholder="Vor- oder Nachname, Kürzel" value={login} onChange={(e) => setLogin(e.target.value)} autoFocus />
+            </div>
+            <div className="field">
+              <label htmlFor="pw">Code oder Passwort</label>
+              <div className={w.pwWrap}>
+                <input id="pw" type={showPw ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" spellCheck={false} placeholder="z. B. AB3K7X" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <button type="button" className={w.eye} onClick={() => setShowPw((v) => !v)} title={showPw ? 'Verbergen' : 'Zeigen'}>
+                  {showPw ? 'verbergen' : 'zeigen'}
                 </button>
-              </form>
-            )}
-          </>
+              </div>
+            </div>
+            <button className={w.wide} disabled={busy || !login.trim() || !password.trim()}>
+              Anmelden
+            </button>
+            {loginError && <div className={w.err}>{loginError}</div>}
+          </form>
         )}
       </div>
 

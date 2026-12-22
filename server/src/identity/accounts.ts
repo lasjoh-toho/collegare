@@ -19,6 +19,11 @@ export class LocalAccounts {
     return user.id;
   }
 
+  /** Gibt es ein Kürzel-Konto mit diesem Namen? (gemeinsames Anmeldefenster) */
+  async exists(login: string): Promise<boolean> {
+    return !!(await this.db.selectFrom('local_accounts').select('user_id').where('login', '=', login.trim().toLowerCase()).executeTakeFirst());
+  }
+
   async verify(login: string, password: string): Promise<number | null> {
     const row = await this.db.selectFrom('local_accounts').selectAll().where('login', '=', login.trim().toLowerCase()).executeTakeFirst();
     if (!row) {
