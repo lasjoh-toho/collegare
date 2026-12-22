@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GeoGebra</title>
+<!--
+  GeoGebra-Modul (Konzept 8a.2 „Eingebettet“): lädt GeoGebra vom eigenen Server (app/, geholt mit
+  scripts/geogebra-holen.sh) und spricht nur per postMessage mit Collegare. Den Stand hält Collegare (8a.3).
+    hierher:  {geogebra:'init', app, base64?, readOnly?, lang?}   Start; app = graphing | geometry | classic | 3d | cas
+              {geogebra:'get'}                                    aktuellen Stand sofort schicken
+              {geogebra:'mode', readOnly}                         lesen/schreiben umschalten (z. B. Zeitraum vorbei)
+    zurück:   {geogebra:'ready'}                                  Seite bereit, wartet auf init
+              {geogebra:'loaded'}                                 GeoGebra läuft
+              {geogebra:'state', base64, png, changed}            Stand als .ggb (Base64) und Bild (PNG, Base64);
+                                                                  changed = nach einer Änderung (gebündelt), sonst auf get
+              {geogebra:'error', message}
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; font: 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  #ggb { width: 100%; height: 100%; }
+  #status { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: #555; }
+  #status[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="ggb"></div>
+<div id="status"><p>GeoGebra wird geladen …</p></div>
+<script>
+(function () {
+  'use strict';
+  var root = location.pathname.replace(/\/editor\.html$/, '').replace(/\/$/, '');
+  var status = document.getElementById('status');
+  var api = null, readOnly = false, timer = 0, lastB64 = '', started = false;
+  function post(msg) { window.parent.postMessage(msg, location.origin); }
+  function fail(text) {
+    status.hidden = false;
+    status.innerHTML = '';
+    var p = document.createElement('p');
+    p.textContent = text;
+    status.appendChild(p);
+    post({ geogebra: 'error', message: text });
+  }
+  function load(src) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement('script');
+      s.src = src; s.onload = res; s.onerror = function () { rej(new Error('GeoGebra ist auf diesem Server nicht eingerichtet (scripts/geogebra-holen.sh).')); };
+      document.head.appendChild(s);
+    });
+  }
+  /** Bild für Übersicht, Korrektur und Folien: Grafikansicht, doppelte Auflösung, höchstens 2400 Punkte breit */
+  function png() {
+    try {
+      return api.getPNGBase64(1.5, false, 144) || '';
+    } catch (e) { return ''; }
+  }
+  function send(changed) {
+    if (!api) return;
+    var b64 = api.getBase64();
+    if (changed && b64 === lastB64) return;
+    lastB64 = b64;
+    post({ geogebra: 'state', base64: b64, png: png(), changed: !!changed });
+  }
+  function onChange() {
+    if (readOnly) return;
+    clearTimeout(timer);
+    timer = setTimeout(function () { send(true); }, 1200);
+  }
+
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent || e.origin !== location.origin || !e.data || typeof e.data.geogebra !== 'string') return;
+    var m = e.data;
+    if (m.geogebra === 'get') send(false);
+    else if (m.geogebra === 'mode' && api) {
+      readOnly = !!m.readOnly;
+      api.enableRightClick(!readOnly);
+      api.showToolBar(!readOnly);
+      api.showAlgebraInput(!readOnly);
+    } else if (m.geogebra === 'init' && !started) {
+      started = true;
+      readOnly = !!m.readOnly;
+      var app = ['graphing', 'geometry', 'classic', '3d', 'cas'].indexOf(m.app) >= 0 ? m.app : 'graphing';
+      load(root + '/app/deployggb.js').then(function () {
+        var params = {
+          appName: app,
+          width: window.innerWidth,
+          height: window.innerHeight,
+          language: m.lang || 'de',
+          showToolBar: !readOnly,
+          showAlgebraInput: !readOnly,
+          showMenuBar: false,
+          enableRightClick: !readOnly,
+          enableLabelDrags: !readOnly,
+          enableShiftDragZoom: true,
+          showResetIcon: false,
+          showFullscreenButton: false,
+          useBrowserForJS: false,
+          allowStyleBar: !readOnly,
+          // nichts nachladen von geogebra.org: kein Material-Suchfenster, keine Anmeldung
+          showLogging: false,
+          enableFileFeatures: false,
+          enable3d: app === '3d' || app === 'classic',
+          appletOnLoad: function (a) {
+            api = a;
+            status.hidden = true;
+            lastB64 = a.getBase64();
+            a.registerAddListener(onChange);
+            a.registerRemoveListener(onChange);
+            a.registerUpdateListener(onChange);
+            a.registerRenameListener(onChange);
+            a.registerClearListener(onChange);
+            if (a.registerClientListener) a.registerClientListener(function (ev) { if (ev && (ev.type === 'setMode' || ev.type === 'select')) return; onChange(); });
+            post({ geogebra: 'loaded' });
+          },
+        };
+        if (m.base64) params.ggbBase64 = m.base64;
+        var applet = new window.GGBApplet(params, true);
+        applet.setHTML5Codebase(root + '/app/HTML5/5.0/web3d/');
+        applet.inject('ggb');
+      }).catch(function (err) { fail(err.message); });
+    }
+  });
+  var rt = 0;
+  window.addEventListener('resize', function () {
+    clearTimeout(rt);
+    rt = setTimeout(function () { if (api) api.setSize(window.innerWidth, window.innerHeight); }, 150);
+  });
+  // Vor dem Schließen den letzten Stand schicken (die Seite speichert ihn dann noch)
+  window.addEventListener('pagehide', function () { if (!readOnly) send(true); });
+  post({ geogebra: 'ready' });
+})();
+</script>
+</body>
+</html>

@@ -28,6 +28,10 @@ echo "== Projektoberfläche"
 [[ -f "$ROOT/client/public/pinnwand/mod/pinnwand/strings.json" ]] || "$ROOT/scripts/pinnwand-holen.sh"
 # Folien-Oberfläche aus Bento (fester Stand aus scripts/bento.ref, braucht npm)
 [[ -f "$ROOT/client/public/bento/Bento_Slides.bento.html" ]] || "$ROOT/scripts/bento-holen.sh"
+# GeoGebra vom eigenen Server (Math Apps Bundle, fester Stand aus scripts/geogebra.ref)
+[[ -f "$ROOT/client/public/geogebra/app/deployggb.js" ]] || "$ROOT/scripts/geogebra-holen.sh"
+# mmmusik vom eigenen Server (fester Stand aus scripts/mmmusik.ref)
+[[ -f "$ROOT/client/public/mmmusik/index.html" ]] || "$ROOT/scripts/mmmusik-holen.sh"
 ( cd "$ROOT/client" && pnpm install --frozen-lockfile && NEXT_PUBLIC_BASE_PATH="$BASE" NEXT_PUBLIC_API_URL= npx next build )
 cp -r "$ROOT/client/out" "$STAGE/client"
 

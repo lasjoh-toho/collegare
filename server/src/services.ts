@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { PinMedia } from './pinnwand/media.js';
 import { DocChangeStore, Documents } from './projects/documents.js';
 import { BentoDecks } from './projects/bentoDecks.js';
+import { Geogebra } from './projects/geogebra.js';
 import { MapStore } from './projects/maps.js';
 import { Gradings } from './projects/gradings.js';
 import { Materials } from './projects/materials.js';
@@ -87,6 +88,10 @@ export interface Services {
   docComments: DocComments;
   docStore: DocChangeStore;
   bentoDecks: BentoDecks;
+  /** GeoGebra-Konstruktionen je Bereich */
+  geogebra: Geogebra;
+  /** Änderungen an GeoGebra-Konstruktionen (für die Echtzeit im Socket) */
+  geogebraEvents: EventEmitter;
   lti: Lti;
   toolKey: ToolKeyStore;
   loginLimiter: RateLimiter;
@@ -143,6 +148,8 @@ export async function createServices(config: Config, now: () => number = Date.no
     docComments: new DocComments(db),
     docStore: new DocChangeStore(db),
     bentoDecks: new BentoDecks(db, now),
+    geogebra: new Geogebra(db, now),
+    geogebraEvents: new EventEmitter(),
     lti,
     toolKey,
     loginLimiter: new RateLimiter(10, 10 * 60_000, now),

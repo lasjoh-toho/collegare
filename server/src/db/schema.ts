@@ -256,6 +256,24 @@ export interface BentoDecksTable {
   updated_by: number | null;
 }
 
+/** GeoGebra-Konstruktionen je Bereich (Gruppe, Person, Testbereich), Wunsch Jo vom 22. Dezember 2026 */
+export interface GeogebraItemsTable {
+  id: Generated<number>;
+  project_id: number;
+  scope: string;
+  title: string;
+  app: string;
+  /** Stand als .ggb-Datei in Base64 (leer = noch nie gespeichert) */
+  data: string;
+  /** Bild der Grafikansicht als PNG in Base64 (Übersicht, Folien, Korrektur) */
+  png: string;
+  version: number;
+  created_by: number;
+  created_at: Ms;
+  updated_by: number | null;
+  updated_at: Ms;
+}
+
 export interface DocChangesTable {
   doc_id: string;
   seq: number;
@@ -480,6 +498,7 @@ export interface Database {
   note_uses: NoteUsesTable;
   doc_comments: DocCommentsTable;
   bento_decks: BentoDecksTable;
+  geogebra_items: GeogebraItemsTable;
   deck_access: DeckAccessTable;
   ydocs: YdocsTable;
   audit_log: AuditLogTable;

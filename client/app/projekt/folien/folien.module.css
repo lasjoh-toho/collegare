@@ -51,3 +51,20 @@
 .insertBox { width: min(1180px, 100%); height: min(860px, 100%); padding: 0; overflow: hidden; border-radius: 12px; }
 .insertFormula { width: min(720px, 100%); height: min(620px, 100%); }
 .insertFrame { width: 100%; height: 100%; border: 0; display: block; background: var(--ui-panel); }
+
+/* GeoGebra einfügen */
+.ggbBox { width: min(860px, 100%); max-height: min(760px, 100%); overflow: auto; padding: 16px 18px 20px; border-radius: 12px; }
+.ggbHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ggbHead h2 { margin: 0; font-size: 17px; }
+.ggbScope { margin: 16px 0 6px; font-size: 13px; color: var(--ui-muted); }
+.ggbGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-top: 10px; }
+.ggbItem { display: flex; flex-direction: column; gap: 3px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-elev); color: var(--fg); text-align: left; cursor: pointer; font: inherit; }
+.ggbItem:hover:not(:disabled) { border-color: var(--ui-accent); }
+.ggbItem:disabled { opacity: 0.6; cursor: default; }
+.ggbItem img, .ggbEmpty { width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: #fff; border-radius: 6px; }
+.ggbEmpty { display: grid; place-items: center; color: #888; font-size: 12px; }
+.ggbItem b { font-size: 13px; }
+.ggbItem small { font-size: 11.5px; color: var(--ui-muted); }
+.ggbEdit p { margin: 10px 0; }
+.ggbRow { display: flex; gap: 8px; flex-wrap: wrap; }
+.ggbError { color: #c0392b; }

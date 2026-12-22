@@ -99,7 +99,8 @@ export function bentoRoutes(app: FastifyInstance, s: Services, clientDir?: strin
       canImport: a.canImport,
       fileActions: ['exportPptx', 'exportJson', 'importPptx', 'importHtml', 'importJson'],
       // Einfügen › WordArt, Formen-Editor, Formel: die Editoren der Pinnwand (lädt die Folien-Seite erst bei Bedarf)
-      inserts: ['wordart', 'shape', 'formula'],
+      // geogebra: kein Knopf im Menüband, aber ein Doppelklick auf ein eingefügtes GeoGebra-Bild meldet sich bei der Folien-Seite
+      inserts: ['wordart', 'shape', 'formula', 'geogebra'],
       // Bilder aus anderen Tabs: über den Server holen (CORS), Angaben zur Quelle dazu (routes/webImages.ts)
       imageProxy: `${basePath}/api/bild-holen?url=`,
       imageInfo: `${basePath}/api/bild-info?url=`,

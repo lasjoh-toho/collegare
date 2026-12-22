@@ -20,6 +20,7 @@ const TOOLS: { key: string; sub: string }[] = [
   { key: 'sections', sub: 'Texte schreiben wie im Office, aus der Gliederung der Mindmap' },
   { key: 'pinnwand', sub: 'Eine Präsentation zum Zoomen mit Bildern und Rotem Faden' },
   { key: 'slides', sub: 'Folien wie in PowerPoint, z. B. für einen Input' },
+  { key: 'geogebra', sub: 'Konstruktionen und Funktionsgraphen, z. B. für Folien' },
 ];
 
 export default function Werkzeuge() {
@@ -75,6 +76,13 @@ export default function Werkzeuge() {
             </span>
             <span className={t.title}>Ton</span>
             <span className={t.line}>Aufnehmen, Sounds importieren, auf mehreren Spuren schneiden und mischen</span>
+          </a>
+          <a className={`${t.tile} ${t.released}`} href={href('/mmmusik/')} target="_blank" rel="noopener" style={{ '--tile-color': '#b8860b' } as React.CSSProperties}>
+            <span className={t.icon} style={{ color: '#b8860b' }}>
+              <Icon name="music" size={26} />
+            </span>
+            <span className={t.title}>mmmusik</span>
+            <span className={t.line}>Klavier, Noten, Rhythmus und Aufnahmen, läuft auf dem Schulserver</span>
           </a>
           {TOOLS.map(({ key, sub }) => {
             const tile = TILES.find((x) => x.key === key)!;
