@@ -614,7 +614,7 @@ Lesen/Schreiben dieses einen Produkts über `/api/modules/…`; große Dateien g
    **Stand 22. Dezember 2026:** gebaut als Kachel „GeoGebra“ (Schritt Recherche) mit Konstruktionen je Gruppe,
    Ampel und Zeitplan; GeoGebra kommt vom eigenen Server (Math Apps Bundle, nicht-kommerzielle Lizenz), der Stand liegt
    als .ggb mit Bild in Collegare (`geogebra_items`), Bilder lassen sich in die Folien einfügen und auffrischen
-   (docs/releases/0.7.58.md). Das Nachrichtenprotokoll ist ein erster Ausschnitt von 8a.4 (`init`, `state`, `mode`).
+   (docs/releases/0.7.57.md). Das Nachrichtenprotokoll ist ein erster Ausschnitt von 8a.4 (`init`, `state`, `mode`).
 
 ## 8b. Mehrere Aufgaben gleichzeitig verfolgen (Lehrkräfte)
 
