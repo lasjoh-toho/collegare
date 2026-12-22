@@ -266,7 +266,7 @@ export default function Materialien() {
             </a>
           </div>
         )}
-        {adding && w !== null && <AddForm projectId={w} maxMb={maxMb} library initial={neu === 'blatt' || neu === 'uebung' || neu === 'audio' ? neu : 'page'} onAdded={() => (setError(''), setAdding(false), void load())} onError={fail} />}
+        {adding && w !== null && <AddForm projectId={w} maxMb={maxMb} library initial={neu === 'blatt' || neu === 'uebung' || neu === 'audio' ? neu : neu === 'zine' || neu === 'broschuere' || neu === 'poster' || neu === 'layout' ? 'layout' : 'page'} initialLayout={neu === 'zine' || neu === 'broschuere' ? neu : 'poster'} onAdded={() => (setError(''), setAdding(false), void load())} onError={fail} />}
 
         {list && list.length > 0 && (
           <div className={m.toolbar}>

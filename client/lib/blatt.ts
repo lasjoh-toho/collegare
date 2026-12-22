@@ -151,7 +151,21 @@ export interface Block {
   answerWidth?: number;
   /** Aufgabe: Erwartungshorizont (wird nicht gedruckt, geht mit „An Autogra.fi senden“ in die Aufgabe) */
   horizon?: string;
+  /** Gestaltung für Fanzine, Broschüre und Poster (Wunsch Jo, 22. Dezember 2026): Initiale am ersten Absatz */
+  cap?: boolean;
+  /** Farbfläche hinter dem Baustein aus den Farben des Blatts */
+  tint?: Tint;
+  /** Linie zwischen den Spalten (Spalten und Textfluss) */
+  rule?: boolean;
+  /** schräg gestellt in Grad (−15 … 15), für frei liegende Bausteine */
+  tilt?: number;
 }
+
+/** Bausteine, die frei auf der Seite als Textrahmen mit eigener Breite liegen können */
+export const FRAME_TYPES: BlockType[] = ['text', 'heading', 'box', 'quote', 'material', 'table', 'glossary'];
+/** Farbflächen: Akzent, Zweitfarbe, Textfarbe (negativ) oder zart getönt */
+export type Tint = 'accent' | 'accent2' | 'ink' | 'soft';
+export const TINT_LABEL: Record<Tint, string> = { accent: 'Akzentfarbe', accent2: 'Zweitfarbe', ink: 'Textfarbe (weiße Schrift)', soft: 'zart getönt' };
 
 /** Gestaltung der Unterschriften unter Bildern, Diagrammen und Tabellen */
 export interface CaptionStyle {
@@ -186,14 +200,90 @@ export interface Korr {
   style: 'thin' | 'medium' | 'thick' | 'end';
 }
 
+/**
+ * Art des Blatts (Wunsch Jo, 22. Dezember 2026): derselbe Editor setzt auch Fanzines, Broschüren und Poster. Die Art
+ * blendet aus, was nicht dazu gehört (Aufgaben, Rahmendaten, QR-Code), und gibt Format und Seitenfolge vor.
+ */
+export type DocKind = 'zine' | 'broschuere' | 'poster';
+export const KIND_LABEL: Record<DocKind | 'blatt', string> = { blatt: 'Arbeitsblatt oder Klassenarbeit', zine: 'Fanzine', broschuere: 'Broschüre', poster: 'Poster' };
+export type PageSize = 'a0' | 'a1' | 'a2' | 'a3' | 'a4' | 'a5' | 'a6' | 'a7';
+
+/** Farben des Blatts: Text, Akzent, Zweitfarbe, Papier */
+export interface Palette {
+  ink: string;
+  accent: string;
+  accent2: string;
+  paper: string;
+}
+/** Schriften aus dem Paket (OFL bzw. Apache, siehe LIZENZEN.md) */
+export type FontKey = 'carlito' | 'libertine' | 'inter' | 'atkinson' | 'sourceserif' | 'plexmono' | 'spacegrotesk' | 'playfair' | 'bebas' | 'abril' | 'archivo' | 'marker' | 'elite';
+export const FONT_STACK: Record<FontKey, { label: string; css: string; display?: boolean }> = {
+  carlito: { label: 'Carlito (wie Calibri)', css: "Carlito, Calibri, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" },
+  libertine: { label: 'Libertine (Serifen)', css: "'Linux Libertine', 'Libertinus Serif', Georgia, 'Times New Roman', serif" },
+  inter: { label: 'Inter (sachlich)', css: "Inter, 'Helvetica Neue', Arial, sans-serif" },
+  atkinson: { label: 'Atkinson (gut lesbar)', css: "'Atkinson Hyperlegible', Verdana, sans-serif" },
+  sourceserif: { label: 'Source Serif (Buch)', css: "'Source Serif 4', Georgia, serif" },
+  plexmono: { label: 'Plex Mono (Schreibmaschine, klar)', css: "'IBM Plex Mono', ui-monospace, monospace" },
+  spacegrotesk: { label: 'Space Grotesk (modern)', css: "'Space Grotesk', 'Helvetica Neue', Arial, sans-serif" },
+  playfair: { label: 'Playfair (elegant)', css: "'Playfair Display', Georgia, serif", display: true },
+  bebas: { label: 'Bebas Neue (Plakat, nur Großbuchstaben)', css: "'Bebas Neue', Impact, 'Arial Narrow', sans-serif", display: true },
+  abril: { label: 'Abril Fatface (Magazin)', css: "'Abril Fatface', Georgia, serif", display: true },
+  archivo: { label: 'Archivo Black (kräftig)', css: "'Archivo Black', 'Arial Black', sans-serif", display: true },
+  marker: { label: 'Permanent Marker (Filzstift)', css: "'Permanent Marker', 'Comic Sans MS', cursive", display: true },
+  elite: { label: 'Special Elite (alte Schreibmaschine)', css: "'Special Elite', 'Courier New', monospace", display: true },
+};
+/** Farbschemata (Entwurf → Farben) */
+export const PALETTES: { id: string; label: string; p: Palette }[] = [
+  { id: 'sw', label: 'Schwarz auf Weiß', p: { ink: '#1a1a1a', accent: '#1a1a1a', accent2: '#777777', paper: '#ffffff' } },
+  { id: 'kopierer', label: 'Kopierer (nur Schwarz)', p: { ink: '#000000', accent: '#000000', accent2: '#000000', paper: '#ffffff' } },
+  { id: 'riso', label: 'Risografie (Pink, Blau)', p: { ink: '#1d3c78', accent: '#ff48b0', accent2: '#0078bf', paper: '#fffdf7' } },
+  { id: 'wissenschaft', label: 'Wissenschaft (Blau, Orange)', p: { ink: '#1b2a3a', accent: '#1d3557', accent2: '#e76f51', paper: '#ffffff' } },
+  { id: 'wald', label: 'Wald (Grün)', p: { ink: '#1f2d24', accent: '#2d6a4f', accent2: '#95b46a', paper: '#fbfbf6' } },
+  { id: 'sonne', label: 'Sonne (Rot, Gelb)', p: { ink: '#2b1b17', accent: '#d62828', accent2: '#f6ae2d', paper: '#fffaf0' } },
+  { id: 'meer', label: 'Meer (Türkis, Koralle)', p: { ink: '#123c46', accent: '#0f7b8a', accent2: '#ff7f6b', paper: '#f6fbfb' } },
+  { id: 'packpapier', label: 'Packpapier (Braun, Schwarz)', p: { ink: '#1e1a16', accent: '#000000', accent2: '#9b2c2c', paper: '#e9dcc4' } },
+  { id: 'nacht', label: 'Nacht (für den Bildschirm)', p: { ink: '#f2f2f2', accent: '#ffd166', accent2: '#7bdff2', paper: '#1b1d2a' } },
+];
+/** Schriftpaare (Entwurf → Schriftarten): Überschrift und Text */
+export const FONT_PAIRS: { id: string; label: string; head: FontKey; body: FontKey }[] = [
+  { id: 'blatt', label: 'Arbeitsblatt', head: 'carlito', body: 'carlito' },
+  { id: 'klassisch', label: 'Klassisch', head: 'playfair', body: 'sourceserif' },
+  { id: 'plakat', label: 'Plakat', head: 'bebas', body: 'inter' },
+  { id: 'magazin', label: 'Magazin', head: 'abril', body: 'sourceserif' },
+  { id: 'modern', label: 'Modern', head: 'spacegrotesk', body: 'inter' },
+  { id: 'wissenschaft', label: 'Wissenschaft', head: 'archivo', body: 'atkinson' },
+  { id: 'schreibmaschine', label: 'Schreibmaschine (Zine)', head: 'elite', body: 'plexmono' },
+  { id: 'filzstift', label: 'Filzstift (Zine)', head: 'marker', body: 'atkinson' },
+];
+/** Hintergrund der Seiten: Muster oder Bild, auf allen Seiten oder nur auf der ersten */
+export interface PageBg {
+  pattern?: 'dots' | 'grid' | 'lines' | 'halftone' | 'diagonal';
+  src?: string;
+  /** Deckkraft des Bilds in Prozent */
+  opacity?: number;
+  only?: 'first';
+}
+export const PATTERN_LABEL: Record<NonNullable<PageBg['pattern']>, string> = { dots: 'Punkte', grid: 'Raster', lines: 'Linien', halftone: 'Rasterpunkte (Druck)', diagonal: 'Schraffur' };
+
 export interface BlattDoc {
   format: 'ag-blatt/1';
   /** Verbundene Aufgabe in Autogra.fi, z. B. die Ersatzklausur einer Nachschreibeklausur (Wunsch Jo, 8. Dezember 2026):
    * der Druckdialog wählt sie gleich aus. `names` = Nachschreibende beim Anlegen (nur zur Anzeige). */
   ag?: { assessment: number; title?: string; names?: string[] };
   page: {
-    size: 'a4' | 'a5';
+    /** Art des Blatts; ohne Angabe Arbeitsblatt oder Klassenarbeit */
+    kind?: DocKind;
+    size: PageSize;
     booklet: boolean;
+    /** Mini-Zine: acht Seiten A7 auf einem Blatt A4, einmal eingeschnitten und gefaltet */
+    zine?: boolean;
+    /** Poster in Kacheln drucken: Papier, Überlappung zum Kleben in mm */
+    tiles?: { paper: 'a4' | 'a3'; overlap: number };
+    /** Farben, Schriften und Hintergrund (Entwurf) */
+    palette?: Palette;
+    headFont?: FontKey;
+    bodyFont?: FontKey;
+    bg?: PageBg;
     font: 'sans' | 'serif';
     fontSize: number;
     pageNumbers: boolean;
@@ -425,11 +515,14 @@ export interface Copy {
   qr?: string;
 }
 
-export const SIZES = { a4: [210, 297], a5: [148, 210] } as const;
-const MARGIN = { a4: 18, a5: 12 } as const;
+export const SIZES: Record<PageSize, readonly [number, number]> = { a0: [841, 1189], a1: [594, 841], a2: [420, 594], a3: [297, 420], a4: [210, 297], a5: [148, 210], a6: [105, 148], a7: [74, 105] };
+const MARGIN: Record<PageSize, number> = { a0: 40, a1: 30, a2: 22, a3: 18, a4: 18, a5: 12, a6: 8, a7: 6 };
+/** Grundschrift je Format für Poster (lesbar aus ein bis zwei Metern) */
+export const POSTER_FONT: Partial<Record<PageSize, number>> = { a0: 36, a1: 28, a2: 20, a3: 14 };
+export const sizeOf = (s: string | undefined): PageSize => (s && s in SIZES ? (s as PageSize) : 'a4');
 /** Größe einer Seite in mm (Querformat getauscht) und Rand */
 export function pageGeom(doc: BlattDoc): { w: number; h: number; m: number } {
-  const size = doc.page.size === 'a5' ? 'a5' : 'a4';
+  const size = sizeOf(doc.page.size);
   const [w0, h0] = SIZES[size];
   const base = MARGIN[size];
   const m = doc.page.margin === 'narrow' ? Math.round(base * 0.65) : doc.page.margin === 'wide' ? Math.round(base * 1.4) : base;
@@ -466,6 +559,64 @@ export function blankDoc(title = ''): BlattDoc {
     page: { size: 'a4', booklet: false, font: 'sans', fontSize: 11, pageNumbers: true, fill: 'lines', header: { show: true, text: '', nameLine: true, date: false, qr: 'none', fields: { title: { on: true, auto: true }, name: { on: true, auto: true }, date: { on: false, auto: false } }, corners: { ...DEFAULT_CORNERS } }, korr: { side: 'none', width: 30, style: 'thin' } },
     blocks: [],
   };
+}
+
+/**
+ * Seiteneinstellungen je Art (Wunsch Jo, 22. Dezember 2026). Beim Wechsel der Art bleibt der Inhalt stehen; Kopf,
+ * QR-Code und Korrekturrand gehören nur zum Arbeitsblatt.
+ */
+export function kindPage(kind: DocKind | undefined, P: BlattDoc['page']): Partial<BlattDoc['page']> {
+  const off = { header: { ...P.header, show: false, qr: 'none' as const }, korr: { ...P.korr, side: 'none' as const } };
+  if (!kind) return { kind: undefined, zine: undefined, tiles: undefined, header: { ...P.header, show: true }, size: P.size === 'a4' || P.size === 'a5' ? P.size : 'a4', fontSize: 11, palette: undefined, headFont: undefined, bodyFont: undefined, bg: undefined };
+  if (kind === 'zine') return { ...off, kind, size: 'a7', landscape: false, zine: true, booklet: false, nup: false, mantel: undefined, tiles: undefined, fontSize: 8, pageNumbers: false, fill: 'empty', margin: 'normal', palette: P.palette ?? PALETTES.find((x) => x.id === 'kopierer')!.p, headFont: P.headFont ?? 'elite', bodyFont: P.bodyFont ?? 'plexmono' };
+  if (kind === 'broschuere') return { ...off, kind, size: 'a5', landscape: false, booklet: true, zine: undefined, nup: false, mantel: undefined, tiles: undefined, fontSize: 10.5, pageNumbers: true, fill: 'empty', palette: P.palette ?? PALETTES.find((x) => x.id === 'wald')!.p, headFont: P.headFont ?? 'playfair', bodyFont: P.bodyFont ?? 'sourceserif' };
+  return { ...off, kind, size: 'a1', landscape: false, booklet: false, zine: undefined, nup: false, mantel: undefined, tiles: { paper: 'a4', overlap: 10 }, fontSize: POSTER_FONT.a1!, pageNumbers: false, fill: 'empty', palette: P.palette ?? PALETTES.find((x) => x.id === 'wissenschaft')!.p, headFont: P.headFont ?? 'archivo', bodyFont: P.bodyFont ?? 'atkinson' };
+}
+
+/** Neues Blatt einer Art mit einem Gerüst zum Überschreiben */
+export function kindDoc(kind: DocKind, title = ''): BlattDoc {
+  const d = blankDoc(title);
+  d.page = { ...d.page, ...kindPage(kind, d.page) };
+  const B = (type: BlockType, p: Partial<Block> = {}): Block => ({ ...newBlock(type), ...p });
+  const brk = () => B('pagebreak');
+  const t = title.trim();
+  if (kind === 'poster') {
+    d.blocks = [
+      B('heading', { level: 1, text: t || 'Titel des Posters', tint: 'accent', fs: 170 }),
+      B('text', { md: 'Namen · Kurs · Schule · Datum', tpl: 'einleitung', it: true }),
+      B('cols', {
+        rule: true,
+        gap: 14,
+        cols: [
+          [B('heading', { text: 'Einleitung' }), B('text', { md: 'Worum geht es, und warum ist das wichtig?', cap: true }), B('box', { text: 'Fragestellung', md: 'Welche Frage beantwortet das Poster?', tint: 'soft' })],
+          [B('heading', { text: 'Methode' }), B('text', { md: 'Wie seid ihr vorgegangen? Material, Versuch, Umfrage …' }), B('image', { caption: 'Abbildung mit Unterschrift' }), B('heading', { text: 'Ergebnisse' }), B('text', { md: 'Was kam heraus? Zahlen gern als Diagramm.' })],
+          [B('heading', { text: 'Diskussion' }), B('text', { md: 'Was bedeuten die Ergebnisse? Was ist offen?' }), B('box', { text: 'Fazit', md: 'Die wichtigste Aussage in einem Satz.', tint: 'accent2' }), B('heading', { text: 'Quellen' }), B('text', { md: '1. …', tpl: 'klein' })],
+        ],
+        ratio: [1, 1, 1],
+      }),
+    ];
+  } else if (kind === 'zine') {
+    d.blocks = [
+      B('wordart', { text: t || 'MEIN ZINE', wa: 'stempel', color: '#000000' }),
+      B('text', { md: 'Nr. 1 · Herbst', ta: 'center' }),
+      brk(),
+      ...[2, 3, 4, 5, 6, 7].flatMap((n) => [B('heading', { text: n === 2 ? 'Vorwort' : `Seite ${n}` }), B('text', { md: n === 2 ? 'Warum dieses Heft? Wer macht mit?' : 'Text, Bild, Collage …', cap: n === 2 }), brk()]),
+      B('text', { md: 'Rückseite: Impressum, Kontakt, Auflage', ta: 'center', tpl: 'klein' }),
+    ];
+  } else {
+    d.blocks = [
+      B('heading', { level: 1, text: t || 'Titel der Broschüre', fs: 160 }),
+      B('text', { md: 'Untertitel, Namen, Jahr', tpl: 'einleitung', it: true }),
+      brk(),
+      B('heading', { text: 'Inhalt' }),
+      B('text', { md: '1. Einleitung\n2. …' }),
+      brk(),
+      B('heading', { text: 'Einleitung' }),
+      B('text', { md: 'Hier beginnt der Text. Die Initiale am Anfang setzt Einfügen → Initiale.', cap: true }),
+      B('quote', { md: 'Ein Zitat, das herausgestellt wird.', tpl: 'gross' }),
+    ];
+  }
+  return d;
 }
 
 /** Gespeicherten Text lesen; Fehlendes mit Voreinstellungen auffüllen. */
@@ -1369,7 +1520,10 @@ function applyStyle(box: HTMLElement, b: Block, margin: number) {
     box.classList.add('bl-flow');
     box.style.setProperty('--flow', String(Math.min(4, st.flow)));
     if (b.gap) box.style.setProperty('--gap', Math.max(2, Math.min(20, b.gap)) + 'mm');
+    if (b.rule) box.classList.add('bl-rule');
   }
+  if (b.cap) box.classList.add('bl-cap');
+  if (b.tint && TINT_LABEL[b.tint]) box.classList.add('bl-tint', 'bl-tint-' + b.tint);
   const nm = st.nm || margin;
   if (nm) {
     box.classList.add('bl-hasnm');
@@ -1642,6 +1796,8 @@ function render(b: Block, ctx: Ctx, part: Part = {}): HTMLElement {
       box.style.gridTemplateColumns = ratio.map((r) => `minmax(0, ${r}fr)`).join(' ');
       const gapMm = Math.max(2, Math.min(20, Number(b.gap) || 6));
       box.style.columnGap = gapMm + 'mm';
+      if (b.rule) box.classList.add('bl-rule');
+      box.style.setProperty('--cg', gapMm / 2 + 'mm');
       for (const [k, col] of (part.kids ?? []).entries()) {
         const c = el('div', 'bl-col');
         c.dataset.col = `${b.id}:${k}`;
@@ -1821,6 +1977,8 @@ function render(b: Block, ctx: Ctx, part: Part = {}): HTMLElement {
     box.classList.add('bl-moved');
   }
   if (b.type !== 'lines' && b.type !== 'pagebreak' && b.type !== 'image' && b.type !== 'cols' && b.type !== 'chart' && b.type !== 'shape') applyStyle(box, b, ctx.book && b.type !== 'table' && b.type !== 'grade' ? 42 : /bl-mnote/.test(html) ? 30 : 0);
+  // Initiale nur am Anfang, nicht am weiterlaufenden Stück auf der nächsten Seite
+  if (!first) box.classList.remove('bl-cap');
   // im Editor: X zum Löschen hinten am Baustein (Wunsch Jo, 24. November 2026); sichtbar beim Darüberfahren und gewählt
   if (ctx.editing && first) {
     const x = el('button', 'bl-x', '×');
@@ -1911,16 +2069,62 @@ export function totalPoints(doc: BlattDoc): number | null {
   return Math.round(sum * 100) / 100;
 }
 
+/**
+ * Farben, Überschriftenschrift und Hintergrund auf eine Seite legen (Wunsch Jo, 22. Dezember 2026). Die Farben stehen
+ * als CSS-Variablen bereit; Überschriften, Initialen, Farbflächen und Kästen greifen darauf zu.
+ */
+function applyLook(page: HTMLElement, P: BlattDoc['page'], index: number) {
+  const C = P.palette;
+  if (C) {
+    page.classList.add('bl-colored');
+    page.style.setProperty('--bl-ink', safeColor(C.ink, '#1a1a1a'));
+    page.style.setProperty('--bl-accent', safeColor(C.accent, '#1a1a1a'));
+    page.style.setProperty('--bl-accent2', safeColor(C.accent2, '#777777'));
+    page.style.setProperty('--bl-paper', safeColor(C.paper, '#ffffff'));
+    page.style.setProperty('--bl-on-accent', readableOn(safeColor(C.accent, '#1a1a1a')));
+    page.style.setProperty('--bl-on-accent2', readableOn(safeColor(C.accent2, '#777777')));
+    page.style.setProperty('--bl-on-ink', safeColor(C.paper, '#ffffff'));
+  }
+  if (P.headFont && FONT_STACK[P.headFont]) {
+    page.classList.add('bl-hf');
+    page.style.setProperty('--bl-hf', FONT_STACK[P.headFont].css);
+  }
+  const B = P.bg;
+  if (B && (B.pattern || B.src) && (B.only !== 'first' || index === 0)) {
+    // eigenes Element hinter allem, damit Deckkraft und Muster den Text nicht berühren
+    const bg = el('div', 'bl-bgfill' + (B.pattern ? ' bl-pat-' + B.pattern : ''));
+    if (B.src && /^(data:image\/|https?:\/\/|\/)/.test(B.src)) {
+      const img = el('img') as HTMLImageElement;
+      img.src = B.src;
+      img.alt = '';
+      img.draggable = false;
+      img.style.opacity = String(Math.max(5, Math.min(100, B.opacity ?? 100)) / 100);
+      bg.appendChild(img);
+    }
+    page.appendChild(bg);
+  }
+}
+/** Schwarz oder Weiß, je nachdem, was auf der Farbe besser zu lesen ist */
+export function readableOn(hex: string): string {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
+  if (!m) return '#ffffff';
+  const h = m[1].length === 3 ? m[1].replace(/./g, (c) => c + c) : m[1];
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return L > 0.36 ? '#111111' : '#ffffff';
+}
+
 function newPage(doc: BlattDoc, host: HTMLElement, index: number, copy?: Copy, headCtx?: HeadCtx, editing?: boolean): Pg {
   const P = doc.page;
-  const size = P.size === 'a5' ? 'a5' : 'a4';
+  const size = sizeOf(P.size);
   const { w, h, m } = pageGeom(doc);
-  const page = el('div', `bl-page bl-${size}${P.look === 'book' ? ' bl-look-book' : ''}`);
+  const page = el('div', `bl-page bl-${size}${P.look === 'book' ? ' bl-look-book' : ''}${P.kind ? ' bl-kind-' + P.kind : ''}`);
   page.style.width = w + 'mm';
   page.style.height = h + 'mm';
   page.style.padding = `${m}mm ${m}mm ${m * 0.8}mm`;
-  page.style.fontFamily = FONTS[P.font] ?? FONTS.sans;
+  page.style.fontFamily = (P.bodyFont && FONT_STACK[P.bodyFont]?.css) || (FONTS[P.font] ?? FONTS.sans);
   page.style.fontSize = (Number(P.fontSize) || 11) + 'pt';
+  applyLook(page, P, index);
   if (P.lineStep === 1) page.dataset.lstep = '1';
   const C = P.caption;
   if (C) {
@@ -2229,13 +2433,15 @@ export function paginate(doc: BlattDoc, host: HTMLElement, copy?: Copy, opts: { 
   // Broschüre: auf ein Vielfaches von vier Seiten auffüllen; feste Seitenzahl (Wunsch Jo, 25. November 2026): bis
   // dahin auffüllen (Linien, Karos oder leer)
   // Schritt der Seitenfolge: Broschüre 4, zwei je Blatt 2 (eine feste Zahl wird darauf aufgerundet)
-  const step = doc.page.booklet ? 4 : doc.page.nup ? 2 : 1;
+  // Mini-Zine: immer acht Seiten je Blatt
+  const step = pagesPerUnit(doc);
   const want = Math.max(0, Math.min(64, Number(doc.page.minPages) || 0));
   const minPages = Math.ceil(want / step) * step;
   const mantel = !doc.page.booklet && !!doc.page.nup && !!doc.page.mantel;
-  if (doc.page.booklet || minPages > pages.length || (mantel && pages.length % 2)) {
+  const zine = !!doc.page.zine;
+  if (doc.page.booklet || zine || minPages > pages.length || (mantel && pages.length % 2)) {
     const fill = doc.page.fill ?? 'lines';
-    while (pages.length < minPages || (doc.page.booklet && pages.length % 4) || (mantel && pages.length % 2)) {
+    while (pages.length < minPages || (doc.page.booklet && pages.length % 4) || (zine && pages.length % 8) || (mantel && pages.length % 2)) {
       next();
       pg.page.classList.add('bl-filler');
       if (fill !== 'empty') {
@@ -2272,6 +2478,8 @@ export function paginate(doc: BlattDoc, host: HTMLElement, copy?: Copy, opts: { 
     }
   // vor oder hinter dem Text fixiert: oben oder unten an den Textbereich, dazu verschoben um dx/dy
   for (const L of layered) {
+    // frei liegende Textrahmen (Fanzine, Poster): Breite in Prozent der Textbreite
+    if (FRAME_TYPES.includes(L.b.type) && L.b.width) L.e.style.width = (Math.max(15, Math.min(100, L.b.width)) / 100) * L.pg.body.clientWidth + 'px';
     const pr = L.pg.page.getBoundingClientRect();
     const br = L.pg.body.getBoundingClientRect();
     const sc = L.pg.page.offsetWidth / (pr.width || 1);
@@ -2288,6 +2496,8 @@ export function paginate(doc: BlattDoc, host: HTMLElement, copy?: Copy, opts: { 
     L.e.style.left = left + (Number(L.b.dx) || 0) * k + 'px';
     L.e.style.top = y + (Number(L.b.dy) || 0) * k + 'px';
     L.e.style.zIndex = L.b.pinLayer === 'behind' ? '-1' : '4';
+    const tilt = Math.max(-15, Math.min(15, Number(L.b.tilt) || 0));
+    if (tilt) L.e.style.transform = `rotate(${tilt}deg)`;
   }
   pages.forEach((p, k) => {
     // rechte Seite (1, 3, …): innen ist links; linke Seite (2, 4, …): innen ist rechts
@@ -2310,24 +2520,53 @@ export function impose(n: number): { front: [number, number]; back: [number, num
   return sheets;
 }
 
+/** Mini-Zine: welche Seite in welchem Feld des Blatts steht (obere Reihe kopfüber, Lesereihenfolge links → rechts) */
+export const ZINE_TOP = [5, 4, 3, 2];
+export const ZINE_BOTTOM = [6, 7, 8, 1];
+
+/** Kacheln eines Posters: Papier (hoch oder quer, was weniger Blätter braucht), Spalten, Reihen, Schritt in mm */
+export function posterTiles(doc: BlattDoc): { w: number; h: number; cols: number; rows: number; stepX: number; stepY: number; o: number } {
+  const g = pageGeom(doc);
+  const T = doc.page.tiles ?? { paper: 'a4', overlap: 10 };
+  const [a, b] = SIZES[T.paper === 'a3' ? 'a3' : 'a4'];
+  const o = Math.max(5, Math.min(25, Number(T.overlap) || 10));
+  const fit = (w: number, h: number) => {
+    const cols = Math.max(1, Math.ceil((g.w - o) / (w - o)));
+    const rows = Math.max(1, Math.ceil((g.h - o) / (h - o)));
+    return { w, h, cols, rows, stepX: w - o, stepY: h - o, o };
+  };
+  const hi = fit(a, b);
+  const lo = fit(b, a);
+  return lo.cols * lo.rows < hi.cols * hi.rows ? lo : hi;
+}
+
 /** Papier, auf das gedruckt wird: Broschüre oder zwei Seiten je Blatt aus A5 auf A4 quer, aus A4 auf A3 quer. */
 export function sheetSize(doc: BlattDoc): { name: string; w: number; h: number } {
-  const size = doc.page.size === 'a5' ? 'a5' : 'a4';
   const g = pageGeom(doc);
   const name = (w: number, h: number) => {
     const [a, b] = [Math.min(w, h), Math.max(w, h)];
-    const n = a === 148 && b === 210 ? 'A5' : a === 210 && b === 297 ? 'A4' : a === 297 && b === 420 ? 'A3' : `${w}×${h} mm`;
-    return n + (w > h ? ' quer' : '');
+    const hit = (Object.keys(SIZES) as PageSize[]).find((k) => Math.abs(SIZES[k][0] - a) < 2 && Math.abs(SIZES[k][1] - b) < 2);
+    return (hit ? hit.toUpperCase() : `${w}×${h} mm`) + (w > h ? ' quer' : '');
   };
+  if (doc.page.zine) return { name: 'A4 quer', w: 297, h: 210 };
+  if (doc.page.tiles) {
+    const t = posterTiles(doc);
+    return { name: name(t.w, t.h), w: t.w, h: t.h };
+  }
   if (!doc.page.booklet && !doc.page.nup) return { name: name(g.w, g.h), w: g.w, h: g.h };
-  void size;
   // zwei Seiten nebeneinander: Hochformat → doppelt so breit; Querformat → übereinander
   return g.w <= g.h ? { name: name(2 * g.w, g.h), w: 2 * g.w, h: g.h } : { name: name(g.w, 2 * g.h), w: g.w, h: 2 * g.h };
 }
 
+/** Seiten je Druckbogen: Broschüre 4, Mini-Zine 8, zwei je Blatt 2, sonst 1 */
+export function pagesPerUnit(doc: BlattDoc): number {
+  return doc.page.zine ? 8 : doc.page.booklet ? 4 : doc.page.nup ? 2 : 1;
+}
+
 /**
  * Seiten in Druckbögen legen. Ohne Broschüre: jede Seite ein Blatt. Mit Broschüre: je Bogen Vorder- und Rückseite
- * mit zwei Seiten nebeneinander (beidseitig drucken, an der kurzen Kante wenden).
+ * mit zwei Seiten nebeneinander (beidseitig drucken, an der kurzen Kante wenden). Mini-Zine: acht Seiten auf einem
+ * Blatt A4 quer. Poster in Kacheln: jede Seite auf mehrere Blätter mit Klebefläche verteilt.
  */
 export function toSheets(doc: BlattDoc, pages: HTMLElement[], host: HTMLElement) {
   const s = sheetSize(doc);
@@ -2338,6 +2577,78 @@ export function toSheets(doc: BlattDoc, pages: HTMLElement[], host: HTMLElement)
     host.appendChild(sh);
     return sh;
   };
+  if (doc.page.zine) {
+    // Wunsch Jo, 22. Dezember 2026: obere Reihe kopfüber 5 4 3 2, untere Reihe 6 7 8 1 (Rückseite, Titelseite)
+    const { w, h } = pageGeom(doc);
+    for (let i = 0; i < pages.length; i += 8) {
+      const sh = mk('bl-zine');
+      sh.dataset.label = `Mini-Zine${pages.length > 8 ? ` ${i / 8 + 1}` : ''}: oben kopfüber 5 4 3 2, unten 6 7 8 1. Längs falten, in der Mitte zwischen den Feldern 4|3 und 7|8 einschneiden, zum Heft falten`;
+      const grid = el('div', 'bl-zine-grid');
+      grid.style.width = 4 * w + 'mm';
+      grid.style.height = 2 * h + 'mm';
+      for (const [row, nums] of [['top', ZINE_TOP], ['bottom', ZINE_BOTTOM]] as const)
+        for (const n of nums) {
+          const cell = el('div', 'bl-zine-cell bl-zine-' + row);
+          cell.style.width = w + 'mm';
+          cell.style.height = h + 'mm';
+          const pgEl = pages[i + n - 1];
+          if (pgEl) cell.appendChild(pgEl.cloneNode(true));
+          else {
+            const e = el('div', 'bl-page bl-blank-page');
+            e.style.width = w + 'mm';
+            e.style.height = h + 'mm';
+            cell.appendChild(e);
+          }
+          grid.appendChild(cell);
+        }
+      // Schnittlinie in der Mitte (nur die beiden mittleren Felder)
+      grid.appendChild(el('div', 'bl-zine-cut'));
+      sh.appendChild(grid);
+    }
+    return;
+  }
+  if (doc.page.tiles) {
+    const t = posterTiles(doc);
+    const { w, h } = pageGeom(doc);
+    for (const [k, p] of pages.entries())
+      for (let r = 0; r < t.rows; r++)
+        for (let c = 0; c < t.cols; c++) {
+          const sh = mk('bl-tile');
+          sh.dataset.label = `${pages.length > 1 ? `Seite ${k + 1}, ` : ''}Kachel Reihe ${r + 1}, Spalte ${c + 1} (von ${t.rows} × ${t.cols})`;
+          const view = el('div', 'bl-tile-view');
+          const clone = p.cloneNode(true) as HTMLElement;
+          clone.style.position = 'absolute';
+          clone.style.left = -c * t.stepX + 'mm';
+          clone.style.top = -r * t.stepY + 'mm';
+          clone.style.width = w + 'mm';
+          clone.style.height = h + 'mm';
+          view.appendChild(clone);
+          // Klebefläche rechts und unten (liegt unter der nächsten Kachel), Schnittlinie links und oben
+          if (c < t.cols - 1) {
+            const g = el('div', 'bl-glue bl-glue-r', '<span>Kleben</span>');
+            g.style.width = t.o + 'mm';
+            view.appendChild(g);
+          }
+          if (r < t.rows - 1) {
+            const g = el('div', 'bl-glue bl-glue-b', '<span>Kleben</span>');
+            g.style.height = t.o + 'mm';
+            view.appendChild(g);
+          }
+          if (c > 0) {
+            const x = el('div', 'bl-cutline bl-cut-l');
+            x.style.left = t.o + 'mm';
+            view.appendChild(x);
+          }
+          if (r > 0) {
+            const x = el('div', 'bl-cutline bl-cut-t');
+            x.style.top = t.o + 'mm';
+            view.appendChild(x);
+          }
+          view.appendChild(el('div', 'bl-tile-no', `Reihe ${r + 1} · Spalte ${c + 1}`));
+          sh.appendChild(view);
+        }
+    return;
+  }
   if (!doc.page.booklet && !doc.page.nup) {
     for (const p of pages) mk('bl-single').appendChild(p);
     return;

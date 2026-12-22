@@ -1538,6 +1538,26 @@ Notenkasten), Klassenarbeit mit Punkten im Kopf, Nur Titel und Name, Leer.
    mitschicken.
 5. Ausarbeitung und Lernseite als Broschüre über denselben Satz (8i.3), Druck über Typst nur „für Fortgeschrittene“.
 
+## 8k. Fanzine, Broschüre und Poster (22. Dezember 2026)
+
+Wunsch Jo: Editoren für Fanzines, Broschüren und Wissenschaftsposter mit Funktionen für ein schönes grafisches Layout.
+Der Editor für Arbeitsblätter ist die Grundlage, soll dabei aber nicht überladen werden.
+
+- **Ein Editor, vier Arten** (`page.kind`): Arbeitsblatt (ohne Angabe), Fanzine, Broschüre, Poster. Die Art blendet aus,
+  was nicht dazu gehört (Reiter „Aufgabe“, Definitionen, Kopf mit Rahmendaten und QR-Code), und gibt Format,
+  Seitenfolge, Farben und Schriften vor. Neue Funktionen stehen dort, wo Word sie hat: Farben, Schriftarten und
+  Hintergrund unter „Entwurf“, Rahmen, Spaltenlinie und Seitenfolge unter „Layout“, Textrahmen, Initiale und
+  Farbfläche unter „Einfügen“. Es kommt kein neuer Reiter hinzu.
+- **Farben als Variablen** auf jeder Seite (`--bl-ink`, `--bl-accent`, `--bl-accent2`, `--bl-paper`); Bausteine greifen
+  darauf zu, daher wechselt ein Farbschema alles auf einmal.
+- **Freie Textrahmen** nutzen das Fixieren vor dem Text (8j.9) mit eigener Breite und Neigung.
+- **Druck:** Mini-Zine (8 Seiten A7 auf einem A4-Blatt, obere Reihe kopfüber 5 4 3 2, untere 6 7 8 1), Broschüre wie
+  bisher, Poster als Einzelseite (Copyshop) oder in Kacheln auf A4/A3 mit Klebefläche (8i.3).
+
+Nächste Stufen: Bereiche markieren, die die Mittelfalte stört; verbundene Textrahmen über Seiten; Bildfilter für die
+Reproduktion (8i.4, teils schon im Bild-Reiter); Farben und Schriften im Word- und Typst-Export; die Ausarbeitung als
+Broschüre über denselben Satz (8j.5).
+
 ## 9. Umsetzungsplan
 
 | Meilenstein | Inhalt | Ergebnis / Abnahme |

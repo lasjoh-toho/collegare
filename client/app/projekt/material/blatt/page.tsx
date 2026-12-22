@@ -81,7 +81,25 @@ import {
   SHAPE_LABEL,
   WA_LABEL,
   pinOf,
+  pinLayered,
+  FONT_PAIRS,
+  FONT_STACK,
+  FRAME_TYPES,
+  KIND_LABEL,
+  kindPage,
+  PALETTES,
+  PATTERN_LABEL,
+  POSTER_FONT,
+  SIZES,
+  sizeOf,
+  posterTiles,
+  TINT_LABEL,
+  type DocKind,
+  type FontKey,
+  type PageSize,
+  type Tint,
 } from '@/lib/blatt';
+import './fonts';
 
 /** Editor der Pinnwand (WordArt, Formen-Editor, Formel), wie in den Folien; bid: vorhandener Baustein */
 type PwEdit = { kind: 'wordart' | 'shape' | 'formula'; bid?: string; data: string; text?: string };
@@ -148,6 +166,8 @@ Broschüre: Die Seiten werden auf ein Vielfaches von vier aufgefüllt und so auf
 Mantel für Klausur (Layout → Seitenfolge): zwei Seiten je Blatt in umgekehrter Reihenfolge (2 | 1, 4 | 3 …) auf A3 quer. Einseitig drucken und in der Mitte falten: vorn liegt Seite 1, hinten Seite 2, innen ist Platz, und der Bogen legt sich um die Antwortblätter. Eine ungerade Seitenzahl wird mit einer Seite aufgefüllt.
 
 QR-Code: Beim Drucken wählst du eine Aufgabe in Autogra.fi; jede Person bekommt ein eigenes Exemplar mit ihrem Code, ihrem Namen und ihrer Klasse. Dafür musst du im selben Browser in Autogra.fi angemeldet sein.
+
+Fanzine, Broschüre, Poster: Unter Entwurf → Art wird aus dem Blatt ein Fanzine (Mini-Zine A7, acht Seiten aus einem A4-Blatt), eine Broschüre (A5-Heft) oder ein Poster (A3 bis A0). Der Inhalt bleibt; Aufgaben, Rahmendaten und QR-Code treten dann zurück. Entwurf → Farben setzt ein Farbschema (Text, Akzent, Zweitfarbe, Papier) oder eigene Farben; Überschriften, Initialen, Farbflächen und Kästen nehmen sie an. Entwurf → Schriftarten bietet Schriftpaare (Überschrift und Text) oder jede Schrift einzeln; Hintergrund legt ein Muster oder ein Bild hinter alle Seiten oder nur hinter die erste. Einfügen → Gestaltung: Textrahmen (Text frei auf der Seite, am Griff ✥ schieben; Breite und Schrägstellung unter Layout → Fixieren → Rahmen), Initiale (erster Buchstabe groß) und Farbfläche (auch unter Start). Layout → Spalten → Linie dazwischen. Layout → Seitenfolge: beim Fanzine „Mini-Zine aus einem Blatt“, beim Poster „in Kacheln“ auf A4 oder A3 mit Klebefläche; „Druckbögen“ links zeigt, wie es aufs Papier kommt.
 
 Die Icons im Menüband sind Colibre aus LibreOffice (CC0).`;
 
@@ -746,7 +766,8 @@ export default function BlattPage() {
       const pw = pageGeom(doc).w;
       const sz = view === 'sheets' ? sheetSize(doc).w : view === 'spreads' ? 2 * pw : pw;
       const px = sz * 3.7795 + 40;
-      const f = Math.min(1, Math.max(0.3, (c.clientWidth - 8) / px));
+      // kleine Seiten (Mini-Zine A7) dürfen größer als 100 % erscheinen
+      const f = Math.min(sz < 160 ? 2 : 1, Math.max(0.1, (c.clientWidth - 8) / px));
       setZoomFit(f);
       setZoom(zoomPick ?? f);
     };
@@ -1583,7 +1604,7 @@ export default function BlattPage() {
                         )}
                       </div>
                     ) : (
-                      editing && (
+                      editing && !doc.page.kind && (
                         <button type="button" className={st.oItem} style={{ opacity: 0.7 }} onClick={() => setHeader({ show: true })} title="Kopf mit Titel, Name, Datum und QR-Code wieder zeigen">
                           + Kopf mit Rahmendaten
                         </button>
@@ -1655,10 +1676,10 @@ export default function BlattPage() {
 
             <div className={st.center} ref={center}>
               <div className={st.zoomBar} role="group" aria-label="Zoom">
-                <button type="button" onClick={() => setZoomPick(Math.max(0.3, Math.round((zoom - 0.1) * 10) / 10))} title="Verkleinern" aria-label="Verkleinern">
+                <button type="button" onClick={() => setZoomPick(Math.max(0.1, Math.round((zoom - (zoom > 0.3 ? 0.1 : 0.05)) * 100) / 100))} title="Verkleinern" aria-label="Verkleinern">
                   −
                 </button>
-                <input type="range" min={30} max={200} step={5} value={Math.round(zoom * 100)} onChange={(e) => setZoomPick(Number(e.target.value) / 100)} aria-label="Zoom" />
+                <input type="range" min={10} max={200} step={5} value={Math.round(zoom * 100)} onChange={(e) => setZoomPick(Number(e.target.value) / 100)} aria-label="Zoom" />
                 <button type="button" onClick={() => setZoomPick(Math.min(2, Math.round((zoom + 0.1) * 10) / 10))} title="Vergrößern" aria-label="Vergrößern">
                   +
                 </button>
@@ -2883,6 +2904,195 @@ function PinDrop({ b, set, big }: { b: Block; set: (p: Partial<Block>) => void; 
   );
 }
 
+/** Bausteine mit Initiale (erster Buchstabe groß) */
+const CAP_TYPES: BlockType[] = ['text', 'material', 'box', 'quote'];
+/** Bausteine mit Farbfläche */
+const TINT_TYPES: BlockType[] = ['text', 'heading', 'box', 'quote', 'material', 'glossary', 'task'];
+type PageOpt = { doc: BlattDoc; setPageOpt: (p: Partial<BlattDoc['page']>) => void };
+
+/** Art des Blatts: Arbeitsblatt, Fanzine, Broschüre, Poster (Wunsch Jo, 22. Dezember 2026) */
+function KindDrop({ doc, setPageOpt }: PageOpt) {
+  const k = doc.page.kind;
+  return (
+    <Drop icon="designerdialog" label="Art" value={k ? KIND_LABEL[k] : 'Arbeitsblatt'} big wide title="Was entsteht: Arbeitsblatt, Fanzine, Broschüre oder Poster. Format, Seitenfolge und Menüband passen sich an, der Inhalt bleibt.">
+      {([undefined, 'zine', 'broschuere', 'poster'] as (DocKind | undefined)[]).map((v) => (
+        <MI
+          key={v ?? 'blatt'}
+          label={KIND_LABEL[v ?? 'blatt']}
+          hint={v === 'zine' ? 'Mini-Zine A7 aus einem A4-Blatt, Kopierer-Look' : v === 'broschuere' ? 'A5-Heft, als Broschüre gedruckt' : v === 'poster' ? 'A3 bis A0, in Kacheln druckbar' : 'mit Aufgaben, Rahmendaten und QR-Code'}
+          on={k === v}
+          onClick={() => setPageOpt(kindPage(v, doc.page))}
+        />
+      ))}
+    </Drop>
+  );
+}
+
+function Swatches({ p }: { p: { ink: string; accent: string; accent2: string; paper: string } }) {
+  return (
+    <span className={st.swatches} aria-hidden style={{ background: p.paper }}>
+      <i style={{ background: p.ink }} />
+      <i style={{ background: p.accent }} />
+      <i style={{ background: p.accent2 }} />
+    </span>
+  );
+}
+
+/** Farbschema und eigene Farben */
+function PaletteDrop({ doc, setPageOpt }: PageOpt) {
+  const P = doc.page;
+  const cur = P.palette;
+  const hit = cur && PALETTES.find((x) => JSON.stringify(x.p) === JSON.stringify(cur));
+  const setC = (k: 'ink' | 'accent' | 'accent2' | 'paper', v: string) => setPageOpt({ palette: { ...(cur ?? PALETTES[0].p), [k]: v } });
+  return (
+    <Drop icon="colorsettings" label="Farben" value={cur ? (hit?.label.replace(/ \(.*\)$/, '') ?? 'eigene') : 'ohne'} big wide title="Farben des Blatts: Überschriften, Initialen, Farbflächen, Kästen und Papier">
+      <MI label="ohne Farben (wie Arbeitsblatt)" on={!cur} onClick={() => setPageOpt({ palette: undefined })} />
+      {PALETTES.map((x) => (
+        <button key={x.id} type="button" role="menuitemradio" aria-checked={hit?.id === x.id} className={`${st.mi} ${hit?.id === x.id ? st.miOn : ''}`} onClick={() => setPageOpt({ palette: x.p })} data-close="">
+          <span className={st.miCheck}>{hit?.id === x.id ? '✓' : ''}</span>
+          <span className={`${st.miLabel} ${st.swatchLabel}`}>
+            <Swatches p={x.p} />
+            {x.label}
+          </span>
+        </button>
+      ))}
+      <MH>Eigene Farben</MH>
+      <div className={st.colorRow}>
+        {(
+          [
+            ['ink', 'Text'],
+            ['accent', 'Akzent'],
+            ['accent2', 'Zweitfarbe'],
+            ['paper', 'Papier'],
+          ] as const
+        ).map(([k, l]) => (
+          <label key={k}>
+            <input type="color" value={(cur ?? PALETTES[0].p)[k]} onChange={(e) => setC(k, e.target.value)} aria-label={l} />
+            <span>{l}</span>
+          </label>
+        ))}
+      </div>
+    </Drop>
+  );
+}
+
+/** Schriftpaare, Schrift der Überschriften und des Texts */
+function FontDrop({ doc, setPageOpt }: PageOpt) {
+  const P = doc.page;
+  const head: FontKey = P.headFont ?? (P.font === 'serif' ? 'libertine' : 'carlito');
+  const body: FontKey = P.bodyFont ?? (P.font === 'serif' ? 'libertine' : 'carlito');
+  const pair = FONT_PAIRS.find((x) => x.head === head && x.body === body);
+  const keys = Object.keys(FONT_STACK) as FontKey[];
+  const plain = (k: FontKey) => (k === 'carlito' || k === 'libertine' ? { font: (k === 'libertine' ? 'serif' : 'sans') as 'serif' | 'sans' } : {});
+  return (
+    <Drop icon="fontdialog" label="Schriftarten" value={pair?.label ?? `${FONT_STACK[head].label.replace(/ \(.*\)$/, '')} / ${FONT_STACK[body].label.replace(/ \(.*\)$/, '')}`} big wide title="Schrift für Überschriften und für den Text">
+      <MH>Schriftpaare</MH>
+      {FONT_PAIRS.map((x) => (
+        <button key={x.id} type="button" role="menuitemradio" aria-checked={pair?.id === x.id} className={`${st.mi} ${pair?.id === x.id ? st.miOn : ''}`} onClick={() => setPageOpt(x.id === 'blatt' ? { headFont: undefined, bodyFont: undefined, font: 'sans' } : { headFont: x.head, bodyFont: x.body, ...plain(x.body) })} data-close="">
+          <span className={st.miCheck}>{pair?.id === x.id ? '✓' : ''}</span>
+          <span className={st.miLabel}>
+            <span style={{ fontFamily: FONT_STACK[x.head].css, fontSize: '1.15em' }}>{x.label}</span> <small style={{ fontFamily: FONT_STACK[x.body].css }}>mit Fließtext</small>
+          </span>
+        </button>
+      ))}
+      <MH>Überschriften</MH>
+      <select className={st.miSelect} value={head} onChange={(e) => setPageOpt({ headFont: e.target.value as FontKey })} aria-label="Schrift der Überschriften">
+        {keys.map((k) => (
+          <option key={k} value={k}>
+            {FONT_STACK[k].label}
+          </option>
+        ))}
+      </select>
+      <MH>Text</MH>
+      <select className={st.miSelect} value={body} onChange={(e) => setPageOpt({ bodyFont: e.target.value as FontKey, ...plain(e.target.value as FontKey) })} aria-label="Schrift des Texts">
+        {keys
+          .filter((k) => !FONT_STACK[k].display || k === body)
+          .map((k) => (
+            <option key={k} value={k}>
+              {FONT_STACK[k].label}
+            </option>
+          ))}
+      </select>
+    </Drop>
+  );
+}
+
+/** Hintergrund der Seiten: Muster oder Bild */
+function BgDrop({ doc, setPageOpt, onError }: PageOpt & { onError: (m: string) => void }) {
+  const B = doc.page.bg ?? {};
+  const setB = (p: Partial<NonNullable<BlattDoc['page']['bg']>>) => {
+    const n = { ...B, ...p };
+    setPageOpt({ bg: n.pattern || n.src ? n : undefined });
+  };
+  const pick = async () => {
+    const f = await pickFile('image/*');
+    if (!f) return;
+    try {
+      setB({ src: (await shrink(f)).src, opacity: B.opacity ?? 100 });
+    } catch {
+      onError('Das Bild ließ sich nicht lesen.');
+    }
+  };
+  return (
+    <Drop icon="backgroundcolor" label="Hintergrund" value={B.src ? 'Bild' : B.pattern ? PATTERN_LABEL[B.pattern] : 'keiner'} big wide title="Muster oder Bild hinter dem Text; die Papierfarbe stellst du unter „Farben“ ein">
+      <MH>Muster</MH>
+      <MI label="kein Muster" on={!B.pattern} onClick={() => setB({ pattern: undefined })} stay />
+      {(Object.keys(PATTERN_LABEL) as (keyof typeof PATTERN_LABEL)[]).map((k) => (
+        <MI key={k} label={PATTERN_LABEL[k]} hint={k === 'halftone' ? 'in der Zweitfarbe, wie gedruckt' : undefined} on={B.pattern === k} onClick={() => setB({ pattern: k })} stay />
+      ))}
+      <MH>Bild</MH>
+      <MI icon="insertgraphic" label={B.src ? 'anderes Bild …' : 'Bild aus Dateien …'} onClick={() => void pick()} />
+      {B.src && (
+        <>
+          <MI label="Bild entfernen" icon="delete" onClick={() => setB({ src: undefined, opacity: undefined })} />
+          <MH>Deckkraft des Bilds</MH>
+          {[100, 60, 35, 15].map((v) => (
+            <MI key={v} label={`${v} %`} hint={v === 15 ? 'blass, Text bleibt gut lesbar' : undefined} on={(B.opacity ?? 100) === v} onClick={() => setB({ opacity: v })} stay />
+          ))}
+        </>
+      )}
+      <MH>Auf welchen Seiten</MH>
+      <MI label="auf allen Seiten" on={B.only !== 'first'} disabled={!B.pattern && !B.src} onClick={() => setB({ only: undefined })} stay />
+      <MI label="nur auf der ersten Seite" hint="Titelseite" on={B.only === 'first'} disabled={!B.pattern && !B.src} onClick={() => setB({ only: 'first' })} stay />
+    </Drop>
+  );
+}
+
+/** Farbfläche hinter einem Baustein */
+function TintDrop({ b, set, big }: { b: Block | null | undefined; set: (p: Partial<Block>) => void; big?: boolean }) {
+  const ok = !!b && TINT_TYPES.includes(b.type);
+  return (
+    <Drop icon="backcolor" label="Farbfläche" value={big ? (b?.tint ? TINT_LABEL[b.tint].replace(/ \(.*\)$/, '') : undefined) : undefined} big={big} disabled={!ok} title="Fläche in einer Farbe des Blatts hinter den Baustein legen (Farben unter Entwurf → Farben)">
+      <MI label="keine" on={!b?.tint} onClick={() => set({ tint: undefined })} />
+      {(Object.keys(TINT_LABEL) as Tint[]).map((k) => (
+        <MI key={k} label={TINT_LABEL[k]} on={b?.tint === k} onClick={() => set({ tint: k })} />
+      ))}
+    </Drop>
+  );
+}
+
+/** frei liegender Rahmen: Breite und schräg stellen */
+function FrameDrop({ b, set }: { b: Block; set: (p: Partial<Block>) => void }) {
+  const frame = FRAME_TYPES.includes(b.type);
+  const tilt = Number(b.tilt) || 0;
+  return (
+    <Drop icon="toggleobjectrotatemode" label="Rahmen" value={[frame && b.width ? `${b.width} %` : '', tilt ? `${de(tilt)}°` : ''].filter(Boolean).join(', ') || undefined} big title="Frei liegender Baustein: Breite und Neigung">
+      {frame && (
+        <>
+          <MH>Breite</MH>
+          {[30, 40, 50, 60, 75, 100].map((v) => (
+            <MI key={v} label={`${v} % der Textbreite`} on={(b.width ?? 100) === v} onClick={() => set({ width: v === 100 ? undefined : v })} stay />
+          ))}
+        </>
+      )}
+      <MH>Schräg stellen</MH>
+      {[-8, -4, -2, 0, 2, 4, 8].map((v) => (
+        <MI key={v} label={v ? `${v > 0 ? '+' : '−'}${Math.abs(v)}°` : 'gerade'} hint={v === -4 || v === 4 ? 'wie aufgeklebt' : undefined} on={tilt === v} onClick={() => set({ tilt: v || undefined })} stay />
+      ))}
+    </Drop>
+  );
+}
+
 const cm = (mm: number) => `${String(mm / 10).replace('.', ',')} cm`;
 const de = (n: number) => String(n).replace('.', ',');
 const WEIGHTS = [
@@ -2944,7 +3154,7 @@ function Ribbon(props: RibbonProps) {
   const ps = s.ps ?? 0.5;
   const floating = !!b && (b.type === 'image' || b.type === 'chart');
   const wrapOf = (x: Block) => x.wrap ?? (x.free ? (x.over ? 'front' : 'behind') : 'inline');
-  const order = P.booklet ? 'booklet' : P.nup ? 'nup' : 'single';
+  const order = P.zine ? 'zine' : P.tiles ? 'tiles' : P.booklet ? 'booklet' : P.nup ? 'nup' : 'single';
   const marks = ['', 'ENTWURF', 'MUSTER', 'LÖSUNG'];
   const labels = taskLabels(doc);
   const task = b?.type === 'task' ? b : null;
@@ -2966,7 +3176,10 @@ function Ribbon(props: RibbonProps) {
             ['refs', 'Referenzen'],
             ['review', 'Überprüfen'],
           ] as const
-        ).map(([k, l]) => (
+        )
+          // Fanzine, Broschüre und Poster brauchen keinen Reiter „Aufgabe“ (Wunsch Jo, 22. Dezember 2026)
+          .filter(([k]) => !(k === 'task' && P.kind))
+          .map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={`${st.tab} ${tab === k ? st.tabOn : ''}`} onClick={() => setTab(k)}>
             {l}
           </button>
@@ -3148,6 +3361,7 @@ function Ribbon(props: RibbonProps) {
                 </div>
                 <div className={st.row}>
                   <LineDrop b={b} set={set} />
+                  <TintDrop b={b} set={set} />
                   <Drop icon="pagemargin" label="Rand für Notizen" value={s.nm ? `${SIDE_LABEL[b?.nmSide ?? 'right']} ${cm(s.nm)}` : 'kein'} disabled={!textBlock} title="Freier Rand für Notizen; Randbemerkungen stehen dort">
                     <MH>Breite</MH>
                     <MI label="kein Rand" on={!s.nm} onClick={() => set({ nm: 0 })} />
@@ -3186,6 +3400,16 @@ function Ribbon(props: RibbonProps) {
               <RB icon={BICON.cols} label="Spalten" big onClick={() => props.add('cols')} title="Bausteine nebeneinander; Zahl und Stege stellst du danach im Reiter „Spalten“ ein" />
               <RB icon={BICON.box} label="Kasten" big onClick={() => props.add('box')} title="Text mit Rahmen, z. B. Merkkasten oder Hinweis" />
             </Group>
+            <Group label="Gestaltung">
+              <RB icon="insertframe" label="Textrahmen" big onClick={() => props.add('text', { md: '', pin: 'top', pinLayer: 'front', width: 50, dy: 20 })} title="Text frei auf der Seite: liegt über allem, lässt sich am Griff ✥ schieben und schräg stellen (Layout → Fixieren)" />
+              <button type="button" className={`${st.rb} ${st.rbBig} ${b?.cap ? st.rbOn : ''}`} disabled={!b || !CAP_TYPES.includes(b.type)} onClick={() => set({ cap: !b?.cap || undefined })} title="Initiale: der erste Buchstabe groß über mehrere Zeilen, in der Akzentfarbe" aria-pressed={!!b?.cap}>
+                <span className={st.capIco} aria-hidden>A</span>
+                <span>Initiale</span>
+              </button>
+              <TintDrop b={b} set={set} big />
+            </Group>
+            {!P.kind && (
+            <>
             <Group label="Definitionen">
               <Drop icon="insertmultiindex" label="Definitionen" big title="Begriff fett, Erklärungen an einem gemeinsamen Tabulator: jede Zeile „Begriff: Erklärung“">
                 <MI label="leer" onClick={() => props.add('box', { tpl: 'definitionen', text: 'Definitionen', md: 'Begriff: Erklärung' })} hint="Kasten; jede Zeile „Begriff: Erklärung“" />
@@ -3197,6 +3421,8 @@ function Ribbon(props: RibbonProps) {
               <RB icon={BICON.task} label="Aufgabe" big onClick={() => props.add('task')} title="Aufgabe einfügen; danach öffnet sich der Reiter „Aufgabe“ mit Teilaufgaben, Antwortplatz und Punkten" />
               <RB icon={BICON.lines} label="Linien" big onClick={() => props.add('lines')} title="Schreiblinien, Karos oder Freiraum" />
             </Group>
+            </>
+            )}
             <Group label="Illustrationen">
               <ImageDrop onFile={props.onNewImage} onScan={props.onScanNew} onUrl={props.onImageUrl} onError={props.onError} />
               <RB icon={BICON.table} label="Tabelle" big onClick={() => props.add('table')} />
@@ -3478,17 +3704,19 @@ function Ribbon(props: RibbonProps) {
                 <span>Buchsatz mit Randspalte</span>
               </button>
             </Group>
-            <Group label="Schrift des Blatts">
-              <Drop icon="charfontname" label="Schriftart" value={P.font === 'serif' ? 'Mit Serifen' : 'Ohne Serifen'} big>
-                <MI label="Ohne Serifen (Carlito)" on={P.font !== 'serif'} onClick={() => props.setPageOpt({ font: 'sans' })} />
-                <MI label="Mit Serifen (Libertine)" on={P.font === 'serif'} onClick={() => props.setPageOpt({ font: 'serif' })} />
-              </Drop>
+            <Group label="Art">
+              <KindDrop doc={doc} setPageOpt={props.setPageOpt} />
+            </Group>
+            <Group label="Farben und Schriften">
+              <PaletteDrop doc={doc} setPageOpt={props.setPageOpt} />
+              <FontDrop doc={doc} setPageOpt={props.setPageOpt} />
               <Drop icon="grow" label="Grundschrift" value={`${de(P.fontSize)} pt`} big>
-                {[10, 10.5, 11, 12, 13].map((z) => (
-                  <MI key={z} label={`${de(z)} pt`} on={P.fontSize === z} onClick={() => props.setPageOpt({ fontSize: z })} />
+                {withValue(P.kind === 'poster' ? [12, 14, 16, 20, 24, 28, 32, 36, 44] : P.kind === 'zine' ? [6, 7, 8, 9, 10, 11] : [9, 10, 10.5, 11, 12, 13], P.fontSize).map((z) => (
+                  <MI key={z} label={`${de(z)} pt`} hint={P.kind === 'poster' && POSTER_FONT[sizeOf(P.size)] === z ? `passt zu ${P.size.toUpperCase()}` : undefined} on={P.fontSize === z} onClick={() => props.setPageOpt({ fontSize: z })} />
                 ))}
               </Drop>
             </Group>
+            {!P.kind && (
             <Group label="Kopf der Seite">
               <Drop icon="insertheader" label="Kopfzeile" value={H.style === 'box' ? 'Kasten' : H.style === 'none' ? 'schlicht' : 'Linie'} big>
                 <MH>Rahmendaten abgrenzen</MH>
@@ -3508,7 +3736,9 @@ function Ribbon(props: RibbonProps) {
               </Drop>
               <RB icon="insertheader" label="Rahmendaten" big on={H.show !== false} onClick={props.openHeadData} title="Titel, Fach, Klasse, Lehrkraft, Datum: übernommen und änderbar; leere Felder erscheinen nicht" />
             </Group>
+            )}
             <Group label="Seitenhintergrund">
+              <BgDrop doc={doc} setPageOpt={props.setPageOpt} onError={props.onError} />
               <Drop icon="watermark" label="Wasserzeichen" value={P.watermark ? P.watermark : 'aus'} big title="Schriftzug quer über jeder Seite">
                 {marks.map((m) => (
                   <MI key={m} label={m || 'kein Wasserzeichen'} on={(P.watermark ?? '') === m} onClick={() => props.setPageOpt({ watermark: m })} />
@@ -3540,8 +3770,15 @@ function Ribbon(props: RibbonProps) {
                 <MI label="Querformat" on={!!P.landscape} onClick={() => props.setPageOpt({ landscape: true, booklet: false })} />
               </Drop>
               <Drop icon="attributepagesize" label="Format" value={P.size.toUpperCase()} big>
-                <MI label="A4" hint="21 × 29,7 cm" on={P.size === 'a4'} onClick={() => props.setPageOpt({ size: 'a4' })} />
-                <MI label="A5" hint="14,8 × 21 cm" on={P.size === 'a5'} onClick={() => props.setPageOpt({ size: 'a5' })} />
+                {(P.kind === 'poster' ? (['a3', 'a2', 'a1', 'a0'] as PageSize[]) : P.kind === 'zine' ? (['a7', 'a6', 'a5'] as PageSize[]) : P.kind === 'broschuere' ? (['a6', 'a5', 'a4'] as PageSize[]) : (['a4', 'a5'] as PageSize[])).map((z) => (
+                  <MI
+                    key={z}
+                    label={z.toUpperCase()}
+                    hint={`${de(SIZES[z][0] / 10)} × ${de(SIZES[z][1] / 10)} cm${z === 'a7' && P.kind === 'zine' ? ', Mini-Zine aus einem A4-Blatt' : ''}`}
+                    on={sizeOf(P.size) === z}
+                    onClick={() => props.setPageOpt({ size: z, ...(P.kind === 'poster' && POSTER_FONT[z] ? { fontSize: POSTER_FONT[z] } : {}), ...(P.zine && z !== 'a7' ? { zine: undefined, booklet: true } : {}), ...(P.kind === 'zine' && z === 'a7' ? { zine: true, booklet: false, nup: false } : {}) })}
+                  />
+                ))}
               </Drop>
               <div className={st.rows}>
                 <RB icon="insertpagenumberfield" label="Seitenzahlen" on={P.pageNumbers} onClick={() => props.setPageOpt({ pageNumbers: !P.pageNumbers })} title="Seite 1 von 3, klein oben rechts in der Ecke (unten stört sie beim Scannen)" />
@@ -3559,6 +3796,7 @@ function Ribbon(props: RibbonProps) {
             {b && b.type !== 'cols' && b.type !== 'pagebreak' && (
               <Group label="Fixieren">
                 <PinDrop b={b} set={set} big />
+                {pinLayered(b) && <FrameDrop b={b} set={set} />}
               </Group>
             )}
             <Group label="Spalten">
@@ -3596,6 +3834,8 @@ function Ribbon(props: RibbonProps) {
                 )}
                 {(b?.type === 'cols' || (textBlock && (s.flow ?? 1) > 1)) && (
                   <>
+                    <MH>Zwischen den Spalten</MH>
+                    <MI label="Linie dazwischen" on={!!b?.rule} onClick={() => set({ rule: !b?.rule || undefined })} stay />
                     <MH>Breite der Stege</MH>
                     {[3, 4, 6, 8, 10, 12].map((g) => (
                       <MI key={g} label={`${g} mm`} on={(b?.gap ?? 6) === g} onClick={() => set({ gap: g === 6 ? undefined : g })} hint={g === 6 ? 'Standard' : undefined} stay />
@@ -3605,11 +3845,36 @@ function Ribbon(props: RibbonProps) {
               </Drop>
             </Group>
             <Group label="Druck">
-              <Drop icon="printpreview" label="Seitenfolge" value={(order === 'booklet' ? 'Broschüre' : order === 'nup' ? (P.mantel ? 'Mantel' : '2 je Blatt') : 'Einzeln') + (P.minPages ? `, ${Math.ceil(P.minPages / pageStep(order)) * pageStep(order)} S.` : '')} big wide title="Wie die Seiten aufs Papier kommen">
-                <MI label="Einzelseiten" hint={`jede Seite auf ein Blatt ${P.size.toUpperCase()}`} on={order === 'single'} onClick={() => props.setPageOpt({ booklet: false, nup: false, mantel: undefined })} />
-                <MI label="Zwei Seiten je Blatt" hint={`1 | 2, 3 | 4 … auf ${P.size === 'a5' ? 'A4' : 'A3'} quer`} on={order === 'nup' && !P.mantel} onClick={() => props.setPageOpt({ booklet: false, nup: true, mantel: undefined })} />
-                <MI label="Mantel für Klausur" hint={`2 | 1 auf ${P.size === 'a5' ? 'A4' : 'A3'} quer, einseitig: gefaltet vorn Seite 1, hinten Seite 2, innen frei`} on={order === 'nup' && !!P.mantel} onClick={() => props.setPageOpt({ booklet: false, nup: true, mantel: true, landscape: false })} />
-                <MI label="Broschüre" hint={`falten und heften, ${P.size === 'a5' ? 'A4' : 'A3'} quer, Seite 1 neben der letzten`} on={order === 'booklet'} onClick={() => props.setPageOpt({ booklet: true, nup: false, mantel: undefined, landscape: false })} />
+              <Drop icon="printpreview" label="Seitenfolge" value={(order === 'zine' ? 'Mini-Zine' : order === 'tiles' ? 'Kacheln' : order === 'booklet' ? 'Broschüre' : order === 'nup' ? (P.mantel ? 'Mantel' : '2 je Blatt') : 'Einzeln') + (P.minPages ? `, ${Math.ceil(P.minPages / pageStep(order)) * pageStep(order)} S.` : '')} big wide title="Wie die Seiten aufs Papier kommen">
+                {P.kind === 'zine' && (
+                  <MI label="Mini-Zine aus einem Blatt" hint="8 Seiten A7 auf A4 quer: längs falten, in der Mitte einschneiden, zum Heft falten" on={order === 'zine'} onClick={() => props.setPageOpt({ zine: true, size: 'a7', booklet: false, nup: false, mantel: undefined, tiles: undefined, landscape: false })} />
+                )}
+                {P.kind === 'poster' && (
+                  <>
+                    <MI label="Poster in Kacheln" hint={`auf ${(P.tiles?.paper ?? 'a4').toUpperCase()} verteilt, mit Klebefläche; ${(() => { const t = posterTiles(doc); return `${t.cols * t.rows} Blätter`; })()}`} on={order === 'tiles'} onClick={() => props.setPageOpt({ tiles: P.tiles ?? { paper: 'a4', overlap: 10 }, booklet: false, nup: false, zine: undefined, mantel: undefined })} />
+                    {order === 'tiles' && (
+                      <>
+                        <MH>Papier der Kacheln</MH>
+                        {(['a4', 'a3'] as const).map((v) => (
+                          <MI key={v} label={v.toUpperCase()} on={(P.tiles?.paper ?? 'a4') === v} onClick={() => props.setPageOpt({ tiles: { overlap: 10, ...P.tiles, paper: v } })} stay />
+                        ))}
+                        <MH>Klebefläche</MH>
+                        {[8, 10, 15, 20].map((v) => (
+                          <MI key={v} label={`${v} mm`} on={(P.tiles?.overlap ?? 10) === v} onClick={() => props.setPageOpt({ tiles: { paper: 'a4', ...P.tiles, overlap: v } })} stay />
+                        ))}
+                        <MH>Sonst</MH>
+                      </>
+                    )}
+                  </>
+                )}
+                <MI label="Einzelseiten" hint={`jede Seite auf ein Blatt ${P.size.toUpperCase()}${P.kind === 'poster' ? ' (Großdruck im Copyshop)' : ''}`} on={order === 'single'} onClick={() => props.setPageOpt({ booklet: false, nup: false, mantel: undefined, zine: undefined, tiles: undefined })} />
+                {P.kind !== 'poster' && (
+                  <>
+                    <MI label="Zwei Seiten je Blatt" hint={`1 | 2, 3 | 4 … auf ${sheetSize({ ...doc, page: { ...P, booklet: false, zine: undefined, tiles: undefined, nup: true } }).name}`} on={order === 'nup' && !P.mantel} onClick={() => props.setPageOpt({ booklet: false, nup: true, mantel: undefined, zine: undefined, tiles: undefined })} />
+                    {!P.kind && <MI label="Mantel für Klausur" hint={`2 | 1 auf ${P.size === 'a5' ? 'A4' : 'A3'} quer, einseitig: gefaltet vorn Seite 1, hinten Seite 2, innen frei`} on={order === 'nup' && !!P.mantel} onClick={() => props.setPageOpt({ booklet: false, nup: true, mantel: true, landscape: false })} />}
+                    <MI label="Broschüre" hint={`falten und heften, ${sheetSize({ ...doc, page: { ...P, booklet: true, zine: undefined, tiles: undefined, nup: false, landscape: false } }).name}, Seite 1 neben der letzten`} on={order === 'booklet'} onClick={() => props.setPageOpt({ booklet: true, nup: false, mantel: undefined, landscape: false, zine: undefined, tiles: undefined })} />
+                  </>
+                )}
                 <MH>Seitenzahl</MH>
                 {[0, ...Array.from({ length: 24 }, (_, i) => i + 1)].filter((n) => !n || (n >= pageStep(order) && n % pageStep(order) === 0 && (order !== 'single' || n <= 12 || n % 4 === 0))).map((n) => (
                   <MI key={n} label={n ? `${n} Seiten` : 'so viele, wie der Inhalt braucht'} hint={n ? undefined : order === 'booklet' ? 'aufgerundet auf 4, 8, 12 …' : order === 'nup' ? 'aufgerundet auf eine gerade Zahl' : undefined} on={Math.ceil((P.minPages ?? 0) / pageStep(order)) * pageStep(order) === n} onClick={() => props.setPageOpt({ minPages: n || undefined })} stay />
@@ -3759,7 +4024,7 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
 /** Anordnen: nach oben/unten, verdoppeln, neben den nächsten, entfernen */
 const SIDE_LABEL: Record<'left' | 'right' | 'inner' | 'outer', string> = { left: 'links', right: 'rechts', inner: 'innen', outer: 'außen' };
 /** Seitenzahl, die die Seitenfolge erlaubt: Broschüre in Schritten von 4, zwei je Blatt in Schritten von 2 */
-const pageStep = (order: 'single' | 'nup' | 'booklet') => (order === 'booklet' ? 4 : order === 'nup' ? 2 : 1);
+const pageStep = (order: 'single' | 'nup' | 'booklet' | 'zine' | 'tiles') => (order === 'zine' ? 8 : order === 'booklet' ? 4 : order === 'nup' ? 2 : 1);
 function ArrangeRows(props: RibbonProps & { b: Block; noDelete?: boolean }) {
   const { b, doc } = props;
   const inCols = !!listOf(doc.blocks, b.id)?.parent;
@@ -5810,6 +6075,21 @@ function PrintDialog({ doc, title, head, startNew, onClose, onLinked }: { doc: B
     <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${st.dialog}`} role="dialog" aria-label="Drucken">
         <h2>Drucken</h2>
+        {doc.page.kind && (
+          <p className="muted">
+            {doc.page.zine
+              ? 'Ein Blatt A4 quer je acht Seiten, einseitig drucken (Ränder des Druckers auf „keine“ oder „minimal“). Dann längs falten, in der Mitte zwischen den beiden inneren Feldern einschneiden (gestrichelte Linie) und zum Heft falten.'
+              : doc.page.tiles
+                ? (() => {
+                    const t = posterTiles(doc);
+                    return `${t.cols * t.rows} Blätter ${sheetSize(doc).name} (${t.rows} Reihen, ${t.cols} Spalten). Die schraffierte Klebefläche liegt unter der nächsten Kachel: dort an der gestrichelten Linie abschneiden und überlappend kleben.`;
+                  })()
+                : doc.page.booklet
+                  ? `Broschüre auf ${sheetSize(doc).name}: beidseitig drucken, an der kurzen Kante wenden, falten und heften.`
+                  : `Jede Seite auf ein Blatt ${sheetSize(doc).name}${doc.page.kind === 'poster' ? ' (für den Großdruck im Copyshop als PDF speichern)' : ''}.`}
+          </p>
+        )}
+        {!doc.page.kind && (
         <div className={st.radio}>
           <label>
             <input type="radio" checked={mode === 'one'} onChange={() => setMode('one')} />
@@ -5826,6 +6106,7 @@ function PrintDialog({ doc, title, head, startNew, onClose, onLinked }: { doc: B
             </span>
           </label>
         </div>
+        )}
 
         {mode === 'ag' && (
           <>
