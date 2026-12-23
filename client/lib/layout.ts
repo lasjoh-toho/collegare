@@ -158,6 +158,8 @@ export type Frame = {
   toc?: boolean;
   /** Infografik: Tabelle und Darstellung (lib/infographic.ts) */
   chart?: import('./infographic').ChartSpec;
+  /** Infografik aus dem Fenster Infografik (Bausteine); Breite = Rahmenbreite */
+  info?: import('./infoDoc').InfoDoc;
   /** Druck je Punkt (Stift am Tablet) */
   pr?: number[];
   /** Seitenzahl: Vorsatz, z. B. „Seite “ */

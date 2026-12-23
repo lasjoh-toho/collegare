@@ -298,7 +298,8 @@ function InsertTab({ ed }: { ed: Ed }) {
       <Group label="Illustrationen">
         <RB big icon="insertgraphic" label="Bild" onClick={() => ed.setTab('image')} title="Zeigt den Reiter Bild: vom Gerät einfügen oder leeren Rahmen aufziehen, dazu die Bildoptionen" />
         <RB big icon={SHAPES_ICON} label="Formen" onClick={() => ed.setTab('shape')} title="Zeigt den Reiter Form: alle Formen, Kontur und Füllung" />
-        <RB big icon="insertobjectchart" label="Infografik" onClick={ed.addChart} title="Diagramm aus einer Tabelle: Säulen, Balken, Linie, Kreis, Ring, Piktogramm, Kennzahlen. Zahlen in der Seitenleiste eintippen oder aus einer Tabellenkalkulation einfügen" />
+        <RB big icon={INFO_ICON} label="Infografik" onClick={() => ed.openInfo()} title="Fenster Infografik: Schritte, Zeitachse, Kennzahlen, Piktogramm, Vergleich, Diagramm, einzeln oder als ganze Infografik mit Stilvorlage" />
+        <RB big icon="insertobjectchart" label="Diagramm" onClick={ed.addChart} title="Diagramm aus einer Tabelle: Säulen, Balken, Linie, Kreis, Ring, Piktogramm, Kennzahlen. Zahlen in der Seitenleiste eintippen oder aus einer Tabellenkalkulation einfügen" />
         <RB big icon="freeline" label="Zeichnen" onClick={() => (ed.setTab('draw'), ed.setTool('pencil'))} title="Stift, Füller, Pinsel, Textmarker und Radierer" />
       </Group>
       <Group label="Übernehmen">
@@ -924,6 +925,7 @@ function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
   );
 }
 
+const INFO_ICON = '<svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2" fill="#f7f5ee" stroke="#888"/><rect x="6.5" y="5" width="11" height="3" rx="1" fill="#5f9e8f"/><circle cx="8.5" cy="11.5" r="1.6" fill="#a993d6"/><path d="M11 11.5h6" stroke="#888" stroke-width="1.3"/><circle cx="8.5" cy="16" r="1.6" fill="#efb38c"/><path d="M11 16h6" stroke="#888" stroke-width="1.3"/></svg>';
 const CHART_ICON: Record<ChartKind, string> = {
   col: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="11" width="4" height="9" rx="1"/><rect x="10" y="5" width="4" height="15" rx="1"/><rect x="16" y="8" width="4" height="12" rx="1"/></g><path d="M3 20.5h18" stroke="#666"/></svg>',
   bar: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="4" width="12" height="4" rx="1"/><rect x="4" y="10" width="16" height="4" rx="1"/><rect x="4" y="16" width="8" height="4" rx="1"/></g><path d="M3.5 3v18" stroke="#666"/></svg>',
@@ -938,6 +940,12 @@ const CHART_ICON: Record<ChartKind, string> = {
 
 /** Kontextreiter Infografik: Art, Darstellung; die Tabelle steht in der Seitenleiste */
 function ChartTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
+  if (f?.info)
+    return (
+      <Group label="Infografik">
+        <RB big icon={INFO_ICON} label="Bearbeiten" onClick={() => ed.openInfo(f.id)} title="Im Fenster Infografik bearbeiten (auch Doppelklick)" />
+      </Group>
+    );
   const c = f?.chart;
   if (!c) return null;
   const set = (p: Partial<ChartSpec>) => ed.setFrames((x) => (x.chart ? { chart: { ...x.chart, ...p } } : {}));

@@ -4,7 +4,8 @@ import { memo, useEffect, useState } from 'react';
 import { col, fontCss, gridLines, pathD, stackFrames, STAR_PTS, type Frame, type LayoutDoc } from '@/lib/layout';
 import { boxesOf, storyStyle, type FlowOut } from '@/lib/layoutFlow';
 import { brushPath, paramsOf } from '@/lib/brush';
-import { ChartSvg } from './Chart';
+import { ChartSvg } from '@/components/infografik/Chart';
+import { InfoSvg } from '@/components/infografik/InfoSvg';
 import { bezierD, holesD, nodesD, nodesOf } from '@/lib/layoutPath';
 import { gradSvg, parseGrad } from '@/lib/gradient';
 import { applyFx, fxActive } from '@/lib/layoutFx';
@@ -201,6 +202,12 @@ export const FrameView = memo(function FrameView({ f, d, flow, page, edit }: { f
     ) : (
       <div className="ly-img-empty">Bildrahmen{'\n'}Doppelklick: Bild wählen</div>
     );
+  } else if (f.type === 'chart' && f.info) {
+    inner = (
+      <div style={{ position: 'absolute', inset: 0, transform: flip || undefined, background: col(f.fill, d.palette), lineHeight: 0 }}>
+        <InfoSvg d={{ ...f.info, w: f.w }} uid={'ig' + f.id} fit className="ly-info" />
+      </div>
+    );
   } else if (f.type === 'chart' && f.chart) {
     inner = (
       <div style={{ position: 'absolute', inset: 0, transform: flip || undefined, background: col(f.fill, d.palette) }}>
@@ -312,6 +319,14 @@ export function MiniPage({ d, i, width }: { d: LayoutDoc; i: number; width: numb
             <image key={f.id} href={f.src} x={f.x} y={f.y} width={f.w} height={f.h} preserveAspectRatio={f.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice'} transform={tr} />
           ) : (
             <rect key={f.id} x={f.x} y={f.y} width={f.w} height={f.h} fill="#e5e5e5" transform={tr} />
+          );
+        if (f.type === 'chart' && f.info)
+          return (
+            <g key={f.id} transform={tr}>
+              <svg x={f.x} y={f.y} width={f.w} height={f.h} overflow="visible">
+                <InfoSvg d={{ ...f.info, w: f.w }} uid={'mi' + f.id} fit />
+              </svg>
+            </g>
           );
         if (f.type === 'chart' && f.chart)
           return (

@@ -25,8 +25,9 @@ import { PinImport } from './PinImport';
 import { LyRibbon } from './LyRibbon';
 import { Navigator } from './Navigator';
 import { BrushPanel } from './Brushes';
-import { ChartPanel } from './Chart';
+import { ChartPanel } from '@/components/infografik/Chart';
 import { ImageFxPanel } from './ImageFx';
+import { InfoEditor, type InfoResult } from '@/components/infografik/InfoEditor';
 import { traceShapes } from '@/lib/layoutFx';
 import { newChart } from '@/lib/infographic';
 import { SHAPE_PRESETS, presetFrames } from '@/lib/layoutShapes';
@@ -70,7 +71,9 @@ Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beend
 ## Aus der Pinnwand
 Im Reiter **Bild** öffnet **Bearbeiten** die Seitenleiste Bildbearbeitung: oben die Vorschau, darunter Tonwerte (Helligkeit, Kontrast, Gradation), Helligkeitsverlauf (Schatten weg wie im Scanner, Verlauf mit Richtung), Abwedeln und Nachbelichten (mit dem Pinsel auf der Vorschau malen), Schärfe und alle Filter mit ihren Reglern. **Vektorisieren** schaltet dort die Optionen ein (Farben, Glätten, kleinste Fläche, Entrauschen, Ecken betonen). **In Formen umwandeln** macht aus jeder Fläche eine Form mit Bézier-Punkten auf einer neuen Ebene; das Bild bleibt auf Wunsch ausgeblendet darunter. Teile, die beim Einpassen abgeschnitten waren, ragen danach über den Rahmen hinaus.
 
-Einfügen → **Infografik** setzt ein Diagramm mit Beispielzahlen auf die Seite. Die Tabelle steht in der Seitenleiste: Zahlen eintippen oder aus einer Tabellenkalkulation kopieren und in eine Zelle einfügen (erste Zeile Reihen, erste Spalte Kategorien). Im farbigen Reiter **Infografik** wählst du die Art (Säulen, Balken, gestapelt, Linie, Fläche, Kreis, Ring, Piktogramm, Kennzahlen) und die Darstellung (Werte, Legende, Hilfslinien, runde Ecken, Einheit). Die Farben kommen aus dem Farbschema.
+Einfügen → **Infografik** öffnet das Fenster Infografik (dasselbe im Arbeitsblatt): Bausteine wie Kopf, Schritte (Pillen, Bänder, Pfeilkarten, Zickzack-Weg, Reihe, Kreislauf, Pyramide, Trichter), Kennzahlen, Diagramm, Zeitachse, Piktogramm, Vergleich und Text, einzeln ohne Hintergrund oder untereinander als ganze Infografik mit Stilvorlage. Ein Klick in der Vorschau wählt den Baustein, rechts steht sein Inhalt; Doppelklick auf der Seite öffnet das Fenster wieder.
+
+Einfügen → **Diagramm** setzt ein Diagramm mit Beispielzahlen auf die Seite. Die Tabelle steht in der Seitenleiste: Zahlen eintippen oder aus einer Tabellenkalkulation kopieren und in eine Zelle einfügen (erste Zeile Reihen, erste Spalte Kategorien). Im farbigen Reiter **Infografik** wählst du die Art (Säulen, Balken, gestapelt, Linie, Fläche, Kreis, Ring, Piktogramm, Kennzahlen) und die Darstellung (Werte, Legende, Hilfslinien, runde Ecken, Einheit). Die Farben kommen aus dem Farbschema.
 
 Einfügen → **Vorlagen** zeigt Titelseiten, Inhaltsverzeichnisse, Text- und Bildseiten und Poster im Format des Dokuments; ein Klick setzt die Vorlage auf eine neue Seite oder zusätzlich auf diese. Die Vorlagen richten sich nach dem Satzspiegel. **Inhaltsverzeichnis** legt eine neue Seite mit einem Verzeichnis aus allen Überschriften 1 und 2 an, mit Seitenzahlen und Punktlinie. Ändern sich Überschriften oder Seiten: Verzeichnis wählen, im Reiter **Textrahmen** auf **Aktualisieren**.
 
@@ -118,6 +121,8 @@ export default function LayoutPage() {
   const [preset, setPreset] = useState('arrowR');
   /** Seitenleiste Bildbearbeitung (Vorbereitung, Filter, Vektorisieren) */
   const [fxOpen, setFxOpen] = useState(false);
+  /** Fenster Infografik: neuer Rahmen (fid null) oder vorhandener */
+  const [infoEd, setInfoEd] = useState<{ fid: string | null } | null>(null);
   const [tab, setTab] = useState<Tab>('insert');
   const [zoom, setZoom] = useState(0);
   const [flow, setFlow] = useState<FlowOut | null>(null);
@@ -1359,7 +1364,27 @@ export default function LayoutPage() {
         imgTarget.current = h.f.id;
         fileIn.current?.click();
       } else setPan(pan === h.f.id ? null : h.f.id);
-    } else if (editable(h.f)) startNodes(h.f.id);
+    } else if (h.f.type === 'chart' && h.f.info) setInfoEd({ fid: h.f.id });
+    else if (editable(h.f)) startNodes(h.f.id);
+  }
+  /** Ergebnis des Fensters Infografik: Rahmen anlegen oder ändern, Höhe aus dem Inhalt */
+  function infoDone(r: InfoResult) {
+    const d = docRef.current;
+    const e = infoEd;
+    setInfoEd(null);
+    if (!d || !e) return;
+    if (e.fid) {
+      const fid = e.fid;
+      change((dd) => mapFrames(dd, (x) => (x.id === fid ? { ...x, info: r.doc, w: r.w, h: r.h } : x)));
+      return;
+    }
+    const g = gridLines(d, cur);
+    // höher als der Satzspiegel: verkleinert einsetzen
+    const k = Math.min(1, (g.b - g.t) / r.h);
+    const fw = r.w * k, fh = r.h * k;
+    const f: Frame = { id: uid(), type: 'chart', x: g.l + Math.max(0, (g.r - g.l - fw) / 2), y: g.t, w: fw, h: fh, info: r.doc, wrap: !r.doc.bg || undefined, wrapGap: r.doc.bg ? undefined : d.grid.gutter / 2 };
+    addFrame(cur, f);
+    setTab('chart');
   }
   /** Punkte, Griffe und Linie des bearbeiteten Pfads */
   function renderNodes(f: Frame, d: LayoutDoc, lw: number, hs: number) {
@@ -1495,6 +1520,7 @@ export default function LayoutPage() {
         preset,
         setPreset: (id) => (setPreset(id), setTool('preset'), setPenPts(null), setNodeEd(null)),
         openTemplates: () => setTplOpen(true),
+        openInfo: (fid) => setInfoEd({ fid: fid ?? null }),
         fxOpen,
         openFx: (trace) => {
           if (trace && sel[0]?.type === 'image') {
@@ -1633,7 +1659,7 @@ export default function LayoutPage() {
       const t = plain((flow?.frags[f.id] ?? []).join(' '));
       return ['text', t ? (t.length > 40 ? t.slice(0, 40) + ' …' : t) : 'Textrahmen (leer)'];
     }
-    if (f.type === 'chart') return ['insertobjectchart', f.chart?.title || 'Infografik'];
+    if (f.type === 'chart') return ['insertobjectchart', f.chart?.title || f.info?.blocks.find((b) => b.title)?.title || 'Infografik'];
     if (f.type === 'image') return ['insertgraphic', f.alt || (f.src ? 'Bild' : 'Bildrahmen (leer)')];
     const names: Record<string, [string, string]> = { rect: ['rect', 'Rechteck'], ellipse: ['ellipse', 'Ellipse'], triangle: ['basicshapes_isosceles_triangle', 'Dreieck'], star: ['rect', 'Stern'], folio: ['insertpagenumberfield', 'Seitenzahl'] };
     if (f.shape === 'path') return f.pts && f.pts.length === 4 && !f.hin ? ['line', f.arrow ? 'Pfeil' : 'Linie'] : f.brush || (!f.hin && !f.closed && (f.pts?.length ?? 0) > 40) ? ['freeline', 'Zeichnung'] : ['polygon_unfilled', 'Pfad'];
@@ -1828,6 +1854,15 @@ export default function LayoutPage() {
             setCutout(null);
             change((d) => mapFrames(d, (f) => (f.id === cutF.id ? { ...f, src: r.src, orig: f.orig ?? f.src, h: f.fit === 'contain' ? f.h : f.w * r.ar, fit: 'contain' } : f)));
           }}
+        />
+      )}
+      {infoEd && (
+        <InfoEditor
+          init={infoEd.fid ? (find(infoEd.fid)?.f.info ?? null) : null}
+          width={infoEd.fid ? find(infoEd.fid)?.f.w : doc ? Math.min(180, gridLines(doc, cur).r - gridLines(doc, cur).l) : undefined}
+          embed={false}
+          onDone={infoDone}
+          onCancel={() => setInfoEd(null)}
         />
       )}
       {tplOpen && doc && <TemplatePicker d={doc} cur={cur} onCancel={() => setTplOpen(false)} onPick={applyTemplate} />}

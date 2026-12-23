@@ -3,7 +3,7 @@
 import { chartData } from '@/lib/blatt';
 import type { Palette } from '@/lib/blatt';
 import { fmt, mix, niceStep, parseTable, seriesColors, type ChartSpec } from '@/lib/infographic';
-import st from './layout.module.css';
+import st from './infografik.module.css';
 
 const PERSON = 'M0.5 0.05a0.16 0.16 0 1 1 0 0.32a0.16 0.16 0 1 1 0-0.32zM0.22 0.45h0.56q0.1 0 0.1 0.1v0.2h-0.14v0.45h-0.48v-0.45h-0.14v-0.2q0-0.1 0.1-0.1z';
 

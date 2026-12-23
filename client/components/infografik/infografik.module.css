@@ -1,0 +1,15 @@
+/* Infografik: Tabelle (auch im Layout-Editor) und Fenster */
+.layersHead { display: flex; align-items: center; font-weight: 600; font-size: 12px; padding: 2px 2px 4px; }
+.brushBtns { display: flex; gap: 4px; margin-top: 4px; }
+.brushBtns button { flex: 1; font: inherit; font-size: 11.5px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--fg); cursor: pointer; }
+.chartPanel { border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 6px; }
+.chartTitle { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 4px; font-size: 12px; }
+.chartTitle input { font: inherit; padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--fg); min-width: 0; }
+.chartTable { overflow: auto; max-height: 300px; }
+.chartTable table { border-collapse: collapse; }
+.chartTable td { padding: 0; border: 1px solid var(--line); }
+.chartTable input { width: 58px; font: inherit; font-size: 11.5px; padding: 2px 4px; border: 0; background: transparent; color: var(--fg); }
+.chartHead input { font-weight: 700; }
+.chartTable td.chartX { border: 0; text-align: center; }
+.chartX button { border: 0; background: none; color: #999; cursor: pointer; font-size: 12px; padding: 0 3px; }
+.chartX button:hover { color: #e11d48; }
