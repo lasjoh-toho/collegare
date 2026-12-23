@@ -125,7 +125,11 @@ export type Frame = {
   smooth?: boolean;
   arrow?: 'end' | 'both';
   /** Zeichenwerkzeug (Füller, Pinsel, Textmarker): Strich als Fläche, lib/brush.ts */
-  brush?: 'fountain' | 'brush' | 'marker';
+  brush?: string;
+  /** Einstellungen des Zeichenwerkzeugs zum Zeitpunkt des Strichs (lib/brush.ts BrushParams) */
+  bp?: import('./brush').BrushParams;
+  /** Spraydose: Tropfen relativ zum Rahmen (u, v) und Radius in mm, je drei Zahlen */
+  dots?: number[];
   /** Druck je Punkt (Stift am Tablet) */
   pr?: number[];
   /** Seitenzahl: Vorsatz, z. B. „Seite “ */

@@ -3,7 +3,7 @@
 import { memo, useEffect, useState } from 'react';
 import { col, fontCss, gridLines, pathD, stackFrames, STAR_PTS, type Frame, type LayoutDoc } from '@/lib/layout';
 import { boxesOf, storyStyle, type FlowOut } from '@/lib/layoutFlow';
-import { brushPath } from '@/lib/brush';
+import { brushPath, paramsOf } from '@/lib/brush';
 import { bezierD, nodesD, nodesOf } from '@/lib/layoutPath';
 import { gradSvg, parseGrad } from '@/lib/gradient';
 import { applyFx, fxActive } from '@/lib/layoutFx';
@@ -87,10 +87,19 @@ function ShapeSvg({ f, d, page }: { f: Frame; d: LayoutDoc; page: number }) {
         {...common}
       />
     );
-  else if (f.shape === 'path' && f.pts && f.brush) {
+  else if (f.shape === 'path' && f.dots) {
+    const dots = f.dots;
+    el = (
+      <g fill={stroke ?? '#000'}>
+        {Array.from({ length: Math.floor(dots.length / 3) }, (_, k) => (
+          <ellipse key={k} cx={dots[3 * k] * w} cy={dots[3 * k + 1] * h} rx={dots[3 * k + 2]} ry={dots[3 * k + 2]} />
+        ))}
+      </g>
+    );
+  } else if (f.shape === 'path' && f.pts && f.brush) {
     const pts: [number, number][] = [];
     for (let i = 0; i + 1 < f.pts.length; i += 2) pts.push([f.pts[i] * w, f.pts[i + 1] * h]);
-    el = <path d={brushPath(f.brush, f.sw ?? 1, pts, f.pr)} fill={stroke ?? '#000'} />;
+    el = <path d={brushPath(paramsOf(f.brush, f.bp), f.sw ?? 1, pts, f.pr)} fill={stroke ?? '#000'} />;
   } else if (f.shape === 'path' && f.pts) {
     const pts: [number, number][] = [];
     for (let i = 0; i + 1 < f.pts.length; i += 2) pts.push([f.pts[i] * w, f.pts[i + 1] * h]);
@@ -344,6 +353,21 @@ export function MiniPage({ d, i, width }: { d: LayoutDoc; i: number; width: numb
 function shapeEl(f: Frame, fill: string | undefined, stroke: string | undefined, tr: string | undefined, d: LayoutDoc) {
   if (f.shape === 'ellipse')
     return <ellipse key={f.id} cx={f.x + f.w / 2} cy={f.y + f.h / 2} rx={f.w / 2} ry={f.h / 2} fill={fill ?? 'none'} stroke={stroke ?? 'none'} strokeWidth={(f.sw ?? 1) * PT} transform={tr} />;
+  if (f.shape === 'path' && f.dots) {
+    const dots = f.dots;
+    return (
+      <g key={f.id} fill={stroke ?? '#000'} opacity={f.opacity !== undefined ? f.opacity / 100 : undefined} transform={tr}>
+        {Array.from({ length: Math.floor(dots.length / 3) }, (_, k) => (
+          <circle key={k} cx={f.x + dots[3 * k] * f.w} cy={f.y + dots[3 * k + 1] * f.h} r={dots[3 * k + 2]} />
+        ))}
+      </g>
+    );
+  }
+  if (f.shape === 'path' && f.pts && f.brush) {
+    const pts: [number, number][] = [];
+    for (let k = 0; k + 1 < f.pts.length; k += 2) pts.push([f.x + f.pts[k] * f.w, f.y + f.pts[k + 1] * f.h]);
+    return <path key={f.id} d={brushPath(paramsOf(f.brush, f.bp), f.sw ?? 1, pts, f.pr)} fill={stroke ?? '#000'} opacity={f.opacity !== undefined ? f.opacity / 100 : undefined} transform={tr} />;
+  }
   if (f.shape === 'path' && f.pts) {
     const pts: [number, number][] = [];
     for (let k = 0; k + 1 < f.pts.length; k += 2) pts.push([f.x + f.pts[k] * f.w, f.y + f.pts[k + 1] * f.h]);

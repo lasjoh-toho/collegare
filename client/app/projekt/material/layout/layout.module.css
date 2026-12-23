@@ -162,3 +162,20 @@ input.layerName { border: 1px solid var(--line); border-radius: 4px; padding: 1p
 .layerFrame:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
 .layerFrame .listText { flex: 1; }
 .layerStripe { width: 3px; align-self: stretch; border-radius: 2px; flex: none; }
+/* Pinsel und Sprühdosen in der Seitenleiste */
+.brushes { border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 6px; }
+.brushList { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 0 2px; }
+.brushItem { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 1px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #333; font: inherit; font-size: 11px; cursor: pointer; text-align: left; }
+.brushItem span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.brushItem i { position: absolute; top: 1px; right: 4px; font-style: normal; color: #999; }
+.brushItem i:hover { color: #e11d48; }
+.brushOn { border-color: #077568; box-shadow: 0 0 0 1px #077568; }
+.brushPrev { width: 100%; height: 22px; display: block; }
+.brushSet { display: flex; flex-direction: column; gap: 3px; padding: 8px 2px 0; }
+.brushSlider { display: grid; grid-template-columns: 78px 1fr 38px; align-items: center; gap: 4px; font-size: 11.5px; }
+.brushSlider input { width: 100%; margin: 0; }
+.brushSlider em { font-style: normal; text-align: right; color: var(--fg-muted, #666); font-variant-numeric: tabular-nums; }
+.brushCheck { font-size: 11.5px; display: flex; gap: 4px; align-items: center; }
+.brushBtns { display: flex; gap: 4px; margin-top: 4px; }
+.brushBtns button { flex: 1; font: inherit; font-size: 11.5px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--fg); cursor: pointer; }
+.brushBtns button:disabled { opacity: 0.45; cursor: default; }

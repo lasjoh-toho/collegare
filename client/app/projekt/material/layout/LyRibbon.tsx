@@ -301,8 +301,8 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
     ed.setDrawStyle(p as never);
     if (strokes.length) ed.setFrames((f) => (f.type === 'shape' && f.shape === 'path' ? p : {}));
   };
-  const tool = (b?: 'fountain' | 'brush' | 'marker') => () => {
-    ed.setDrawStyle({ brush: b } as never);
+  const tool = (b?: string) => () => {
+    ed.setDrawStyle({ brush: b, bp: undefined } as never);
     if (b === 'marker' && (ds.stroke === 'ink' || !ds.stroke)) ed.setDrawStyle({ stroke: '#f5d33a' } as never);
     if (b !== 'marker' && ds.stroke === '#f5d33a') ed.setDrawStyle({ stroke: 'ink' } as never);
     ed.setTool('pencil');
@@ -316,7 +316,19 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
         <RB big icon={BRUSH_ICON.fountain} label="Füller" on={on('fountain')} onClick={tool('fountain')} title="Strich wird mit Tempo oder Druck dünner und dicker, läuft spitz aus" />
         <RB big icon={BRUSH_ICON.brush} label="Pinsel" on={on('brush')} onClick={tool('brush')} title="Breiter, weicher Strich" />
         <RB big icon={BRUSH_ICON.marker} label="Textmarker" on={on('marker')} onClick={tool('marker')} title="Breit und durchscheinend, zum Hervorheben" />
+        <RB big icon={BRUSH_ICON.spray} label="Spraydose" on={ed.tool === 'pencil' && !!ds.brush?.startsWith('spray')} onClick={tool('spray')} title="Sprüht Farbtropfen, mit einem Stift am Tablet je nach Druck mehr" />
         <ToolBtn ed={ed} big t="eraser" icon={BRUSH_ICON.eraser} label="Radierer" title="Über Striche fahren entfernt sie" />
+        <RB
+          big
+          icon={BRUSH_ICON.brush}
+          label="Alle Pinsel"
+          on={ed.tool === 'pencil' && ed.view.panel !== 'off'}
+          onClick={() => {
+            if (ed.tool !== 'pencil') tool(ds.brush ?? 'fountain')();
+            if (ed.view.panel === 'off') ed.setView({ panel: 'right' });
+          }}
+          title="Pinsel und Sprühdosen in der Seitenleiste: Vorlagen wählen, einstellen und als eigene sichern"
+        />
       </Group>
       <Group label={strokes.length ? 'Strich der Auswahl' : 'Strich'}>
         <ColorDrop big icon="formatline" label="Farbe" value={cur.stroke} scheme={scheme} onChange={(c) => set({ stroke: c })} />
