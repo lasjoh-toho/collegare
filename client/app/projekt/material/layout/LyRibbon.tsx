@@ -11,7 +11,7 @@ import { FX_LABEL } from '@/lib/layoutFx';
 import type { Ed, Tab, Tool } from './types';
 import { useRibbonFit } from '@/lib/ribbonFit';
 import { BRUSH_ICON } from '@/lib/brush';
-import { CHART_LABEL, type ChartKind, type ChartSpec } from '@/lib/infographic';
+import { CHART_LABEL, chartLabel, isEcKind, type OwnKind, type ChartSpec } from '@/lib/infographic';
 import { SHAPE_CATS, SHAPE_INLINE, SHAPE_PRESETS, presetIcon } from '@/lib/layoutShapes';
 import lst from './layout.module.css';
 const PRESET_ICONS = Object.fromEntries(SHAPE_PRESETS.map((x) => [x.id, presetIcon(x)]));
@@ -926,7 +926,7 @@ function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
 }
 
 const INFO_ICON = '<svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2" fill="#f7f5ee" stroke="#888"/><rect x="6.5" y="5" width="11" height="3" rx="1" fill="#5f9e8f"/><circle cx="8.5" cy="11.5" r="1.6" fill="#a993d6"/><path d="M11 11.5h6" stroke="#888" stroke-width="1.3"/><circle cx="8.5" cy="16" r="1.6" fill="#efb38c"/><path d="M11 16h6" stroke="#888" stroke-width="1.3"/></svg>';
-const CHART_ICON: Record<ChartKind, string> = {
+const CHART_ICON: Record<OwnKind, string> = {
   col: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="11" width="4" height="9" rx="1"/><rect x="10" y="5" width="4" height="15" rx="1"/><rect x="16" y="8" width="4" height="12" rx="1"/></g><path d="M3 20.5h18" stroke="#666"/></svg>',
   bar: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="4" width="12" height="4" rx="1"/><rect x="4" y="10" width="16" height="4" rx="1"/><rect x="4" y="16" width="8" height="4" rx="1"/></g><path d="M3.5 3v18" stroke="#666"/></svg>',
   stack: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="12" width="4" height="8"/><rect x="10" y="9" width="4" height="11"/><rect x="16" y="14" width="4" height="6"/></g><g fill="#f0a35e"><rect x="4" y="7" width="4" height="5"/><rect x="10" y="4" width="4" height="5"/><rect x="16" y="9" width="4" height="5"/></g></svg>',
@@ -949,7 +949,7 @@ function ChartTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
   const c = f?.chart;
   if (!c) return null;
   const set = (p: Partial<ChartSpec>) => ed.setFrames((x) => (x.chart ? { chart: { ...x.chart, ...p } } : {}));
-  const kinds = Object.keys(CHART_LABEL) as ChartKind[];
+  const kinds = Object.keys(CHART_LABEL) as OwnKind[];
   return (
     <>
       <Group label="Art">
@@ -969,6 +969,7 @@ function ChartTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
         {kinds.slice(7).map((k) => (
           <RB key={k} big icon={CHART_ICON[k]} label={CHART_LABEL[k]} on={c.kind === k} onClick={() => set({ kind: k })} title={k === 'icons' ? 'Jede Figur steht für eine Menge (erste Reihe der Tabelle)' : 'Große Zahlen mit Beschriftung (erste Reihe der Tabelle)'} />
         ))}
+        <RB big icon="insertobjectchart" label={isEcKind(c.kind) ? chartLabel(c.kind) : 'Alle Formen'} on={isEcKind(c.kind)} onClick={() => document.querySelector('[data-chart-gallery]')?.scrollIntoView({ block: 'start', behavior: 'smooth' })} title="Überblick über alle Darstellungsformen in der Seitenleiste: Verteilung, Zusammenhang, Flüsse, Anteile …" />
       </Group>
       <Group label="Darstellung">
         <Stack>

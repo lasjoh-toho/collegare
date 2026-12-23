@@ -8,7 +8,8 @@ import type { MindMap } from '@/lib/types';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Drop, Group, MI, RB, Stack, Num, rk } from '@/components/RibbonKit';
 import { ChartPanel } from './Chart';
-import { parseTable } from '@/lib/infographic';
+import { isEcKind, parseTable } from '@/lib/infographic';
+import { loadFor } from './ecRender';
 import { InfoSvg, areaNames, layoutInfo, loadMaps } from './InfoSvg';
 import { mindmapItems } from './mindmapImport';
 import { snapshotMap } from './mapSnapshot';
@@ -80,6 +81,7 @@ async function fontCss(families: string[]): Promise<string> {
 
 export async function infoSvgString(doc: InfoDoc, embed = true): Promise<InfoResult> {
   await loadMaps(doc);
+  for (const b of doc.blocks) if (b.chart && isEcKind(b.chart.kind)) await loadFor(b.chart);
   const L = layoutInfo(doc, 'x');
   let svg = renderToStaticMarkup(<InfoSvg d={doc} uid={'i' + Math.random().toString(36).slice(2, 7)} />);
   if (embed) {
@@ -371,15 +373,6 @@ export function InfoEditor({ init, kind, width, embed = true, projectId, onDone,
                   </div>
                 )}
                 {b.kind === 'chart' && b.chart && <ChartPanel c={b.chart} set={(q) => setB({ chart: { ...b.chart!, ...q } })} />}
-                {b.kind === 'chart' && b.chart && (
-                  <div className={st.variants}>
-                    {(['col', 'bar', 'stack', 'line', 'area', 'pie', 'donut', 'icons', 'number'] as const).map((k) => (
-                      <button key={k} type="button" className={`${st.variant} ${b.chart!.kind === k ? st.variantOn : ''}`} onClick={() => setB({ chart: { ...b.chart!, kind: k } })}>
-                        {{ col: 'Säulen', bar: 'Balken', stack: 'Gestapelt', line: 'Linie', area: 'Fläche', pie: 'Kreis', donut: 'Ring', icons: 'Piktogramm', number: 'Kennzahlen' }[k]}
-                      </button>
-                    ))}
-                  </div>
-                )}
                 {b.kind === 'steps' && ['pills', 'bands', 'arrows'].includes(b.variant ?? 'pills') && (
                   <>
                     {(b.variant ?? 'pills') !== 'arrows' && (

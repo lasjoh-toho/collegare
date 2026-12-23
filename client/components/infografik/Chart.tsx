@@ -2,12 +2,15 @@
 /** Infografik als SVG in mm (Rahmengröße), Farben und Schrift aus dem Dokument */
 import { chartData } from '@/lib/blatt';
 import type { Palette } from '@/lib/blatt';
-import { fmt, mix, niceStep, parseTable, seriesColors, type ChartSpec } from '@/lib/infographic';
+import { CHART_GROUPS, chartLabel, fmt, formOf, isEcKind, isGeoKind, isSample, mix, newChart, niceStep, parseTable, seriesColors, type ChartKind, type ChartSpec } from '@/lib/infographic';
+import { ecSvg, useEcharts } from './ecRender';
 import st from './infografik.module.css';
 
 const PERSON = 'M0.5 0.05a0.16 0.16 0 1 1 0 0.32a0.16 0.16 0 1 1 0-0.32zM0.22 0.45h0.56q0.1 0 0.1 0.1v0.2h-0.14v0.45h-0.48v-0.45h-0.14v-0.2q0-0.1 0.1-0.1z';
 
-export function ChartSvg({ c, w, h, pal, font, res }: { c: ChartSpec; w: number; h: number; pal: Palette; font: string; res: (x: string) => string | undefined }) {
+export function ChartSvg({ c, w, h, pal, font, res, cls = 'ly-shape' }: { c: ChartSpec; w: number; h: number; pal: Palette; font: string; res: (x: string) => string | undefined; /** Klasse am SVG (Layout: ly-shape füllt den Rahmen) */ cls?: string }) {
+  const ec = isEcKind(c.kind);
+  useEcharts(ec);
   const { cats, series } = chartData(c.rows);
   const fs = Math.max(1.6, Math.min(w, h) / 22);
   const ink = pal.ink;
@@ -26,6 +29,22 @@ export function ChartSvg({ c, w, h, pal, font, res }: { c: ChartSpec; w: number;
       </text>,
     );
     top = fs * 2.2;
+  }
+  // weitere Darstellungsformen: ECharts zeichnet unter dem Titel
+  if (ec) {
+    const inner = ecSvg(c, w, Math.max(10, h - top), pal, font, res);
+    return (
+      <svg className={cls} viewBox={`0 0 ${w} ${h}`} style={{ fontFamily: font, overflow: 'visible' }}>
+        {els}
+        {inner ? (
+          <g transform={`translate(0 ${top})`} dangerouslySetInnerHTML={{ __html: inner }} />
+        ) : (
+          <text x={w / 2} y={top + (h - top) / 2} fontSize={fs} fill={soft} textAnchor="middle">
+            {chartLabel(c.kind)} wird geladen …
+          </text>
+        )}
+      </svg>
+    );
   }
   // Legende unten (Reihen; bei Kreis und Ring die Kategorien)
   const legendItems = pie ? cats : c.kind === 'icons' || c.kind === 'number' ? [] : series.length > 1 ? series.map((s) => s.name) : [];
@@ -275,7 +294,7 @@ export function ChartSvg({ c, w, h, pal, font, res }: { c: ChartSpec; w: number;
     });
   }
   return (
-    <svg className="ly-shape" viewBox={`0 0 ${w} ${h}`} style={{ fontFamily: font, overflow: 'visible' }}>
+    <svg className={cls} viewBox={`0 0 ${w} ${h}`} style={{ fontFamily: font, overflow: 'visible' }}>
       {els}
     </svg>
   );
@@ -293,11 +312,13 @@ export function ChartPanel({ c, set }: { c: ChartSpec; set: (p: Partial<ChartSpe
     const tab = parseTable(t);
     if (tab.length) set({ rows: tab });
   };
+  const form = formOf(c.kind);
   return (
     <div className={st.chartPanel}>
       <div className={st.layersHead}>
         <b>Infografik</b>
       </div>
+      <ChartGallery c={c} set={set} />
       <label className={st.chartTitle}>
         Titel
         <input value={c.title ?? ''} onChange={(e) => set({ title: e.target.value || undefined })} placeholder="ohne Titel" />
@@ -336,7 +357,25 @@ export function ChartPanel({ c, set }: { c: ChartSpec; set: (p: Partial<ChartSpe
           </tbody>
         </table>
       </div>
+      {isGeoKind(c.kind) && (
+        <label className={st.chartTitle}>
+          Karte
+          <select value={c.map ?? 'europa'} onChange={(e) => set({ map: e.target.value })}>
+            {[['welt', 'Welt'], ['europa', 'Europa'], ['deutschland', 'Deutschland'], ['oesterreich', 'Österreich'], ['schweiz', 'Schweiz']].map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {form && <p className={st.galleryHint}>Tabelle: {form.table}</p>}
       <div className={st.brushBtns}>
+        {form?.sample && JSON.stringify(form.sample) !== JSON.stringify(c.rows) && (
+          <button type="button" onClick={() => set({ rows: form.sample!.map((r) => [...r]), unit: form.unit, ...(c.title !== undefined ? { title: form.sampleTitle } : {}) })} title="Die Tabelle durch ein passendes Beispiel ersetzen">
+            Beispiel
+          </button>
+        )}
         <button type="button" onClick={() => set({ rows: [...rows, Array.from({ length: nc }, () => '')] })}>
           + Zeile
         </button>
@@ -344,6 +383,71 @@ export function ChartPanel({ c, set }: { c: ChartSpec; set: (p: Partial<ChartSpe
           + Spalte
         </button>
       </div>
+    </div>
+  );
+}
+
+const THUMB_PAL = { ink: '#3a3a3a', paper: '#ffffff', accent: '#2f7fd0', accent2: '#e07a3f' };
+const OWN_SAMPLE = newChart('col').rows;
+
+/** Vorschau einer Darstellungsform mit Beispieldaten */
+function Thumb({ kind, w, h }: { kind: ChartKind; w: number; h: number }) {
+  const f = formOf(kind);
+  const c: ChartSpec = { kind, rows: f?.sample ?? OWN_SAMPLE, values: false, legend: false, grid: false, round: true, unit: kind === 'gauge' ? '%' : undefined };
+  return (
+    <span className={st.thumb} aria-hidden>
+      <ChartSvg c={c} w={w} h={h} pal={THUMB_PAL} font="Inter, sans-serif" res={(x) => x} cls={st.thumbSvg} />
+    </span>
+  );
+}
+
+/**
+ * Überblick über die Darstellungsformen, geordnet nach der Frage, die ein Diagramm beantwortet (Vergleich, Entwicklung,
+ * Anteile, Verteilung, Zusammenhang, Flüsse, einzelne Zahlen). Die Schwergewichte stehen groß und mit Satz vorn.
+ */
+export function ChartGallery({ c, set }: { c: ChartSpec; set: (p: Partial<ChartSpec>) => void }) {
+  const pick = (k: ChartKind) => {
+    const f = formOf(k);
+    // eigene Zahlen bleiben; nur eine Beispieltabelle wird durch das passende Beispiel ersetzt
+    if (!isSample(c.rows)) return set({ kind: k });
+    const own = newChart('col');
+    // Titel nur, wo das Diagramm einen eigenen hat (in der Infografik steht er als Überschrift am Baustein)
+    set({ kind: k, rows: (f?.sample ?? own.rows).map((r) => [...r]), unit: f?.sample ? f.unit : own.unit, ...(c.title !== undefined ? { title: f?.sample ? f.sampleTitle : own.title } : {}) });
+  };
+  return (
+    <div className={st.gallery} data-chart-gallery>
+      {CHART_GROUPS.map((g) => {
+        const heavy = g.forms.filter((f) => f.heavy);
+        const light = g.forms.filter((f) => !f.heavy);
+        return (
+          <section key={g.id} className={st.galleryGroup}>
+            <h4>
+              {g.label} <span>{g.question}</span>
+            </h4>
+            {heavy.length > 0 && (
+              <div className={st.galleryHeavy}>
+                {heavy.map((f) => (
+                  <button key={f.kind} type="button" className={`${st.galleryTile} ${c.kind === f.kind ? st.galleryOn : ''}`} onClick={() => pick(f.kind)} title={`${f.hint} Tabelle: ${f.table}`}>
+                    <Thumb kind={f.kind} w={60} h={38} />
+                    <b>{f.label}</b>
+                    <small>{f.hint}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+            {light.length > 0 && (
+              <div className={st.galleryLight}>
+                {light.map((f) => (
+                  <button key={f.kind} type="button" className={`${st.galleryTile} ${c.kind === f.kind ? st.galleryOn : ''}`} onClick={() => pick(f.kind)} title={`${f.hint} Tabelle: ${f.table}`}>
+                    <Thumb kind={f.kind} w={40} h={28} />
+                    <b>{f.label}</b>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }

@@ -59,7 +59,7 @@ def area(r):
     return 0.5 * sum(r[i][0] * r[i - 1][1] - r[i - 1][0] * r[i][1] for i in range(len(r)))
 
 def centroid(r):
-    A = area(r) or 1e-9
+    A = -area(r) or 1e-9  # area() zählt andersherum
     cx = cy = 0
     for i in range(len(r)):
         x0, y0 = r[i - 1]; x1, y1 = r[i]

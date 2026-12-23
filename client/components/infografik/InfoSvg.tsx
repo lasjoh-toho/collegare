@@ -717,25 +717,10 @@ function chart(b: InfoBlock, c: Ctx): Out {
 }
 
 // ---------- Karten (Natural Earth, gemeinfrei; scripts/karten.py) ----------
-export type MapData = { w: number; h: number; areas: { id: string; name: string; d: string; x: number; y: number }[] };
-const maps = new Map<string, MapData>();
-const loading = new Map<string, Promise<MapData | null>>();
-export function loadMap(name: string): Promise<MapData | null> {
-  if (maps.has(name)) return Promise.resolve(maps.get(name)!);
-  let p = loading.get(name);
-  if (!p) {
-    p = fetch(`${BASE_PATH}/karten/${name}.json`)
-      .then((r) => (r.ok ? (r.json() as Promise<MapData>) : null))
-      .then((d) => (d && maps.set(name, d), d))
-      .catch(() => null);
-    loading.set(name, p);
-  }
-  return p;
-}
+import { ALIAS, loadMap, maps, norm, type MapData } from './mapData';
+export { loadMap, type MapData };
 /** alle Karten einer Infografik laden (vor dem Umwandeln in ein Bild) */
 export const loadMaps = (d: InfoDoc) => Promise.all(d.blocks.filter((b) => b.kind === 'map').map((b) => loadMap(b.variant ?? 'deutschland')));
-const ALIAS: Record<string, string> = { grossbritannien: 'vereinigtes königreich', 'großbritannien': 'vereinigtes königreich', england: 'vereinigtes königreich', uk: 'vereinigtes königreich', usa: 'vereinigte staaten', zypern: 'republik zypern', moldau: 'republik moldau', moldawien: 'republik moldau', bremen: 'bremen', 'tschechische republik': 'tschechien', holland: 'niederlande' };
-const norm = (s: string) => s.trim().toLowerCase();
 export const areaNames = (name: string) => maps.get(name)?.areas.map((a) => a.name) ?? [];
 
 function map(b: InfoBlock, c: Ctx): Out {
