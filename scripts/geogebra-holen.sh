@@ -6,7 +6,9 @@
 #   GEOGEBRA_ZIP=/pfad/bundle.zip …            aus einer schon geladenen Datei
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-REF="$(tr -d '[:space:]' < "$ROOT/scripts/geogebra.ref")"
+# nur geprüfte Stände (scripts/geogebra.ref): die Zip-Datei muss zur eingetragenen Prüfsumme passen
+read -r REF SUM < <(grep -v '^[[:space:]]*#' "$ROOT/scripts/geogebra.ref" | grep -m1 .)
+[[ -n "${REF:-}" && "${SUM:-}" == sha256:* ]] || { echo "scripts/geogebra.ref: Stand und Prüfsumme fehlen." >&2; exit 1; }
 APP="$ROOT/client/public/geogebra/app"
 STAND="$(basename "$REF" | sed 's/^geogebra-math-apps-bundle-//')"
 DEST="$APP/$STAND"
@@ -18,6 +20,8 @@ if [[ -z "$ZIP" ]]; then
   ZIP="$TMP/bundle.zip"
   curl -fsSL --retry 3 -o "$ZIP" "https://download.geogebra.org/installers/$REF.zip"
 fi
+echo "${SUM#sha256:}  $ZIP" | sha256sum -c --quiet - \
+  || { echo "GeoGebra $REF: Prüfsumme stimmt nicht, Abbruch (neuer Stand? erst prüfen, dann scripts/geogebra.ref)." >&2; exit 1; }
 ( cd "$TMP" && unzip -q "$ZIP" 'GeoGebra/deployggb.js' 'GeoGebra/HTML5/5.0/web3d/*' 'GeoGebra/HTML5/5.0/css/*' 'README.txt' )
 rm -rf "$APP"
 mkdir -p "$DEST"
