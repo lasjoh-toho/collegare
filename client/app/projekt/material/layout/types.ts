@@ -1,0 +1,67 @@
+import type { Frame, LayoutDoc, Story } from '@/lib/layout';
+import type { FlowOut } from '@/lib/layoutFlow';
+
+export type Tool = 'select' | 'text' | 'image' | 'rect' | 'ellipse' | 'triangle' | 'star' | 'line' | 'arrow' | 'pen' | 'pencil';
+export type Tab = 'file' | 'start' | 'insert' | 'draw' | 'type' | 'frame' | 'arrange' | 'image' | 'pages' | 'grid' | 'view' | 'print';
+export type ViewOpts = { nav: boolean; rulers: boolean; edges: boolean; preview: boolean; side: boolean };
+export type DrawStyle = { stroke?: string; sw: number; fill?: string; dash?: 'dash' | 'dot'; smooth: boolean };
+
+/** Schnittstelle zwischen Editor und Menüband */
+export type Ed = {
+  doc: LayoutDoc;
+  flow: FlowOut | null;
+  sel: Frame[];
+  cur: number;
+  tool: Tool;
+  setTool: (t: Tool) => void;
+  tab: Tab;
+  setTab: (t: Tab) => void;
+  view: ViewOpts;
+  setView: (p: Partial<ViewOpts>) => void;
+  zoom: number;
+  setZoom: (z: number) => void;
+  fit: (mode: 'page' | 'width') => void;
+  drawStyle: DrawStyle;
+  setDrawStyle: (p: Partial<DrawStyle>) => void;
+  /** Dokument ändern (mit Rückgängig) */
+  change: (f: (d: LayoutDoc) => LayoutDoc) => void;
+  setFrames: (p: Partial<Frame> | ((f: Frame) => Partial<Frame>)) => void;
+  /** Geschichte des gewählten Textrahmens (oder der bearbeiteten) */
+  story: Story | null;
+  setStory: (p: Partial<Story>) => void;
+  editing: boolean;
+  /** Befehl auf die Markierung im Textfeld */
+  exec: (cmd: string, val?: string) => void;
+  styleSel: (css: Partial<CSSStyleDeclaration>) => void;
+  blockClass: (tag: string, cls?: string) => void;
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  copy: () => void;
+  cut: () => void;
+  paste: () => void;
+  duplicate: () => void;
+  remove: () => void;
+  align: (how: 'l' | 'c' | 'r' | 't' | 'm' | 'b', rel: 'sel' | 'margin' | 'page') => void;
+  distribute: (axis: 'h' | 'v') => void;
+  order: (how: 'front' | 'fwd' | 'back' | 'bottom') => void;
+  startLink: () => void;
+  unlink: () => void;
+  linkAllPages: () => void;
+  addImage: (file?: Blob) => void;
+  insertShape: (k: 'rect' | 'ellipse' | 'triangle' | 'star' | 'folio') => void;
+  addPage: (after: number, dup?: boolean) => void;
+  delPage: (i: number) => void;
+  movePage: (i: number, dir: -1 | 1) => void;
+  toPage: (pi: number) => void;
+  goPage: (pi: number) => void;
+  openCutout: () => void;
+  pan: string | null;
+  setPan: (fid: string | null) => void;
+  print: () => void;
+  exportJson: () => void;
+  importJson: (f: File) => void;
+  onError: (m: string) => void;
+  saved: 'ok' | 'dirty' | 'saving';
+};

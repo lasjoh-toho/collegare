@@ -1,0 +1,88 @@
+/* Layout-Editor: Menüband oben, links Seiten, Mitte Arbeitsfläche mit Seiten, rechts unten Navigator */
+.shell { display: flex; flex-direction: column; height: 100%; min-height: 0; --rk: #077568; }
+.crumbTitle { font: inherit; font-weight: 600; border: 1px solid transparent; border-radius: 6px; padding: 2px 6px; background: none; color: var(--fg); }
+.crumbTitle:hover, .crumbTitle:focus { border-color: var(--line); background: var(--bg-elev); }
+.body { flex: 1; min-height: 0; display: flex; position: relative; }
+.side { flex: none; width: 128px; border-right: 1px solid var(--line); overflow: auto; padding: 8px 8px 30px; background: var(--bg-elev); display: flex; flex-direction: column; gap: 8px; }
+.thumb { display: grid; gap: 2px; justify-items: center; border: 0; background: none; padding: 4px; border-radius: 8px; cursor: pointer; color: var(--fg-muted); font-size: 11px; }
+.thumb svg { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); background: #fff; max-width: 100%; height: auto; }
+.thumbOn { background: color-mix(in srgb, var(--rk) 16%, transparent); color: var(--fg); font-weight: 600; }
+.thumbPair { display: flex; gap: 0; }
+.canvas { flex: 1; min-width: 0; overflow: auto; background: color-mix(in srgb, var(--fg) 9%, var(--bg)); position: relative; outline: none; }
+.rows { display: flex; flex-direction: column; align-items: center; gap: 34px; padding: 40px 60px 120px; width: max-content; min-width: 100%; }
+.row { display: flex; gap: 0; align-items: flex-start; }
+.rowFacing { gap: 0; }
+.pageWrap { position: relative; padding: 18px 0 0 18px; }
+.pageNo { position: absolute; left: 18px; bottom: -20px; font-size: 11px; color: var(--fg-muted); }
+.rulerH { position: absolute; left: 18px; top: 0; height: 16px; cursor: s-resize; }
+.rulerV { position: absolute; left: 0; top: 18px; width: 16px; cursor: e-resize; }
+.rulerH svg, .rulerV svg { display: block; }
+.noRulers .pageWrap { padding: 0; }
+.noRulers .pageNo { left: 0; }
+.pageBox { position: relative; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.22); }
+.pageScale { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.status { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 20; background: var(--rk); color: #fff; padding: 6px 14px; border-radius: 99px; font-size: 13px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); display: flex; gap: 10px; align-items: center; }
+.status button { background: rgba(255, 255, 255, 0.2); color: #fff; border: 0; border-radius: 99px; padding: 2px 10px; cursor: pointer; font: inherit; }
+.nav { position: absolute; right: 16px; bottom: 16px; z-index: 15; background: var(--bg-elev); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 26px rgba(0, 0, 0, 0.22); padding: 8px; width: 220px; user-select: none; }
+.navHead { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+.navHead button { border: 1px solid var(--line); background: var(--bg-elev); color: var(--fg); border-radius: 6px; width: 24px; height: 22px; cursor: pointer; padding: 0; }
+.navMap { position: relative; cursor: pointer; touch-action: none; }
+.navMap svg { display: block; width: 100%; height: auto; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+.navView { position: absolute; border: 2px solid #e0245e; background: rgba(224, 36, 94, 0.1); cursor: move; }
+.navZoom { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11.5px; color: var(--fg-muted); }
+.navZoom input { flex: 1; }
+.modalBg { position: fixed; inset: 0; z-index: 150; background: rgba(0, 0, 0, 0.4); display: flex; align-items: center; justify-content: center; }
+.modal { background: var(--bg-elev); color: var(--fg); border-radius: 12px; padding: 18px 20px; width: min(560px, 94vw); max-height: 90vh; overflow: auto; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35); }
+.fontMenu { max-height: 60vh; }
+
+/* ---------- Seite (global, weil auch im Druck) ---------- */
+.host :global(.ly-page) { position: relative; overflow: hidden; background: var(--ly-paper, #fff); }
+.host :global(.ly-frame) { position: absolute; box-sizing: border-box; }
+.host :global(.ly-frame.ly-hidden) { display: none; }
+.host :global(.ly-box) { position: absolute; overflow: hidden; outline: none; }
+.host :global(.ly-box[contenteditable='true']) { cursor: text; overflow: hidden; box-shadow: 0 0 0 0.3mm color-mix(in srgb, #077568 60%, transparent); background: color-mix(in srgb, #077568 4%, transparent); }
+.host :global(.ly-img) { position: absolute; inset: 0; overflow: hidden; }
+.host :global(.ly-img img) { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.host :global(.ly-img-empty) { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font: 3.2mm/1.3 Inter, sans-serif; color: #888; background: repeating-linear-gradient(45deg, #f1f1f1 0 2mm, #e8e8e8 2mm 4mm); }
+.host :global(.ly-shape) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.host :global(.ly-folio) { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+.host :global(.ly-rule) { position: absolute; border-left: 0.2mm solid currentColor; opacity: 0.5; }
+.host :global(.ly-grid) { position: absolute; inset: 0; pointer-events: none; z-index: 900; }
+.host :global(.ly-ui) { position: absolute; inset: 0; pointer-events: none; z-index: 1000; }
+
+/* Typografie der Geschichten */
+.host :global(.ly-story) { box-sizing: border-box; overflow-wrap: break-word; }
+.host :global(.ly-story > div > *), .host :global(.ly-box > *) { margin-top: 0; }
+.host :global(.ly-story p) { margin: 0 0 var(--ly-space, 0); text-indent: var(--ly-indent, 0); }
+.host :global(.ly-story :is(h1, h2, h3, blockquote, ul, ol) + p), .host :global(.ly-story p.ly-first), .host :global(.ly-story p[data-cont]) { text-indent: 0; }
+.host :global(.ly-story h1) { font-family: var(--ly-hf); font-size: 2.3em; line-height: 1.04; margin: 0 0 0.35em; font-weight: 700; letter-spacing: -0.01em; }
+.host :global(.ly-story h2) { font-family: var(--ly-hf); font-size: 1.55em; line-height: 1.1; margin: 0.5em 0 0.3em; font-weight: 700; }
+.host :global(.ly-story h3) { font-family: var(--ly-hf); font-size: 1.15em; line-height: 1.2; margin: 0.4em 0 0.2em; font-weight: 700; }
+.host :global(.ly-story .ly-first:is(h1, h2, h3)) { margin-top: 0; }
+.host :global(.ly-story blockquote) { margin: 0.4em 0 0.6em; padding-left: 0.8em; border-left: 0.25em solid var(--ly-accent); font-style: italic; }
+.host :global(.ly-story ul), .host :global(.ly-story ol) { margin: 0 0 var(--ly-space, 0); padding-left: 1.2em; }
+.host :global(.ly-story .ly-small) { font-size: 0.8em; line-height: 1.3; }
+.host :global(.ly-story .ly-lead) { font-size: 1.25em; line-height: 1.3; }
+.host :global(.ly-story .ly-kicker) { font-size: 0.75em; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 700; color: var(--ly-accent); }
+.host :global(.ly-story .ly-pull) { font-family: var(--ly-hf); font-size: 1.6em; line-height: 1.15; color: var(--ly-accent); text-align: center; margin: 0.4em 0; }
+.host :global(.ly-j p[data-brk]) { text-align-last: justify; }
+.host :global(.ly-hy) { hyphens: auto; -webkit-hyphens: auto; }
+.host :global(.ly-sc) { font-variant-caps: small-caps; }
+.host :global(.ly-up) { text-transform: uppercase; }
+.host :global(.ly-cap .ly-first::first-letter) { -webkit-initial-letter: var(--ly-cap); initial-letter: var(--ly-cap); font-family: var(--ly-hf); font-weight: 700; color: var(--ly-accent); margin-right: 0.08em; }
+.host :global(.ly-story p:empty::before), .host :global(.ly-box[contenteditable='true'] p:only-child:has(> br:only-child)::before) { content: 'Text …'; color: #aaa; }
+.host :global(.ly-box p:only-child:has(> br:only-child)::before) { content: 'Text …'; color: #bbb; }
+.host :global(.ly-story a) { color: inherit; }
+
+/* Druck */
+.print { display: none; }
+@media print {
+  :global(body.ly-printing) > :not(.print) { display: none !important; }
+  .print { display: block; }
+  .sheet { position: relative; overflow: hidden; break-after: page; page-break-after: always; }
+  .sheet:last-child { break-after: auto; }
+}
+.cell { position: absolute; overflow: hidden; }
+.cutLine { position: absolute; border-top: 0.2mm dashed #999; }
+.cutLineV { position: absolute; border-left: 0.2mm dashed #999; }
+.tileLabel { position: absolute; font: 7pt Inter, sans-serif; color: #777; }

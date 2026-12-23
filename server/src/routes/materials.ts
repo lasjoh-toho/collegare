@@ -105,7 +105,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
   });
 
   // Lernseite: bis 4 MB Text (eingebettete Bilder als data:-Adressen eingeschlossen)
-  const PageBody = z.object({ kind: z.enum(['page', 'blatt', 'uebung']).default('page'), visible: z.boolean().default(true), title: z.string().max(200).default(''), body: z.string().max(4_000_000).default(''), note: z.string().max(5000).default('') });
+  const PageBody = z.object({ kind: z.enum(['page', 'blatt', 'uebung', 'layout']).default('page'), visible: z.boolean().default(true), title: z.string().max(200).default(''), body: z.string().max(4_000_000).default(''), note: z.string().max(5000).default('') });
   app.post<{ Params: { id: string } }>('/api/projects/:id/materials/page', async (req, reply) => {
     const a = await member(req, reply, 'teacher');
     if (!a) return;

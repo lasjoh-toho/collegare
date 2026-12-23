@@ -9,7 +9,8 @@ import { useEffect, useState } from 'react';
 import { API_URL, ApiError, BASE_PATH, get, href, patch, post } from '@/lib/api';
 import m from '@/app/projekt/material/material.module.css';
 import { Icon } from './Icon';
-import { blankDoc, kindDoc, KIND_LABEL, type DocKind } from '@/lib/blatt';
+import { blankDoc } from '@/lib/blatt';
+import { newLayout, LY_KIND_LABEL, type LyKind } from '@/lib/layout';
 import { blankUebung } from '@/lib/uebung';
 
 export interface Audience {
@@ -19,7 +20,7 @@ export interface Audience {
 
 export interface Material {
   id: number;
-  kind: 'link' | 'video' | 'file' | 'page' | 'blatt' | 'uebung';
+  kind: 'link' | 'video' | 'file' | 'page' | 'blatt' | 'uebung' | 'layout';
   title: string;
   url: string | null;
   note: string;
@@ -64,6 +65,8 @@ export const kindLabel = (x: Material) =>
       ? 'Arbeitsblatt'
       : x.kind === 'uebung'
         ? 'Übung'
+        : x.kind === 'layout'
+          ? 'Layout'
         : x.kind === 'link'
           ? 'Webseite'
           : x.kind === 'video'
@@ -169,6 +172,11 @@ export function OpenButtons({ projectId, x, canEdit, open, onToggle }: { project
           </a>
           {canEdit && <CopyMenu projectId={projectId} id={x.id} />}
         </>
+      )}
+      {x.kind === 'layout' && (
+        <a className="btn primary" href={href(`/projekt/material/layout/?id=${projectId}&m=${x.id}`)}>
+          {canEdit ? 'Bearbeiten' : 'Ansehen'}
+        </a>
       )}
       {x.kind === 'uebung' && (
         <>
@@ -410,10 +418,10 @@ export const loadTargets = () => get<{ projects: Target[] }>('/api/werkstatt/zie
 export type AddKind = 'page' | 'blatt' | 'layout' | 'uebung' | 'audio' | 'link' | 'video' | 'file';
 
 /** Formular zum Anlegen: Lernseite, Arbeitsblatt, Übung, Ton, Webseite, Video, Datei */
-export function AddForm({ projectId, maxMb, onAdded, onError, library = false, initial = 'page', initialLayout = 'poster' }: { projectId: number; maxMb: number; onAdded: () => void; onError: (e: unknown) => void; library?: boolean; initial?: AddKind; initialLayout?: DocKind }) {
+export function AddForm({ projectId, maxMb, onAdded, onError, library = false, initial = 'page', initialLayout = 'poster' }: { projectId: number; maxMb: number; onAdded: () => void; onError: (e: unknown) => void; library?: boolean; initial?: AddKind; initialLayout?: LyKind }) {
   const [kind, setKind] = useState<AddKind>(initial);
-  /** Fanzine, Broschüre oder Poster (Wunsch Jo, 22. Dezember 2026): derselbe Editor wie das Arbeitsblatt */
-  const [layout, setLayout] = useState<DocKind>(initialLayout);
+  /** Fanzine, Broschüre, Poster oder Flyer (Wunsch Jo, 22. Dezember 2026): eigener Layout-Editor */
+  const [layout, setLayout] = useState<LyKind>(initialLayout);
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
@@ -427,8 +435,8 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
     setBusy(true);
     try {
       if (kind === 'layout') {
-        const r = await post<{ id: number }>(`/api/projects/${projectId}/materials/page`, { kind: 'blatt', title: title.trim() || KIND_LABEL[layout], note, visible, body: JSON.stringify(kindDoc(layout, title.trim())) });
-        location.href = href(`/projekt/material/blatt/?id=${projectId}&m=${r.id}`);
+        const r = await post<{ id: number }>(`/api/projects/${projectId}/materials/page`, { kind: 'layout', title: title.trim() || LY_KIND_LABEL[layout], note, visible, body: JSON.stringify(newLayout(layout)) });
+        location.href = href(`/projekt/material/layout/?id=${projectId}&m=${r.id}`);
         return;
       }
       if (kind === 'blatt') {
@@ -509,19 +517,21 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
         {kind === 'layout' && (
           <div className={m.span}>
             <div className="seg" role="group" aria-label="Was entsteht">
-              {(['zine', 'broschuere', 'poster'] as const).map((k) => (
+              {(['zine', 'broschuere', 'poster', 'flyer'] as const).map((k) => (
                 <button key={k} className={`btn ${layout === k ? 'on' : ''}`} onClick={() => setLayout(k)}>
-                  {KIND_LABEL[k]}
+                  {LY_KIND_LABEL[k]}
                 </button>
               ))}
             </div>
             <p className="muted">
               {layout === 'zine'
-                ? 'Ein Mini-Zine mit acht Seiten aus einem A4-Blatt: längs falten, einmal einschneiden, zum Heft falten. Schreibmaschinenschrift und Kopierer-Look als Vorschlag.'
+                ? 'Mini-Zine: acht A7-Seiten, gedruckt auf ein A4-Blatt (längs falten, einmal einschneiden, zum Heft falten).'
                 : layout === 'broschuere'
-                  ? 'Ein Heft im Format A5, als Broschüre gedruckt (die erste Seite neben der letzten), mit Titelseite, Inhalt und Kapiteln.'
-                  : 'Ein Wissenschaftsposter von A3 bis A0 mit Titelbalken und drei Spalten (Einleitung, Methode, Ergebnisse, Diskussion), auch auf A4-Blättern zum Zusammenkleben druckbar.'}{' '}
-              Farben, Schriften und Hintergrund stellst du im Editor unter „Entwurf“ ein.
+                  ? 'Heft im Format A5 mit Doppelseiten, gedruckt als Broschüre (die erste Seite neben der letzten).'
+                  : layout === 'poster'
+                    ? 'Poster im Format A1 (A3 bis A0 einstellbar), mit Navigator; druckbar auch in Kacheln auf A4 oder A3 zum Zusammenkleben.'
+                    : 'Flyer oder Plakat auf A4 mit drei Spalten.'}{' '}
+              Die Seiten sind leer, mit Gestaltungsraster: Rahmen frei setzen, Text durch Rahmen fließen lassen, Bilder filtern.
             </p>
           </div>
         )}
@@ -574,7 +584,7 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
         )}
         <span className="grow" />
         <button className="btn primary" disabled={!ready || busy} onClick={add}>
-          {busy ? 'Lädt …' : kind === 'page' ? 'Seite anlegen' : kind === 'blatt' ? 'Blatt anlegen' : kind === 'layout' ? `${KIND_LABEL[layout]} anlegen` : kind === 'uebung' ? 'Übung anlegen' : kind === 'audio' ? 'Audioeditor öffnen' : library ? 'Anlegen' : visible ? 'Veröffentlichen' : 'Anlegen (noch unsichtbar)'}
+          {busy ? 'Lädt …' : kind === 'page' ? 'Seite anlegen' : kind === 'blatt' ? 'Blatt anlegen' : kind === 'layout' ? `${LY_KIND_LABEL[layout]} anlegen` : kind === 'uebung' ? 'Übung anlegen' : kind === 'audio' ? 'Audioeditor öffnen' : library ? 'Anlegen' : visible ? 'Veröffentlichen' : 'Anlegen (noch unsichtbar)'}
         </button>
       </div>
     </section>

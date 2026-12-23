@@ -106,7 +106,9 @@ type PwEdit = { kind: 'wordart' | 'shape' | 'formula'; bid?: string; data: strin
 const PW_TITLE = { wordart: 'WordArt', shape: 'Formen-Editor', formula: 'Formel' } as const;
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
-import { type BrushMode, type Crop, brushCanvas, brushDab, canvasImage, cropImage, imageFilter, kb, loadImage, removeBackground, shrinkImage, srcBytes } from '@/lib/blattImage';
+import { Freisteller } from '@/components/Freisteller';
+import { fromBlatt } from '@/lib/layout';
+import { type BrushMode, type Crop, rotatedSrc, brushCanvas, brushDab, canvasImage, cropImage, imageFilter, kb, loadImage, removeBackground, shrinkImage, srcBytes } from '@/lib/blattImage';
 import { ScanDialog } from '@/components/ScanDialog';
 import { useKiHilfe } from '@/components/KiHilfe';
 import st from './blatt.module.css';
@@ -167,7 +169,7 @@ Mantel für Klausur (Layout → Seitenfolge): zwei Seiten je Blatt in umgekehrte
 
 QR-Code: Beim Drucken wählst du eine Aufgabe in Autogra.fi; jede Person bekommt ein eigenes Exemplar mit ihrem Code, ihrem Namen und ihrer Klasse. Dafür musst du im selben Browser in Autogra.fi angemeldet sein.
 
-Fanzine, Broschüre, Poster: Unter Entwurf → Art wird aus dem Blatt ein Fanzine (Mini-Zine A7, acht Seiten aus einem A4-Blatt), eine Broschüre (A5-Heft) oder ein Poster (A3 bis A0). Der Inhalt bleibt; Aufgaben, Rahmendaten und QR-Code treten dann zurück. Entwurf → Farben setzt ein Farbschema (Text, Akzent, Zweitfarbe, Papier) oder eigene Farben; Überschriften, Initialen, Farbflächen und Kästen nehmen sie an. Entwurf → Schriftarten bietet Schriftpaare (Überschrift und Text) oder jede Schrift einzeln; Hintergrund legt ein Muster oder ein Bild hinter alle Seiten oder nur hinter die erste. Einfügen → Gestaltung: Textrahmen (Text frei auf der Seite, am Griff ✥ schieben; Breite und Schrägstellung unter Layout → Fixieren → Rahmen), Initiale (erster Buchstabe groß) und Farbfläche (auch unter Start). Layout → Spalten → Linie dazwischen. Layout → Seitenfolge: beim Fanzine „Mini-Zine aus einem Blatt“, beim Poster „in Kacheln“ auf A4 oder A3 mit Klebefläche; „Druckbögen“ links zeigt, wie es aufs Papier kommt.
+Fanzine, Broschüre, Poster: Dafür gibt es einen eigenen Layout-Editor (Werkzeuge → Layout) mit frei platzierten Rahmen, Raster, verketteten Textrahmen und Bildfiltern. Blätter, die in Version 0.7.58 als Fanzine, Broschüre oder Poster angelegt wurden, behalten hier ihre Einstellungen unter Entwurf → Art und lassen sich unter Datei in den Layout-Editor übernehmen.
 
 Die Icons im Menüband sind Colibre aus LibreOffice (CC0).`;
 
@@ -969,6 +971,14 @@ export default function BlattPage() {
     try {
       if (a === 'save') return void (await save());
       if (a === 'print') return setPrinting(true);
+      if (a === 'layout') {
+        // Fanzine, Broschüre oder Poster aus 0.7.58 in den eigenen Layout-Editor übernehmen (Blatt bleibt erhalten)
+        await save();
+        setBusy('Layout wird angelegt …');
+        const r = await post<{ id: number }>(`/api/projects/${id}/materials/page`, { kind: 'layout', title: title.trim() || 'Layout', body: JSON.stringify(fromBlatt(doc, 1)) });
+        location.href = href(`/projekt/material/layout/?id=${id}&m=${r.id}`);
+        return;
+      }
       if (a === 'makeup') return void (await save(), setMakeupOpen(true));
       if (a === 'md') return download(new Blob([toMarkdown(doc)], { type: 'text/markdown' }), name + '.md');
       if (a === 'typst') return download(new Blob([toTypst(doc)], { type: 'text/plain' }), name + '.typ');
@@ -1771,7 +1781,7 @@ export default function BlattPage() {
 
 // ---------- Bearbeiten direkt auf der Seite ----------
 type Tab = 'file' | 'start' | 'insert' | 'styles' | 'task' | 'design' | 'layout' | 'refs' | 'review' | 'block';
-type FileAction = 'save' | 'copy' | 'makeup' | 'newexam' | 'print' | 'docx' | 'html' | 'md' | 'typst' | 'json' | 'open';
+type FileAction = 'save' | 'copy' | 'makeup' | 'newexam' | 'print' | 'docx' | 'html' | 'md' | 'typst' | 'json' | 'open' | 'layout';
 /** Bausteine mit eigenem Reiter (Aufgaben stehen unter „Aufgabe“, Text unter „Start“) */
 const CTX_TYPES: BlockType[] = ['heading', 'material', 'quote', 'image', 'table', 'chart', 'glossary', 'cols', 'lines', 'pagebreak', 'grade', 'formula', 'wordart', 'shape'];
 type Panel = 'search' | 'material' | 'glossary' | 'typst';
@@ -1965,6 +1975,8 @@ function cssObj(css: string): React.CSSProperties {
 /** Reiter „Bild“: Anpassen (Helligkeit, Kontrast, Graustufen), Bearbeiten (Zuschneiden, Freistellen, Verkleinern), Rahmen */
 function ImageTools({ b, set, crop, setCrop, onError, brush, setBrush }: { b: Block; set: (p: Partial<Block>) => void; crop: string | null; setCrop: (bid: string | null) => void; onError: (m: string) => void; brush: RibbonProps['brush']; setBrush: RibbonProps['setBrush'] }) {
   const [work, setWork] = useState('');
+  /** Freistellen mit Werkzeugen (Wunsch Jo, 22. Dezember 2026): gedrehtes Bild als Vorlage */
+  const [cut, setCut] = useState<string | null>(null);
   const rot = Number(b.rot) || 0;
   const keepOrig = () => ({ orig: b.orig ?? b.src, origRot: b.orig ? b.origRot : b.rot });
   async function run(label: string, fn: () => Promise<{ src: string; ar: number }>) {
@@ -2042,8 +2054,9 @@ function ImageTools({ b, set, crop, setCrop, onError, brush, setBrush }: { b: Bl
       <Group label="Bearbeiten">
         <div className={st.stack}>
         <RB icon="insertframe" label="Zuschneiden" disabled={!b.src || !!work} on={crop === b.id} onClick={() => setCrop(crop === b.id ? null : b.id)} title="Ränder auf der Seite wegziehen; Enter übernimmt, Esc bricht ab" />
-        <Drop icon="rect" label="Freistellen" value={work === 'frei' ? 'läuft …' : undefined} disabled={!b.src || !!work} title="Hintergrund entfernen: was vom Rand her zusammenhängt und ihm ähnelt, wird durchsichtig">
-          <MH>Hintergrund entfernen</MH>
+        <Drop icon="rect" label="Freistellen" value={work === 'frei' ? 'läuft …' : undefined} disabled={!b.src || !!work} title="Hintergrund oder andere Teile des Bildes durchsichtig machen">
+          <MI label="Mit Werkzeugen …" hint="Zauberstab, Pinsel, Rechteck, Ellipse, weiche Kante" onClick={() => void rotatedSrc(b.src!, rot).then(setCut, (e) => onError(String(e)))} />
+          <MH>Hintergrund sofort entfernen</MH>
           <MI label="genau" hint="nur fast gleiche Farbe wie am Rand" onClick={() => void run('frei', () => removeBackground(b.src!, rot, 18))} />
           <MI label="mittel" hint="für Fotos vor hellem Hintergrund" onClick={() => void run('frei', () => removeBackground(b.src!, rot, 36))} />
           <MI label="großzügig" hint="auch Schatten und Verläufe" onClick={() => void run('frei', () => removeBackground(b.src!, rot, 64))} />
@@ -2064,6 +2077,16 @@ function ImageTools({ b, set, crop, setCrop, onError, brush, setBrush }: { b: Bl
           ))}
         </div>
       </Group>
+      {cut && (
+        <Freisteller
+          src={cut}
+          onCancel={() => setCut(null)}
+          onApply={(r) => {
+            setCut(null);
+            set({ src: r.src, ar: r.ar, rot: 0, ...keepOrig() });
+          }}
+        />
+      )}
     </>
   );
 }
@@ -3218,6 +3241,11 @@ function Ribbon(props: RibbonProps) {
                 <MI icon="copy" label="Für neue Klausur kopieren" hint="mit neuer Aufgabe in Autogra.fi" onClick={() => props.file('newexam')} />
               </Drop>
             </Group>
+            {doc.page.kind && (
+              <Group label="Layout">
+                <RB icon="chainframes" label="In Layout-Editor übernehmen" big onClick={() => props.file('layout')} title="Neues Material im Layout-Editor (freie Rahmen, Raster, verketteter Text, Bildfilter) aus diesem Blatt anlegen; das Blatt bleibt erhalten" />
+              </Group>
+            )}
             <Group label="Drucken">
               <RB icon="print" label="Drucken …" big onClick={() => props.file('print')} title="Drucken oder als PDF speichern, auch persönliche Exemplare mit QR-Code aus Autogra.fi" />
             </Group>
@@ -3361,7 +3389,7 @@ function Ribbon(props: RibbonProps) {
                 </div>
                 <div className={st.row}>
                   <LineDrop b={b} set={set} />
-                  <TintDrop b={b} set={set} />
+                  {P.kind && <TintDrop b={b} set={set} />}
                   <Drop icon="pagemargin" label="Rand für Notizen" value={s.nm ? `${SIDE_LABEL[b?.nmSide ?? 'right']} ${cm(s.nm)}` : 'kein'} disabled={!textBlock} title="Freier Rand für Notizen; Randbemerkungen stehen dort">
                     <MH>Breite</MH>
                     <MI label="kein Rand" on={!s.nm} onClick={() => set({ nm: 0 })} />
@@ -3400,6 +3428,7 @@ function Ribbon(props: RibbonProps) {
               <RB icon={BICON.cols} label="Spalten" big onClick={() => props.add('cols')} title="Bausteine nebeneinander; Zahl und Stege stellst du danach im Reiter „Spalten“ ein" />
               <RB icon={BICON.box} label="Kasten" big onClick={() => props.add('box')} title="Text mit Rahmen, z. B. Merkkasten oder Hinweis" />
             </Group>
+            {P.kind && (
             <Group label="Gestaltung">
               <RB icon="insertframe" label="Textrahmen" big onClick={() => props.add('text', { md: '', pin: 'top', pinLayer: 'front', width: 50, dy: 20 })} title="Text frei auf der Seite: liegt über allem, lässt sich am Griff ✥ schieben und schräg stellen (Layout → Fixieren)" />
               <button type="button" className={`${st.rb} ${st.rbBig} ${b?.cap ? st.rbOn : ''}`} disabled={!b || !CAP_TYPES.includes(b.type)} onClick={() => set({ cap: !b?.cap || undefined })} title="Initiale: der erste Buchstabe groß über mehrere Zeilen, in der Akzentfarbe" aria-pressed={!!b?.cap}>
@@ -3408,6 +3437,7 @@ function Ribbon(props: RibbonProps) {
               </button>
               <TintDrop b={b} set={set} big />
             </Group>
+            )}
             {!P.kind && (
             <>
             <Group label="Definitionen">
@@ -3704,12 +3734,22 @@ function Ribbon(props: RibbonProps) {
                 <span>Buchsatz mit Randspalte</span>
               </button>
             </Group>
-            <Group label="Art">
-              <KindDrop doc={doc} setPageOpt={props.setPageOpt} />
-            </Group>
-            <Group label="Farben und Schriften">
-              <PaletteDrop doc={doc} setPageOpt={props.setPageOpt} />
-              <FontDrop doc={doc} setPageOpt={props.setPageOpt} />
+            {/* Fanzine, Broschüre, Poster aus 0.7.58 (Art im Blatt): nur bei solchen Blättern, der Arbeitsblatt-Editor bleibt schlank (Jo, 22. Dezember 2026) */}
+            {P.kind && (
+              <Group label="Art">
+                <KindDrop doc={doc} setPageOpt={props.setPageOpt} />
+              </Group>
+            )}
+            <Group label={P.kind ? 'Farben und Schriften' : 'Schrift des Blatts'}>
+              {P.kind && <PaletteDrop doc={doc} setPageOpt={props.setPageOpt} />}
+              {P.kind ? (
+                <FontDrop doc={doc} setPageOpt={props.setPageOpt} />
+              ) : (
+                <Drop icon="charfontname" label="Schriftart" value={P.font === 'serif' ? 'Mit Serifen' : 'Ohne Serifen'} big>
+                  <MI label="Ohne Serifen (Carlito)" on={P.font !== 'serif'} onClick={() => props.setPageOpt({ font: 'sans' })} />
+                  <MI label="Mit Serifen (Libertine)" on={P.font === 'serif'} onClick={() => props.setPageOpt({ font: 'serif' })} />
+                </Drop>
+              )}
               <Drop icon="grow" label="Grundschrift" value={`${de(P.fontSize)} pt`} big>
                 {withValue(P.kind === 'poster' ? [12, 14, 16, 20, 24, 28, 32, 36, 44] : P.kind === 'zine' ? [6, 7, 8, 9, 10, 11] : [9, 10, 10.5, 11, 12, 13], P.fontSize).map((z) => (
                   <MI key={z} label={`${de(z)} pt`} hint={P.kind === 'poster' && POSTER_FONT[sizeOf(P.size)] === z ? `passt zu ${P.size.toUpperCase()}` : undefined} on={P.fontSize === z} onClick={() => props.setPageOpt({ fontSize: z })} />
@@ -3738,7 +3778,7 @@ function Ribbon(props: RibbonProps) {
             </Group>
             )}
             <Group label="Seitenhintergrund">
-              <BgDrop doc={doc} setPageOpt={props.setPageOpt} onError={props.onError} />
+              {P.kind && <BgDrop doc={doc} setPageOpt={props.setPageOpt} onError={props.onError} />}
               <Drop icon="watermark" label="Wasserzeichen" value={P.watermark ? P.watermark : 'aus'} big title="Schriftzug quer über jeder Seite">
                 {marks.map((m) => (
                   <MI key={m} label={m || 'kein Wasserzeichen'} on={(P.watermark ?? '') === m} onClick={() => props.setPageOpt({ watermark: m })} />
@@ -3796,7 +3836,7 @@ function Ribbon(props: RibbonProps) {
             {b && b.type !== 'cols' && b.type !== 'pagebreak' && (
               <Group label="Fixieren">
                 <PinDrop b={b} set={set} big />
-                {pinLayered(b) && <FrameDrop b={b} set={set} />}
+                {P.kind && pinLayered(b) && <FrameDrop b={b} set={set} />}
               </Group>
             )}
             <Group label="Spalten">
@@ -3834,8 +3874,12 @@ function Ribbon(props: RibbonProps) {
                 )}
                 {(b?.type === 'cols' || (textBlock && (s.flow ?? 1) > 1)) && (
                   <>
-                    <MH>Zwischen den Spalten</MH>
-                    <MI label="Linie dazwischen" on={!!b?.rule} onClick={() => set({ rule: !b?.rule || undefined })} stay />
+                    {P.kind && (
+                      <>
+                        <MH>Zwischen den Spalten</MH>
+                        <MI label="Linie dazwischen" on={!!b?.rule} onClick={() => set({ rule: !b?.rule || undefined })} stay />
+                      </>
+                    )}
                     <MH>Breite der Stege</MH>
                     {[3, 4, 6, 8, 10, 12].map((g) => (
                       <MI key={g} label={`${g} mm`} on={(b?.gap ?? 6) === g} onClick={() => set({ gap: g === 6 ? undefined : g })} hint={g === 6 ? 'Standard' : undefined} stay />
