@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Freisteller } from '@/components/Freisteller';
+import { Ico } from '@/components/RibbonKit';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch } from '@/lib/api';
@@ -38,7 +39,7 @@ Die Reiter folgen dem Arbeitsablauf: **Entwurf** und **Raster** zum Konzipieren 
 Unter **Raster** stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite; zurück ins Lineal gezogen verschwinden sie.
 
 ## Text, der durch Rahmen läuft
-Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textrahmen → Verketten**; der farbige Reiter „Textrahmen“ erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. „Textfluss über alle Seiten“ legt in jeden Satzspiegel einen verketteten Rahmen. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
+Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. Formen und Linien stehen unter **Einfügen → Formen**, Bild und leerer Bildrahmen unter **Einfügen → Bild**. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
 
 Bei **Doppelseiten** (Broschüre) dürfen Rahmen über den Bund laufen, etwa eine Überschrift oder ein Bild über zwei Seiten: einfach über die Mitte ziehen. Im Druck kommt jeder Teil auf seine Seite. Der rot schraffierte Streifen am Bund zeigt, wo die Seiten auf verschiedenen Druckbögen liegen: dort verschwinden etwa 3 mm in der Heftung (innen etwas mehr), und was darüber läuft, wird getrennt. In der Heftmitte liegen beide Seiten auf einem Bogen; die goldene Falte zeigt, dass hier Bilder und Überschriften gefahrlos über die Mitte laufen.
 
@@ -55,7 +56,7 @@ Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beend
 Einfügen → **Aus Pinnwand** setzt ein Board der Pinnwand auf die Seite (oder eine neue): Zettel werden Textrahmen, deren Text du weiter bearbeiten kannst, Bilder, WordArt und Folien werden Bildrahmen. Lage, Drehung und Größenverhältnisse bleiben, das Ganze passt in den Satzspiegel. So sammelt die Gruppe auf der Pinnwand und setzt danach hier.
 
 ## Poster
-Der **Navigator** unten rechts zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
+Links wählst du die Ansicht wie im Arbeitsblatt: **Seiten** untereinander, **Doppelseiten** wie im aufgeschlagenen Heft (auch hier setzt du; bei Broschüren voreingestellt) und **Druckbögen**, so wie die Seiten auf dem Papier liegen (nur zum Ansehen, die blaue Zahl ist die Seitennummer). Darunter wechselst du zwischen Seitenminiaturen, **Gliederung** (alle Überschriften) und **Elemente** (alle Rahmen je Seite, oben liegt vorn); ein Klick wählt den Rahmen und zeigt ihn.\n\nDer **Navigator** unten rechts zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
 
 ## Drucken
 Unter **Druck** (Hinweise zum Druckfenster beim Darüberfahren über „Drucken“): Einzelseiten, Mini-Zine (acht A7-Seiten auf einem A4-Blatt, oben kopfüber, Schnitt in der Mitte), Broschüre (Bögen in Heftreihenfolge, beidseitig an der kurzen Kante drucken) oder Poster in Kacheln auf A4/A3 mit Überlappung zum Kleben. Als PDF: im Druckfenster „Als PDF speichern“.`;
@@ -94,6 +95,9 @@ export default function LayoutPage() {
   const [flow, setFlow] = useState<FlowOut | null>(null);
   const [editing, setEditing] = useState<{ fid: string; col: number; pre: string[]; post: string[]; html: { __html: string } } | null>(null);
   const [linkFrom, setLinkFrom] = useState<string | null>(null);
+  /** Ansicht links wie im Arbeitsblatt: Seiten, Doppelseiten (lesen wie im Heft), Druckbögen (nur ansehen) */
+  const [mode, setMode] = useState<'pages' | 'spreads' | 'sheets'>('pages');
+  const [leftTab, setLeftTab] = useState<'thumbs' | 'outline' | 'frames'>('thumbs');
   const [view, setViewRaw] = useState<ViewOpts>({ nav: false, rulers: true, edges: true, preview: false, side: true });
   const [snaps, setSnaps] = useState<{ v: number[]; h: number[]; pi: number } | null>(null);
   const [ghost, setGhost] = useState<{ pi: number; kind: 'rect' | 'path'; x: number; y: number; w: number; h: number; pts?: [number, number][] } | null>(null);
@@ -222,17 +226,17 @@ export default function LayoutPage() {
 
   // ---------- Zoom ----------
   const fit = useCallback(
-    (mode: 'page' | 'width') => {
+    (how: 'page' | 'width') => {
       const c = canvas.current;
       if (!c || !doc) return;
       const r = c.getBoundingClientRect();
-      const pw = (doc.facing ? 2 : 1) * doc.w * MM;
+      const pw = (mode === 'spreads' ? 2 : 1) * doc.w * MM;
       const ph = doc.h * MM;
       const zw = (r.width - 160) / pw;
       const zh = (r.height - 110) / ph;
-      setZoom(Math.max(0.05, Math.min(4, mode === 'width' ? zw : Math.min(zw, zh))));
+      setZoom(Math.max(0.05, Math.min(4, how === 'width' ? zw : Math.min(zw, zh))));
     },
-    [doc],
+    [doc, mode],
   );
   useEffect(() => {
     if (doc && !zoom && canvas.current) fit('page');
@@ -640,6 +644,18 @@ export default function LayoutPage() {
   function goPage(pi: number) {
     setCur(pi);
     pageEls.current.get(pi)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+  }
+  /** Klick links: in den Druckbögen erst zurück zur Arbeitsansicht */
+  function showPage(pi: number) {
+    if (mode === 'sheets') {
+      setMode(doc?.facing ? 'spreads' : 'pages');
+      setCur(pi);
+      setTimeout(() => goPage(pi), 80);
+    } else goPage(pi);
+  }
+  function showFrame(pi: number, fid: string) {
+    showPage(pi);
+    setSel([fid]);
   }
   function linkAllPages() {
     if (!doc) return;
@@ -1068,6 +1084,9 @@ export default function LayoutPage() {
     };
   }, [printing]);
 
+  // Doppelseiten folgen der Einstellung des Dokuments, bis jemand links umschaltet
+  const docFacing = !!doc?.facing;
+  useEffect(() => setMode((m) => (m === 'sheets' ? m : docFacing ? 'spreads' : 'pages')), [docFacing]);
   if (!me || !project) return <Topbar me={me ?? null} />;
 
   const edit: Ed | null = doc
@@ -1159,7 +1178,7 @@ export default function LayoutPage() {
       }
     : null;
 
-  const facing = !!doc?.facing;
+  const facing = mode === 'spreads';
   const rows: number[][] = [];
   if (doc) {
     if (facing) {
@@ -1168,6 +1187,41 @@ export default function LayoutPage() {
     } else doc.pages.forEach((_, i) => rows.push([i]));
   }
   const showUi = canEdit && !view.preview;
+  const outline = (() => {
+    const out: { pi: number; fid: string; level: number; text: string }[] = [];
+    if (!doc) return out;
+    doc.pages.forEach((p, pi) =>
+      [...p.frames]
+        .filter((f) => f.type === 'text' && !f.hidden)
+        .sort((a, b) => a.y - b.y || a.x - b.x)
+        .forEach((f) => {
+          const html = (flow?.frags[f.id] ?? []).join('');
+          for (const m of html.matchAll(/<h([1-4])[^>]*>([\s\S]*?)<\/h\1>/g)) {
+            const text = plain(m[2]);
+            if (text) out.push({ pi, fid: f.id, level: Math.min(3, Number(m[1])), text });
+          }
+        }),
+    );
+    return out;
+  })();
+  function frameName(f: Frame): [string, string] {
+    if (f.type === 'text') {
+      const t = plain((flow?.frags[f.id] ?? []).join(' '));
+      return ['text', t ? (t.length > 40 ? t.slice(0, 40) + ' …' : t) : 'Textrahmen (leer)'];
+    }
+    if (f.type === 'image') return ['insertgraphic', f.alt || (f.src ? 'Bild' : 'Bildrahmen (leer)')];
+    const names: Record<string, [string, string]> = { rect: ['rect', 'Rechteck'], ellipse: ['ellipse', 'Ellipse'], triangle: ['basicshapes_isosceles_triangle', 'Dreieck'], star: ['rect', 'Stern'], folio: ['insertpagenumberfield', 'Seitenzahl'] };
+    if (f.shape === 'path') return f.pts && f.pts.length === 4 ? ['line', f.arrow ? 'Pfeil' : 'Linie'] : ['freeline', 'Zeichnung'];
+    return names[f.shape ?? 'rect'] ?? ['rect', 'Form'];
+  }
+  function sideHint(): string {
+    const d = doc!;
+    const n = d.pages.length;
+    const all = mode === 'sheets' ? sheets(d).length : 0;
+    const k = d.print.order === 'booklet' ? Math.ceil(all / 2) : all;
+    const paper = d.print.order === 'tiles' ? 'Kacheln' : d.print.order === 'zine' ? 'A4 gefaltet' : d.print.order === 'booklet' ? `${k === 1 ? 'Bogen' : 'Bögen'} ${d.print.paper.toUpperCase()} beidseitig` : k === 1 ? 'Bogen' : 'Bögen';
+    return `${n} ${n === 1 ? 'Seite' : 'Seiten'} ${d.size === 'custom' ? `${d.w} × ${d.h} mm` : d.size.toUpperCase()}${mode === 'sheets' ? ` · ${k} ${paper}` : ''}`;
+  }
   const cutF = cutout ? sel.find((f) => f.id === cutout) : null;
 
   return (
@@ -1197,17 +1251,74 @@ export default function LayoutPage() {
           {canEdit && <LyRibbon ed={edit} />}
           <div className={st.body}>
             {view.side && (
-              <aside className={st.side} aria-label="Seiten">
-                {rows.map((r) => (
-                  <div key={r.join('-')} className={st.thumbPair}>
-                    {r.map((i) => (
-                      <button key={doc.pages[i].id} className={`${st.thumb} ${i === cur ? st.thumbOn : ''}`} onClick={() => goPage(i)} title={`Seite ${i + 1}`}>
-                        <MiniPage d={doc} i={i} width={facing && r.length === 2 ? 52 : facing ? 52 : 100} />
-                        <span>{i + 1}</span>
+              <aside className={st.side} aria-label="Ansicht und Seiten">
+                <div className="seg" role="group" aria-label="Ansicht">
+                  <button className={`btn ${mode === 'pages' ? 'on' : ''}`} onClick={() => setMode('pages')} title="Seiten untereinander">
+                    Seiten
+                  </button>
+                  <button className={`btn ${mode === 'spreads' ? 'on' : ''}`} onClick={() => setMode('spreads')} title="Zwei Seiten nebeneinander wie im aufgeschlagenen Heft; auch hier wird gesetzt">
+                    Doppelseiten
+                  </button>
+                  <button className={`btn ${mode === 'sheets' ? 'on' : ''}`} onClick={() => (setMode('sheets'), setSel([]), setEditing(null))} title="So liegen die Seiten auf dem Papier (nur ansehen)">
+                    Druckbögen
+                  </button>
+                </div>
+                <div className={st.sideHint}>{sideHint()}</div>
+                <div className={st.leftTabs} role="tablist" aria-label="Linke Leiste">
+                  {(
+                    [
+                      ['thumbs', 'Seiten'],
+                      ['outline', 'Gliederung'],
+                      ['frames', 'Elemente'],
+                    ] as const
+                  ).map(([k, l]) => (
+                    <button key={k} role="tab" aria-selected={leftTab === k} className={`${st.leftTab} ${leftTab === k ? st.leftTabOn : ''}`} onClick={() => setLeftTab(k)} title={l}>
+                      {l}
+                    </button>
+                  ))}
+                </div>
+                {leftTab === 'thumbs' &&
+                  rows.map((r) => (
+                    <div key={r.join('-')} className={st.thumbPair}>
+                      {r.map((i) => (
+                        <button key={doc.pages[i].id} className={`${st.thumb} ${i === cur ? st.thumbOn : ''}`} onClick={() => showPage(i)} title={`Seite ${i + 1}`}>
+                          <MiniPage d={doc} i={i} width={facing ? 64 : 120} />
+                          <span>{i + 1}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                {leftTab === 'outline' && (
+                  <div className={st.list}>
+                    {!outline.length && <div className={st.listEmpty}>Noch keine Überschriften. Überschriften setzt du unter Start → Formatvorlagen.</div>}
+                    {outline.map((o, k) => (
+                      <button key={k} className={`${st.listItem} ${selIds.includes(o.fid) ? st.listOn : ''}`} style={{ paddingLeft: 6 + (o.level - 1) * 12 }} onClick={() => showFrame(o.pi, o.fid)} title={`Seite ${o.pi + 1}`}>
+                        <span className={st.listText}>{o.text}</span>
+                        <small>{o.pi + 1}</small>
                       </button>
                     ))}
                   </div>
-                ))}
+                )}
+                {leftTab === 'frames' && (
+                  <div className={st.list}>
+                    {doc.pages.map((pg, pi) => (
+                      <div key={pg.id}>
+                        <div className={st.listHead}>Seite {pi + 1}</div>
+                        {!pg.frames.length && <div className={st.listEmpty}>leer</div>}
+                        {[...pg.frames].reverse().map((f) => {
+                          const [ic, name] = frameName(f);
+                          return (
+                            <button key={f.id} className={`${st.listItem} ${selIds.includes(f.id) ? st.listOn : ''} ${f.hidden ? st.listHidden : ''}`} onClick={() => showFrame(pi, f.id)} title={f.hidden ? `${name} (ausgeblendet)` : name}>
+                              <Ico n={ic} size={16} />
+                              <span className={st.listText}>{name}</span>
+                              {f.locked && <small>🔒</small>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </aside>
             )}
             <div
@@ -1249,7 +1360,8 @@ export default function LayoutPage() {
                   <button onClick={() => setPan(null)}>Fertig</button>
                 </div>
               )}
-              <div className={st.rows}>
+              {mode === 'sheets' && <SheetsView d={doc} flow={flow} />}
+              <div className={st.rows} style={mode === 'sheets' ? { display: 'none' } : undefined}>
                 {rows.map((r) => (
                   <div key={r.join('-')} className={`${st.row} ${facing ? st.rowFacing : ''}`} style={facing ? spreadStyle(r) : undefined}>
                     {r.map((i) => renderPage(i))}
@@ -1342,7 +1454,7 @@ export default function LayoutPage() {
     const selHere = sel.filter((f) => p.frames.includes(f));
     /** rechte Seite einer Doppelseite: liegt ohne Lineal direkt an der linken */
     const second = facing && i > 0 && i % 2 === 0 && i - 1 >= 1;
-    const gutter = facing ? gutterOf(i) : null;
+    const gutter = facing && d.facing ? gutterOf(i) : null;
     const ports = showUi ? p.frames.filter((f) => f.type === 'text' && f.story && d.stories[f.story]) : [];
     return (
       <div key={p.id} className={st.pageWrap} style={second ? { paddingLeft: 0 } : undefined}>
@@ -1385,7 +1497,7 @@ export default function LayoutPage() {
                 height: `${d.h}mm`,
                 ['--ly-paper' as string]: paperOf(i),
                 // Doppelseite: Papier liegt unter der Zeile, Rahmen dürfen über den Bund auf die Nachbarseite ragen
-                ...(facing && i > 0 ? { background: 'transparent', overflow: 'visible', clipPath: i % 2 ? 'polygon(0 0, 300% 0, 300% 100%, 0 100%)' : 'polygon(-200% 0, 100% 0, 100% 100%, -200% 100%)' } : {}),
+                ...(facing && d.facing && i > 0 ? { background: 'transparent', overflow: 'visible', clipPath: i % 2 ? 'polygon(0 0, 300% 0, 300% 100%, 0 100%)' : 'polygon(-200% 0, 100% 0, 100% 100%, -200% 100%)' } : {}),
               }}
             >
               {p.frames.map((f) => (
@@ -1527,6 +1639,62 @@ function Ruler({ len, z, axis }: { len: number; z: number; axis: 'h' | 'v' }) {
   );
 }
 
+/** Druckbögen als Ansicht auf der Arbeitsfläche (nur ansehen) */
+function SheetsView({ d, flow }: { d: LayoutDoc; flow: FlowOut | null }) {
+  const list = sheets(d);
+  const box = useRef<HTMLDivElement>(null);
+  const [avail, setAvail] = useState({ w: 800, h: 600 });
+  useLayoutEffect(() => {
+    const el = box.current?.parentElement;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setAvail({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // ganzer Bogen auf der Arbeitsfläche, höchstens Originalgröße
+  const widest = Math.max(...list.map((s) => s.w), 1);
+  const tallest = Math.max(...list.map((s) => s.h), 1);
+  const k = Math.max(0.1, Math.min(1, (avail.w - 120) / (widest * MM), (avail.h - 110) / (tallest * MM)));
+  return (
+    <div className={st.sheetView} ref={box}>
+      {list.map((s, n) => (
+        <figure key={n} className={st.sheetFig}>
+          <div style={{ width: s.w * MM * k, height: s.h * MM * k }}>
+            <div style={{ transform: `scale(${k})`, transformOrigin: '0 0' }}>
+              <SheetBody d={d} s={s} flow={flow} screen />
+            </div>
+          </div>
+          <figcaption>
+            {d.print.order === 'booklet' ? `Bogen ${Math.floor(n / 2) + 1} · ${n % 2 ? 'Rückseite' : 'Vorderseite'}` : `Bogen ${n + 1} von ${list.length}`}
+          </figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+function SheetBody({ d, s, flow, screen }: { d: LayoutDoc; s: ReturnType<typeof sheets>[number]; flow: FlowOut | null; screen?: boolean }) {
+  return (
+    <div className={`${st.sheet} ${screen ? st.sheetScreen : ''}`} style={{ width: `${s.w}mm`, height: `${s.h}mm` }}>
+      {s.cells.map((c, j) => {
+        const k2 = c.clip ? 1 : Math.min(c.w / d.w, c.h / d.h);
+        const ox = c.clip ? -c.clip.x : (c.w - d.w * k2) / 2;
+        const oy = c.clip ? -c.clip.y : (c.h - d.h * k2) / 2;
+        return (
+          <div key={j} className={st.cell} style={{ left: `${c.x}mm`, top: `${c.y}mm`, width: `${c.w}mm`, height: `${c.h}mm`, transform: c.rot ? 'rotate(180deg)' : undefined }}>
+            <div style={{ position: 'absolute', left: `${ox}mm`, top: `${oy}mm`, transform: k2 !== 1 ? `scale(${k2})` : undefined, transformOrigin: '0 0' }}>
+              <PlainPage d={d} i={c.page} flow={flow} />
+            </div>
+            {screen && <span className={st.cellNo}>{c.page + 1}</span>}
+          </div>
+        );
+      })}
+      {s.cells.map((c, j) => c.label && <div key={'l' + j} className={st.tileLabel} style={{ left: `${c.x}mm`, top: `${c.y + c.h + 1.5}mm` }}>{c.label}</div>)}
+      {s.cuts?.map((c, j) => (c.y1 === c.y2 ? <div key={'c' + j} className={st.cutLine} style={{ left: `${c.x1}mm`, top: `${c.y1}mm`, width: `${c.x2 - c.x1}mm` }} /> : <div key={'c' + j} className={st.cutLineV} style={{ left: `${c.x1}mm`, top: `${c.y1}mm`, height: `${c.y2 - c.y1}mm` }} />))}
+    </div>
+  );
+}
+
 /** Druckbögen (nur im Druck sichtbar) */
 function PrintSheets({ d, flow }: { d: LayoutDoc; flow: FlowOut | null }) {
   const list = sheets(d);
@@ -1535,24 +1703,21 @@ function PrintSheets({ d, flow }: { d: LayoutDoc; flow: FlowOut | null }) {
     <div className={`${st.print} ${st.host}`}>
       <style>{`@page { size: ${w}mm ${h}mm; margin: 0 }`}</style>
       {list.map((s, k) => (
-        <div key={k} className={st.sheet} style={{ width: `${s.w}mm`, height: `${s.h}mm` }}>
-          {s.cells.map((c, j) => {
-            const k2 = c.clip ? 1 : Math.min(c.w / d.w, c.h / d.h);
-            const ox = c.clip ? -c.clip.x : (c.w - d.w * k2) / 2;
-            const oy = c.clip ? -c.clip.y : (c.h - d.h * k2) / 2;
-            return (
-              <div key={j} className={st.cell} style={{ left: `${c.x}mm`, top: `${c.y}mm`, width: `${c.w}mm`, height: `${c.h}mm`, transform: c.rot ? 'rotate(180deg)' : undefined }}>
-                <div style={{ position: 'absolute', left: `${ox}mm`, top: `${oy}mm`, transform: k2 !== 1 ? `scale(${k2})` : undefined, transformOrigin: '0 0' }}>
-                  <PlainPage d={d} i={c.page} flow={flow} />
-                </div>
-              </div>
-            );
-          })}
-          {s.cells.map((c, j) => c.label && <div key={'l' + j} className={st.tileLabel} style={{ left: `${c.x}mm`, top: `${c.y + c.h + 1.5}mm` }}>{c.label}</div>)}
-          {s.cuts?.map((c, j) => (c.y1 === c.y2 ? <div key={'c' + j} className={st.cutLine} style={{ left: `${c.x1}mm`, top: `${c.y1}mm`, width: `${c.x2 - c.x1}mm` }} /> : <div key={'c' + j} className={st.cutLineV} style={{ left: `${c.x1}mm`, top: `${c.y1}mm`, height: `${c.y2 - c.y1}mm` }} />))}
-        </div>
+        <SheetBody key={k} d={d} s={s} flow={flow} />
       ))}
     </div>,
     document.body,
   );
+}
+
+/** Text ohne Auszeichnung, für Gliederung und Elemente */
+function plain(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
 }

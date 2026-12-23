@@ -231,25 +231,66 @@ function SizeDrop({ ed }: { ed: Ed }) {
   );
 }
 
+const SHAPES_ICON =
+  '<svg viewBox="0 0 24 24"><rect x="2.5" y="10.5" width="9" height="9" rx="1" fill="#fafafa" stroke="#3a3a38"/><circle cx="16" cy="8" r="5" fill="#83beec" stroke="#1e8bcd"/><path d="M15.5 13.5l5 8h-10z" fill="#f8db8f" stroke="#ed8733" stroke-linejoin="round"/></svg>';
+
+const SHAPE_TOOLS: { t: Tool; icon: string; label: string }[] = [
+  { t: 'line', icon: 'line', label: 'Linie' },
+  { t: 'arrow', icon: 'linearrowend', label: 'Pfeil' },
+  { t: 'rect', icon: 'rect', label: 'Rechteck' },
+  { t: 'ellipse', icon: 'ellipse', label: 'Ellipse' },
+  { t: 'triangle', icon: 'basicshapes_isosceles_triangle', label: 'Dreieck' },
+  { t: 'star', icon: STAR, label: 'Stern' },
+];
+
+/** Textfluss als ein Klappmenü statt einzelner Knöpfe (Wunsch Jo: „Verketten“ und „Über alle Seiten“ waren unverständlich) */
+function FlowDrop({ ed, f }: { ed: Ed; f?: Frame }) {
+  const text = f ?? ed.sel.find((x) => x.type === 'text');
+  const s = text?.story ? ed.doc.stories[text.story] : null;
+  const idx = s && text ? s.frames.indexOf(text.id) : -1;
+  const val = s && s.frames.length > 1 ? `Rahmen ${idx + 1} von ${s.frames.length}${ed.flow?.over[s.id] ? ' · Übersatz' : ''}` : s && ed.flow?.over[s.id] ? 'Übersatz' : undefined;
+  return (
+    <Drop big icon="chainframes" label="Textfluss" value={val} wide title="Wie ein langer Text von Rahmen zu Rahmen weiterläuft">
+      <MH>Text fortsetzen</MH>
+      <MI icon="chainframes" label="In weiterem Rahmen fortsetzen" hint={text ? 'Danach den Rahmen anklicken, in dem der Text weiterlaufen soll' : 'Erst einen Textrahmen wählen'} disabled={!text} onClick={ed.startLink} />
+      <MI icon="unhainframes" label="Hier trennen" hint="Der Text endet im Rahmen davor; dieser Rahmen wird leer" disabled={idx <= 0} onClick={ed.unlink} />
+      <MH>Ganzes Heft</MH>
+      <MI icon="insertpage" label="Durch alle Seiten laufen lassen" hint="Ein Textrahmen je Seite im Satzspiegel, alle verbunden: ein Text füllt Seite für Seite" onClick={ed.linkAllPages} />
+    </Drop>
+  );
+}
+
+/** Formen und Linien in einem Klappmenü mit Namen statt eines losen Symbolrasters (Wunsch Jo) */
+function ShapeDrop({ ed }: { ed: Ed }) {
+  const shape = (k: 'rect' | 'ellipse' | 'triangle' | 'star') => () => ed.insertShape(k);
+  const tool = (t: Tool) => () => ed.setTool(t);
+  return (
+    <Drop big icon={SHAPES_ICON} label="Formen" title="Rechteck, Ellipse, Dreieck, Stern, Linie, Pfeil">
+      <MH>Form in die Seitenmitte</MH>
+      <MI icon="rect" label="Rechteck" onClick={shape('rect')} />
+      <MI icon="ellipse" label="Ellipse" onClick={shape('ellipse')} />
+      <MI icon="basicshapes_isosceles_triangle" label="Dreieck" onClick={shape('triangle')} />
+      <MI icon={STAR} label="Stern" onClick={shape('star')} />
+      <MH>Aufziehen</MH>
+      <MI icon="line" label="Linie" on={ed.tool === 'line' || undefined} onClick={tool('line')} />
+      <MI icon="linearrowend" label="Pfeil" on={ed.tool === 'arrow' || undefined} onClick={tool('arrow')} />
+    </Drop>
+  );
+}
+
 function InsertTab({ ed }: { ed: Ed }) {
   return (
     <>
       <Group label="Text">
         <ToolBtn ed={ed} big t="text" icon="text" label="Textrahmen" title="Klick in eine Spalte oder Rahmen aufziehen" />
-        <RB big icon="chainframes" label="Über alle Seiten" onClick={ed.linkAllPages} title="In jeden Satzspiegel einen Textrahmen, alle verkettet: ein Text läuft durch das ganze Heft" />
-        <RB big icon="chainframes" label="Verketten" onClick={ed.startLink} disabled={!ed.sel.some((f) => f.type === 'text')} title="Text des gewählten Rahmens in einem weiteren Rahmen fortsetzen" />
+        <FlowDrop ed={ed} />
       </Group>
       <Group label="Illustrationen">
-        <RB big icon="insertgraphic" label="Bild" onClick={() => ed.addImage()} title="Bild vom Gerät als neuen Rahmen; auch Hineinziehen oder Strg+V" />
-        <ToolBtn ed={ed} big t="image" icon="insertgraphic" label="Bildrahmen" title="Rahmen aufziehen, dann Bild wählen" />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, auto)' }}>
-          <RB icon="rect" label="Rechteck" hideLabel onClick={() => ed.insertShape('rect')} />
-          <RB icon="ellipse" label="Ellipse" hideLabel onClick={() => ed.insertShape('ellipse')} />
-          <RB icon="basicshapes_isosceles_triangle" label="Dreieck" hideLabel onClick={() => ed.insertShape('triangle')} />
-          <RB icon={STAR} label="Stern" hideLabel onClick={() => ed.insertShape('star')} />
-          <ToolBtn ed={ed} t="line" icon="line" label="Linie" />
-          <ToolBtn ed={ed} t="arrow" icon="linearrowend" label="Pfeil" />
-        </div>
+        <Drop big icon="insertgraphic" label="Bild" title="Bild einfügen oder leeren Bildrahmen aufziehen">
+          <MI icon="insertgraphic" label="Bild vom Gerät …" hint="Wird ein neuer Rahmen; auch Hineinziehen oder Strg+V" onClick={() => ed.addImage()} />
+          <MI icon="graphicdialog" label="Leerer Bildrahmen" hint="Rahmen aufziehen, das Bild kommt später hinein" on={ed.tool === 'image' || undefined} onClick={() => ed.setTool('image')} />
+        </Drop>
+        <ShapeDrop ed={ed} />
         <RB big icon="freeline" label="Zeichnen" onClick={() => (ed.setTab('draw'), ed.setTool('pencil'))} title="Stift und weitere Zeichenwerkzeuge" />
       </Group>
       <Group label="Übernehmen">
@@ -278,14 +319,11 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
         <ToolBtn ed={ed} big t="select" icon="selectobject" label="Auswahl" />
         <ToolBtn ed={ed} big t="pencil" icon="freeline" label="Stift" title="Freihand zeichnen (wird geglättet)" />
         <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Punkte klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, auto)' }}>
-          <ToolBtn ed={ed} t="line" icon="line" label="Linie" />
-          <ToolBtn ed={ed} t="arrow" icon="linearrowend" label="Pfeil" />
-          <ToolBtn ed={ed} t="rect" icon="rect" label="Rechteck" />
-          <ToolBtn ed={ed} t="ellipse" icon="ellipse" label="Ellipse" />
-          <ToolBtn ed={ed} t="triangle" icon="basicshapes_isosceles_triangle" label="Dreieck" />
-          <ToolBtn ed={ed} t="star" icon={STAR} label="Stern" />
-        </div>
+        <Drop big icon={SHAPE_TOOLS.find((x) => x.t === ed.tool)?.icon ?? SHAPES_ICON} label="Form" value={SHAPE_TOOLS.find((x) => x.t === ed.tool)?.label} title="Form oder Linie wählen, dann auf der Seite aufziehen">
+          {SHAPE_TOOLS.map((x) => (
+            <MI key={x.t} icon={x.icon} label={x.label} on={ed.tool === x.t} onClick={() => ed.setTool(x.t)} />
+          ))}
+        </Drop>
       </Group>
       <Group label={shapes.length ? 'Kontur der Auswahl' : 'Kontur für Neues'}>
         <ColorDrop big icon="formatline" label="Kontur" value={cur.stroke} scheme={scheme} allowNone onChange={(c) => set({ stroke: c })} />
@@ -775,7 +813,6 @@ function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
         <TextFrameTab ed={ed} f={{ ...EMPTY_FRAME, type: 'text' }} />
       </Off>
     );
-  const s = f.story ? ed.doc.stories[f.story] : null;
   return (
     <>
         <Group label="Text im Rahmen">
@@ -793,15 +830,8 @@ function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
             <RB icon="formatcolumns" label="Linie dazwischen" on={!!f.rule} onClick={() => ed.setFrames({ rule: !f.rule || undefined })} />
           </Stack>
         </Group>
-        <Group label="Verkettung">
-          <RB big icon="chainframes" label="Verketten" onClick={ed.startLink} title="Text in einem weiteren Rahmen fortsetzen" />
-          <RB big icon="unhainframes" label="Trennen" onClick={ed.unlink} disabled={!s || s.frames.indexOf(f.id) <= 0} title="Kette vor diesem Rahmen trennen; der Text bleibt im vorderen Teil" />
-          <span className="muted" style={{ fontSize: 11.5, alignSelf: 'center', padding: '0 4px' }}>
-            {s ? `Rahmen ${s.frames.indexOf(f.id) + 1} von ${s.frames.length}${ed.flow?.over[s.id] ? ' · Übersatz' : ''}` : ''}
-          </span>
-        </Group>
       <Group label="Textfluss">
-        <RB big icon="chainframes" label="Über alle Seiten" onClick={ed.linkAllPages} title="Je ein Rahmen pro Seite im Satzspiegel, alle verkettet" />
+        <FlowDrop ed={ed} f={f} />
       </Group>
     </>
   );

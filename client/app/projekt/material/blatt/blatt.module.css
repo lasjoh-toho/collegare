@@ -761,3 +761,6 @@
 .tabs { flex-wrap: nowrap !important; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
 @media (max-width: 1100px) { .tabs .tab { padding-left: 7px; padding-right: 7px; } }
+
+/* Große Knöpfe oben bündig, damit Beschriftungen auf einer Linie stehen, auch neben Klappmenüs mit ▾ darunter */
+.group:not([data-fit]) > .groupBody > .rbBig, .group:not([data-fit]) > .groupBody > .drop:has(> .rbBig), .group[data-fit="1"] > .groupBody > .rbBig, .group[data-fit="1"] > .groupBody > .drop:has(> .rbBig) { align-self: flex-start; }
