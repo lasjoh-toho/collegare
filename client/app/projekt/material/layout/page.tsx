@@ -13,7 +13,8 @@ import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch } from '@/lib/api';
 import { gridLines, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
-import { flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
+import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
+import { blockOf, formatTabs, layoutTabs, parseTabs, tabSpan, TAB_DEFAULT, type TabStop } from '@/lib/layoutTabs';
 import { deferToSource } from '@/lib/sourcePaste';
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
@@ -36,10 +37,12 @@ Für Fanzines, Broschüren, Poster und Flyer. Alles steht in **Rahmen**, die du 
 Die Reiter folgen dem Arbeitsablauf: **Entwurf** und **Raster** zum Konzipieren (Format, Seiten, Farben, Satzspiegel), **Start** und **Typografie** zum Schreiben, **Einfügen**, **Bild** und **Zeichnen** zum Bebildern, **Rahmen** und **Anordnen** zum Layouten, **Ansicht** und **Druck** zum Ausgeben. Was nur für einen gewählten Rahmen gilt, ist ausgegraut, bis einer gewählt ist. Ist das Fenster schmal, zeigt das Menüband zuerst nur noch Symbole (Name beim Darüberfahren) und klappt dann ganze Gruppen zu einem Knopf zusammen.
 
 ## Raster und Hilfslinien
-Unter **Raster** stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite; zurück ins Lineal gezogen verschwinden sie.
+Unter **Raster** stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite (Ansicht → Lineale); zurück ins Lineal gezogen verschwinden sie.
 
 ## Text, der durch Rahmen läuft
-Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. Formen und Linien stehen unter **Einfügen → Formen**, Bild und leerer Bildrahmen unter **Einfügen → Bild**. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
+Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild vom Gerät oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den Reiter **Zeichnen** mit allen Formen, Kontur und Füllung. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
+
+**Tabulatoren:** Beim Schreiben steht über dem Textrahmen ein schmales Lineal. Die Tab-Taste setzt einen Tabulator. Ein Klick ins Lineal setzt einen Tabstopp für den Absatz (oder alle markierten). Ein Klick auf den Stopp wechselt zwischen linksbündig, zentriert und rechtsbündig. Ziehen verschiebt ihn, nach unten ziehen entfernt ihn. Ohne eigene Stopps springt der Tabulator alle 12,5 mm weiter. Die Lineale am Seitenrand (zum Herausziehen von Hilfslinien) schaltest du unter **Ansicht → Lineale** ein.
 
 Bei **Doppelseiten** (Broschüre) dürfen Rahmen über den Bund laufen, etwa eine Überschrift oder ein Bild über zwei Seiten: einfach über die Mitte ziehen. Im Druck kommt jeder Teil auf seine Seite. Der rot schraffierte Streifen am Bund zeigt, wo die Seiten auf verschiedenen Druckbögen liegen: dort verschwinden etwa 3 mm in der Heftung (innen etwas mehr), und was darüber läuft, wird getrennt. In der Heftmitte liegen beide Seiten auf einem Bogen; die goldene Falte zeigt, dass hier Bilder und Überschriften gefahrlos über die Mitte laufen.
 
@@ -98,7 +101,10 @@ export default function LayoutPage() {
   /** Ansicht links wie im Arbeitsblatt: Seiten, Doppelseiten (lesen wie im Heft), Druckbögen (nur ansehen) */
   const [mode, setMode] = useState<'pages' | 'spreads' | 'sheets'>('pages');
   const [leftTab, setLeftTab] = useState<'thumbs' | 'outline' | 'frames'>('thumbs');
-  const [view, setViewRaw] = useState<ViewOpts>({ nav: false, rulers: true, edges: true, preview: false, side: true });
+  /** Tabstopps des Absatzes an der Schreibmarke (Lineal über dem Textrahmen) */
+  const [tabStops, setTabStops] = useState<TabStop[] | null>(null);
+  // Seitenlineale aus (Jo: „stört irgendwie“); beim Schreiben erscheint ein Lineal für Tabs über dem Rahmen
+  const [view, setViewRaw] = useState<ViewOpts>({ nav: false, rulers: false, edges: true, preview: false, side: true });
   const [snaps, setSnaps] = useState<{ v: number[]; h: number[]; pi: number } | null>(null);
   const [ghost, setGhost] = useState<{ pi: number; kind: 'rect' | 'path'; x: number; y: number; w: number; h: number; pts?: [number, number][] } | null>(null);
   const [penPts, setPenPts] = useState<{ pi: number; pts: [number, number][]; hover?: [number, number] } | null>(null);
@@ -432,6 +438,7 @@ export default function LayoutPage() {
     (el: HTMLDivElement) => {
       const e = editing;
       if (!e) return;
+      layoutTabs(el);
       // Marken: data-cont nur am ersten, data-brk nur am letzten Absatz; .ly-first nur ganz vorn in der Kette
       const kids = Array.from(el.children).filter((k) => !k.hasAttribute('data-flt'));
       kids.forEach((k, i) => {
@@ -451,6 +458,56 @@ export default function LayoutPage() {
     setEditing(null);
     editEl.current = null;
   }, []);
+  // ---------- Tabulatoren ----------
+  /** Absätze der Markierung (oder an der Schreibmarke) im bearbeiteten Feld */
+  const selBlocks = useCallback((): HTMLElement[] => {
+    const el = editEl.current;
+    const s = getSelection();
+    if (!el || !s?.rangeCount || !el.contains(s.anchorNode)) return [];
+    const r = s.getRangeAt(0);
+    const all = Array.from(el.children).filter((k) => !k.hasAttribute('data-flt') && r.intersectsNode(k)) as HTMLElement[];
+    const b = blockOf(el, s.anchorNode);
+    return all.length ? all : b ? [b] : [];
+  }, []);
+  const readTabs = useCallback(() => {
+    const b = selBlocks()[0];
+    setTabStops(b ? parseTabs(b.getAttribute('data-tabs')) : null);
+  }, [selBlocks]);
+  useEffect(() => {
+    if (!editing) return setTabStops(null);
+    document.addEventListener('selectionchange', readTabs);
+    return () => document.removeEventListener('selectionchange', readTabs);
+  }, [editing, readTabs]);
+  /** Tabstopps der gewählten Absätze ändern */
+  const changeTabs = useCallback(
+    (fn: (t: TabStop[]) => TabStop[]) => {
+      const el = editEl.current;
+      if (!el) return;
+      const blocks = selBlocks();
+      if (!blocks.length) return;
+      const next = fn(parseTabs(blocks[0].getAttribute('data-tabs')));
+      for (const b of blocks) next.length ? b.setAttribute('data-tabs', formatTabs(next)) : b.removeAttribute('data-tabs');
+      setTabStops(next);
+      onEditInput(el);
+    },
+    [selBlocks, onEditInput],
+  );
+  /** Tabulator an der Schreibmarke einfügen */
+  const insertTab = useCallback(() => {
+    const el = editEl.current;
+    const s = getSelection();
+    if (!el || !s?.rangeCount || !el.contains(s.anchorNode)) return;
+    const r = s.getRangeAt(0);
+    r.deleteContents();
+    const t = tabSpan();
+    r.insertNode(t);
+    r.setStartAfter(t);
+    r.collapse(true);
+    s.removeAllRanges();
+    s.addRange(r);
+    onEditInput(el);
+  }, [onEditInput]);
+
   /** Text in der Markierung formatieren */
   const exec = useCallback((cmd: string, val?: string) => {
     const el = editEl.current;
@@ -1028,6 +1085,7 @@ export default function LayoutPage() {
         if (tool !== 'select') return setTool('select');
         return setSel([]);
       }
+      if (e.key === 'Tab' && editing && editEl.current?.contains(t)) return (e.preventDefault(), insertTab());
       if (typing) return;
       if (e.key === 'Enter' && penPts) return finishPen(false);
       if (mod && e.key.toLowerCase() === 'z') return (e.preventDefault(), e.shiftKey ? redo() : undo());
@@ -1432,6 +1490,80 @@ export default function LayoutPage() {
     return { backgroundImage: `linear-gradient(to right, ${a} 50%, ${b} 50%)`, backgroundSize: `${2 * W}px ${H}px`, backgroundPosition: `${pad}px ${pad}px`, backgroundRepeat: 'no-repeat' };
   }
 
+  /** Lineal für Tabstopps über der Spalte, in der geschrieben wird */
+  function renderTabRuler(pi: number) {
+    const f = doc!.pages[pi].frames.find((x) => x.id === editing!.fid);
+    if (!f || f.rot) return null;
+    const b = boxesOf(f)[editing!.col];
+    if (!b) return null;
+    const k = MM * z;
+    const stops = tabStops ?? [];
+    const last = stops.length ? stops[stops.length - 1].mm : 0;
+    const ticks: React.ReactNode[] = [];
+    for (let mm = 0; mm <= b.w + 0.01; mm += 5) {
+      const cm = Math.abs(mm % 10) < 0.01;
+      ticks.push(<span key={'t' + mm} className={st.tabTick} style={{ left: mm * k, height: cm ? 6 : 3 }} />);
+      if (cm && mm > 0 && k * 10 > 18) ticks.push(<span key={'n' + mm} className={st.tabNum} style={{ left: mm * k }}>{mm / 10}</span>);
+    }
+    for (let mm = (Math.floor(last / TAB_DEFAULT) + 1) * TAB_DEFAULT; mm < b.w; mm += TAB_DEFAULT) ticks.push(<span key={'d' + mm} className={st.tabDef} style={{ left: mm * k }} />);
+    const toMm = (e: React.PointerEvent | PointerEvent, el: HTMLElement) => Math.max(0, Math.min(b.w, Math.round(((e.clientX - el.getBoundingClientRect().left) / k) * 2) / 2));
+    const TYPES: TabStop['t'][] = ['l', 'c', 'r'];
+    const NAME = { l: 'linksbündig', c: 'zentriert', r: 'rechtsbündig' };
+    return (
+      <div
+        className={st.tabRuler}
+        style={{ left: (f.x + b.x) * k, top: (f.y + b.y) * k - 18, width: b.w * k }}
+        title="Klick setzt einen Tabstopp für den Absatz. Stopp anklicken: links, zentriert, rechts. Ziehen verschiebt, nach unten ziehen entfernt."
+        onMouseDown={(e) => e.preventDefault()}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          const el = e.currentTarget;
+          const mm = toMm(e, el);
+          changeTabs((t) => [...t.filter((x) => Math.abs(x.mm - mm) > 0.4), { mm, t: 'l' }]);
+        }}
+      >
+        {ticks}
+        {stops.map((t, idx) => (
+          <span
+            key={idx}
+            className={st.tabStop}
+            style={{ left: t.mm * k, marginLeft: t.t === 'l' ? -3 : t.t === 'r' ? -8 : -5.5 }}
+            title={`Tabstopp ${NAME[t.t]} bei ${String(t.mm).replace('.', ',')} mm`}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              const ruler = e.currentTarget.parentElement as HTMLElement;
+              const y0 = e.clientY;
+              const x0 = e.clientX;
+              let moved = false;
+              const mv = (ev: PointerEvent) => {
+                if (Math.abs(ev.clientX - x0) > 3) moved = true;
+                if (!moved) return;
+                const mm = toMm(ev, ruler);
+                changeTabs((all) => all.map((x, j) => (j === idx ? { ...x, mm } : x)));
+              };
+              const up = (ev: PointerEvent) => {
+                removeEventListener('pointermove', mv);
+                removeEventListener('pointerup', up);
+                if (ev.clientY - y0 > 14) return changeTabs((all) => all.filter((_, j) => j !== idx));
+                if (!moved) changeTabs((all) => all.map((x, j) => (j === idx ? { ...x, t: TYPES[(TYPES.indexOf(x.t) + 1) % 3] } : x)));
+              };
+              addEventListener('pointermove', mv);
+              addEventListener('pointerup', up);
+            }}
+          >
+            <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden>
+              {t.t === 'l' && <path d="M3 1v8h7" fill="none" stroke="currentColor" strokeWidth="2" />}
+              {t.t === 'r' && <path d="M8 1v8H1" fill="none" stroke="currentColor" strokeWidth="2" />}
+              {t.t === 'c' && <path d="M5.5 1v8M1 9h9" fill="none" stroke="currentColor" strokeWidth="2" />}
+            </svg>
+          </span>
+        ))}
+      </div>
+    );
+  }
+
   /** eine Seite auf der Arbeitsfläche (Funktion, keine Komponente: das bearbeitete Feld darf nicht neu entstehen) */
   function renderPage(i: number) {
     const d = doc!;
@@ -1489,6 +1621,7 @@ export default function LayoutPage() {
             document.execCommand('insertText', false, text);
           }}
         >
+          {editing && tabStops && renderTabRuler(i)}
           <div className={st.pageScale} style={{ transform: `scale(${z})`, width: `${d.w}mm`, height: `${d.h}mm` }}>
             <div
               className="ly-page"

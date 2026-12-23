@@ -44,7 +44,6 @@ export function LyRibbon({ ed }: { ed: Ed }) {
     ['pages', 'Entwurf'],
     ['grid', 'Raster'],
     ['type', 'Typografie'],
-    ['image', 'Bild'],
     ['draw', 'Zeichnen'],
     ['frame', 'Rahmen'],
     ['arrange', 'Anordnen'],
@@ -62,14 +61,14 @@ export function LyRibbon({ ed }: { ed: Ed }) {
             {l}
           </button>
         ))}
-        {(imgF || textF || shapeF) && (
+        {(imgF || textF || shapeF || tab === 'image') && (
           <span className={rk.ctxWrap}>
             {textF && (
               <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'textframe' ? rk.tabOn : ''}`} onClick={() => setTab('textframe')} title="Spalten, Abstände und Verkettung des gewählten Textrahmens">
                 Textrahmen
               </button>
             )}
-            {imgF && (
+            {(imgF || tab === 'image') && (
               <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'image' ? rk.tabOn : ''}`} onClick={() => setTab('image')} title="Bild, Filter und Freistellen">
                 Bild
               </button>
@@ -260,24 +259,6 @@ function FlowDrop({ ed, f }: { ed: Ed; f?: Frame }) {
   );
 }
 
-/** Formen und Linien in einem Klappmenü mit Namen statt eines losen Symbolrasters (Wunsch Jo) */
-function ShapeDrop({ ed }: { ed: Ed }) {
-  const shape = (k: 'rect' | 'ellipse' | 'triangle' | 'star') => () => ed.insertShape(k);
-  const tool = (t: Tool) => () => ed.setTool(t);
-  return (
-    <Drop big icon={SHAPES_ICON} label="Formen" title="Rechteck, Ellipse, Dreieck, Stern, Linie, Pfeil">
-      <MH>Form in die Seitenmitte</MH>
-      <MI icon="rect" label="Rechteck" onClick={shape('rect')} />
-      <MI icon="ellipse" label="Ellipse" onClick={shape('ellipse')} />
-      <MI icon="basicshapes_isosceles_triangle" label="Dreieck" onClick={shape('triangle')} />
-      <MI icon={STAR} label="Stern" onClick={shape('star')} />
-      <MH>Aufziehen</MH>
-      <MI icon="line" label="Linie" on={ed.tool === 'line' || undefined} onClick={tool('line')} />
-      <MI icon="linearrowend" label="Pfeil" on={ed.tool === 'arrow' || undefined} onClick={tool('arrow')} />
-    </Drop>
-  );
-}
-
 function InsertTab({ ed }: { ed: Ed }) {
   return (
     <>
@@ -286,11 +267,8 @@ function InsertTab({ ed }: { ed: Ed }) {
         <FlowDrop ed={ed} />
       </Group>
       <Group label="Illustrationen">
-        <Drop big icon="insertgraphic" label="Bild" title="Bild einfügen oder leeren Bildrahmen aufziehen">
-          <MI icon="insertgraphic" label="Bild vom Gerät …" hint="Wird ein neuer Rahmen; auch Hineinziehen oder Strg+V" onClick={() => ed.addImage()} />
-          <MI icon="graphicdialog" label="Leerer Bildrahmen" hint="Rahmen aufziehen, das Bild kommt später hinein" on={ed.tool === 'image' || undefined} onClick={() => ed.setTool('image')} />
-        </Drop>
-        <ShapeDrop ed={ed} />
+        <RB big icon="insertgraphic" label="Bild" onClick={() => ed.setTab('image')} title="Zeigt den Reiter Bild: vom Gerät einfügen oder leeren Rahmen aufziehen, dazu die Bildoptionen" />
+        <RB big icon={SHAPES_ICON} label="Formen" onClick={() => (ed.setTab('draw'), ed.tool === 'select' || ed.setTool('select'))} title="Zeigt den Reiter Zeichnen mit allen Formen, Kontur und Füllung" />
         <RB big icon="freeline" label="Zeichnen" onClick={() => (ed.setTab('draw'), ed.setTool('pencil'))} title="Stift und weitere Zeichenwerkzeuge" />
       </Group>
       <Group label="Übernehmen">
@@ -319,11 +297,11 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
         <ToolBtn ed={ed} big t="select" icon="selectobject" label="Auswahl" />
         <ToolBtn ed={ed} big t="pencil" icon="freeline" label="Stift" title="Freihand zeichnen (wird geglättet)" />
         <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Punkte klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
-        <Drop big icon={SHAPE_TOOLS.find((x) => x.t === ed.tool)?.icon ?? SHAPES_ICON} label="Form" value={SHAPE_TOOLS.find((x) => x.t === ed.tool)?.label} title="Form oder Linie wählen, dann auf der Seite aufziehen">
-          {SHAPE_TOOLS.map((x) => (
-            <MI key={x.t} icon={x.icon} label={x.label} on={ed.tool === x.t} onClick={() => ed.setTool(x.t)} />
-          ))}
-        </Drop>
+      </Group>
+      <Group label="Formen">
+        {SHAPE_TOOLS.map((x) => (
+          <ToolBtn key={x.t} ed={ed} big t={x.t} icon={x.icon} label={x.label} title={`${x.label}: auf der Seite aufziehen`} />
+        ))}
       </Group>
       <Group label={shapes.length ? 'Kontur der Auswahl' : 'Kontur für Neues'}>
         <ColorDrop big icon="formatline" label="Kontur" value={cur.stroke} scheme={scheme} allowNone onChange={(c) => set({ stroke: c })} />
@@ -550,8 +528,9 @@ function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Sch
   if (!f)
     return (
       <>
-        <Group label="Einfügen">
-          <RB big icon="insertgraphic" label="Bild einfügen" onClick={() => ed.addImage()} />
+        <Group label="Bild einfügen">
+          <RB big icon="insertgraphic" label="Vom Gerät" onClick={() => ed.addImage()} title="Bild als neuen Rahmen; auch Hineinziehen oder Strg+V" />
+          <ToolBtn ed={ed} big t="image" icon="graphicdialog" label="Bildrahmen" title="Leeren Rahmen aufziehen, das Bild kommt später hinein" />
         </Group>
         <Off>
           <ImageTab ed={ed} f={EMPTY_FRAME} scheme={scheme} />
