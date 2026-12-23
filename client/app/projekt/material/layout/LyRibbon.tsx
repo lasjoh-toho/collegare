@@ -11,6 +11,16 @@ import { FX_LABEL } from '@/lib/layoutFx';
 import type { Ed, Tab, Tool } from './types';
 import { useRibbonFit } from '@/lib/ribbonFit';
 import { BRUSH_ICON } from '@/lib/brush';
+import { SHAPE_CATS, SHAPE_INLINE, SHAPE_PRESETS, presetIcon } from '@/lib/layoutShapes';
+import lst from './layout.module.css';
+const PRESET_ICONS = Object.fromEntries(SHAPE_PRESETS.map((x) => [x.id, presetIcon(x)]));
+const PRESET_NAME = Object.fromEntries(SHAPE_PRESETS.map((x) => [x.id, x.name]));
+/** kleiner Knopf einer Form aus der Galerie (ohne Beschriftung, Name beim Darüberfahren) */
+function PresetBtn({ ed, id, close }: { ed: Ed; id: string; close?: boolean }) {
+  const on = ed.tool === 'preset' && ed.preset === id;
+  const b = <RB icon={PRESET_ICONS[id]} label={PRESET_NAME[id]} hideLabel on={on} onClick={() => (on ? ed.setTool('select') : ed.setPreset(id))} title={`${PRESET_NAME[id]}: aufziehen oder klicken; danach mit „Punkte bearbeiten“ als Bézier-Pfad anpassen`} />;
+  return close ? <span data-close="">{b}</span> : b;
+}
 
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" fill="#fde68a" stroke="#d97706" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 const FLIPH = '<svg viewBox="0 0 24 24"><path d="M11 4v16H4z" fill="#1e8bcd"/><path d="M13 4v16h7z" fill="none" stroke="#1e8bcd" stroke-width="1.2"/><path d="M12 2v20" stroke="#666" stroke-dasharray="2 2"/></svg>';
@@ -365,10 +375,27 @@ function ShapeTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
     <>
       <Group label="Formen">
         <ToolBtn ed={ed} big t="select" icon="selectobject" label="Auswahl" />
-        {SHAPE_TOOLS.map((x) => (
-          <ToolBtn key={x.t} ed={ed} big t={x.t} icon={x.icon} label={x.label} title={`${x.label}: auf der Seite aufziehen`} />
-        ))}
-        <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Klicken setzt Ecken, Ziehen setzt Kurvenpunkte; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
+        <div className={lst.shapeGrid}>
+          {SHAPE_TOOLS.map((x) => (
+            <RB key={x.t} icon={x.icon} label={x.label} hideLabel on={ed.tool === x.t} onClick={() => ed.setTool(ed.tool === x.t ? 'select' : x.t)} title={`${x.label}: auf der Seite aufziehen`} />
+          ))}
+          <RB icon="polygon_unfilled" label="Pfad" hideLabel on={ed.tool === 'pen'} onClick={() => ed.setTool(ed.tool === 'pen' ? 'select' : 'pen')} title="Pfad: Klicken setzt Ecken, Ziehen setzt Kurvenpunkte; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
+          {SHAPE_INLINE.map((id) => (
+            <PresetBtn key={id} ed={ed} id={id} />
+          ))}
+        </div>
+        <Drop big icon={SHAPES_ICON} label="Alle Formen" title="Alle Formen nach Art: Pfeile, Blasen, Bänder, Formen, Symbole" wide>
+          {SHAPE_CATS.map(([cat, ids]) => (
+            <div key={cat}>
+              <MH>{cat}</MH>
+              <div className={lst.shapeMenu}>
+                {ids.map((id) => (
+                  <PresetBtn key={id} ed={ed} id={id} close />
+                ))}
+              </div>
+            </div>
+          ))}
+        </Drop>
       </Group>
       <Group label="Punkte">
         <RB big icon={NODES_ICON} label="Punkte bearbeiten" on={!!ed.nodeEdit} disabled={!ed.nodeEdit && !(s0 && s0.shape !== 'folio' && !s0.brush && shapes.length === 1)} onClick={ed.editNodes} title="Punkte und Bézier-Griffe der gewählten Form bearbeiten (auch Doppelklick auf die Form)" />

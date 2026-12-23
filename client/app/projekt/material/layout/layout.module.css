@@ -191,3 +191,8 @@ input.layerName { border: 1px solid var(--line); border-radius: 4px; padding: 1p
 .tplItem { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 9px; background: none; color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; max-width: 168px; text-align: center; }
 .tplItem svg { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); }
 .tplItem:hover { border-color: var(--rk, #2b579a); background: color-mix(in srgb, var(--rk, #2b579a) 6%, transparent); }
+/* Formengalerie im Reiter Form: kleine Knöpfe ohne Beschriftung, drei Reihen */
+.shapeGrid { display: grid; grid-template-rows: repeat(3, 24px); grid-auto-flow: column; grid-auto-columns: 26px; gap: 2px 1px; align-self: center; }
+.shapeGrid > button { width: 26px; height: 24px; padding: 0; justify-content: center; }
+.shapeMenu { display: grid; grid-template-columns: repeat(8, 28px); gap: 2px; padding: 2px 8px 6px; }
+.shapeMenu button { width: 28px; height: 26px; padding: 0; justify-content: center; }
