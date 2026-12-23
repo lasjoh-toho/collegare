@@ -387,7 +387,7 @@ function ShapeTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
         </Stack>
       </Group>
       <Group label="Füllung">
-        <ColorDrop big icon="backgroundcolor" label="Füllung" value={cur.fill} scheme={scheme} allowNone onChange={(c) => set({ fill: c })} />
+        <ColorDrop big icon="backgroundcolor" label="Füllung" value={cur.fill} scheme={scheme} allowNone gradient onChange={(c) => set({ fill: c })} />
         <Stack>
           <RB icon="bezier_unfilled" label="Glätten" on={cur.smooth} onClick={() => set({ smooth: !cur.smooth })} title="Pfade und Freihandlinien als weiche Kurven" />
           {s0?.shape === 'path' && <RB icon="polygon_unfilled" label="Geschlossen" on={!!s0.closed} onClick={() => ed.setFrames({ closed: !s0.closed })} title="Pfad schließen (dann füllbar)" />}
@@ -501,7 +501,7 @@ function FrameTab({ ed, scheme, f }: { ed: Ed; scheme: Scheme; f: Frame | undefi
       </Group>
       <Group label="Aussehen">
         <Stack>
-          <ColorDrop icon="backgroundcolor" label="Füllung" value={f.fill} scheme={scheme} allowNone onChange={(c) => ed.setFrames({ fill: c })} />
+          <ColorDrop icon="backgroundcolor" label="Füllung" value={f.fill} scheme={scheme} allowNone gradient onChange={(c) => ed.setFrames({ fill: c })} />
           <ColorDrop icon="formatline" label="Kontur" value={f.stroke} scheme={scheme} allowNone onChange={(c) => ed.setFrames({ stroke: c })} />
           <Drop icon="linewidth" label="Stärke" value={`${de(f.sw ?? 1)} pt`}>
             {SW.map((n) => (
@@ -709,7 +709,7 @@ function PagesTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
         </div>
       </Group>
       <Group label="Seitenhintergrund">
-        <ColorDrop big icon="backgroundcolor" label="Hintergrund" value={d.pages[ed.cur]?.bg} scheme={scheme} allowNone onChange={(c) => ed.change((x) => ({ ...x, pages: x.pages.map((p, i) => (i === ed.cur ? { ...p, bg: c } : p)) }))} />
+        <ColorDrop big icon="backgroundcolor" label="Hintergrund" value={d.pages[ed.cur]?.bg} scheme={scheme} allowNone gradient onChange={(c) => ed.change((x) => ({ ...x, pages: x.pages.map((p, i) => (i === ed.cur ? { ...p, bg: c } : p)) }))} />
       </Group>
     </>
   );

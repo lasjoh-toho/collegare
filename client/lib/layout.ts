@@ -5,6 +5,7 @@
  * Formen und Zeichnungen, Bilder mit Filtern. Speicherformat JSON „ag-layout/1“.
  */
 import { SIZES, PALETTES, type PageSize, type Palette } from './blatt';
+import { gradCss, parseGrad } from './gradient';
 
 export const LAYOUT_FORMAT = 'ag-layout/1';
 export type LyKind = 'zine' | 'broschuere' | 'poster' | 'flyer';
@@ -211,6 +212,8 @@ export const PAL_KEYS = ['ink', 'accent', 'accent2', 'paper'] as const;
 export const PAL_LABEL: Record<(typeof PAL_KEYS)[number], string> = { ink: 'Text', accent: 'Akzent', accent2: 'Zweitfarbe', paper: 'Papier' };
 export function col(c: string | undefined, pal: Palette): string | undefined {
   if (!c) return undefined;
+  const g = parseGrad(c);
+  if (g) return gradCss(g, (x) => col(x, pal));
   return (PAL_KEYS as readonly string[]).includes(c) ? pal[c as keyof Palette] : c;
 }
 
