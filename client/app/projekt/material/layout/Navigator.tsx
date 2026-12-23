@@ -94,7 +94,7 @@ export function Navigator({ d, canvas, pageEls, cur, zoom, setZoom, fit, onClose
         <button className="btn" style={{ height: 22, padding: '0 6px' }} onClick={() => setZoom(zoom * 1.25)} aria-label="Vergrößern">
           +
         </button>
-        <span style={{ minWidth: 38, textAlign: 'right' }}>{pct} %</span>
+        <span style={{ minWidth: 34, textAlign: 'right', whiteSpace: 'nowrap' }}>{pct} %</span>
         <button className="btn" style={{ height: 22, padding: '0 6px' }} onClick={fit} title="Ganze Seite">
           ⤢
         </button>

@@ -16,6 +16,8 @@ import { flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
 import { deferToSource } from '@/lib/sourcePaste';
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
+import { boardToFrames, type PinBoard } from '@/lib/pinImport';
+import { PinImport } from './PinImport';
 import { LyRibbon } from './LyRibbon';
 import { Navigator } from './Navigator';
 import { FrameView, GridOverlay, GuidesOverlay, MiniPage, PlainPage, type FrameEdit } from './PageView';
@@ -48,6 +50,9 @@ Bild einfügen, hineinziehen oder einsetzen (Strg+V). Doppelklick verschiebt den
 
 ## Zeichnen
 Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt), Linie, Pfeil, Rechteck, Ellipse, Dreieck, Stern. Kontur, Stärke, Strichart und Füllung unter **Zeichnen**; sie gelten für Neues und für das Gewählte.
+
+## Aus der Pinnwand
+Einfügen → **Aus Pinnwand** setzt ein Board der Pinnwand auf die Seite (oder eine neue): Zettel werden Textrahmen, deren Text du weiter bearbeiten kannst, Bilder, WordArt und Folien werden Bildrahmen. Lage, Drehung und Größenverhältnisse bleiben, das Ganze passt in den Satzspiegel. So sammelt die Gruppe auf der Pinnwand und setzt danach hier.
 
 ## Poster
 Der **Navigator** unten rechts zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
@@ -96,6 +101,7 @@ export default function LayoutPage() {
   const [drawStyle, setDrawStyleRaw] = useState<DrawStyle>({ stroke: 'ink', sw: 1.5, smooth: true });
   const [pan, setPan] = useState<string | null>(null);
   const [cutout, setCutout] = useState<string | null>(null);
+  const [pinOpen, setPinOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [fontTick, setFontTick] = useState(0);
   const hist = useRef<{ undo: LayoutDoc[]; redo: LayoutDoc[]; at: number }>({ undo: [], redo: [], at: 0 });
@@ -692,6 +698,23 @@ export default function LayoutPage() {
       setError(e instanceof Error ? e.message : String(e));
     }
   }
+  /** Board der Pinnwand als Rahmen auf die aktuelle oder eine neue Seite (lib/pinImport.ts) */
+  async function importBoard(b: PinBoard, newPage: boolean) {
+    const d0 = docRef.current!;
+    const pi = newPage ? cur + 1 : cur;
+    const { frames, stories, skipped } = await boardToFrames(d0, Math.min(pi, d0.pages.length - 1), b);
+    if (!frames.length) throw new Error('Auf diesem Board ließ sich nichts übernehmen.');
+    change((d) => {
+      const pages = [...d.pages];
+      if (newPage) pages.splice(cur + 1, 0, { id: uid(), frames: [], bg: d.pages[cur]?.bg });
+      pages[pi] = { ...pages[pi], frames: [...pages[pi].frames, ...frames] };
+      return { ...d, pages, stories: { ...d.stories, ...Object.fromEntries(stories.map((s) => [s.id, s])) } };
+    });
+    setSel(frames.map((f) => f.id));
+    setPinOpen(false);
+    setTimeout(() => goPage(pi), 60);
+    if (skipped) setError(`${skipped} Objekt${skipped === 1 ? '' : 'e'} ließ${skipped === 1 ? '' : 'en'} sich nicht übernehmen.`);
+  }
   function addImage(file?: Blob) {
     if (file) return void placeImage(file);
     fileIn.current?.click();
@@ -1093,6 +1116,7 @@ export default function LayoutPage() {
         unlink,
         linkAllPages,
         addImage,
+        openPinImport: () => setPinOpen(true),
         insertShape: (k) => {
           const g = gridLines(doc, cur);
           if (k === 'folio') {
@@ -1260,6 +1284,7 @@ export default function LayoutPage() {
           }}
         />
       )}
+      {pinOpen && doc && <PinImport projectId={id} pageEmpty={!doc.pages[cur]?.frames.length} onCancel={() => setPinOpen(false)} onPick={importBoard} />}
       {printing && doc && <PrintSheets d={doc} flow={flow} />}
     </ProjectShell>
   );

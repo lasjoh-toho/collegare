@@ -52,6 +52,8 @@ export type Ed = {
   addImage: (file?: Blob) => void;
   insertShape: (k: 'rect' | 'ellipse' | 'triangle' | 'star' | 'folio') => void;
   addPage: (after: number, dup?: boolean) => void;
+  /** Fenster „Aus Pinnwand übernehmen“ */
+  openPinImport: () => void;
   delPage: (i: number) => void;
   movePage: (i: number, dir: -1 | 1) => void;
   toPage: (pi: number) => void;

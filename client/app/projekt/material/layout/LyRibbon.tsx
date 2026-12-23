@@ -252,6 +252,9 @@ function InsertTab({ ed }: { ed: Ed }) {
         </div>
         <RB big icon="freeline" label="Zeichnen" onClick={() => (ed.setTab('draw'), ed.setTool('pencil'))} title="Stift und weitere Zeichenwerkzeuge" />
       </Group>
+      <Group label="Übernehmen">
+        <RB big icon="insertdoc" label="Aus Pinnwand" onClick={ed.openPinImport} title="Zettel, Bilder und WordArt eines Pinnwand-Boards als Rahmen auf die Seite setzen" />
+      </Group>
       <Group label="Seiten">
         <RB big icon={FOLIO} label="Seitenzahl" onClick={() => ed.insertShape('folio')} title="Seitenzahl unten in der Mitte; zählt selbst" />
         <RB big icon="insertpage" label="Neue Seite" onClick={() => ed.addPage(ed.cur)} />
