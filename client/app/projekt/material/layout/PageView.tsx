@@ -3,6 +3,7 @@
 import { memo, useEffect, useState } from 'react';
 import { col, fontCss, gridLines, pathD, STAR_PTS, type Frame, type LayoutDoc } from '@/lib/layout';
 import { boxesOf, storyStyle, type FlowOut } from '@/lib/layoutFlow';
+import { brushPath } from '@/lib/brush';
 import { applyFx, fxActive } from '@/lib/layoutFx';
 
 const PT = 0.3528;
@@ -45,7 +46,11 @@ function ShapeSvg({ f, d, page }: { f: Frame; d: LayoutDoc; page: number }) {
   if (f.shape === 'ellipse') el = <ellipse cx={w / 2} cy={h / 2} rx={Math.max(0, w / 2 - sw / 2)} ry={Math.max(0, h / 2 - sw / 2)} {...common} />;
   else if (f.shape === 'triangle') el = <path d={`M${w / 2} ${sw / 2} L${w - sw / 2} ${h - sw / 2} L${sw / 2} ${h - sw / 2} Z`} {...common} />;
   else if (f.shape === 'star') el = <path d={pathD(STAR_PTS.map(([x, y]) => [x * w, y * h]), true, false)} {...common} />;
-  else if (f.shape === 'path' && f.pts) {
+  else if (f.shape === 'path' && f.pts && f.brush) {
+    const pts: [number, number][] = [];
+    for (let i = 0; i + 1 < f.pts.length; i += 2) pts.push([f.pts[i] * w, f.pts[i + 1] * h]);
+    el = <path d={brushPath(f.brush, f.sw ?? 1, pts, f.pr)} fill={stroke ?? '#000'} />;
+  } else if (f.shape === 'path' && f.pts) {
     const pts: [number, number][] = [];
     for (let i = 0; i + 1 < f.pts.length; i += 2) pts.push([f.pts[i] * w, f.pts[i + 1] * h]);
     const id = `ah${f.id}`;

@@ -10,6 +10,7 @@ import { LY_FONTS, PAL_KEYS, PAL_LABEL, fontCss, gridLines, sizeOfKey, type Fram
 import { FX_LABEL } from '@/lib/layoutFx';
 import type { Ed, Tab, Tool } from './types';
 import { useRibbonFit } from '@/lib/ribbonFit';
+import { BRUSH_ICON } from '@/lib/brush';
 
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" fill="#fde68a" stroke="#d97706" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 const FLIPH = '<svg viewBox="0 0 24 24"><path d="M11 4v16H4z" fill="#1e8bcd"/><path d="M13 4v16h7z" fill="none" stroke="#1e8bcd" stroke-width="1.2"/><path d="M12 2v20" stroke="#666" stroke-dasharray="2 2"/></svg>';
@@ -61,7 +62,7 @@ export function LyRibbon({ ed }: { ed: Ed }) {
             {l}
           </button>
         ))}
-        {(imgF || textF || shapeF || tab === 'image') && (
+        {(imgF || textF || shapeF || tab === 'image' || tab === 'shape') && (
           <span className={rk.ctxWrap}>
             {textF && (
               <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'textframe' ? rk.tabOn : ''}`} onClick={() => setTab('textframe')} title="Spalten, Abstände und Verkettung des gewählten Textrahmens">
@@ -73,8 +74,8 @@ export function LyRibbon({ ed }: { ed: Ed }) {
                 Bild
               </button>
             )}
-            {shapeF && (
-              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'draw' ? rk.tabOn : ''}`} onClick={() => setTab('draw')} title="Kontur und Füllung der Form">
+            {(shapeF || tab === 'shape') && (
+              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'shape' ? rk.tabOn : ''}`} onClick={() => setTab('shape')} title="Formen, Kontur und Füllung">
                 Form
               </button>
             )}
@@ -86,6 +87,7 @@ export function LyRibbon({ ed }: { ed: Ed }) {
         {tab === 'start' && <StartTab ed={ed} scheme={scheme} />}
         {tab === 'insert' && <InsertTab ed={ed} />}
         {tab === 'draw' && <DrawTab ed={ed} scheme={scheme} />}
+        {tab === 'shape' && <ShapeTab ed={ed} scheme={scheme} />}
         {tab === 'type' && <TypeTab ed={ed} scheme={scheme} />}
         {tab === 'frame' && <FrameTab ed={ed} scheme={scheme} f={f0} />}
         {tab === 'textframe' && <TextFrameTab ed={ed} f={textF} />}
@@ -268,8 +270,8 @@ function InsertTab({ ed }: { ed: Ed }) {
       </Group>
       <Group label="Illustrationen">
         <RB big icon="insertgraphic" label="Bild" onClick={() => ed.setTab('image')} title="Zeigt den Reiter Bild: vom Gerät einfügen oder leeren Rahmen aufziehen, dazu die Bildoptionen" />
-        <RB big icon={SHAPES_ICON} label="Formen" onClick={() => (ed.setTab('draw'), ed.tool === 'select' || ed.setTool('select'))} title="Zeigt den Reiter Zeichnen mit allen Formen, Kontur und Füllung" />
-        <RB big icon="freeline" label="Zeichnen" onClick={() => (ed.setTab('draw'), ed.setTool('pencil'))} title="Stift und weitere Zeichenwerkzeuge" />
+        <RB big icon={SHAPES_ICON} label="Formen" onClick={() => ed.setTab('shape')} title="Zeigt den Reiter Form: alle Formen, Kontur und Füllung" />
+        <RB big icon="freeline" label="Zeichnen" onClick={() => (ed.setTab('draw'), ed.setTool('pencil'))} title="Stift, Füller, Pinsel, Textmarker und Radierer" />
       </Group>
       <Group label="Übernehmen">
         <RB big icon="insertdoc" label="Aus Pinnwand" onClick={ed.openPinImport} title="Zettel, Bilder und WordArt eines Pinnwand-Boards als Rahmen auf die Seite setzen" />
@@ -282,7 +284,54 @@ function InsertTab({ ed }: { ed: Ed }) {
   );
 }
 
+/** Zeichnen: echte Zeichenwerkzeuge (Wunsch Jo); Formen stehen im Kontextreiter „Form“, hier zusätzlich als Klappmenü */
 function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
+  const ds = ed.drawStyle;
+  const strokes = ed.sel.filter((f) => f.type === 'shape' && f.shape === 'path');
+  const s0 = strokes[0];
+  const cur = { stroke: s0 ? s0.stroke : ds.stroke, sw: s0 ? (s0.sw ?? 1) : ds.sw };
+  const set = (p: Partial<Frame>) => {
+    ed.setDrawStyle(p as never);
+    if (strokes.length) ed.setFrames((f) => (f.type === 'shape' && f.shape === 'path' ? p : {}));
+  };
+  const tool = (b?: 'fountain' | 'brush' | 'marker') => () => {
+    ed.setDrawStyle({ brush: b } as never);
+    if (b === 'marker' && (ds.stroke === 'ink' || !ds.stroke)) ed.setDrawStyle({ stroke: '#f5d33a' } as never);
+    if (b !== 'marker' && ds.stroke === '#f5d33a') ed.setDrawStyle({ stroke: 'ink' } as never);
+    ed.setTool('pencil');
+  };
+  const on = (b?: string) => ed.tool === 'pencil' && (ds.brush ?? undefined) === b;
+  return (
+    <>
+      <Group label="Werkzeuge">
+        <ToolBtn ed={ed} big t="select" icon="selectobject" label="Auswahl" />
+        <RB big icon="freeline" label="Stift" on={on(undefined)} onClick={tool(undefined)} title="Gleichmäßige Linie, wird geglättet und bleibt als Pfad bearbeitbar" />
+        <RB big icon={BRUSH_ICON.fountain} label="Füller" on={on('fountain')} onClick={tool('fountain')} title="Strich wird mit Tempo oder Druck dünner und dicker, läuft spitz aus" />
+        <RB big icon={BRUSH_ICON.brush} label="Pinsel" on={on('brush')} onClick={tool('brush')} title="Breiter, weicher Strich" />
+        <RB big icon={BRUSH_ICON.marker} label="Textmarker" on={on('marker')} onClick={tool('marker')} title="Breit und durchscheinend, zum Hervorheben" />
+        <ToolBtn ed={ed} big t="eraser" icon={BRUSH_ICON.eraser} label="Radierer" title="Über Striche fahren entfernt sie" />
+      </Group>
+      <Group label={strokes.length ? 'Strich der Auswahl' : 'Strich'}>
+        <ColorDrop big icon="formatline" label="Farbe" value={cur.stroke} scheme={scheme} onChange={(c) => set({ stroke: c })} />
+        <Drop big icon="linewidth" label="Stärke" value={`${de(cur.sw)} pt`}>
+          {SW.map((n) => (
+            <MI key={n} label={`${de(n)} pt`} on={cur.sw === n} onClick={() => set({ sw: n })} />
+          ))}
+        </Drop>
+      </Group>
+      <Group label="Einfügen">
+        <Drop big icon={SHAPES_ICON} label="Form" title="Form wählen, dann auf der Seite aufziehen">
+          {SHAPE_TOOLS.map((x) => (
+            <MI key={x.t} icon={x.icon} label={x.label} on={ed.tool === x.t} onClick={() => ed.setTool(x.t)} />
+          ))}
+        </Drop>
+        <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Punkte klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
+      </Group>
+    </>
+  );
+}
+
+function ShapeTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
   const ds = ed.drawStyle;
   const shapes = ed.sel.filter((f) => f.type === 'shape');
   const s0 = shapes[0];
@@ -293,15 +342,12 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
   };
   return (
     <>
-      <Group label="Werkzeuge">
-        <ToolBtn ed={ed} big t="select" icon="selectobject" label="Auswahl" />
-        <ToolBtn ed={ed} big t="pencil" icon="freeline" label="Stift" title="Freihand zeichnen (wird geglättet)" />
-        <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Punkte klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
-      </Group>
       <Group label="Formen">
+        <ToolBtn ed={ed} big t="select" icon="selectobject" label="Auswahl" />
         {SHAPE_TOOLS.map((x) => (
           <ToolBtn key={x.t} ed={ed} big t={x.t} icon={x.icon} label={x.label} title={`${x.label}: auf der Seite aufziehen`} />
         ))}
+        <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Punkte klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
       </Group>
       <Group label={shapes.length ? 'Kontur der Auswahl' : 'Kontur für Neues'}>
         <ColorDrop big icon="formatline" label="Kontur" value={cur.stroke} scheme={scheme} allowNone onChange={(c) => set({ stroke: c })} />

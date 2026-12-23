@@ -12,7 +12,8 @@ import { Ico } from '@/components/RibbonKit';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch } from '@/lib/api';
-import { gridLines, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { col, gridLines, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { brushPath, brushSize } from '@/lib/brush';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
 import { blockOf, formatTabs, layoutTabs, parseTabs, tabSpan, TAB_DEFAULT, type TabStop } from '@/lib/layoutTabs';
 import { deferToSource } from '@/lib/sourcePaste';
@@ -40,7 +41,7 @@ Die Reiter folgen dem Arbeitsablauf: **Entwurf** und **Raster** zum Konzipieren 
 Unter **Raster** stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite (Ansicht → Lineale); zurück ins Lineal gezogen verschwinden sie.
 
 ## Text, der durch Rahmen läuft
-Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild vom Gerät oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den Reiter **Zeichnen** mit allen Formen, Kontur und Füllung. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
+Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild vom Gerät oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den farbigen Reiter **Form** mit allen Formen, Kontur und Füllung; er erscheint auch, sobald eine Form gewählt ist. Im Reiter **Zeichnen** stehen die Zeichenwerkzeuge: **Stift** (gleichmäßig, bleibt als Pfad bearbeitbar), **Füller** (wird mit Tempo oder Druck dünner und dicker), **Pinsel** (breit und weich), **Textmarker** (durchscheinend) und **Radierer** (über Striche fahren entfernt sie). Mit einem Stift am Tablet zählt der Druck. Farbe und Stärke gelten für die nächsten Striche oder für gewählte. „Form“ und „Pfad“ gibt es dort auch. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
 
 **Tabulatoren:** Beim Schreiben steht über dem Textrahmen ein schmales Lineal. Die Tab-Taste setzt einen Tabulator. Ein Klick ins Lineal setzt einen Tabstopp für den Absatz (oder alle markierten). Ein Klick auf den Stopp wechselt zwischen linksbündig, zentriert und rechtsbündig. Ziehen verschiebt ihn, nach unten ziehen entfernt ihn. Ohne eigene Stopps springt der Tabulator alle 12,5 mm weiter. Die Lineale am Seitenrand (zum Herausziehen von Hilfslinien) schaltest du unter **Ansicht → Lineale** ein.
 
@@ -71,7 +72,8 @@ type Drag =
   | { k: 'rotate'; fid: string; c: [number, number]; a0: number; rot0: number }
   | { k: 'marquee'; pi: number; p0: [number, number]; p1: [number, number]; add: boolean }
   | { k: 'create'; pi: number; tool: Tool; p0: [number, number]; p1: [number, number] }
-  | { k: 'pencil'; pi: number; pts: [number, number][] }
+  | { k: 'pencil'; pi: number; pts: [number, number][]; pr: number[]; pen: boolean }
+  | { k: 'erase'; pi: number }
   | { k: 'pan'; fid: string; p0: [number, number]; px0: number; py0: number }
   | { k: 'guide'; axis: 'v' | 'h'; idx: number; pi: number; at: number | null };
 type Cands = { xs: number[]; ys: number[] };
@@ -389,6 +391,26 @@ export default function LayoutPage() {
     const w = Math.max(0.5, Math.max(...xs) - x), h = Math.max(0.5, Math.max(...ys) - y);
     const ds = drawStyle;
     return { id: uid(), type: 'shape', shape: 'path', x, y, w, h, closed, smooth, stroke: ds.stroke ?? 'ink', sw: ds.sw, dash: ds.dash, fill: closed ? ds.fill : undefined, pts: pts.flatMap(([px, py]) => [(px - x) / w, (py - y) / h]) };
+  }
+  /** Radierer: Freihandstriche unter dem Zeiger entfernen */
+  function eraseAt(pi: number, p: [number, number]) {
+    const d = docRef.current;
+    if (!d) return;
+    const hit = d.pages[pi].frames.filter((f) => {
+      if (f.type !== 'shape' || f.shape !== 'path' || !f.pts || f.locked || f.rot) return false;
+      const r = (f.brush ? brushSize(f.brush, f.sw ?? 1) / 2 : ((f.sw ?? 1) * 25.4) / 72 / 2) + 1.2;
+      if (p[0] < f.x - r || p[0] > f.x + f.w + r || p[1] < f.y - r || p[1] > f.y + f.h + r) return false;
+      for (let i = 0; i + 3 < f.pts.length; i += 2) {
+        const ax = f.x + f.pts[i] * f.w, ay = f.y + f.pts[i + 1] * f.h, bx = f.x + f.pts[i + 2] * f.w, by = f.y + f.pts[i + 3] * f.h;
+        const dx = bx - ax, dy = by - ay;
+        const t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / (dx * dx + dy * dy || 1)));
+        if (Math.hypot(ax + t * dx - p[0], ay + t * dy - p[1]) <= r) return true;
+      }
+      return false;
+    });
+    if (!hit.length) return;
+    const ids = new Set(hit.map((f) => f.id));
+    change((dd) => ({ ...dd, pages: dd.pages.map((pg, k) => (k === pi ? { ...pg, frames: pg.frames.filter((f) => !ids.has(f.id)) } : pg)) }));
   }
   function finishPen(close: boolean) {
     if (!penPts) return;
@@ -843,7 +865,12 @@ export default function LayoutPage() {
       return;
     }
     if (tool === 'pencil') {
-      drag.current = { k: 'pencil', pi, pts: [p] };
+      drag.current = { k: 'pencil', pi, pts: [p], pr: [e.pressure || 0.5], pen: e.pointerType === 'pen' };
+      return;
+    }
+    if (tool === 'eraser') {
+      drag.current = { k: 'erase', pi };
+      eraseAt(pi, p);
       return;
     }
     if (tool !== 'select') {
@@ -962,8 +989,10 @@ export default function LayoutPage() {
       } else if (g.k === 'pencil') {
         const p = toMM(e, g.pi);
         const last = g.pts[g.pts.length - 1];
-        if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.6 / z) g.pts.push(p);
+        if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.6 / z) (g.pts.push(p), g.pr.push(e.pressure || 0.5));
         setGhost({ pi: g.pi, kind: 'path', x: 0, y: 0, w: 0, h: 0, pts: [...g.pts] });
+      } else if (g.k === 'erase') {
+        eraseAt(g.pi, toMM(e, g.pi));
       } else if (g.k === 'pan') {
         const h = find(g.fid);
         if (!h) return;
@@ -1019,9 +1048,20 @@ export default function LayoutPage() {
           addFrame(g.pi, shapeFrame(g.tool, x0, y0, w, h));
         }
       } else if (g.k === 'pencil') {
-        const pts = simplify(g.pts, 0.25 / Math.max(0.3, z));
+        const b = drawStyle.brush;
+        // Zeichenwerkzeuge behalten alle Punkte (Druck gehört zu jedem Punkt), der Stift wird vereinfacht
+        const pts = b ? g.pts : simplify(g.pts, 0.25 / Math.max(0.3, z));
         const f = pathFrame(pts, false, drawStyle.smooth);
-        if (f) addFrame(g.pi, f);
+        if (f && b) {
+          // Rahmen um den ganzen Strich (Breite des Werkzeugs), Punkte relativ dazu
+          const m = brushSize(b, drawStyle.sw) / 2;
+          const x = f.x - m, y = f.y - m, w = f.w + 2 * m, h = f.h + 2 * m;
+          Object.assign(f, { x, y, w, h, brush: b, smooth: undefined, dash: undefined, pr: g.pen ? g.pr.map((v) => Math.round(v * 100) / 100) : undefined, pts: pts.flatMap(([px, py]) => [(px - x) / w, (py - y) / h]), opacity: b === 'marker' ? 0.5 : undefined, blend: b === 'marker' ? 'multiply' : undefined });
+        }
+        if (f) {
+          // beim Zeichnen nicht jedes Mal den Reiter wechseln: Strich entsteht ohne Auswahl
+          change((d) => ({ ...d, pages: d.pages.map((pg, k) => (k === g.pi ? { ...pg, frames: [...pg.frames, f] } : pg)) }));
+        }
       } else if (g.k === 'guide') {
         change((dd) => {
           const list = [...dd.guides[g.axis]];
@@ -1727,7 +1767,11 @@ export default function LayoutPage() {
                 {ghost?.pi === i && ghost.kind === 'rect' && <div style={{ position: 'absolute', left: `${ghost.x}mm`, top: `${ghost.y}mm`, width: `${ghost.w}mm`, height: `${ghost.h}mm`, outline: `${lw * 1.5}mm dashed #077568`, background: 'rgba(7,117,104,0.06)' }} />}
                 {ghost?.pi === i && ghost.kind === 'path' && ghost.pts && (
                   <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }} viewBox={`0 0 ${d.w} ${d.h}`}>
-                    <polyline points={ghost.pts.map((q) => q.join(',')).join(' ')} fill="none" stroke="#077568" strokeWidth={Math.max(lw * 1.5, drawStyle.sw * 0.3528)} strokeLinecap="round" strokeLinejoin="round" />
+                    {tool === 'pencil' && drawStyle.brush ? (
+                      <path d={brushPath(drawStyle.brush, drawStyle.sw, ghost.pts)} fill={col(drawStyle.stroke, d.palette) ?? '#077568'} opacity={drawStyle.brush === 'marker' ? 0.5 : 0.85} />
+                    ) : (
+                      <polyline points={ghost.pts.map((q) => q.join(',')).join(' ')} fill="none" stroke="#077568" strokeWidth={Math.max(lw * 1.5, drawStyle.sw * 0.3528)} strokeLinecap="round" strokeLinejoin="round" />
+                    )}
                   </svg>
                 )}
                 {penPts?.pi === i && (
