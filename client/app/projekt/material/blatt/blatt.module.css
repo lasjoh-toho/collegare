@@ -104,12 +104,15 @@
 .radio label { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; cursor: pointer; }
 .radio small { display: block; color: var(--fg-muted); font-size: 12px; }
 
+/* Seitenleisten bleiben auch in schmalen Fenstern an der Seite (Jo, 24. Dezember 2026), nur schmaler */
 @media (max-width: 1100px) {
-  .wrap { grid-template-columns: 260px minmax(0, 1fr); }
-  .side.right { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); max-height: 45vh; }
+  .wrap { grid-template-columns: 200px minmax(0, 1fr) 260px; }
+  .wrap.noPanel { grid-template-columns: 200px minmax(0, 1fr); }
+  .wrap.read { grid-template-columns: 200px minmax(0, 1fr); }
+  .wrap.codePanel { grid-template-columns: 200px minmax(0, 1fr) minmax(300px, 34vw); }
 }
 @media (max-width: 760px) {
-  .wrap { grid-template-columns: 1fr; overflow: auto; }
+  .wrap, .wrap.noPanel, .wrap.read, .wrap.codePanel { grid-template-columns: 1fr; overflow: auto; }
   .side { max-height: none; border-right: 0; }
 }
 
