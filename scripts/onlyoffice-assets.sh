@@ -7,10 +7,13 @@ VERSION="${1:-9.3.1}"
 HASH="${2:-1}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$ROOT/web/public/v${VERSION}-${HASH}"
+# nur geprüfte Stände (scripts/onlyoffice.ref): das Image wird über seine Prüfsumme geholt, nicht nur über den Namen
+DIGEST="$(awk -v v="$VERSION" '$1 == v { print $2 }' "$ROOT/scripts/onlyoffice.ref")"
+[ -n "$DIGEST" ] || { echo "OnlyOffice $VERSION ist nicht geprüft (scripts/onlyoffice.ref)." >&2; exit 1; }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 cat > "$TMP/Dockerfile" <<DOCKER
-FROM onlyoffice/documentserver:${VERSION}
+FROM onlyoffice/documentserver:${VERSION}@${DIGEST}
 RUN documentserver-generate-allfonts.sh false \\
  && cd /var/www/onlyoffice/documentserver && chmod -R u+rwX,go+rX fonts sdkjs web-apps sdkjs-plugins
 DOCKER

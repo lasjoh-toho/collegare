@@ -39,5 +39,9 @@ cd web && pnpm install && npx tsc --noEmit
 - Mehrere Personen arbeiten mit: größere Arbeiten auf einem eigenen Branch mit Pull Request, nicht direkt auf `main`.
   Aufgaben und Zuständigkeiten stehen in den GitHub-Issues.
 - Keine Zugangsdaten, Tokens oder Schülerdaten ins Repository.
+- Fremde Teile werden bewusst übernommen (Jo, 23. Dezember 2026): GeoGebra, OnlyOffice, npm-Bibliotheken, Karten-
+  und Schriftdaten nur auf einem festen, geprüften Stand (`scripts/*.ref` mit Prüfsumme, `pnpm-lock.yaml`). Ein neuer
+  Stand kommt als eigener Commit oder Pull Request mit kurzer Prüfung: Lizenz, Verbindungen nach außen, Größe, Test im
+  Browser. Ausgenommen sind Jos eigene Teile mmmusik, Bento, Pinnwand und Formeleditor.
 - Beiträge zum Kern stehen unter `LICENSE`; der Rechteinhaber darf sie auch anders lizenzieren (`LIZENZEN.md`, „Beiträge“).
   Im Pull Request bitte bestätigen.
