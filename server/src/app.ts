@@ -52,6 +52,17 @@ export interface AppOptions {
 }
 
 /** Sitzungstoken aus dem Handshake: zuerst auth.token (App), dann Cookie (Browser). */
+/**
+ * Browser dürfen ein Jahr behalten, was sich unter derselben Adresse nie ändert: Next-Bausteine (_next/static, Name
+ * enthält eine Prüfsumme) und Datendateien mit Stand in der Adresse (Karten und Diagramm-Vorschauen mit ?v=). So kommen
+ * ECharts, Karten und Co. nach einem Update nur neu, wenn sie sich selbst geändert haben. HTML-Seiten bleiben ohne.
+ */
+export const LONG_CACHE = 'public, max-age=31536000, immutable';
+export function longCache(path: string, url: string | undefined): boolean {
+  if (/[\\/]_next[\\/]static[\\/]/.test(path)) return true;
+  return /[\\/](karten|diagramme)[\\/][^\\/]+\.json$/.test(path) && /[?&]v=[0-9a-f]{6,}/.test(url ?? '');
+}
+
 function socketToken(socket: Socket): string | null {
   const t = (socket.handshake.auth as Record<string, unknown> | undefined)?.token;
   if (typeof t === 'string' && t) return t;
@@ -131,9 +142,10 @@ export async function buildApp(opts: AppOptions = {}): Promise<App> {
       prefix: '/',
       extensions: ['html'],
       index: ['index.html'],
-      // eingebettete Apps: Pfad enthält den Stand, also ein Jahr im Browser behalten (scripts/eingebettet.list)
+      // eingebettete Apps (Pfad enthält den Stand, scripts/eingebettet.list), Next-Bausteine und Daten mit ?v=: ein Jahr im Browser
       setHeaders: (res, path) => {
         if (inEmbedDir(embeds, path)) res.header('Cache-Control', EMBED_CACHE);
+        else if (longCache(path, res.request?.url)) res.header('Cache-Control', LONG_CACHE);
       },
     });
   }

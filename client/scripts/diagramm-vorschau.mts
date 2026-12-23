@@ -16,7 +16,7 @@ const pub = join(process.cwd(), 'public');
 // ECharts liest Karten aus SVG mit DOMParser; die Karten kommen aus public/karten statt über das Netz
 (globalThis as Record<string, unknown>).DOMParser = DOMParser;
 globalThis.fetch = (async (u: string) => {
-  const file = join(pub, String(u).replace(/^.*?\/karten\//, 'karten/'));
+  const file = join(pub, String(u).replace(/^.*?\/karten\//, 'karten/').replace(/\?.*$/, ''));
   return new Response(readFileSync(file), { headers: { 'content-type': 'application/json' } });
 }) as typeof fetch;
 

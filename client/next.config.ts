@@ -1,4 +1,20 @@
 import type { NextConfig } from 'next';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+/**
+ * Stand der Datendateien in public/ (Karten, Diagramm-Vorschauen): Prüfsumme über ihren Inhalt. Die Oberfläche hängt
+ * ihn als ?v= an; der Server lässt solche Adressen ein Jahr im Browser. Neu geladen wird nur, wenn sich eine Datei ändert.
+ */
+function dataVersion(): string {
+  const h = createHash('sha256');
+  for (const dir of ['karten', 'diagramme']) {
+    const d = join(process.cwd(), 'public', dir);
+    for (const f of readdirSync(d).sort()) h.update(f).update(readFileSync(join(d, f)));
+  }
+  return h.digest('hex').slice(0, 12);
+}
 
 /**
  * Statischer Export. Im Betrieb liegt Collegare in einem Unterordner (z. B. /collegare):
@@ -12,6 +28,7 @@ const config: NextConfig = {
   trailingSlash: true,
   images: { unoptimized: true },
   reactStrictMode: true,
+  env: { NEXT_PUBLIC_DATA_V: dataVersion() },
 };
 
 export default config;

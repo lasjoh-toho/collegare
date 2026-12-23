@@ -1699,4 +1699,4 @@ Offen:
 
 - Termin für den ersten Einsatz.
 - Erstes Modul: „Notiz scannen“ über Autogra.fi (Vorschlag 8a.6).
-- GeoGebra: Lizenz für Selbst-Hosten und Datenschutz klären.
+- GeoGebra: Datenschutz klären. Die Lizenz ist geklärt (Jo, 23. Dezember 2026): Das Math-Apps-Bundle ist nur nicht-kommerziell erlaubt, und Collegare schließt kommerzielles Hosten ohnehin aus (`LIZENZEN.md`, „Installation auf Servern“).

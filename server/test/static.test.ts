@@ -23,11 +23,22 @@ beforeAll(async () => {
   writeFileSync(join(client, 'geogebra', 'app', 'STAND'), '5-4-940-0\n');
   writeFileSync(join(client, 'geogebra', 'app', '5-4-940-0', 'deployggb.js'), 'ggb');
   writeFileSync(join(client, 'eingebettet.txt'), 'geogebra geogebra/app 5-4-940-0\nkaputt ../x 1\n');
+  mkdirSync(join(client, '_next', 'static', 'chunks'), { recursive: true });
+  mkdirSync(join(client, 'karten'), { recursive: true });
+  writeFileSync(join(client, '_next', 'static', 'chunks', 'abc123.js'), 'js');
+  writeFileSync(join(client, 'karten', 'europa.json'), '{}');
   app = await buildApp({ officeDir: office, clientDir: client });
 });
 afterAll(() => app.http.close());
 
 describe('statische Dateien', () => {
+  it('lässt Bausteine und Daten mit Stand ein Jahr im Browser, Seiten nicht', async () => {
+    const cc = async (url: string) => (await app.http.inject({ url })).headers['cache-control'];
+    expect(await cc('/_next/static/chunks/abc123.js')).toContain('immutable');
+    expect(await cc('/karten/europa.json?v=7168bdf8b874')).toContain('immutable');
+    expect(await cc('/karten/europa.json')).not.toContain('immutable');
+    expect(await cc('/projekt/')).not.toContain('immutable');
+  });
   it('liefert Seiten der Office-Editoren ohne .html', async () => {
     for (const url of ['/office/editor', '/office/editor/', '/office/editor?file=a.docx']) {
       const r = await app.http.inject({ url });
