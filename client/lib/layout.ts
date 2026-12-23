@@ -514,3 +514,19 @@ export function stackFrames(d: Pick<LayoutDoc, 'layers'>, frames: Frame[]): Fram
 export function isLocked(d: Pick<LayoutDoc, 'layers'>, f: Frame): boolean {
   return !!f.locked || !!layerOf(d, f).locked;
 }
+
+/** Farben der Textflüsse (Wunsch Jo, 23. Dezember 2026: „Unterschiedliche Farben für unterschiedliche threads“) */
+export const STORY_COLORS = ['#077568', '#7c3aed', '#d97706', '#2563eb', '#db2777', '#65a30d', '#0891b2', '#dc2626'];
+
+/** Farbe je Geschichte, in der Reihenfolge, in der ihr erster Rahmen im Dokument auftaucht */
+export function storyColors(d: LayoutDoc): Record<string, string> {
+  const out: Record<string, string> = {};
+  let k = 0;
+  for (const p of d.pages) for (const f of p.frames) if (f.type === 'text' && f.story && d.stories[f.story] && !(f.story in out)) out[f.story] = STORY_COLORS[k++ % STORY_COLORS.length];
+  return out;
+}
+
+/** Seite, auf der ein Rahmen liegt (-1, wenn es ihn nicht gibt) */
+export function pageOfFrame(d: LayoutDoc, fid: string): number {
+  return d.pages.findIndex((p) => p.frames.some((f) => f.id === fid));
+}

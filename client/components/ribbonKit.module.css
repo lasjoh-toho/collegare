@@ -76,3 +76,12 @@
 
 /* Große Knöpfe oben bündig, damit Beschriftungen auf einer Linie stehen, auch neben Klappmenüs mit ▾ darunter */
 .group:not([data-fit]) > .groupBody > .rbBig, .group:not([data-fit]) > .groupBody > .drop:has(> .rbBig), .group[data-fit="1"] > .groupBody > .rbBig, .group[data-fit="1"] > .groupBody > .drop:has(> .rbBig) { align-self: flex-start; }
+/* Nacht: einfarbige Colibre-Icons (z. B. Textfluss) waren dunkel auf dunkel; Umriss hell, Innenfläche dunkel, Farben bleiben */
+:root[data-theme='dark'] .ico :global(svg.cb) [fill='#3a3a38'] { fill: #e6e4de; }
+:root[data-theme='dark'] .ico :global(svg.cb) [fill='#797774'] { fill: #b3b0a8; }
+:root[data-theme='dark'] .ico :global(svg.cb) [fill='#fafafa'] { fill: #2b2d31; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ico :global(svg.cb) [fill='#3a3a38'] { fill: #e6e4de; }
+  :root:not([data-theme='light']) .ico :global(svg.cb) [fill='#797774'] { fill: #b3b0a8; }
+  :root:not([data-theme='light']) .ico :global(svg.cb) [fill='#fafafa'] { fill: #2b2d31; }
+}

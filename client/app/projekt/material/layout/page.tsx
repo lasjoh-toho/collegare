@@ -12,7 +12,7 @@ import { Ico } from '@/components/RibbonKit';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch } from '@/lib/api';
-import { PAL_KEYS, PAL_LABEL, col, gridLines, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { PAL_KEYS, PAL_LABEL, col, gridLines, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
 import { editable, holesOf, holesRel, isCorner, nearest, nodesD, nodesOf, nodesToFrame, splitAt, toggleNode, worldNodes, type PNode } from '@/lib/layoutPath';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
@@ -35,6 +35,7 @@ import { fillRegion } from '@/lib/layoutFill';
 import { newChart } from '@/lib/infographic';
 import { SHAPE_PRESETS, presetFrames } from '@/lib/layoutShapes';
 import { TemplatePicker } from './Templates';
+import { DocSetup } from './DocSetup';
 import { TEMPLATES, tocHtml, templateFrames, type Template } from '@/lib/layoutTemplates';
 const TEMPLATES_TOC = () => TEMPLATES.find((t) => t.id === 'toc');
 import { LayersPanel } from './Layers';
@@ -53,13 +54,13 @@ const INFO = `## Der Layout-Editor
 Für Fanzines, Broschüren, Poster und Flyer. Alles steht in **Rahmen**, die du frei auf die Seiten setzt: Textrahmen, Bildrahmen, Formen und Zeichnungen. Rahmen ziehen, an den Griffen in der Größe ändern, am runden Griff oben drehen. Mit Umschalt mehrere wählen oder ein Feld um mehrere aufziehen. Pfeiltasten schieben um 1 mm (mit Umschalt 10 mm, mit Alt 0,1 mm). Genaue Werte stehen unter **Rahmen**.
 
 ## Das Menüband
-Die Reiter folgen dem Arbeitsablauf: **Entwurf** und **Raster** zum Konzipieren (Format, Seiten, Farben, Satzspiegel), **Start** und **Typografie** zum Schreiben, **Einfügen**, **Bild** und **Zeichnen** zum Bebildern, **Rahmen** und **Anordnen** zum Layouten, **Ansicht** und **Druck** zum Ausgeben. Was nur für einen gewählten Rahmen gilt, ist ausgegraut, bis einer gewählt ist. Ist das Fenster schmal, zeigt das Menüband zuerst nur noch Symbole (Name beim Darüberfahren) und klappt dann ganze Gruppen zu einem Knopf zusammen.
+Die Reiter folgen dem Arbeitsablauf: **Entwurf** und **Raster** zum Konzipieren (Format, Seiten, Farben, Satzspiegel; ein Klick auf das Format öffnet **Dokument einrichten** mit Art, Format, Seitenzahl, Doppelseiten, Rändern und Druck samt Vorschau des Druckbogens; beim neuen Format wächst der Inhalt mit oder bleibt an seiner Stelle), **Start** und **Typografie** zum Schreiben, **Einfügen**, **Bild** und **Zeichnen** zum Bebildern, **Rahmen** und **Anordnen** zum Layouten, **Ansicht** und **Druck** zum Ausgeben. Was nur für einen gewählten Rahmen gilt, ist ausgegraut, bis einer gewählt ist. Ist das Fenster schmal, zeigt das Menüband zuerst nur noch Symbole (Name beim Darüberfahren) und klappt dann ganze Gruppen zu einem Knopf zusammen.
 
 ## Raster und Hilfslinien
 Unter **Raster** stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite (Ansicht → Lineale); zurück ins Lineal gezogen verschwinden sie.
 
 ## Text, der durch Rahmen läuft
-Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild vom Gerät oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den farbigen Reiter **Form**: eine Galerie kleiner Formen (Name beim Darüberfahren) mit Pfeilen, geschwungenen Pfeilen, Sprech- und Denkblasen, Bändern und Symbolen, dazu **Alle Formen** nach Art geordnet, außerdem Kontur und Füllung. Jede Form ist ein Bézier-Pfad und lässt sich mit **Punkte bearbeiten** frei umformen; er erscheint auch, sobald eine Form gewählt ist. Im Reiter **Zeichnen** stehen die Zeichenwerkzeuge: **Stift** (gleichmäßig, bleibt als Pfad bearbeitbar), **Füller** (wird mit Tempo oder Druck dünner und dicker), **Pinsel** (breit und weich), **Textmarker** (durchscheinend) und **Radierer** (über Striche fahren entfernt sie). Mit einem Stift am Tablet zählt der Druck. Die **Spraydose** sprüht Farbtropfen. **Alle Pinsel** öffnet in der Seitenleiste die Vorlagen (Füller, Pinsel, Textmarker, Tusche, Filzstift, Aquarell, drei Sprühdosen) mit Vorschau und Reglern für Breite, Deckkraft, Druck, Glätten und spitze Enden, bei Sprühdosen Dichte, Tropfengröße und wie stark die Tropfen zur Mitte hin dichter liegen. **Als Vorlage sichern** legt das angepasste Werkzeug als eigene Vorlage auf diesem Gerät ab. Jeder Strich behält seine Einstellungen. Farbe und Stärke gelten für die nächsten Striche oder für gewählte. „Form“ und „Pfad“ gibt es dort auch. **Pfad**: Klicken setzt Ecken, Ziehen setzt Kurvenpunkte mit Bézier-Griffen. **Punkte bearbeiten** (im Reiter Form oder Doppelklick auf eine Form) zeigt die Punkte jeder Form, auch von Rechteck, Ellipse und Stern: Punkte und Griffe ziehen (die Griffe bleiben gegenüber, mit Alt getrennt, Alt am Punkt zieht neue Griffe heraus), Klick auf die Linie setzt einen Punkt ein, Doppelklick auf einen Punkt wechselt zwischen Ecke und Kurve, Entf löscht ihn. Esc oder Klick daneben beendet. Jedes Farbmenü hat ein **Farbrad** (Farbton und Sättigung im Kreis, darunter Helligkeit und Deckkraft), ein Feld für den Hex-Wert, die zuletzt benutzten Farben und eine **Pipette**, die Farben irgendwo auf dem Bildschirm aufnimmt (in Chrome und Edge). Füllungen und Seitenhintergrund können auch ein **Verlauf** sein, linear mit Winkel oder kreisförmig: Klick auf den Balken setzt einen Farbstopp, Ziehen verschiebt ihn, Doppelklick entfernt ihn. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
+Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. Jeder Textfluss hat eine eigene Farbe: links oben am Rahmen steht seine Nummer, eine gestrichelte Linie führt vom Ausgang rechts unten zum nächsten Rahmen, der Pfeil daneben springt dorthin (auf anderen Seiten mit Seitenzahl), ein Klick auf die Nummer zurück. Unter **Elemente** stehen die Textflüsse oben als Einträge zum Auf- und Zuklappen. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild vom Gerät oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den farbigen Reiter **Form**: eine Galerie kleiner Formen (Name beim Darüberfahren) mit Pfeilen, geschwungenen Pfeilen, Sprech- und Denkblasen, Bändern und Symbolen, dazu **Alle Formen** nach Art geordnet, außerdem Kontur und Füllung. Jede Form ist ein Bézier-Pfad und lässt sich mit **Punkte bearbeiten** frei umformen; er erscheint auch, sobald eine Form gewählt ist. Im Reiter **Zeichnen** stehen die Zeichenwerkzeuge: **Stift** (gleichmäßig, bleibt als Pfad bearbeitbar), **Füller** (wird mit Tempo oder Druck dünner und dicker), **Pinsel** (breit und weich), **Textmarker** (durchscheinend) und **Radierer** (über Striche fahren entfernt sie). Mit einem Stift am Tablet zählt der Druck. Die **Spraydose** sprüht Farbtropfen. **Alle Pinsel** öffnet in der Seitenleiste die Vorlagen (Füller, Pinsel, Textmarker, Tusche, Filzstift, Aquarell, drei Sprühdosen) mit Vorschau und Reglern für Breite, Deckkraft, Druck, Glätten und spitze Enden, bei Sprühdosen Dichte, Tropfengröße und wie stark die Tropfen zur Mitte hin dichter liegen. **Als Vorlage sichern** legt das angepasste Werkzeug als eigene Vorlage auf diesem Gerät ab. Jeder Strich behält seine Einstellungen. Farbe und Stärke gelten für die nächsten Striche oder für gewählte. „Form“ und „Pfad“ gibt es dort auch. **Pfad**: Klicken setzt Ecken, Ziehen setzt Kurvenpunkte mit Bézier-Griffen. **Punkte bearbeiten** (im Reiter Form oder Doppelklick auf eine Form) zeigt die Punkte jeder Form, auch von Rechteck, Ellipse und Stern: Punkte und Griffe ziehen (die Griffe bleiben gegenüber, mit Alt getrennt, Alt am Punkt zieht neue Griffe heraus), Klick auf die Linie setzt einen Punkt ein, Doppelklick auf einen Punkt wechselt zwischen Ecke und Kurve, Entf löscht ihn. Esc oder Klick daneben beendet. Jedes Farbmenü hat ein **Farbrad** (Farbton und Sättigung im Kreis, darunter Helligkeit und Deckkraft), ein Feld für den Hex-Wert, die zuletzt benutzten Farben und eine **Pipette**, die Farben irgendwo auf dem Bildschirm aufnimmt (in Chrome und Edge). Füllungen und Seitenhintergrund können auch ein **Verlauf** sein, linear mit Winkel oder kreisförmig: Klick auf den Balken setzt einen Farbstopp, Ziehen verschiebt ihn, Doppelklick entfernt ihn. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
 
 **Tabulatoren:** Beim Schreiben steht über dem Textrahmen ein schmales Lineal. Die Tab-Taste setzt einen Tabulator. Ein Klick ins Lineal setzt einen Tabstopp für den Absatz (oder alle markierten). Ein Klick auf den Stopp wechselt zwischen linksbündig, zentriert und rechtsbündig. Ziehen verschiebt ihn, nach unten ziehen entfernt ihn. Ohne eigene Stopps springt der Tabulator alle 12,5 mm weiter. Die Lineale am Seitenrand (zum Herausziehen von Hilfslinien) schaltest du unter **Ansicht → Lineale** ein.
 
@@ -168,6 +169,8 @@ export default function LayoutPage() {
   const [cutout, setCutout] = useState<string | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
   const [tplOpen, setTplOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [openThreads, setOpenThreads] = useState<Set<string>>(() => new Set());
   const outlineRef = useRef<{ pi: number; fid: string; level: number; text: string }[]>([]);
   const [printing, setPrinting] = useState(false);
   const [fontTick, setFontTick] = useState(0);
@@ -1100,6 +1103,13 @@ export default function LayoutPage() {
       if (fe?.dataset.fid === nodeEd.fid) return;
       setNodeEd(null);
     }
+    const jump = t.closest('[data-jump]') as HTMLElement | null;
+    if (jump) {
+      e.preventDefault();
+      const [jp, jf] = jump.dataset.jump!.split(':');
+      if (jf) showFrame(+jp, jf);
+      return;
+    }
     const handle = t.closest('[data-h]') as HTMLElement | null;
     if (handle) {
       e.preventDefault();
@@ -1605,6 +1615,17 @@ export default function LayoutPage() {
   // Doppelseiten folgen der Einstellung des Dokuments, bis jemand links umschaltet
   const docFacing = !!doc?.facing;
   useEffect(() => setMode((m) => (m === 'sheets' ? m : docFacing ? 'spreads' : 'pages')), [docFacing]);
+  /** Textflüsse für die Übersicht links: Farbe, Name (Anfang des Textes), Rahmen mit Seite */
+  const sideColors = useMemo(() => (doc ? storyColors(doc) : {}), [doc]);
+  const threads = useMemo(() => {
+    if (!doc) return [];
+    return Object.keys(sideColors).map((id) => {
+      const s = doc.stories[id];
+      const frames = s.frames.map((fid) => ({ fid, pi: pageOfFrame(doc, fid), text: plain((flow?.frags[fid] ?? []).join(' ')).slice(0, 40) })).filter((x) => x.pi >= 0);
+      const t = plain(s.html).trim();
+      return { id, color: sideColors[id], frames, over: !!flow?.over[id], name: t ? (t.length > 36 ? t.slice(0, 36) + ' …' : t) : 'Textfluss (leer)' };
+    });
+  }, [doc, flow, sideColors]);
   if (!me || !project) return <Topbar me={me ?? null} />;
 
   const edit: Ed | null = doc
@@ -1619,6 +1640,7 @@ export default function LayoutPage() {
         preset,
         setPreset: (id) => (setPreset(id), setTool('preset'), setPenPts(null), setNodeEd(null)),
         openTemplates: () => setTplOpen(true),
+        openSetup: () => setSetupOpen(true),
         openInfo: (fid) => setInfoEd({ fid: fid ?? null }),
         fxOpen,
         openFx: (trace) => {
@@ -1855,6 +1877,33 @@ export default function LayoutPage() {
                 )}
                 {leftTab === 'frames' && (
                   <div className={st.list}>
+                    {threads.length > 0 && <div className={st.listHead}>Textflüsse</div>}
+                    {threads.map((t) => {
+                      const open = openThreads.has(t.id);
+                      const on = t.frames.some((x) => selIds.includes(x.fid));
+                      return (
+                        <div key={t.id} className={st.thread} style={{ '--sc': t.color } as React.CSSProperties}>
+                          <div className={`${st.listItem} ${st.threadHead} ${on ? st.listOn : ''}`}>
+                            <button type="button" className={st.threadFold} onClick={() => setOpenThreads((o) => { const n = new Set(o); if (n.has(t.id)) n.delete(t.id); else n.add(t.id); return n; })} aria-expanded={open} title={open ? 'Zuklappen' : 'Aufklappen: alle Rahmen dieses Textflusses'}>
+                              {open ? '▾' : '▸'}
+                            </button>
+                            <button type="button" className={st.threadName} onClick={() => t.frames[0] && showFrame(t.frames[0].pi, t.frames[0].fid)} title={`Textfluss mit ${t.frames.length} ${t.frames.length === 1 ? 'Rahmen' : 'Rahmen'}${t.over ? ', Übersatz' : ''}: zum ersten Rahmen`}>
+                              <span className={st.threadDot} />
+                              <span className={st.listText}>{t.name}</span>
+                              <small>{t.over ? '⚠ ' : ''}{t.frames.length}</small>
+                            </button>
+                          </div>
+                          {open &&
+                            t.frames.map((x, k) => (
+                              <button key={x.fid} className={`${st.listItem} ${st.threadItem} ${selIds.includes(x.fid) ? st.listOn : ''}`} onClick={() => showFrame(x.pi, x.fid)} title={`Rahmen ${k + 1} auf Seite ${x.pi + 1}`}>
+                                <span className={st.threadNum}>{k + 1}</span>
+                                <span className={st.listText}>{x.text || 'leer'}</span>
+                                <small>S. {x.pi + 1}</small>
+                              </button>
+                            ))}
+                        </div>
+                      );
+                    })}
                     {doc.pages.map((pg, pi) => (
                       <div key={pg.id}>
                         <div className={st.listHead}>Seite {pi + 1}</div>
@@ -1865,6 +1914,11 @@ export default function LayoutPage() {
                             <button key={f.id} className={`${st.listItem} ${selIds.includes(f.id) ? st.listOn : ''} ${f.hidden ? st.listHidden : ''}`} onClick={() => showFrame(pi, f.id)} title={f.hidden ? `${name} (ausgeblendet)` : name}>
                               <Ico n={ic} size={16} />
                               <span className={st.listText}>{name}</span>
+                              {f.type === 'text' && f.story && (doc.stories[f.story]?.frames.length ?? 0) > 1 && (
+                                <span className={st.threadNum} style={{ background: sideColors[f.story] }} title="Nummer im Textfluss">
+                                  {doc.stories[f.story].frames.indexOf(f.id) + 1}
+                                </span>
+                              )}
                               {f.locked && <small>🔒</small>}
                             </button>
                           );
@@ -1965,6 +2019,18 @@ export default function LayoutPage() {
           embed={false}
           onDone={infoDone}
           onCancel={() => setInfoEd(null)}
+        />
+      )}
+      {setupOpen && doc && (
+        <DocSetup
+          d={doc}
+          onCancel={() => setSetupOpen(false)}
+          onApply={(nd) => {
+            setSetupOpen(false);
+            change(() => nd);
+            setCur((c) => Math.min(c, nd.pages.length - 1));
+            setTimeout(() => fit('page'), 30);
+          }}
         />
       )}
       {tplOpen && doc && <TemplatePicker d={doc} cur={cur} onCancel={() => setTplOpen(false)} onPick={applyTemplate} />}
@@ -2227,6 +2293,7 @@ export default function LayoutPage() {
     const second = facing && i > 0 && i % 2 === 0 && i - 1 >= 1;
     const gutter = facing && d.facing ? gutterOf(i) : null;
     const ports = showUi ? p.frames.filter((f) => f.type === 'text' && f.story && d.stories[f.story]) : [];
+    const sColors = storyColors(d);
     return (
       <div key={p.id} className={st.pageWrap} style={second ? { paddingLeft: 0 } : undefined}>
         {view.rulers && showUi && (
@@ -2335,7 +2402,30 @@ export default function LayoutPage() {
                     )}
                   </div>
                 ))}
-                {/* Ein- und Ausgänge der Textrahmen */}
+                {/* Textfluss: Linien vom Ausgang (rechts unten) zum Eingang des nächsten Rahmens (links oben), je Fluss eine Farbe */}
+                {ports.length > 0 && (
+                  <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }} viewBox={`0 0 ${d.w} ${d.h}`}>
+                    {ports.map((f) => {
+                      const s = d.stories[f.story!];
+                      const n = s.frames.indexOf(f.id);
+                      const g = n >= 0 && n < s.frames.length - 1 ? p.frames.find((x) => x.id === s.frames[n + 1]) : undefined;
+                      if (!g || f.rot || g.rot) return null;
+                      const c = sColors[s.id] ?? '#077568';
+                      const on = selIds.some((id) => s.frames.includes(id));
+                      const [x1, y1, x2, y2] = [f.x + f.w, f.y + f.h, g.x, g.y];
+                      const dx = Math.max(12, Math.abs(x2 - x1) * 0.4);
+                      const a = 2.4 * hs * 0.4;
+                      return (
+                        <g key={'l' + f.id} opacity={on ? 0.95 : 0.55}>
+                          <path d={`M${x1},${y1} C${x1 + dx},${y1 + dx * 0.6} ${x2 - dx},${y2 - dx * 0.6} ${x2},${y2}`} fill="none" stroke="#fff" strokeWidth={lw * (on ? 4.5 : 3.5)} strokeLinecap="round" />
+                          <path d={`M${x1},${y1} C${x1 + dx},${y1 + dx * 0.6} ${x2 - dx},${y2 - dx * 0.6} ${x2},${y2}`} fill="none" stroke={c} strokeWidth={lw * (on ? 2.2 : 1.6)} strokeDasharray={`${lw * 5} ${lw * 3}`} strokeLinecap="round" />
+                          <path d={`M${x2},${y2} l${-a},${-a * 0.25} l${a * 0.25},${-a * 0.75}z`} fill={c} />
+                        </g>
+                      );
+                    })}
+                  </svg>
+                )}
+                {/* Ein- und Ausgänge der Textrahmen: Nummer links oben, Ausgang rechts unten, Pfeil springt zum nächsten Rahmen */}
                 {ports.map((f) => {
                   const s = d.stories[f.story!];
                   const n = s.frames.indexOf(f.id);
@@ -2344,21 +2434,45 @@ export default function LayoutPage() {
                   const show = over || selIds.includes(f.id) || linkFrom === f.id || s.frames.length > 1;
                   if (!show || f.rot) return null;
                   const ps = hs * 1.3;
+                  const pp = 18 / (MM * z);
+                  const c = sColors[s.id] ?? '#077568';
+                  const nextId = last ? null : s.frames[n + 1];
+                  const nextPi = nextId ? pageOfFrame(d, nextId) : -1;
+                  const prevId = n > 0 ? s.frames[n - 1] : null;
+                  const prevPi = prevId ? pageOfFrame(d, prevId) : -1;
+                  const pill = { position: 'absolute' as const, height: `${pp}mm`, minWidth: `${pp}mm`, boxSizing: 'border-box' as const, padding: `0 ${lw * 5}mm`, borderRadius: `${pp / 2}mm`, fontSize: `${pp * 0.62}mm`, whiteSpace: 'nowrap' as const, margin: 0, lineHeight: 1, fontWeight: 700, fontFamily: 'Inter, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: `${lw * 2}mm`, pointerEvents: 'auto' as const, cursor: 'pointer', boxShadow: '0 0 0 0.6px #fff' };
                   return (
                     <div key={'p' + f.id}>
                       {s.frames.length > 1 && (
-                        <div style={{ position: 'absolute', left: `${f.x}mm`, top: `${f.y - ps - lw}mm`, height: `${ps}mm`, padding: `0 ${lw * 3}mm`, background: '#077568', color: '#fff', fontSize: `${ps * 0.75}mm`, lineHeight: `${ps}mm`, borderRadius: `${lw * 2}mm`, fontFamily: 'Inter, sans-serif' }}>
-                          {n + 1}/{s.frames.length}
-                        </div>
+                        <button
+                          type="button"
+                          data-port="jump"
+                          data-jump={prevId && prevPi >= 0 ? `${prevPi}:${prevId}` : ''}
+                          title={prevId ? `Rahmen ${n + 1} von ${s.frames.length} in diesem Textfluss. Klick: zum Rahmen davor${prevPi !== i ? ` (Seite ${prevPi + 1})` : ''}` : `Anfang des Textflusses (${s.frames.length} Rahmen)`}
+                          style={{ ...pill, left: `${f.x - pp / 2}mm`, top: `${f.y - pp / 2}mm`, background: c, color: '#fff', border: 0, cursor: prevId ? 'pointer' : 'default' }}
+                        >
+                          {prevId && prevPi !== i ? `◂ ${n + 1}` : n + 1}
+                        </button>
                       )}
                       <div
                         data-h="out"
                         data-fid={f.id}
                         title={over ? 'Übersatz: Text passt nicht. Klicken, dann in einen anderen Textrahmen klicken oder einen neuen aufziehen.' : 'Text weiterführen: klicken, dann in einen anderen Textrahmen klicken oder einen neuen aufziehen'}
-                        style={{ position: 'absolute', left: `${f.x + f.w - ps * 0.6}mm`, top: `${f.y + f.h - ps * 0.6}mm`, width: `${ps}mm`, height: `${ps}mm`, background: over ? '#e11d48' : '#fff', color: over ? '#fff' : '#077568', border: `${lw * 1.5}mm solid ${over ? '#e11d48' : '#077568'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: `${ps * 0.9}mm`, fontWeight: 700, lineHeight: 1, pointerEvents: 'auto', cursor: 'pointer', fontFamily: 'Inter, sans-serif', boxShadow: linkFrom === f.id ? '0 0 0 1mm rgba(7,117,104,0.4)' : undefined }}
+                        style={{ position: 'absolute', left: `${f.x + f.w - ps * 0.6}mm`, top: `${f.y + f.h - ps * 0.6}mm`, width: `${ps}mm`, height: `${ps}mm`, boxSizing: 'border-box', background: over ? '#e11d48' : '#fff', color: over ? '#fff' : c, border: `${lw * 1.5}mm solid ${over ? '#e11d48' : c}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: `${ps * 0.9}mm`, fontWeight: 700, lineHeight: 1, pointerEvents: 'auto', cursor: 'pointer', fontFamily: 'Inter, sans-serif', boxShadow: linkFrom === f.id ? `0 0 0 1mm ${c}66` : '0 0 0 0.6px rgba(0,0,0,0.25)' }}
                       >
                         {over ? '+' : last ? '' : '▸'}
                       </div>
+                      {nextId && nextPi >= 0 && (
+                        <button
+                          type="button"
+                          data-port="jump"
+                          data-jump={`${nextPi}:${nextId}`}
+                          title={`Zum nächsten Rahmen dieses Textflusses${nextPi !== i ? ` (Seite ${nextPi + 1})` : ''}`}
+                          style={{ ...pill, left: `${f.x + f.w + ps * 0.6}mm`, top: `${f.y + f.h + ps * 0.4 - pp / 2}mm`, background: '#fff', color: c, border: `${lw * 1.5}mm solid ${c}` }}
+                        >
+                          {nextPi !== i ? `S. ${nextPi + 1} ➜` : '➜'}
+                        </button>
+                      )}
                     </div>
                   );
                 })}

@@ -251,3 +251,34 @@ input.layerName { border: 1px solid var(--line); border-radius: 4px; padding: 1p
 /* Auswahl einer Fläche (Rechteck, Lasso): laufende Ameisen */
 .ants { animation: lyAnts 0.6s linear infinite; }
 @keyframes lyAnts { to { stroke-dashoffset: -10; } }
+/* Fenster „Dokument einrichten“ */
+.setupModal { width: min(820px, calc(100vw - 32px)); max-height: 90vh; }
+.setupCols { display: flex; gap: 18px; align-items: flex-start; }
+.setupMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.setupPreview { width: 170px; flex: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; position: sticky; top: 0; }
+.setupPreview small { color: var(--fg-muted, #777); font-size: 11.5px; }
+.setupWarn { color: #b45309 !important; }
+.kindGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.kindCard { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 8px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--fg); font: inherit; cursor: pointer; text-align: center; }
+.kindCard svg { width: 54px; height: 38px; color: var(--rk, #2b579a); }
+.kindCard b { font-size: 13px; }
+.kindCard small { font-size: 11px; color: var(--fg-muted, #777); line-height: 1.3; }
+.kindCard:hover { border-color: var(--rk, #2b579a); }
+.kindOn { border-color: var(--rk, #2b579a); background: color-mix(in srgb, var(--rk, #2b579a) 10%, transparent); box-shadow: inset 0 0 0 1px var(--rk, #2b579a); }
+.chipRow { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: 13px; }
+.chipRow button { border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--fg); padding: 4px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.chipRow button:hover { border-color: var(--rk, #2b579a); }
+.chipRow .chipOn { background: var(--rk, #2b579a); border-color: var(--rk, #2b579a); color: #fff; }
+.setupRow { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; font-size: 13px; }
+.setupRow input[type='number'] { width: 64px; height: 26px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elev); color: var(--fg); padding: 0 5px; }
+.setupCheck { display: inline-flex; align-items: center; gap: 5px; }
+@media (max-width: 640px) { .setupCols { flex-direction: column; } .kindGrid { grid-template-columns: repeat(2, 1fr); } }
+/* Textflüsse in der Übersicht links: auf- und zuklappbar, je Fluss eine Farbe */
+.thread { display: flex; flex-direction: column; border-left: 3px solid var(--sc); border-radius: 4px; margin-bottom: 2px; }
+.threadHead { display: flex; align-items: center; gap: 2px; padding: 0 !important; }
+.threadFold { border: 0; background: none; color: var(--fg-muted); width: 20px; flex: none; cursor: pointer; font-size: 11px; padding: 6px 0; }
+.threadName { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 5px 6px 5px 0; }
+.threadDot { width: 10px; height: 10px; border-radius: 50%; background: var(--sc); flex: none; }
+.threadItem { padding-left: 22px !important; }
+.threadNum { flex: none; min-width: 16px; height: 16px; border-radius: 8px; background: var(--sc, #077568); color: #fff; font-size: 10.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; box-sizing: border-box; }
+.threadItem small, .threadName small { white-space: nowrap; }

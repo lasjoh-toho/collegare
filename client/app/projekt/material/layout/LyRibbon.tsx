@@ -713,31 +713,14 @@ function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Sch
 function PagesTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
   const d = ed.doc;
   const land = d.w > d.h;
-  const setSize = (k: PageSize | 'custom', w?: number, h?: number) => {
-    ed.change((x) => {
-      if (k === 'custom') return { ...x, size: 'custom', w: w ?? x.w, h: h ?? x.h };
-      const g = sizeOfKey(k, land);
-      return { ...x, size: k, ...g };
-    });
-    setTimeout(() => ed.fit('page'), 30);
-  };
   return (
     <>
       <Group label="Seite einrichten">
-        <Drop big icon="attributepagesize" label="Format" value={d.size === 'custom' ? 'eigenes' : d.size.toUpperCase()}>
-          {(Object.keys(SIZES) as PageSize[]).map((k) => (
-            <MI key={k} label={k.toUpperCase()} hint={`${SIZES[k][0]} × ${SIZES[k][1]} mm`} on={d.size === k} onClick={() => setSize(k)} />
-          ))}
-          <MI label="eigenes" hint="Breite und Höhe frei" on={d.size === 'custom'} onClick={() => setSize('custom')} />
-        </Drop>
+        <RB big icon="attributepagesize" label={`${d.size === 'custom' ? `${Math.round(d.w)}×${Math.round(d.h)}` : d.size.toUpperCase()} ${land ? 'quer' : 'hoch'}`} onClick={ed.openSetup} title="Art, Format, Ausrichtung, Seitenzahl, Doppelseiten, Ränder und Druck einrichten" />
         <Stack>
-          <RB icon="orientation" label={land ? 'Querformat' : 'Hochformat'} onClick={() => (ed.change((x) => ({ ...x, w: x.h, h: x.w })), setTimeout(() => ed.fit('page'), 30))} title="Hoch- und Querformat tauschen" />
+          <RB icon="orientation" label={land ? 'Querformat' : 'Hochformat'} onClick={ed.openSetup} title="Hoch- und Querformat im Fenster „Dokument einrichten“" />
           <RB icon="showtwopages" label="Doppelseiten" on={d.facing} onClick={() => ed.change((x) => ({ ...x, facing: !x.facing }))} title="Linke und rechte Seite nebeneinander, Ränder innen und außen" />
         </Stack>
-        <div className={rk.numRow} style={{ maxWidth: 140 }}>
-          <Num label="B" unit="mm" value={d.w} min={20} max={3000} onChange={(v) => setSize('custom', v)} />
-          <Num label="H" unit="mm" value={d.h} min={20} max={3000} onChange={(v) => setSize('custom', undefined, v)} />
-        </div>
       </Group>
       <Group label="Seiten">
         <RB big icon="insertpage" label="Einfügen" onClick={() => ed.addPage(ed.cur)} title="Leere Seite nach der aktuellen" />
@@ -882,6 +865,9 @@ function PrintTab({ ed }: { ed: Ed }) {
           <Num label="Überlappung" unit="mm" value={pr.overlap} min={0} max={40} onChange={(v) => set({ overlap: v })} title="Streifen, der auf der nächsten Kachel wiederholt wird (zum Kleben)" />
         </Group>
       )}
+      <Group label="Einrichten">
+        <RB big icon="pagesetup" label="Dokument" onClick={ed.openSetup} title="Art, Format, Seitenzahl und Druck im Überblick mit Vorschau des Druckbogens" />
+      </Group>
       <Group label="Marken">
         <RB big icon="pagemargin" label="Schnittlinien" on={pr.marks} onClick={() => set({ marks: !pr.marks })} title="Schnitt- und Klebelinien (Mini-Zine, Kacheln, Broschüre)" />
       </Group>

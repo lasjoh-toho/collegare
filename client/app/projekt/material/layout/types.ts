@@ -23,6 +23,8 @@ export type Ed = {
   setPreset: (id: string) => void;
   /** Fenster Vorlagen, Inhaltsverzeichnis auf neuer Seite, Verzeichnisse aktualisieren */
   openTemplates: () => void;
+  /** Fenster „Dokument einrichten“ (Art, Format, Seiten, Druck) */
+  openSetup: () => void;
   /** Fenster Infografik (Bausteine); ohne fid neuer Rahmen */
   openInfo: (fid?: string) => void;
   /** Seitenleiste Bildbearbeitung; mit true gleich Vektorisieren einschalten */
