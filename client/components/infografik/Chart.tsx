@@ -3,7 +3,10 @@
 import { chartData } from '@/lib/blatt';
 import type { Palette } from '@/lib/blatt';
 import { CHART_GROUPS, chartLabel, fmt, formOf, isEcKind, isGeoKind, isSample, mix, newChart, niceStep, parseTable, seriesColors, type ChartKind, type ChartSpec } from '@/lib/infographic';
+import { useEffect, useState } from 'react';
+import { BASE_PATH } from '@/lib/api';
 import { ecSvg, useEcharts } from './ecRender';
+import { THUMB_FONT, THUMB_PAL, thumbKey, thumbSize, thumbSpec } from './thumbSpec';
 import st from './infografik.module.css';
 
 const PERSON = 'M0.5 0.05a0.16 0.16 0 1 1 0 0.32a0.16 0.16 0 1 1 0-0.32zM0.22 0.45h0.56q0.1 0 0.1 0.1v0.2h-0.14v0.45h-0.48v-0.45h-0.14v-0.2q0-0.1 0.1-0.1z';
@@ -387,16 +390,39 @@ export function ChartPanel({ c, set }: { c: ChartSpec; set: (p: Partial<ChartSpe
   );
 }
 
-const THUMB_PAL = { ink: '#3a3a3a', paper: '#ffffff', accent: '#2f7fd0', accent2: '#e07a3f' };
-const OWN_SAMPLE = newChart('col').rows;
+/** Index der vorab gezeichneten Vorschauen (client/scripts/diagramm-vorschau.mts): einmal geladen, wenige KB */
+let thumbIndex: Record<string, string> | null = null;
+let thumbLoading: Promise<void> | null = null;
+function useThumbIndex() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (thumbIndex) return;
+    thumbLoading ??= fetch(`${BASE_PATH}/diagramme/vorschau.json`)
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d: Record<string, string>) => void (thumbIndex = d))
+      .catch(() => void (thumbIndex = {}));
+    let live = true;
+    void thumbLoading.then(() => live && tick((n) => n + 1));
+    return () => void (live = false);
+  }, []);
+  return thumbIndex;
+}
+const thumbHtml = new Map<string, { __html: string }>();
 
-/** Vorschau einer Darstellungsform mit Beispieldaten */
-function Thumb({ kind, w, h }: { kind: ChartKind; w: number; h: number }) {
-  const f = formOf(kind);
-  const c: ChartSpec = { kind, rows: f?.sample ?? OWN_SAMPLE, values: false, legend: false, grid: false, round: true, unit: kind === 'gauge' ? '%' : undefined };
+/** Vorschau einer Darstellungsform mit Beispieldaten; ECharts-Formen als fertiges Bild aus dem Index */
+function Thumb({ kind, w, h, index }: { kind: ChartKind; w: number; h: number; index: Record<string, string> | null }) {
+  if (isEcKind(kind)) {
+    const key = thumbKey(kind, w, h);
+    const svg = index?.[key];
+    // ohne Index (noch nicht geladen) leer; fehlt nur dieses Bild, wird es doch live gezeichnet
+    if (svg === undefined && index) return <span className={st.thumb} aria-hidden><ChartSvg c={thumbSpec(kind)} w={w} h={h} pal={THUMB_PAL} font={THUMB_FONT} res={(x) => x} cls={st.thumbSvg} /></span>;
+    let html = thumbHtml.get(key);
+    if (svg !== undefined && html?.__html !== svg) thumbHtml.set(key, (html = { __html: svg }));
+    return <span className={st.thumb} aria-hidden>{html && <svg className={st.thumbSvg} viewBox={`0 0 ${w * 4} ${h * 4}`} dangerouslySetInnerHTML={html} />}</span>;
+  }
   return (
     <span className={st.thumb} aria-hidden>
-      <ChartSvg c={c} w={w} h={h} pal={THUMB_PAL} font="Inter, sans-serif" res={(x) => x} cls={st.thumbSvg} />
+      <ChartSvg c={thumbSpec(kind)} w={w} h={h} pal={THUMB_PAL} font={THUMB_FONT} res={(x) => x} cls={st.thumbSvg} />
     </span>
   );
 }
@@ -406,6 +432,7 @@ function Thumb({ kind, w, h }: { kind: ChartKind; w: number; h: number }) {
  * Anteile, Verteilung, Zusammenhang, Flüsse, einzelne Zahlen). Die Schwergewichte stehen groß und mit Satz vorn.
  */
 export function ChartGallery({ c, set }: { c: ChartSpec; set: (p: Partial<ChartSpec>) => void }) {
+  const index = useThumbIndex();
   const pick = (k: ChartKind) => {
     const f = formOf(k);
     // eigene Zahlen bleiben; nur eine Beispieltabelle wird durch das passende Beispiel ersetzt
@@ -428,7 +455,7 @@ export function ChartGallery({ c, set }: { c: ChartSpec; set: (p: Partial<ChartS
               <div className={st.galleryHeavy}>
                 {heavy.map((f) => (
                   <button key={f.kind} type="button" className={`${st.galleryTile} ${c.kind === f.kind ? st.galleryOn : ''}`} onClick={() => pick(f.kind)} title={`${f.hint} Tabelle: ${f.table}`}>
-                    <Thumb kind={f.kind} w={60} h={38} />
+                    <Thumb kind={f.kind} w={thumbSize(true)[0]} h={thumbSize(true)[1]} index={index} />
                     <b>{f.label}</b>
                     <small>{f.hint}</small>
                   </button>
@@ -439,7 +466,7 @@ export function ChartGallery({ c, set }: { c: ChartSpec; set: (p: Partial<ChartS
               <div className={st.galleryLight}>
                 {light.map((f) => (
                   <button key={f.kind} type="button" className={`${st.galleryTile} ${c.kind === f.kind ? st.galleryOn : ''}`} onClick={() => pick(f.kind)} title={`${f.hint} Tabelle: ${f.table}`}>
-                    <Thumb kind={f.kind} w={40} h={28} />
+                    <Thumb kind={f.kind} w={thumbSize()[0]} h={thumbSize()[1]} index={index} />
                     <b>{f.label}</b>
                   </button>
                 ))}
