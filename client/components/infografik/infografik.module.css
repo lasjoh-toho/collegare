@@ -1,0 +1,32 @@
+/* Infografik: Tabelle (auch im Layout-Editor) und Fenster */
+.layersHead { display: flex; align-items: center; font-weight: 600; font-size: 12px; padding: 2px 2px 4px; }
+.brushBtns { display: flex; gap: 4px; margin-top: 4px; }
+.brushBtns button { flex: 1; font: inherit; font-size: 11.5px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--fg); cursor: pointer; }
+.chartPanel { border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 6px; }
+.chartTitle { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 4px; font-size: 12px; }
+.chartTitle input { font: inherit; padding: 3px 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--fg); min-width: 0; }
+.chartTable { overflow: auto; max-height: 300px; }
+.chartTable table { border-collapse: collapse; }
+.chartTable td { padding: 0; border: 1px solid var(--line); }
+.chartTable input { width: 58px; font: inherit; font-size: 11.5px; padding: 2px 4px; border: 0; background: transparent; color: var(--fg); }
+.chartHead input { font-weight: 700; }
+.chartTable td.chartX { border: 0; text-align: center; }
+.chartX button { border: 0; background: none; color: #999; cursor: pointer; font-size: 12px; padding: 0 3px; }
+.chartX button:hover { color: #e11d48; }
+
+/* Überblick über die Darstellungsformen */
+.gallery { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 10px; }
+.galleryGroup h4 { margin: 0 0 5px; font-size: 12px; font-weight: 700; color: var(--ui-text); }
+.galleryGroup h4 span { font-weight: 400; color: var(--ui-muted, #888); margin-left: 4px; }
+.galleryHeavy { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.galleryLight { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-top: 6px; }
+.galleryTile { display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 5px; border: 1px solid var(--ui-line, #ddd); border-radius: 8px; background: var(--ui-panel, #fff); text-align: left; cursor: pointer; font: inherit; color: var(--ui-text); }
+.galleryTile:hover { border-color: var(--rk, #5f9e8f); }
+.galleryTile b { font-size: 12px; font-weight: 600; }
+.galleryHeavy .galleryTile b { font-size: 13px; }
+.galleryTile small { font-size: 11px; line-height: 1.3; color: var(--ui-muted, #888); }
+.galleryLight .galleryTile b { font-size: 11px; font-weight: 500; }
+.galleryOn { border-color: var(--rk, #5f9e8f); box-shadow: 0 0 0 2px color-mix(in srgb, var(--rk, #5f9e8f) 35%, transparent); }
+.thumb { display: block; background: #fff; border-radius: 5px; padding: 3px; }
+.thumbSvg { display: block; width: 100%; height: auto; pointer-events: none; }
+.galleryHint { margin: 6px 0 2px; font-size: 11px; color: var(--ui-muted, #888); }

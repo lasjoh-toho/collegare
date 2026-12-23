@@ -12,8 +12,9 @@ import { Ico } from '@/components/RibbonKit';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch } from '@/lib/api';
-import { col, gridLines, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
-import { brushPath, brushSize } from '@/lib/brush';
+import { col, gridLines, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
+import { editable, holesOf, holesRel, isCorner, nearest, nodesD, nodesOf, nodesToFrame, splitAt, toggleNode, worldNodes, type PNode } from '@/lib/layoutPath';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
 import { blockOf, formatTabs, layoutTabs, parseTabs, tabSpan, TAB_DEFAULT, type TabStop } from '@/lib/layoutTabs';
 import { deferToSource } from '@/lib/sourcePaste';
@@ -23,6 +24,17 @@ import { boardToFrames, type PinBoard } from '@/lib/pinImport';
 import { PinImport } from './PinImport';
 import { LyRibbon } from './LyRibbon';
 import { Navigator } from './Navigator';
+import { BrushPanel } from './Brushes';
+import { ChartPanel } from '@/components/infografik/Chart';
+import { ImageFxPanel } from './ImageFx';
+import { InfoEditor, type InfoResult } from '@/components/infografik/InfoEditor';
+import { traceShapes } from '@/lib/layoutFx';
+import { newChart } from '@/lib/infographic';
+import { SHAPE_PRESETS, presetFrames } from '@/lib/layoutShapes';
+import { TemplatePicker } from './Templates';
+import { TEMPLATES, tocHtml, templateFrames, type Template } from '@/lib/layoutTemplates';
+const TEMPLATES_TOC = () => TEMPLATES.find((t) => t.id === 'toc');
+import { LayersPanel } from './Layers';
 import { FrameView, GridOverlay, GuidesOverlay, MiniPage, PlainPage, type FrameEdit } from './PageView';
 import type { DrawStyle, Ed, Tab, Tool, ViewOpts } from './types';
 import './fonts';
@@ -41,7 +53,7 @@ Die Reiter folgen dem Arbeitsablauf: **Entwurf** und **Raster** zum Konzipieren 
 Unter **Raster** stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite (Ansicht → Lineale); zurück ins Lineal gezogen verschwinden sie.
 
 ## Text, der durch Rahmen läuft
-Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild vom Gerät oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den farbigen Reiter **Form** mit allen Formen, Kontur und Füllung; er erscheint auch, sobald eine Form gewählt ist. Im Reiter **Zeichnen** stehen die Zeichenwerkzeuge: **Stift** (gleichmäßig, bleibt als Pfad bearbeitbar), **Füller** (wird mit Tempo oder Druck dünner und dicker), **Pinsel** (breit und weich), **Textmarker** (durchscheinend) und **Radierer** (über Striche fahren entfernt sie). Mit einem Stift am Tablet zählt der Druck. Farbe und Stärke gelten für die nächsten Striche oder für gewählte. „Form“ und „Pfad“ gibt es dort auch. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
+Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild vom Gerät oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den farbigen Reiter **Form**: eine Galerie kleiner Formen (Name beim Darüberfahren) mit Pfeilen, geschwungenen Pfeilen, Sprech- und Denkblasen, Bändern und Symbolen, dazu **Alle Formen** nach Art geordnet, außerdem Kontur und Füllung. Jede Form ist ein Bézier-Pfad und lässt sich mit **Punkte bearbeiten** frei umformen; er erscheint auch, sobald eine Form gewählt ist. Im Reiter **Zeichnen** stehen die Zeichenwerkzeuge: **Stift** (gleichmäßig, bleibt als Pfad bearbeitbar), **Füller** (wird mit Tempo oder Druck dünner und dicker), **Pinsel** (breit und weich), **Textmarker** (durchscheinend) und **Radierer** (über Striche fahren entfernt sie). Mit einem Stift am Tablet zählt der Druck. Die **Spraydose** sprüht Farbtropfen. **Alle Pinsel** öffnet in der Seitenleiste die Vorlagen (Füller, Pinsel, Textmarker, Tusche, Filzstift, Aquarell, drei Sprühdosen) mit Vorschau und Reglern für Breite, Deckkraft, Druck, Glätten und spitze Enden, bei Sprühdosen Dichte, Tropfengröße und wie stark die Tropfen zur Mitte hin dichter liegen. **Als Vorlage sichern** legt das angepasste Werkzeug als eigene Vorlage auf diesem Gerät ab. Jeder Strich behält seine Einstellungen. Farbe und Stärke gelten für die nächsten Striche oder für gewählte. „Form“ und „Pfad“ gibt es dort auch. **Pfad**: Klicken setzt Ecken, Ziehen setzt Kurvenpunkte mit Bézier-Griffen. **Punkte bearbeiten** (im Reiter Form oder Doppelklick auf eine Form) zeigt die Punkte jeder Form, auch von Rechteck, Ellipse und Stern: Punkte und Griffe ziehen (die Griffe bleiben gegenüber, mit Alt getrennt, Alt am Punkt zieht neue Griffe heraus), Klick auf die Linie setzt einen Punkt ein, Doppelklick auf einen Punkt wechselt zwischen Ecke und Kurve, Entf löscht ihn. Esc oder Klick daneben beendet. Jedes Farbmenü hat ein **Farbrad** (Farbton und Sättigung im Kreis, darunter Helligkeit und Deckkraft), ein Feld für den Hex-Wert, die zuletzt benutzten Farben und eine **Pipette**, die Farben irgendwo auf dem Bildschirm aufnimmt (in Chrome und Edge). Füllungen und Seitenhintergrund können auch ein **Verlauf** sein, linear mit Winkel oder kreisförmig: Klick auf den Balken setzt einen Farbstopp, Ziehen verschiebt ihn, Doppelklick entfernt ihn. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
 
 **Tabulatoren:** Beim Schreiben steht über dem Textrahmen ein schmales Lineal. Die Tab-Taste setzt einen Tabulator. Ein Klick ins Lineal setzt einen Tabstopp für den Absatz (oder alle markierten). Ein Klick auf den Stopp wechselt zwischen linksbündig, zentriert und rechtsbündig. Ziehen verschiebt ihn, nach unten ziehen entfernt ihn. Ohne eigene Stopps springt der Tabulator alle 12,5 mm weiter. Die Lineale am Seitenrand (zum Herausziehen von Hilfslinien) schaltest du unter **Ansicht → Lineale** ein.
 
@@ -57,10 +69,18 @@ Bild einfügen, hineinziehen oder einsetzen (Strg+V). Doppelklick verschiebt den
 Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt), Linie, Pfeil, Rechteck, Ellipse, Dreieck, Stern. Kontur, Stärke, Strichart und Füllung unter **Zeichnen**; sie gelten für Neues und für das Gewählte.
 
 ## Aus der Pinnwand
+Im Reiter **Bild** öffnet **Bearbeiten** die Seitenleiste Bildbearbeitung: oben die Vorschau, darunter Tonwerte (Helligkeit, Kontrast, Gradation), Helligkeitsverlauf (Schatten weg wie im Scanner, Verlauf mit Richtung), Abwedeln und Nachbelichten (mit dem Pinsel auf der Vorschau malen), Schärfe und alle Filter mit ihren Reglern. **Vektorisieren** schaltet dort die Optionen ein (Farben, Glätten, kleinste Fläche, Entrauschen, Ecken betonen). **In Formen umwandeln** macht aus jeder Fläche eine Form mit Bézier-Punkten auf einer neuen Ebene; das Bild bleibt auf Wunsch ausgeblendet darunter. Teile, die beim Einpassen abgeschnitten waren, ragen danach über den Rahmen hinaus.
+
+Einfügen → **Infografik** öffnet das Fenster Infografik (dasselbe im Arbeitsblatt): Bausteine wie Kopf, Schritte (Pillen, Bänder, Pfeilkarten, Zickzack-Weg, Reihe, Kreislauf, Pyramide, Trichter), Kennzahlen, Diagramm, Zeitachse, Piktogramm, Vergleich und Text, einzeln ohne Hintergrund oder untereinander als ganze Infografik mit Stilvorlage. Ein Klick in der Vorschau wählt den Baustein, rechts steht sein Inhalt; Doppelklick auf der Seite öffnet das Fenster wieder.
+
+Einfügen → **Diagramm** setzt ein Diagramm mit Beispielzahlen auf die Seite. Die Tabelle steht in der Seitenleiste: Zahlen eintippen oder aus einer Tabellenkalkulation kopieren und in eine Zelle einfügen (erste Zeile Reihen, erste Spalte Kategorien). Im farbigen Reiter **Infografik** wählst du die Art (Säulen, Balken, gestapelt, Linie, Fläche, Kreis, Ring, Piktogramm, Kennzahlen) und die Darstellung (Werte, Legende, Hilfslinien, runde Ecken, Einheit). Die Farben kommen aus dem Farbschema.
+
+Einfügen → **Vorlagen** zeigt Titelseiten, Inhaltsverzeichnisse, Text- und Bildseiten und Poster im Format des Dokuments; ein Klick setzt die Vorlage auf eine neue Seite oder zusätzlich auf diese. Die Vorlagen richten sich nach dem Satzspiegel. **Inhaltsverzeichnis** legt eine neue Seite mit einem Verzeichnis aus allen Überschriften 1 und 2 an, mit Seitenzahlen und Punktlinie. Ändern sich Überschriften oder Seiten: Verzeichnis wählen, im Reiter **Textrahmen** auf **Aktualisieren**.
+
 Einfügen → **Aus Pinnwand** setzt ein Board der Pinnwand auf die Seite (oder eine neue): Zettel werden Textrahmen, deren Text du weiter bearbeiten kannst, Bilder, WordArt und Folien werden Bildrahmen. Lage, Drehung und Größenverhältnisse bleiben, das Ganze passt in den Satzspiegel. So sammelt die Gruppe auf der Pinnwand und setzt danach hier.
 
 ## Poster
-Links wählst du die Ansicht wie im Arbeitsblatt: **Seiten** untereinander, **Doppelseiten** wie im aufgeschlagenen Heft (auch hier setzt du; bei Broschüren voreingestellt) und **Druckbögen**, so wie die Seiten auf dem Papier liegen (nur zum Ansehen, die blaue Zahl ist die Seitennummer). Darunter wechselst du zwischen Seitenminiaturen, **Gliederung** (alle Überschriften) und **Elemente** (alle Rahmen je Seite, oben liegt vorn); ein Klick wählt den Rahmen und zeigt ihn.\n\nDer **Navigator** links oben in der Leiste zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
+Links wählst du die Ansicht wie im Arbeitsblatt: **Seiten** untereinander, **Doppelseiten** wie im aufgeschlagenen Heft (auch hier setzt du; bei Broschüren voreingestellt) und **Druckbögen**, so wie die Seiten auf dem Papier liegen (nur zum Ansehen, die blaue Zahl ist die Seitennummer). Darunter wechselst du zwischen Seitenminiaturen, **Gliederung** (alle Überschriften) und **Elemente** (alle Rahmen je Seite, oben liegt vorn); ein Klick wählt den Rahmen und zeigt ihn.\n\n**Ebenen** stehen in der Seitenleiste (Ansicht → Ebenen), rechts oder mit „⇤ links“ über der linken Leiste. Ebenen gelten für das ganze Dokument, die oberste liegt vorn. **+** legt eine neue an, Doppelklick benennt um. Mit dem Auge blendest du aus (auch im Druck), mit dem Schloss sperrst du: Rahmen gesperrter Ebenen lassen sich nicht wählen. Ein Klick auf eine Ebene macht sie zur Ebene für neue Rahmen. Ziehen ordnet Ebenen um und legt Rahmen auf eine andere Ebene oder über einen anderen Rahmen; ⇥ legt die gewählten Rahmen auf diese Ebene. Darüber steht der **Navigator**: er zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
 
 ## Drucken
 Unter **Druck** (Hinweise zum Druckfenster beim Darüberfahren über „Drucken“): Einzelseiten, Mini-Zine (acht A7-Seiten auf einem A4-Blatt, oben kopfüber, Schnitt in der Mitte), Broschüre (Bögen in Heftreihenfolge, beidseitig an der kurzen Kante drucken) oder Poster in Kacheln auf A4/A3 mit Überlappung zum Kleben. Als PDF: im Druckfenster „Als PDF speichern“.`;
@@ -72,8 +92,10 @@ type Drag =
   | { k: 'rotate'; fid: string; c: [number, number]; a0: number; rot0: number }
   | { k: 'marquee'; pi: number; p0: [number, number]; p1: [number, number]; add: boolean }
   | { k: 'create'; pi: number; tool: Tool; p0: [number, number]; p1: [number, number] }
-  | { k: 'pencil'; pi: number; pts: [number, number][]; pr: number[]; pen: boolean }
+  | { k: 'pencil'; pi: number; pts: [number, number][]; pr: number[]; pen: boolean; dots: number[] }
   | { k: 'erase'; pi: number }
+  | { k: 'penDrag'; pi: number; p0: [number, number] }
+  | { k: 'node'; fid: string; idx: number; part: 'p' | 'i' | 'o'; alt: boolean; p0: [number, number]; n0: PNode[] }
   | { k: 'pan'; fid: string; p0: [number, number]; px0: number; py0: number }
   | { k: 'guide'; axis: 'v' | 'h'; idx: number; pi: number; at: number | null };
 type Cands = { xs: number[]; ys: number[] };
@@ -95,6 +117,12 @@ export default function LayoutPage() {
   const [selIds, setSel] = useState<string[]>([]);
   const [cur, setCur] = useState(0);
   const [tool, setTool] = useState<Tool>('select');
+  /** gewählte Form aus der Galerie (Werkzeug „preset“) */
+  const [preset, setPreset] = useState('arrowR');
+  /** Seitenleiste Bildbearbeitung (Vorbereitung, Filter, Vektorisieren) */
+  const [fxOpen, setFxOpen] = useState(false);
+  /** Fenster Infografik: neuer Rahmen (fid null) oder vorhandener */
+  const [infoEd, setInfoEd] = useState<{ fid: string | null } | null>(null);
   const [tab, setTab] = useState<Tab>('insert');
   const [zoom, setZoom] = useState(0);
   const [flow, setFlow] = useState<FlowOut | null>(null);
@@ -104,16 +132,22 @@ export default function LayoutPage() {
   const [mode, setMode] = useState<'pages' | 'spreads' | 'sheets'>('pages');
   const [leftTab, setLeftTab] = useState<'thumbs' | 'outline' | 'frames'>('thumbs');
   /** Tabstopps des Absatzes an der Schreibmarke (Lineal über dem Textrahmen) */
+  /** Ebene für neue Rahmen */
+  const [activeLayer, setActiveLayer] = useState('base');
   const [tabStops, setTabStops] = useState<TabStop[] | null>(null);
   // Seitenlineale aus (Jo: „stört irgendwie“); beim Schreiben erscheint ein Lineal für Tabs über dem Rahmen
-  const [view, setViewRaw] = useState<ViewOpts>({ nav: false, rulers: false, edges: true, preview: false, side: true });
+  const [view, setViewRaw] = useState<ViewOpts>({ nav: false, rulers: false, edges: true, preview: false, side: true, panel: 'right' });
   const [snaps, setSnaps] = useState<{ v: number[]; h: number[]; pi: number } | null>(null);
-  const [ghost, setGhost] = useState<{ pi: number; kind: 'rect' | 'path'; x: number; y: number; w: number; h: number; pts?: [number, number][] } | null>(null);
-  const [penPts, setPenPts] = useState<{ pi: number; pts: [number, number][]; hover?: [number, number] } | null>(null);
+  const [ghost, setGhost] = useState<{ pi: number; kind: 'rect' | 'path'; x: number; y: number; w: number; h: number; pts?: [number, number][]; dots?: number[] } | null>(null);
+  const [penPts, setPenPts] = useState<{ pi: number; nodes: PNode[]; hover?: [number, number] } | null>(null);
+  /** Punkte eines Pfads bearbeiten (Wunsch Jo, 23. Dezember 2026) */
+  const [nodeEd, setNodeEd] = useState<{ fid: string; idx: number | null } | null>(null);
   const [drawStyle, setDrawStyleRaw] = useState<DrawStyle>({ stroke: 'ink', sw: 1.5, smooth: true });
   const [pan, setPan] = useState<string | null>(null);
   const [cutout, setCutout] = useState<string | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
+  const [tplOpen, setTplOpen] = useState(false);
+  const outlineRef = useRef<{ pi: number; fid: string; level: number; text: string }[]>([]);
   const [printing, setPrinting] = useState(false);
   const [fontTick, setFontTick] = useState(0);
   const hist = useRef<{ undo: LayoutDoc[]; redo: LayoutDoc[]; at: number }>({ undo: [], redo: [], at: 0 });
@@ -261,6 +295,10 @@ export default function LayoutPage() {
     }
     return null;
   }, []);
+  useEffect(() => {
+    if (nodeEd && !selIds.includes(nodeEd.fid)) setNodeEd(null);
+  }, [selIds, nodeEd]);
+  const toPi = (fid: string) => find(fid)?.pi ?? 0;
   const sel = useMemo(() => (doc ? (selIds.map((s) => doc.pages.flatMap((p) => p.frames).find((f) => f.id === s)).filter(Boolean) as Frame[]) : []), [doc, selIds]);
   const mapFrames = (d: LayoutDoc, fn: (f: Frame) => Frame | null): LayoutDoc => ({ ...d, pages: d.pages.map((p) => ({ ...p, frames: p.frames.map(fn).filter((x): x is Frame => !!x) })) });
   const setFrames = useCallback(
@@ -355,8 +393,17 @@ export default function LayoutPage() {
 
   // ---------- Rahmen anlegen ----------
   function addFrame(pi: number, f: Frame, s?: Story) {
+    f = withLayer(f);
     change((d) => ({ ...d, pages: d.pages.map((p, k) => (k === pi ? { ...p, frames: [...p.frames, f] } : p)), stories: s ? { ...d.stories, [s.id]: s } : d.stories }));
     setSel([f.id]);
+  }
+  /** neuer Rahmen auf die gewählte Ebene */
+  function withLayer(f: Frame): Frame {
+    const d = docRef.current;
+    if (!d?.layers?.length) return f;
+    const ls = layersOf(d);
+    const l = ls.find((x) => x.id === activeLayer) ?? ls[ls.length - 1];
+    return { ...f, layer: l.id };
   }
   function createText(pi: number, x: number, y: number, w: number, h: number) {
     const d = docRef.current!;
@@ -397,8 +444,8 @@ export default function LayoutPage() {
     const d = docRef.current;
     if (!d) return;
     const hit = d.pages[pi].frames.filter((f) => {
-      if (f.type !== 'shape' || f.shape !== 'path' || !f.pts || f.locked || f.rot) return false;
-      const r = (f.brush ? brushSize(f.brush, f.sw ?? 1) / 2 : ((f.sw ?? 1) * 25.4) / 72 / 2) + 1.2;
+      if (f.type !== 'shape' || f.shape !== 'path' || !f.pts || isLocked(d, f) || layerOf(d, f).hidden || f.rot) return false;
+      const r = (f.brush ? brushSize(paramsOf(f.brush, f.bp), f.sw ?? 1) / 2 : ((f.sw ?? 1) * 25.4) / 72 / 2) + 1.2;
       if (p[0] < f.x - r || p[0] > f.x + f.w + r || p[1] < f.y - r || p[1] > f.y + f.h + r) return false;
       for (let i = 0; i + 3 < f.pts.length; i += 2) {
         const ax = f.x + f.pts[i] * f.w, ay = f.y + f.pts[i + 1] * f.h, bx = f.x + f.pts[i + 2] * f.w, by = f.y + f.pts[i + 3] * f.h;
@@ -414,9 +461,101 @@ export default function LayoutPage() {
   }
   function finishPen(close: boolean) {
     if (!penPts) return;
-    const f = pathFrame(penPts.pts, close, drawStyle.smooth && false);
+    const nodes = penPts.nodes;
     setPenPts(null);
-    if (f) addFrame(penPts.pi, f);
+    if (nodes.length < 2) return;
+    const ds = drawStyle;
+    addFrame(penPts.pi, { id: uid(), type: 'shape', stroke: ds.stroke ?? 'ink', sw: ds.sw, dash: ds.dash, fill: close ? ds.fill : undefined, ...nodesToFrame(nodes, close) } as Frame);
+  }
+  /** Rahmen in Pfadpunkte umwandeln (Rechteck, Ellipse, Stern …; Drehung und Spiegelung eingerechnet) und bearbeiten */
+  function startNodes(fid: string) {
+    const h = find(fid);
+    const d = docRef.current;
+    if (!h || !d || !editable(h.f) || isLocked(d, h.f)) return;
+    const f = h.f;
+    if (f.shape !== 'path' || f.rot || f.flipX || f.flipY || (f.smooth && !f.hin)) {
+      const closed = f.shape === 'path' ? !!f.closed : true;
+      const nf = { ...f, ...nodesToFrame(worldNodes(f), closed), flipX: undefined, flipY: undefined, radius: undefined };
+      change((dd) => mapFrames(dd, (x) => (x.id === fid ? nf : x)));
+    }
+    setTool('select');
+    setSel([fid]);
+    setNodeEd({ fid, idx: null });
+  }
+  function setNodes(fid: string, fn: (n: PNode[], closed: boolean) => PNode[] | null, hist = true) {
+    const d = docRef.current;
+    const h = find(fid);
+    if (!d || !h) return;
+    const n = fn(nodesOf(h.f), !!h.f.closed);
+    if (!n) return;
+    const upd = (dd: LayoutDoc) =>
+      mapFrames(dd, (x) => {
+        if (x.id !== fid) return x;
+        const nf = nodesToFrame(n, !!x.closed) as Frame;
+        // Löcher wandern mit: in Seitenkoordinaten bleiben sie stehen
+        return { ...x, ...nf, holes: x.holes ? holesRel(holesOf(x), nf) : undefined };
+      });
+    if (hist) change(upd);
+    else live(upd);
+  }
+  /** Vektorisieren: jede Fläche wird eine Form mit Bézier-Punkten (Löcher gerade-ungerade) auf einer neuen Ebene */
+  async function vectorize(fid: string, keep: boolean): Promise<string | null> {
+    const h = find(fid);
+    const d0 = docRef.current;
+    if (!h || !h.f.src || !d0) return null;
+    const f = h.f;
+    const { W, H, shapes } = await traceShapes(f.src!, f.fx ?? { mode: 'trace' });
+    if (!shapes.length) return 'Keine Flächen gefunden. Schwelle oder Farben ändern.';
+    if (shapes.length > 1500) return `${shapes.length} Flächen sind zu viele. „Kleinste Fläche“ erhöhen, stärker glätten oder weniger Farben wählen.`;
+    // Bildpunkte → Seite (wie das Bild im Rahmen liegt: Einpassen, Ausschnitt, Zoom, Drehung)
+    const s = (f.fit === 'contain' ? Math.min : Math.max)(f.w / W, f.h / H);
+    const px = (f.px ?? 50) / 100, py = (f.py ?? 50) / 100, z = (f.zoom ?? 100) / 100;
+    const ox = (f.w - W * s) * px, oy = (f.h - H * s) * py, Ox = f.w * px, Oy = f.h * py;
+    const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+    const a = ((f.rot ?? 0) * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const T = (q: [number, number]): [number, number] => {
+      let x = f.x + Ox + (ox + q[0] * s - Ox) * z, y = f.y + Oy + (oy + q[1] * s - Oy) * z;
+      if (f.flipX) x = 2 * cx - x;
+      if (f.flipY) y = 2 * cy - y;
+      const dx = x - cx, dy = y - cy;
+      return [cx + dx * ca - dy * sa, cy + dx * sa + dy * ca];
+    };
+    const TN = (n: PNode): PNode => ({ p: T(n.p), i: T(n.i), o: T(n.o) });
+    const ls = layersOf(d0);
+    const lid = uid();
+    const layer = { id: lid, name: `Vektor: ${frameName(f)[1].slice(0, 24)}`, color: LAYER_COLORS[ls.length % LAYER_COLORS.length] };
+    const fl: Frame[] = [];
+    for (const sh of shapes) {
+      const nodes = sh.nodes.map(TN);
+      const nf = nodesToFrame(nodes, true) as Frame;
+      // Flächen ganz außerhalb des Rahmens (Bild beschnitten) fallen weg
+      if (nf.x > f.x + f.w || nf.y > f.y + f.h || nf.x + nf.w < f.x || nf.y + nf.h < f.y) continue;
+      fl.push({ ...nf, id: uid(), type: 'shape', fill: sh.color!, stroke: undefined, sw: 0, holes: holesRel(sh.holes.map((hh) => hh.map(TN)), nf), layer: lid, opacity: f.opacity, blend: f.blend });
+    }
+    change((dd) => {
+      const base = layersOf(dd);
+      const idx = base.findIndex((l) => l.id === (f.layer ?? base[0].id));
+      const layers = [...base.slice(0, idx + 1), layer, ...base.slice(idx + 1)];
+      return {
+        ...dd,
+        layers,
+        pages: dd.pages.map((p, k) => (k === h.pi ? { ...p, frames: [...(keep ? p.frames.map((x) => (x.id === fid ? { ...x, hidden: true } : x)) : p.frames.filter((x) => x.id !== fid)), ...fl] } : p)),
+      };
+    });
+    setActiveLayer(lid);
+    setSel(fl.map((x) => x.id));
+    setFxOpen(false);
+    return `${fl.length} Formen auf der Ebene „${layer.name}“.`;
+  }
+  function nodeCmd(c: 'corner' | 'curve' | 'delete' | 'done') {
+    if (!nodeEd) return;
+    if (c === 'done') return setNodeEd(null);
+    const k = nodeEd.idx;
+    if (k === null) return;
+    if (c === 'delete') {
+      setNodes(nodeEd.fid, (n, closed) => (n.length > (closed ? 3 : 2) ? n.filter((_, j) => j !== k) : null));
+      setNodeEd({ ...nodeEd, idx: null });
+    } else setNodes(nodeEd.fid, (n, closed) => (isCorner(n[k]) === (c === 'corner') ? null : toggleNode(n, k, closed)));
   }
 
   // ---------- Schreiben im Rahmen ----------
@@ -810,6 +949,41 @@ export default function LayoutPage() {
     setTimeout(() => goPage(pi), 60);
     if (skipped) setError(`${skipped} Objekt${skipped === 1 ? '' : 'e'} ließ${skipped === 1 ? '' : 'en'} sich nicht übernehmen.`);
   }
+  /** Vorlage einsetzen: auf eine neue Seite nach der aktuellen oder zusätzlich auf diese */
+  function applyTemplate(t: Template, newPage: boolean) {
+    const d = docRef.current;
+    if (!d) return;
+    const pi = newPage ? cur + 1 : cur;
+    const { frames, stories } = templateFrames(d, pi, t);
+    const fl = frames.map(withLayer);
+    change((dd) => {
+      const pages = [...dd.pages];
+      if (newPage) pages.splice(pi, 0, { id: uid(), frames: fl, bg: dd.pages[cur]?.bg });
+      else pages[pi] = { ...pages[pi], frames: [...pages[pi].frames, ...fl] };
+      return { ...dd, pages, stories: { ...dd.stories, ...stories } };
+    });
+    setTplOpen(false);
+    setSel(fl.map((f) => f.id));
+    setTimeout(() => goPage(pi), 60);
+    if (fl.some((f) => f.toc)) setTimeout(refreshToc, 400);
+  }
+  /** Inhaltsverzeichnisse neu aus den Überschriften schreiben */
+  function refreshToc() {
+    const d = docRef.current;
+    if (!d) return;
+    const entries = outlineRef.current.map((o) => ({ level: o.level, text: o.text, page: o.pi + 1 }));
+    change((dd) => {
+      const stories = { ...dd.stories };
+      for (const p of dd.pages)
+        for (const f of p.frames)
+          if (f.toc && f.story && stories[f.story]) {
+            const cols = Math.max(1, f.cols ?? 1);
+            const w = (f.w - 2 * (f.pad ?? 0) - (cols - 1) * (f.gap ?? 0)) / cols;
+            stories[f.story] = { ...stories[f.story], html: tocHtml(entries, w - 0.5) };
+          }
+      return { ...dd, stories };
+    });
+  }
   function addImage(file?: Blob) {
     if (file) return void placeImage(file);
     fileIn.current?.click();
@@ -824,6 +998,35 @@ export default function LayoutPage() {
     // Schreiben: Klicks im bearbeiteten Feld gehören dem Text
     if (editing && t.closest('.ly-box[contenteditable="true"]')) return;
     if (editing) stopEdit();
+    if (nodeEd) {
+      const nEl = t.closest('[data-node]') as HTMLElement | null;
+      const h = find(nodeEd.fid);
+      if (h && nEl) {
+        e.preventDefault();
+        const idx = Number(nEl.dataset.node);
+        snapshot();
+        setNodeEd({ fid: nodeEd.fid, idx });
+        drag.current = { k: 'node', fid: nodeEd.fid, idx, part: nEl.dataset.part as 'p' | 'i' | 'o', alt: e.altKey, p0: p, n0: nodesOf(h.f) };
+        return;
+      }
+      if (h && t.closest('[data-seg]')) {
+        // Klick auf die Linie: neuer Punkt, die Form bleibt gleich
+        e.preventDefault();
+        const n0 = nodesOf(h.f);
+        const at = nearest(n0, !!h.f.closed, p);
+        if (at.seg >= 0) {
+          const n = splitAt(n0, at.seg, at.t);
+          snapshot();
+          live((dd) => mapFrames(dd, (x) => (x.id === h.f.id ? { ...x, ...nodesToFrame(n, !!x.closed) } : x)));
+          setNodeEd({ fid: h.f.id, idx: at.seg + 1 });
+          drag.current = { k: 'node', fid: h.f.id, idx: at.seg + 1, part: 'p', alt: false, p0: p, n0: n };
+        }
+        return;
+      }
+      const fe = t.closest('[data-fid]') as HTMLElement | null;
+      if (fe?.dataset.fid === nodeEd.fid) return;
+      setNodeEd(null);
+    }
     const handle = t.closest('[data-h]') as HTMLElement | null;
     if (handle) {
       e.preventDefault();
@@ -846,7 +1049,9 @@ export default function LayoutPage() {
     }
     const fEl = t.closest('[data-fid]') as HTMLElement | null;
     const hitId = fEl?.dataset.fid;
-    const hit = hitId ? find(hitId) : null;
+    const hit0 = hitId ? find(hitId) : null;
+    // Rahmen auf gesperrten Ebenen lassen sich nicht wählen
+    const hit = hit0 && docRef.current && layerOf(docRef.current, hit0.f).locked ? null : hit0;
     if (linkFrom) {
       if (hit?.f.type === 'text') link(linkFrom, hit.f.id);
       else drag.current = { k: 'create', pi, tool: 'text', p0: p, p1: p };
@@ -859,13 +1064,16 @@ export default function LayoutPage() {
     }
     if (pan) setPan(null);
     if (tool === 'pen') {
-      const pts = penPts?.pi === pi ? penPts.pts : [];
-      if (pts.length > 2 && Math.hypot(pts[0][0] - p[0], pts[0][1] - p[1]) < 8 / (MM * z)) return finishPen(true);
-      setPenPts({ pi, pts: [...pts, p] });
+      // Klick: Eckpunkt; Ziehen: Kurvenpunkt mit Griffen
+      const nodes = penPts?.pi === pi ? penPts.nodes : [];
+      if (nodes.length > 2 && Math.hypot(nodes[0].p[0] - p[0], nodes[0].p[1] - p[1]) < 8 / (MM * z)) return finishPen(true);
+      setPenPts({ pi, nodes: [...nodes, { p, i: p, o: p }] });
+      drag.current = { k: 'penDrag', pi, p0: p };
       return;
     }
     if (tool === 'pencil') {
-      drag.current = { k: 'pencil', pi, pts: [p], pr: [e.pressure || 0.5], pen: e.pointerType === 'pen' };
+      const bp = drawStyle.brush ? paramsOf(drawStyle.brush, drawStyle.bp) : null;
+      drag.current = { k: 'pencil', pi, pts: [p], pr: [e.pressure || 0.5], pen: e.pointerType === 'pen', dots: bp?.kind === 'spray' ? sprayDots(bp, drawStyle.sw, p, p) : [] };
       return;
     }
     if (tool === 'eraser') {
@@ -883,7 +1091,7 @@ export default function LayoutPage() {
       if (add) ids = selIds.includes(hit.f.id) ? selIds.filter((x) => x !== hit.f.id) : [...selIds, hit.f.id];
       else if (!selIds.includes(hit.f.id)) ids = [hit.f.id];
       setSel(ids);
-      const movable = ids.map((x) => find(x)).filter((x): x is Hit => !!x && !x.f.locked && x.pi === pi);
+      const movable = ids.map((x) => find(x)).filter((x): x is Hit => !!x && !isLocked(docRef.current!, x.f) && x.pi === pi);
       if (!movable.length) return;
       snapshot();
       drag.current = { k: 'move', pi, p0: p, orig: new Map(movable.map((x) => [x.f.id, { x: x.f.x, y: x.f.y }])), cands: cands(pi, new Set(ids)), moved: false };
@@ -989,10 +1197,41 @@ export default function LayoutPage() {
       } else if (g.k === 'pencil') {
         const p = toMM(e, g.pi);
         const last = g.pts[g.pts.length - 1];
-        if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.6 / z) (g.pts.push(p), g.pr.push(e.pressure || 0.5));
-        setGhost({ pi: g.pi, kind: 'path', x: 0, y: 0, w: 0, h: 0, pts: [...g.pts] });
+        if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.6 / z) {
+          g.pts.push(p);
+          g.pr.push(e.pressure || 0.5);
+          const bp = drawStyle.brush ? paramsOf(drawStyle.brush, drawStyle.bp) : null;
+          if (bp?.kind === 'spray') g.dots.push(...sprayDots(bp, drawStyle.sw * (g.pen ? 0.4 + (e.pressure || 0.5) * 1.2 : 1), last, p));
+        }
+        setGhost({ pi: g.pi, kind: 'path', x: 0, y: 0, w: 0, h: 0, pts: [...g.pts], dots: g.dots.length ? [...g.dots] : undefined });
       } else if (g.k === 'erase') {
         eraseAt(g.pi, toMM(e, g.pi));
+      } else if (g.k === 'penDrag') {
+        const p = toMM(e, g.pi);
+        if (Math.hypot(p[0] - g.p0[0], p[1] - g.p0[1]) < 1.5 / (MM * z)) return;
+        const a = g.p0;
+        setPenPts((x) => (x ? { ...x, hover: undefined, nodes: [...x.nodes.slice(0, -1), { p: a, o: p, i: [2 * a[0] - p[0], 2 * a[1] - p[1]] }] } : x));
+      } else if (g.k === 'node') {
+        const p = toMM(e, toPi(g.fid));
+        const dx = p[0] - g.p0[0], dy = p[1] - g.p0[1];
+        const n = g.n0.map((q) => ({ ...q }));
+        const q = n[g.idx];
+        if (!q) return;
+        const add = (v: [number, number]): [number, number] => [v[0] + dx, v[1] + dy];
+        if (g.part === 'p' && !g.alt) n[g.idx] = { p: add(q.p), i: add(q.i), o: add(q.o) };
+        else {
+          // Griff ziehen; der Gegengriff folgt in gleicher Richtung (Alt: Griffe getrennt). Alt am Punkt zieht Griffe heraus.
+          const part = g.part === 'p' ? 'o' : g.part;
+          const h: [number, number] = g.part === 'p' ? p : add(q[part]);
+          const other = part === 'o' ? 'i' : 'o';
+          const r = { ...q, [part]: h };
+          const ol = Math.hypot(q[other][0] - q.p[0], q[other][1] - q.p[1]);
+          const hl = Math.hypot(h[0] - q.p[0], h[1] - q.p[1]) || 1;
+          if (g.part === 'p') r[other] = [2 * q.p[0] - h[0], 2 * q.p[1] - h[1]];
+          else if (!g.alt && ol > 1e-6) r[other] = [q.p[0] - ((h[0] - q.p[0]) / hl) * ol, q.p[1] - ((h[1] - q.p[1]) / hl) * ol];
+          n[g.idx] = r;
+        }
+        setNodes(g.fid, () => n, false);
       } else if (g.k === 'pan') {
         const h = find(g.fid);
         if (!h) return;
@@ -1019,7 +1258,7 @@ export default function LayoutPage() {
       if (g.k === 'marquee') {
         const x0 = Math.min(g.p0[0], g.p1[0]), x1 = Math.max(g.p0[0], g.p1[0]), y0 = Math.min(g.p0[1], g.p1[1]), y1 = Math.max(g.p0[1], g.p1[1]);
         if (x1 - x0 < 1 && y1 - y0 < 1) return;
-        const hits = d.pages[g.pi].frames.filter((f) => !f.hidden && f.x < x1 && f.x + f.w > x0 && f.y < y1 && f.y + f.h > y0).map((f) => f.id);
+        const hits = stackFrames(d, d.pages[g.pi].frames).filter((f) => !f.hidden && !layerOf(d, f).locked && f.x < x1 && f.x + f.w > x0 && f.y < y1 && f.y + f.h > y0).map((f) => f.id);
         setSel((s) => (g.add ? [...new Set([...s, ...hits])] : hits));
       } else if (g.k === 'create') {
         const x0 = Math.min(g.p0[0], g.p1[0]), y0 = Math.min(g.p0[1], g.p1[1]);
@@ -1040,6 +1279,13 @@ export default function LayoutPage() {
           imgTarget.current = f.id;
           fileIn.current?.click();
           setTool('select');
+        } else if (g.tool === 'preset') {
+          const ar = SHAPE_PRESETS.find((x) => x.id === preset)?.ar ?? 1;
+          if (small) (w = 30 * Math.sqrt(ar)), (h = 30 / Math.sqrt(ar));
+          const ds = drawStyle;
+          const fl = presetFrames(preset, x0, y0, w, h, { stroke: ds.stroke ?? 'ink', sw: ds.sw, fill: ds.fill, dash: ds.dash }, uid).map(withLayer);
+          change((dd) => ({ ...dd, pages: dd.pages.map((p, k) => (k === g.pi ? { ...p, frames: [...p.frames, ...fl] } : p)) }));
+          setSel(fl.map((f) => f.id));
         } else if (g.tool === 'line' || g.tool === 'arrow') {
           if (small) return;
           addFrame(g.pi, lineFrame(g.tool, g.p0, g.p1));
@@ -1053,14 +1299,28 @@ export default function LayoutPage() {
         const pts = b ? g.pts : simplify(g.pts, 0.25 / Math.max(0.3, z));
         const f = pathFrame(pts, false, drawStyle.smooth);
         if (f && b) {
-          // Rahmen um den ganzen Strich (Breite des Werkzeugs), Punkte relativ dazu
-          const m = brushSize(b, drawStyle.sw) / 2;
+          // Rahmen um den ganzen Strich (Breite des Werkzeugs oder alle Tropfen), Punkte relativ dazu
+          const bp = paramsOf(b, drawStyle.bp);
+          const m = brushSize(bp, drawStyle.sw) / 2 + (bp.kind === 'spray' ? (drawStyle.sw * 25.4 * (bp.dot ?? 0.25) * 1.6) / 72 : 0);
           const x = f.x - m, y = f.y - m, w = f.w + 2 * m, h = f.h + 2 * m;
-          Object.assign(f, { x, y, w, h, brush: b, smooth: undefined, dash: undefined, pr: g.pen ? g.pr.map((v) => Math.round(v * 100) / 100) : undefined, pts: pts.flatMap(([px, py]) => [(px - x) / w, (py - y) / h]), opacity: b === 'marker' ? 0.5 : undefined, blend: b === 'marker' ? 'multiply' : undefined });
+          const r2 = (v: number) => Math.round(v * 1e4) / 1e4;
+          Object.assign(f, {
+            x, y, w, h,
+            brush: b,
+            bp: drawStyle.bp,
+            smooth: undefined,
+            dash: undefined,
+            pr: g.pen ? g.pr.map((v) => Math.round(v * 100) / 100) : undefined,
+            pts: pts.flatMap(([px, py]) => [(px - x) / w, (py - y) / h]),
+            dots: bp.kind === 'spray' ? g.dots.flatMap((v, k) => (k % 3 === 0 ? [r2((v - x) / w)] : k % 3 === 1 ? [r2((v - y) / h)] : [v])) : undefined,
+            opacity: bp.opacity < 1 ? Math.round(bp.opacity * 100) : undefined,
+            blend: bp.multiply ? 'multiply' : undefined,
+          });
         }
         if (f) {
           // beim Zeichnen nicht jedes Mal den Reiter wechseln: Strich entsteht ohne Auswahl
-          change((d) => ({ ...d, pages: d.pages.map((pg, k) => (k === g.pi ? { ...pg, frames: [...pg.frames, f] } : pg)) }));
+          const fl = withLayer(f);
+          change((d) => ({ ...d, pages: d.pages.map((pg, k) => (k === g.pi ? { ...pg, frames: [...pg.frames, fl] } : pg)) }));
         }
       } else if (g.k === 'guide') {
         change((dd) => {
@@ -1084,6 +1344,15 @@ export default function LayoutPage() {
     if (!canEdit || view.preview) return;
     if (tool === 'pen') return finishPen(false);
     const t = e.target as HTMLElement;
+    if (nodeEd) {
+      const nEl = t.closest('[data-node]') as HTMLElement | null;
+      if (nEl) {
+        const k = Number(nEl.dataset.node);
+        setNodes(nodeEd.fid, (n, closed) => toggleNode(n, k, closed));
+        return;
+      }
+      if (t.closest('[data-seg]')) return;
+    }
     const fEl = t.closest('[data-fid]') as HTMLElement | null;
     const h = fEl?.dataset.fid ? find(fEl.dataset.fid) : null;
     if (!h) return;
@@ -1095,7 +1364,56 @@ export default function LayoutPage() {
         imgTarget.current = h.f.id;
         fileIn.current?.click();
       } else setPan(pan === h.f.id ? null : h.f.id);
+    } else if (h.f.type === 'chart' && h.f.info) setInfoEd({ fid: h.f.id });
+    else if (editable(h.f)) startNodes(h.f.id);
+  }
+  /** Ergebnis des Fensters Infografik: Rahmen anlegen oder ändern, Höhe aus dem Inhalt */
+  function infoDone(r: InfoResult) {
+    const d = docRef.current;
+    const e = infoEd;
+    setInfoEd(null);
+    if (!d || !e) return;
+    if (e.fid) {
+      const fid = e.fid;
+      change((dd) => mapFrames(dd, (x) => (x.id === fid ? { ...x, info: r.doc, w: r.w, h: r.h } : x)));
+      return;
     }
+    const g = gridLines(d, cur);
+    // höher als der Satzspiegel: verkleinert einsetzen
+    const k = Math.min(1, (g.b - g.t) / r.h);
+    const fw = r.w * k, fh = r.h * k;
+    const f: Frame = { id: uid(), type: 'chart', x: g.l + Math.max(0, (g.r - g.l - fw) / 2), y: g.t, w: fw, h: fh, info: r.doc, wrap: !r.doc.bg || undefined, wrapGap: r.doc.bg ? undefined : d.grid.gutter / 2 };
+    addFrame(cur, f);
+    setTab('chart');
+  }
+  /** Punkte, Griffe und Linie des bearbeiteten Pfads */
+  function renderNodes(f: Frame, d: LayoutDoc, lw: number, hs: number) {
+    const n = nodesOf(f);
+    const r = hs / 2.2;
+    return (
+      <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }} viewBox={`0 0 ${d.w} ${d.h}`}>
+        <path data-seg="1" d={nodesD(n, !!f.closed)} fill="none" stroke="transparent" strokeWidth={hs * 1.2} style={{ pointerEvents: 'stroke', cursor: 'copy' }} />
+        <path d={nodesD(n, !!f.closed)} fill="none" stroke="#077568" strokeWidth={lw * 1.2} />
+        {n.map((q, k) =>
+          isCorner(q) ? null : (
+            <g key={'h' + k}>
+              <path d={`M${q.i[0]} ${q.i[1]} L${q.p[0]} ${q.p[1]} L${q.o[0]} ${q.o[1]}`} stroke="#077568" strokeWidth={lw} fill="none" />
+              {(['i', 'o'] as const).map((part) => (
+                <circle key={part} data-node={k} data-part={part} cx={q[part][0]} cy={q[part][1]} r={r * 0.8} fill="#077568" style={{ pointerEvents: 'auto', cursor: 'move' }} />
+              ))}
+            </g>
+          ),
+        )}
+        {n.map((q, k) => {
+          const on = nodeEd?.idx === k;
+          return isCorner(q) ? (
+            <rect key={'p' + k} data-node={k} data-part="p" x={q.p[0] - r} y={q.p[1] - r} width={2 * r} height={2 * r} fill={on ? '#077568' : '#fff'} stroke="#077568" strokeWidth={lw * 1.5} style={{ pointerEvents: 'auto', cursor: 'move' }} />
+          ) : (
+            <circle key={'p' + k} data-node={k} data-part="p" cx={q.p[0]} cy={q.p[1]} r={r * 1.1} fill={on ? '#077568' : '#fff'} stroke="#077568" strokeWidth={lw * 1.5} style={{ pointerEvents: 'auto', cursor: 'move' }} />
+          );
+        })}
+      </svg>
+    );
   }
   function onRulerDown(e: React.PointerEvent, pi: number, axis: 'v' | 'h') {
     if (!canEdit) return;
@@ -1119,6 +1437,7 @@ export default function LayoutPage() {
       if (mod && e.key.toLowerCase() === 's') return (e.preventDefault(), void save());
       if (e.key === 'Escape') {
         if (editing) return stopEdit();
+        if (nodeEd) return setNodeEd(null);
         if (linkFrom) return setLinkFrom(null);
         if (penPts) return finishPen(false);
         if (pan) return setPan(null);
@@ -1128,12 +1447,14 @@ export default function LayoutPage() {
       if (e.key === 'Tab' && editing && editEl.current?.contains(t)) return (e.preventDefault(), insertTab());
       if (typing) return;
       if (e.key === 'Enter' && penPts) return finishPen(false);
+      if (nodeEd && (e.key === 'Delete' || e.key === 'Backspace')) return (e.preventDefault(), nodeCmd('delete'));
+      if (nodeEd && e.key === 'Enter') return setNodeEd(null);
       if (mod && e.key.toLowerCase() === 'z') return (e.preventDefault(), e.shiftKey ? redo() : undo());
       if (mod && e.key.toLowerCase() === 'y') return (e.preventDefault(), redo());
       if (mod && e.key.toLowerCase() === 'c' && sel.length) return (e.preventDefault(), copy());
       if (mod && e.key.toLowerCase() === 'x' && sel.length) return (e.preventDefault(), copy(), remove());
       if (mod && e.key.toLowerCase() === 'd' && sel.length) return (e.preventDefault(), copy(), pasteFrames(cur));
-      if (mod && e.key.toLowerCase() === 'a') return (e.preventDefault(), setSel(doc.pages[cur].frames.map((f) => f.id)));
+      if (mod && e.key.toLowerCase() === 'a') return (e.preventDefault(), setSel(stackFrames(doc, doc.pages[cur].frames).filter((f) => !layerOf(doc, f).locked).map((f) => f.id)));
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) return (e.preventDefault(), remove());
       if (e.key.startsWith('Arrow') && sel.length) {
         e.preventDefault();
@@ -1194,7 +1515,37 @@ export default function LayoutPage() {
         sel,
         cur,
         tool,
-        setTool: (t) => (setTool(t), setPenPts(null), setLinkFrom(null), t !== 'select' && setEditing(null)),
+        setTool: (t) => (setTool(t), setPenPts(null), setLinkFrom(null), setNodeEd(null), t !== 'select' && setEditing(null)),
+        nodeEdit: nodeEd,
+        preset,
+        setPreset: (id) => (setPreset(id), setTool('preset'), setPenPts(null), setNodeEd(null)),
+        openTemplates: () => setTplOpen(true),
+        openInfo: (fid) => setInfoEd({ fid: fid ?? null }),
+        fxOpen,
+        openFx: (trace) => {
+          if (trace && sel[0]?.type === 'image') {
+            const fx = sel[0].fx ?? { mode: 'none' as const };
+            if (fx.mode !== 'trace') change((dd) => mapFrames(dd, (x) => (x.id === sel[0].id ? { ...x, fx: { ...fx, mode: 'trace', ink: fx.ink ?? '#111111' } } : x)));
+          }
+          setFxOpen(trace ? true : !fxOpen);
+          if (view.panel === 'off') setViewRaw((v) => ({ ...v, panel: 'right' }));
+        },
+        addChart: () => {
+          const g = gridLines(doc, cur);
+          const w = Math.round(g.r - g.l), h = Math.round(Math.min(w * 0.62, (g.b - g.t) * 0.6));
+          const f: Frame = { id: uid(), type: 'chart', x: g.l + (g.r - g.l - w) / 2, y: g.t + Math.max(0, (g.b - g.t - h) / 3), w, h, chart: newChart(), wrap: true, wrapGap: doc.grid.gutter / 2 };
+          addFrame(cur, f);
+          setTab('chart');
+          if (view.panel === 'off') setViewRaw((v) => ({ ...v, panel: 'right' }));
+        },
+        insertToc: () => {
+          const t = TEMPLATES_TOC();
+          if (t) applyTemplate(t, true);
+        },
+        refreshToc,
+        editNodes: () => (nodeEd ? setNodeEd(null) : sel[0] && startNodes(sel[0].id)),
+        nodeCmd,
+        nodeCorner: nodeEd && nodeEd.idx !== null ? (() => { const h = find(nodeEd.fid); const n = h ? nodesOf(h.f)[nodeEd.idx] : null; return n ? isCorner(n) : null; })() : null,
         tab,
         setTab,
         view,
@@ -1290,7 +1641,7 @@ export default function LayoutPage() {
     if (!doc) return out;
     doc.pages.forEach((p, pi) =>
       [...p.frames]
-        .filter((f) => f.type === 'text' && !f.hidden)
+        .filter((f) => f.type === 'text' && !f.hidden && !f.toc)
         .sort((a, b) => a.y - b.y || a.x - b.x)
         .forEach((f) => {
           const html = (flow?.frags[f.id] ?? []).join('');
@@ -1302,14 +1653,16 @@ export default function LayoutPage() {
     );
     return out;
   })();
+  outlineRef.current = outline;
   function frameName(f: Frame): [string, string] {
     if (f.type === 'text') {
       const t = plain((flow?.frags[f.id] ?? []).join(' '));
       return ['text', t ? (t.length > 40 ? t.slice(0, 40) + ' …' : t) : 'Textrahmen (leer)'];
     }
+    if (f.type === 'chart') return ['insertobjectchart', f.chart?.title || f.info?.blocks.find((b) => b.title)?.title || 'Infografik'];
     if (f.type === 'image') return ['insertgraphic', f.alt || (f.src ? 'Bild' : 'Bildrahmen (leer)')];
     const names: Record<string, [string, string]> = { rect: ['rect', 'Rechteck'], ellipse: ['ellipse', 'Ellipse'], triangle: ['basicshapes_isosceles_triangle', 'Dreieck'], star: ['rect', 'Stern'], folio: ['insertpagenumberfield', 'Seitenzahl'] };
-    if (f.shape === 'path') return f.pts && f.pts.length === 4 ? ['line', f.arrow ? 'Pfeil' : 'Linie'] : ['freeline', 'Zeichnung'];
+    if (f.shape === 'path') return f.pts && f.pts.length === 4 && !f.hin ? ['line', f.arrow ? 'Pfeil' : 'Linie'] : f.brush || (!f.hin && !f.closed && (f.pts?.length ?? 0) > 40) ? ['freeline', 'Zeichnung'] : ['polygon_unfilled', 'Pfad'];
     return names[f.shape ?? 'rect'] ?? ['rect', 'Form'];
   }
   function sideHint(): string {
@@ -1350,6 +1703,7 @@ export default function LayoutPage() {
           <div className={st.body}>
             {view.side && (
               <aside className={st.side} aria-label="Ansicht und Seiten">
+                {view.panel === 'left' && renderPanel()}
                 <div className="seg" role="group" aria-label="Ansicht">
                   <button className={`btn ${mode === 'pages' ? 'on' : ''}`} onClick={() => setMode('pages')} title="Seiten untereinander">
                     Seiten
@@ -1375,9 +1729,8 @@ export default function LayoutPage() {
                     </button>
                   ))}
                 </div>
-                {leftTab === 'thumbs' && view.nav && mode !== 'sheets' && <Navigator docked d={doc} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit.setZoom} fit={() => fit('page')} onClose={() => edit.setView({ nav: false })} />}
                 {leftTab === 'thumbs' &&
-                  !(view.nav && doc.pages.length === 1 && mode !== 'sheets') &&
+                  !(view.nav && view.panel === 'left' && doc.pages.length === 1 && mode !== 'sheets') &&
                   rows.map((r) => (
                     <div key={r.join('-')} className={st.thumbPair}>
                       {r.map((i) => (
@@ -1450,8 +1803,14 @@ export default function LayoutPage() {
               )}
               {tool === 'pen' && (
                 <div className={st.status}>
-                  Pfad: Punkte klicken · Doppelklick oder Enter beendet · Klick auf den ersten Punkt schließt
+                  Pfad: klicken setzt Ecken, ziehen setzt Kurven · Doppelklick oder Enter beendet · Klick auf den ersten Punkt schließt
                   <button onClick={() => finishPen(false)}>Fertig</button>
+                </div>
+              )}
+              {nodeEd && (
+                <div className={st.status}>
+                  Punkte bearbeiten: Punkte und Griffe ziehen · Klick auf die Linie fügt einen Punkt ein · Doppelklick auf einen Punkt: Ecke oder Kurve · Entf löscht
+                  <button onClick={() => setNodeEd(null)}>Fertig</button>
                 </div>
               )}
               {pan && (
@@ -1469,7 +1828,8 @@ export default function LayoutPage() {
                 ))}
               </div>
             </div>
-            {view.nav && !view.side && <Navigator d={doc} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit.setZoom} fit={() => fit('page')} onClose={() => edit.setView({ nav: false })} />}
+            {view.panel === 'right' && <aside className={`${st.side} ${st.sideRight}`} aria-label="Navigator und Ebenen">{renderPanel()}</aside>}
+            {view.nav && (view.panel === 'off' || (view.panel === 'left' && !view.side)) && <Navigator d={doc} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit.setZoom} fit={() => fit('page')} onClose={() => edit.setView({ nav: false })} />}
           </div>
         </div>
       )}
@@ -1496,6 +1856,17 @@ export default function LayoutPage() {
           }}
         />
       )}
+      {infoEd && (
+        <InfoEditor
+          projectId={id}
+          init={infoEd.fid ? (find(infoEd.fid)?.f.info ?? null) : null}
+          width={infoEd.fid ? find(infoEd.fid)?.f.w : doc ? Math.min(180, gridLines(doc, cur).r - gridLines(doc, cur).l) : undefined}
+          embed={false}
+          onDone={infoDone}
+          onCancel={() => setInfoEd(null)}
+        />
+      )}
+      {tplOpen && doc && <TemplatePicker d={doc} cur={cur} onCancel={() => setTplOpen(false)} onPick={applyTemplate} />}
       {pinOpen && doc && <PinImport projectId={id} pageEmpty={!doc.pages[cur]?.frames.length} onCancel={() => setPinOpen(false)} onPick={importBoard} />}
       {printing && doc && <PrintSheets d={doc} flow={flow} />}
     </ProjectShell>
@@ -1530,6 +1901,55 @@ export default function LayoutPage() {
     const a = paperOf(r[0]);
     const b = r[1] !== undefined ? paperOf(r[1]) : 'transparent';
     return { backgroundImage: `linear-gradient(to right, ${a} 50%, ${b} 50%)`, backgroundSize: `${2 * W}px ${H}px`, backgroundPosition: `${pad}px ${pad}px`, backgroundRepeat: 'no-repeat' };
+  }
+
+  /** Seitenleiste Navigator und Ebenen (links oder rechts, Wunsch Jo) */
+  function renderPanel() {
+    const d = doc!;
+    const ls = layersOf(d);
+    const active = ls.some((l) => l.id === activeLayer) ? activeLayer : ls[ls.length - 1].id;
+    return (
+      <div className={st.panel}>
+        <div className={st.panelHead}>
+          <button onClick={() => setViewRaw((v) => ({ ...v, panel: v.panel === 'left' ? 'right' : 'left' }))} title={view.panel === 'left' ? 'Leiste nach rechts' : 'Leiste nach links'}>
+            {view.panel === 'left' ? '⇥ rechts' : '⇤ links'}
+          </button>
+          <button onClick={() => setViewRaw((v) => ({ ...v, nav: !v.nav }))} className={view.nav ? st.panelOn : ''} title="Navigator ein- oder ausblenden">
+            Navigator
+          </button>
+          <span style={{ flex: 1 }} />
+          <button onClick={() => setViewRaw((v) => ({ ...v, panel: 'off' }))} title="Leiste schließen (Ansicht → Ebenen)">
+            ×
+          </button>
+        </div>
+        {view.nav && mode !== 'sheets' && <Navigator docked d={d} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit!.setZoom} fit={() => fit('page')} onClose={() => setViewRaw((v) => ({ ...v, nav: false }))} />}
+        {sel.length === 1 && sel[0].type === 'chart' && sel[0].chart && (
+          <ChartPanel c={sel[0].chart} set={(q) => { const fid = sel[0].id; change((dd) => mapFrames(dd, (x) => (x.id === fid && x.chart ? { ...x, chart: { ...x.chart, ...q } } : x)), true); }} />
+        )}
+        {fxOpen && sel.length === 1 && sel[0].type === 'image' && sel[0].src && (
+          <ImageFxPanel
+            f={sel[0]}
+            set={(q) => {
+              const fid = sel[0].id;
+              change((dd) => mapFrames(dd, (x) => (x.id === fid ? { ...x, fx: { ...(x.fx ?? { mode: 'none' }), ...q } } : x)), true);
+            }}
+            onVectorize={(keep) => vectorize(sel[0].id, keep)}
+            onClose={() => setFxOpen(false)}
+          />
+        )}
+        {tool === 'pencil' && <BrushPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={col(drawStyle.stroke, d.palette) ?? '#000'} onPick={() => setTool('pencil')} />}
+        <LayersPanel
+          d={d}
+          cur={cur}
+          sel={selIds}
+          active={active}
+          setActive={setActiveLayer}
+          change={(fn) => change(fn)}
+          select={(pi, fid, add) => (setCur(pi), setSel((s) => (add ? (s.includes(fid) ? s.filter((x) => x !== fid) : [...s, fid]) : [fid])))}
+          frameName={frameName}
+        />
+      </div>
+    );
   }
 
   /** Lineal für Tabstopps über der Spalte, in der geschrieben wird */
@@ -1675,7 +2095,7 @@ export default function LayoutPage() {
                 ...(facing && d.facing && i > 0 ? { background: 'transparent', overflow: 'visible', clipPath: i % 2 ? 'polygon(0 0, 300% 0, 300% 100%, 0 100%)' : 'polygon(-200% 0, 100% 0, 100% 100%, -200% 100%)' } : {}),
               }}
             >
-              {p.frames.map((f) => (
+              {stackFrames(d, p.frames).map((f) => (
                 <FrameView key={f.id} f={f} d={d} flow={flow} page={i} edit={editing?.fid === f.id ? frameEdit : null} />
               ))}
             </div>
@@ -1685,7 +2105,7 @@ export default function LayoutPage() {
               <div className="ly-ui">
                 {/* Rahmenkanten */}
                 {view.edges &&
-                  p.frames.map((f) =>
+                  stackFrames(d, p.frames).map((f) =>
                     f.hidden || f.type === 'shape' ? null : (
                       <div key={'e' + f.id} style={{ position: 'absolute', left: `${f.x}mm`, top: `${f.y}mm`, width: `${f.w}mm`, height: `${f.h}mm`, transform: f.rot ? `rotate(${f.rot}deg)` : undefined, outline: `${lw}mm solid rgba(7,117,104,0.35)` }} />
                     ),
@@ -1718,7 +2138,7 @@ export default function LayoutPage() {
                 {tool === 'select' &&
                   d.guides.h.map((y, k) => <div key={'gh' + k} onPointerDown={(e) => onGuideDown(e, i, 'h', k)} style={{ position: 'absolute', top: `${y - 3 * lw}mm`, left: 0, height: `${6 * lw}mm`, width: '100%', cursor: 'ns-resize', pointerEvents: 'auto' }} />)}
                 {/* Auswahl mit Griffen */}
-                {selHere.map((f) => (
+                {selHere.filter((f) => f.id !== nodeEd?.fid).map((f) => (
                   <div key={'s' + f.id} style={{ position: 'absolute', left: `${f.x}mm`, top: `${f.y}mm`, width: `${f.w}mm`, height: `${f.h}mm`, transform: f.rot ? `rotate(${f.rot}deg)` : undefined, outline: `${1.5 * lw}mm solid ${f.locked ? '#999' : '#077568'}` }}>
                     {!f.locked &&
                       selHere.length === 1 &&
@@ -1769,8 +2189,14 @@ export default function LayoutPage() {
                 {ghost?.pi === i && ghost.kind === 'rect' && <div style={{ position: 'absolute', left: `${ghost.x}mm`, top: `${ghost.y}mm`, width: `${ghost.w}mm`, height: `${ghost.h}mm`, outline: `${lw * 1.5}mm dashed #077568`, background: 'rgba(7,117,104,0.06)' }} />}
                 {ghost?.pi === i && ghost.kind === 'path' && ghost.pts && (
                   <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }} viewBox={`0 0 ${d.w} ${d.h}`}>
-                    {tool === 'pencil' && drawStyle.brush ? (
-                      <path d={brushPath(drawStyle.brush, drawStyle.sw, ghost.pts)} fill={col(drawStyle.stroke, d.palette) ?? '#077568'} opacity={drawStyle.brush === 'marker' ? 0.5 : 0.85} />
+                    {tool === 'pencil' && ghost.dots ? (
+                      <g fill={col(drawStyle.stroke, d.palette) ?? '#077568'} opacity={paramsOf(drawStyle.brush, drawStyle.bp).opacity}>
+                        {Array.from({ length: ghost.dots.length / 3 }, (_, k) => (
+                          <circle key={k} cx={ghost.dots![3 * k]} cy={ghost.dots![3 * k + 1]} r={ghost.dots![3 * k + 2]} />
+                        ))}
+                      </g>
+                    ) : tool === 'pencil' && drawStyle.brush ? (
+                      <path d={brushPath(paramsOf(drawStyle.brush, drawStyle.bp), drawStyle.sw, ghost.pts)} fill={col(drawStyle.stroke, d.palette) ?? '#077568'} opacity={Math.min(0.85, paramsOf(drawStyle.brush, drawStyle.bp).opacity)} />
                     ) : (
                       <polyline points={ghost.pts.map((q) => q.join(',')).join(' ')} fill="none" stroke="#077568" strokeWidth={Math.max(lw * 1.5, drawStyle.sw * 0.3528)} strokeLinecap="round" strokeLinejoin="round" />
                     )}
@@ -1778,12 +2204,17 @@ export default function LayoutPage() {
                 )}
                 {penPts?.pi === i && (
                   <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }} viewBox={`0 0 ${d.w} ${d.h}`}>
-                    <polyline points={[...penPts.pts, ...(penPts.hover ? [penPts.hover] : [])].map((q) => q.join(',')).join(' ')} fill="none" stroke="#077568" strokeWidth={lw * 1.5} />
-                    {penPts.pts.map((q, k) => (
-                      <circle key={k} cx={q[0]} cy={q[1]} r={hs / 2.5} fill={k === 0 ? '#077568' : '#fff'} stroke="#077568" strokeWidth={lw} />
+                    <path d={nodesD([...penPts.nodes, ...(penPts.hover ? [{ p: penPts.hover, i: penPts.hover, o: penPts.hover }] : [])], false)} fill="none" stroke="#077568" strokeWidth={lw * 1.5} />
+                    {(() => {
+                      const q = penPts.nodes[penPts.nodes.length - 1];
+                      return q && !isCorner(q) ? <path d={`M${q.i[0]} ${q.i[1]} L${q.o[0]} ${q.o[1]}`} stroke="#077568" strokeWidth={lw} fill="none" /> : null;
+                    })()}
+                    {penPts.nodes.map((q, k) => (
+                      <circle key={k} cx={q.p[0]} cy={q.p[1]} r={hs / 2.5} fill={k === 0 ? '#077568' : '#fff'} stroke="#077568" strokeWidth={lw} />
                     ))}
                   </svg>
                 )}
+                {nodeEd && p.frames.some((f) => f.id === nodeEd.fid) && renderNodes(p.frames.find((f) => f.id === nodeEd.fid)!, d, lw, hs)}
               </div>
             )}
           </div>

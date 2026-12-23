@@ -43,3 +43,14 @@ Wer zum Kern beiträgt, erklärt sich damit einverstanden, dass der Beitrag unte
 Ältere Stände dieses Repositorys bis einschließlich Commit `36910cb` wurden unter AGPL-3.0 veröffentlicht; für diese Stände gilt die AGPL weiter.
 
 Dies ist keine Rechtsberatung.
+
+## Kartendaten (Fenster Infografik)
+
+`client/public/karten/*.json` sind aus Natural Earth (https://www.naturalearthdata.com) erzeugt, gemeinfrei
+(public domain). Das Skript `scripts/karten.py` projiziert und vereinfacht sie.
+
+## Apache ECharts (Diagramme im Kern)
+
+Die zusätzlichen Diagrammformen im Fenster Infografik und im Layout-Editor zeichnet Apache ECharts
+(https://echarts.apache.org), Apache License 2.0, als npm-Abhängigkeit von `client/`. Der Lizenztext und die NOTICE-Datei
+liegen im Paket (`node_modules/echarts/LICENSE`, `NOTICE`). ECharts wird nur bei Bedarf nachgeladen.

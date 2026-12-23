@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { colibre } from '@/lib/colibre';
 import { useGroupFold } from '@/lib/ribbonFit';
+import { ColorPanel } from './ColorEditor';
 import st from './ribbonKit.module.css';
 
 export const rk = st;
@@ -131,10 +132,9 @@ export function Num({ label, value, onChange, step = 1, min, max, unit, title, d
 }
 
 /** Farbwahl als Klappmenü: Farben des Schemas, Grundfarben, eigene Farbe, „keine“ */
-export function ColorDrop({ icon, label, value, onChange, scheme, allowNone, big, disabled }: { icon: string; label: string; value: string | undefined; onChange: (c: string | undefined) => void; scheme: { key: string; css: string; label: string }[]; allowNone?: boolean; big?: boolean; disabled?: boolean }) {
+export function ColorDrop({ icon, label, value, onChange, scheme, allowNone, big, disabled, gradient }: { icon: string; label: string; value: string | undefined; onChange: (c: string | undefined) => void; scheme: { key: string; css: string; label: string }[]; allowNone?: boolean; big?: boolean; disabled?: boolean; /** auch Verläufe anbieten (Füllungen) */ gradient?: boolean }) {
   const BASE = ['#000000', '#444444', '#888888', '#cccccc', '#ffffff', '#d62828', '#f77f00', '#fcbf49', '#2a9d8f', '#1d3557', '#0078bf', '#ff48b0', '#6a4c93', '#2d6a4f', '#8d6e63', '#e9dcc4'];
-  const css = (c?: string) => scheme.find((x) => x.key === c)?.css ?? c;
-  const name = !value ? 'keine' : (scheme.find((x) => x.key === value)?.label ?? value);
+  const name = !value ? 'keine' : value.startsWith('grad:') ? 'Verlauf' : (scheme.find((x) => x.key === value)?.label ?? value);
   return (
     <Drop icon={icon} label={label} value={name} big={big} disabled={disabled}>
       <MH>Farben des Schemas</MH>
@@ -150,11 +150,8 @@ export function ColorDrop({ icon, label, value, onChange, scheme, allowNone, big
           <button key={c} type="button" data-close="" title={c} className={value === c ? st.colorOn : ''} style={{ background: c }} onClick={() => onChange(c)} />
         ))}
       </div>
-      <MH>Eigene Farbe</MH>
-      <label className={st.num} style={{ padding: '4px 10px 8px' }}>
-        <input type="color" value={/^#[0-9a-f]{6}$/i.test(css(value) ?? '') ? css(value) : '#000000'} onChange={(e) => onChange(e.target.value)} />
-        wählen
-      </label>
+      <MH>{gradient ? 'Eigene Farbe oder Verlauf' : 'Eigene Farbe'}</MH>
+      <ColorPanel value={value} onChange={onChange} scheme={scheme} gradient={gradient} />
     </Drop>
   );
 }

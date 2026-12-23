@@ -11,11 +11,28 @@ import { FX_LABEL } from '@/lib/layoutFx';
 import type { Ed, Tab, Tool } from './types';
 import { useRibbonFit } from '@/lib/ribbonFit';
 import { BRUSH_ICON } from '@/lib/brush';
+import { CHART_LABEL, chartLabel, isEcKind, type OwnKind, type ChartSpec } from '@/lib/infographic';
+import { SHAPE_CATS, SHAPE_INLINE, SHAPE_PRESETS, presetIcon } from '@/lib/layoutShapes';
+import lst from './layout.module.css';
+const PRESET_ICONS = Object.fromEntries(SHAPE_PRESETS.map((x) => [x.id, presetIcon(x)]));
+const PRESET_NAME = Object.fromEntries(SHAPE_PRESETS.map((x) => [x.id, x.name]));
+/** kleiner Knopf einer Form aus der Galerie (ohne Beschriftung, Name beim Darüberfahren) */
+function PresetBtn({ ed, id, close }: { ed: Ed; id: string; close?: boolean }) {
+  const on = ed.tool === 'preset' && ed.preset === id;
+  const b = <RB icon={PRESET_ICONS[id]} label={PRESET_NAME[id]} hideLabel on={on} onClick={() => (on ? ed.setTool('select') : ed.setPreset(id))} title={`${PRESET_NAME[id]}: aufziehen oder klicken; danach mit „Punkte bearbeiten“ als Bézier-Pfad anpassen`} />;
+  return close ? <span data-close="">{b}</span> : b;
+}
 
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" fill="#fde68a" stroke="#d97706" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 const FLIPH = '<svg viewBox="0 0 24 24"><path d="M11 4v16H4z" fill="#1e8bcd"/><path d="M13 4v16h7z" fill="none" stroke="#1e8bcd" stroke-width="1.2"/><path d="M12 2v20" stroke="#666" stroke-dasharray="2 2"/></svg>';
+const NODES_ICON = '<svg viewBox="0 0 24 24"><path d="M4 18C6 8 12 5 20 6" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><path d="M7 4l5 9" stroke="#666" stroke-width="1"/><circle cx="7" cy="4" r="1.6" fill="#666"/><rect x="2.5" y="16.5" width="3" height="3" fill="#fff" stroke="#333"/><rect x="8.5" y="7.5" width="3" height="3" fill="#333"/><rect x="18.5" y="4.5" width="3" height="3" fill="#fff" stroke="#333"/></svg>';
+const CORNER_ICON = '<svg viewBox="0 0 24 24"><path d="M3 20L12 5L21 20" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><rect x="10.5" y="3.5" width="3" height="3" fill="#333"/></svg>';
+const CURVE_ICON = '<svg viewBox="0 0 24 24"><path d="M3 20C5 6 19 6 21 20" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><path d="M5 9.5h14" stroke="#666"/><circle cx="12" cy="9.5" r="1.8" fill="#333"/><circle cx="5" cy="9.5" r="1.2" fill="#666"/><circle cx="19" cy="9.5" r="1.2" fill="#666"/></svg>';
+const DELNODE_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18C7 8 15 8 21 18" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><rect x="10" y="8.5" width="4" height="4" fill="#fff" stroke="#333"/><path d="M15 2l6 6M21 2l-6 6" stroke="#e11d48" stroke-width="1.8"/></svg>';
 const FLIPV = '<svg viewBox="0 0 24 24"><path d="M4 11h16L20 4z" fill="#1e8bcd"/><path d="M4 13h16L20 20z" fill="none" stroke="#1e8bcd" stroke-width="1.2"/><path d="M2 12h20" stroke="#666" stroke-dasharray="2 2"/></svg>';
 const MULT = '<svg viewBox="0 0 24 24"><circle cx="9" cy="10" r="6" fill="#ff48b0" fill-opacity=".8"/><circle cx="15" cy="14" r="6" fill="#0078bf" fill-opacity=".8" style="mix-blend-mode:multiply"/></svg>';
+const SLIDERS = '<svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2" fill="#2f7fd0" stroke="#2f7fd0"/><circle cx="10" cy="12" r="2" fill="#e0245e" stroke="#e0245e"/><circle cx="18" cy="18" r="2" fill="#18a058" stroke="#18a058"/></svg>';
+const VECTOR = '<svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.5"><path d="M4 19 C6 8, 14 4, 20 5"/><path d="M4 19 L10 13M20 5 L14 4.2" stroke-dasharray="1.5 1.5"/><rect x="2.5" y="17.5" width="3" height="3" fill="#fff"/><rect x="18.5" y="3.5" width="3" height="3" fill="#fff"/><circle cx="10" cy="13" r="1.6" fill="#2f7fd0" stroke="none"/><circle cx="14" cy="4.2" r="1.6" fill="#2f7fd0" stroke="none"/></svg>';
 const FILTER = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="#fff" stroke="#666"/><g fill="#333">' + Array.from({ length: 30 }, (_, i) => `<circle cx="${5 + (i % 6) * 3}" cy="${7 + Math.floor(i / 6) * 2.8}" r="${0.25 + ((i % 6) / 6) * 1.1}"/>`).join('') + '</g></svg>';
 const CUTOUT = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="#666" stroke-dasharray="2 1.5"/><path d="M8 18c0-4 1-7 4-9 3 2 4 5 4 9z" fill="#1e8bcd"/><circle cx="12" cy="7.5" r="2.2" fill="#1e8bcd"/></svg>';
 const FOLIO = 'insertpagenumberfield';
@@ -37,6 +54,7 @@ export function LyRibbon({ ed }: { ed: Ed }) {
   const imgF = sel.find((f) => f.type === 'image');
   const textF = sel.find((f) => f.type === 'text');
   const shapeF = sel.find((f) => f.type === 'shape');
+  const chartF = sel.find((f) => f.type === 'chart');
   const scheme = PAL_KEYS.map((k) => ({ key: k, css: doc.palette[k], label: PAL_LABEL[k] }));
   const keep = (e: React.MouseEvent) => (e.target as Element).closest('button') && e.preventDefault();
   const tabs: [Tab, string][] = [
@@ -62,7 +80,7 @@ export function LyRibbon({ ed }: { ed: Ed }) {
             {l}
           </button>
         ))}
-        {(imgF || textF || shapeF || tab === 'image' || tab === 'shape') && (
+        {(imgF || textF || shapeF || chartF || tab === 'image' || tab === 'shape') && (
           <span className={rk.ctxWrap}>
             {textF && (
               <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'textframe' ? rk.tabOn : ''}`} onClick={() => setTab('textframe')} title="Spalten, Abstände und Verkettung des gewählten Textrahmens">
@@ -72,6 +90,11 @@ export function LyRibbon({ ed }: { ed: Ed }) {
             {(imgF || tab === 'image') && (
               <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'image' ? rk.tabOn : ''}`} onClick={() => setTab('image')} title="Bild, Filter und Freistellen">
                 Bild
+              </button>
+            )}
+            {chartF && (
+              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'chart' ? rk.tabOn : ''}`} onClick={() => setTab('chart')} title="Art und Darstellung der Infografik; die Tabelle steht in der Seitenleiste">
+                Infografik
               </button>
             )}
             {(shapeF || tab === 'shape') && (
@@ -88,6 +111,7 @@ export function LyRibbon({ ed }: { ed: Ed }) {
         {tab === 'insert' && <InsertTab ed={ed} />}
         {tab === 'draw' && <DrawTab ed={ed} scheme={scheme} />}
         {tab === 'shape' && <ShapeTab ed={ed} scheme={scheme} />}
+        {tab === 'chart' && <ChartTab ed={ed} f={chartF} />}
         {tab === 'type' && <TypeTab ed={ed} scheme={scheme} />}
         {tab === 'frame' && <FrameTab ed={ed} scheme={scheme} f={f0} />}
         {tab === 'textframe' && <TextFrameTab ed={ed} f={textF} />}
@@ -235,6 +259,9 @@ function SizeDrop({ ed }: { ed: Ed }) {
 const SHAPES_ICON =
   '<svg viewBox="0 0 24 24"><rect x="2.5" y="10.5" width="9" height="9" rx="1" fill="#fafafa" stroke="#3a3a38"/><circle cx="16" cy="8" r="5" fill="#83beec" stroke="#1e8bcd"/><path d="M15.5 13.5l5 8h-10z" fill="#f8db8f" stroke="#ed8733" stroke-linejoin="round"/></svg>';
 
+const LAYERS_ICON =
+  '<svg viewBox="0 0 24 24"><path d="M12 13.5l9-4.5-9-4.5-9 4.5z" fill="#83beec" stroke="#1e8bcd" stroke-linejoin="round"/><path d="M3 13l9 4.5 9-4.5" fill="none" stroke="#3a3a38" stroke-linejoin="round"/><path d="M3 17l9 4.5 9-4.5" fill="none" stroke="#3a3a38" stroke-linejoin="round"/></svg>';
+
 const SHAPE_TOOLS: { t: Tool; icon: string; label: string }[] = [
   { t: 'line', icon: 'line', label: 'Linie' },
   { t: 'arrow', icon: 'linearrowend', label: 'Pfeil' },
@@ -271,12 +298,16 @@ function InsertTab({ ed }: { ed: Ed }) {
       <Group label="Illustrationen">
         <RB big icon="insertgraphic" label="Bild" onClick={() => ed.setTab('image')} title="Zeigt den Reiter Bild: vom Gerät einfügen oder leeren Rahmen aufziehen, dazu die Bildoptionen" />
         <RB big icon={SHAPES_ICON} label="Formen" onClick={() => ed.setTab('shape')} title="Zeigt den Reiter Form: alle Formen, Kontur und Füllung" />
+        <RB big icon={INFO_ICON} label="Infografik" onClick={() => ed.openInfo()} title="Fenster Infografik: Schritte, Zeitachse, Kennzahlen, Piktogramm, Vergleich, Diagramm, einzeln oder als ganze Infografik mit Stilvorlage" />
+        <RB big icon="insertobjectchart" label="Diagramm" onClick={ed.addChart} title="Diagramm aus einer Tabelle: Säulen, Balken, Linie, Kreis, Ring, Piktogramm, Kennzahlen. Zahlen in der Seitenleiste eintippen oder aus einer Tabellenkalkulation einfügen" />
         <RB big icon="freeline" label="Zeichnen" onClick={() => (ed.setTab('draw'), ed.setTool('pencil'))} title="Stift, Füller, Pinsel, Textmarker und Radierer" />
       </Group>
       <Group label="Übernehmen">
         <RB big icon="insertdoc" label="Aus Pinnwand" onClick={ed.openPinImport} title="Zettel, Bilder und WordArt eines Pinnwand-Boards als Rahmen auf die Seite setzen" />
       </Group>
       <Group label="Seiten">
+        <RB big icon="pagesetup" label="Vorlagen" onClick={ed.openTemplates} title="Titelseiten, Inhaltsverzeichnis, Text- und Bildseiten, Poster" />
+        <RB big icon="insertmultiindex" label="Inhalt" onClick={ed.insertToc} title="Neue Seite mit Inhaltsverzeichnis aus den Überschriften 1 und 2" />
         <RB big icon={FOLIO} label="Seitenzahl" onClick={() => ed.insertShape('folio')} title="Seitenzahl unten in der Mitte; zählt selbst" />
         <RB big icon="insertpage" label="Neue Seite" onClick={() => ed.addPage(ed.cur)} />
       </Group>
@@ -294,8 +325,8 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
     ed.setDrawStyle(p as never);
     if (strokes.length) ed.setFrames((f) => (f.type === 'shape' && f.shape === 'path' ? p : {}));
   };
-  const tool = (b?: 'fountain' | 'brush' | 'marker') => () => {
-    ed.setDrawStyle({ brush: b } as never);
+  const tool = (b?: string) => () => {
+    ed.setDrawStyle({ brush: b, bp: undefined } as never);
     if (b === 'marker' && (ds.stroke === 'ink' || !ds.stroke)) ed.setDrawStyle({ stroke: '#f5d33a' } as never);
     if (b !== 'marker' && ds.stroke === '#f5d33a') ed.setDrawStyle({ stroke: 'ink' } as never);
     ed.setTool('pencil');
@@ -309,7 +340,19 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
         <RB big icon={BRUSH_ICON.fountain} label="Füller" on={on('fountain')} onClick={tool('fountain')} title="Strich wird mit Tempo oder Druck dünner und dicker, läuft spitz aus" />
         <RB big icon={BRUSH_ICON.brush} label="Pinsel" on={on('brush')} onClick={tool('brush')} title="Breiter, weicher Strich" />
         <RB big icon={BRUSH_ICON.marker} label="Textmarker" on={on('marker')} onClick={tool('marker')} title="Breit und durchscheinend, zum Hervorheben" />
+        <RB big icon={BRUSH_ICON.spray} label="Spraydose" on={ed.tool === 'pencil' && !!ds.brush?.startsWith('spray')} onClick={tool('spray')} title="Sprüht Farbtropfen, mit einem Stift am Tablet je nach Druck mehr" />
         <ToolBtn ed={ed} big t="eraser" icon={BRUSH_ICON.eraser} label="Radierer" title="Über Striche fahren entfernt sie" />
+        <RB
+          big
+          icon={BRUSH_ICON.brush}
+          label="Alle Pinsel"
+          on={ed.tool === 'pencil' && ed.view.panel !== 'off'}
+          onClick={() => {
+            if (ed.tool !== 'pencil') tool(ds.brush ?? 'fountain')();
+            if (ed.view.panel === 'off') ed.setView({ panel: 'right' });
+          }}
+          title="Pinsel und Sprühdosen in der Seitenleiste: Vorlagen wählen, einstellen und als eigene sichern"
+        />
       </Group>
       <Group label={strokes.length ? 'Strich der Auswahl' : 'Strich'}>
         <ColorDrop big icon="formatline" label="Farbe" value={cur.stroke} scheme={scheme} onChange={(c) => set({ stroke: c })} />
@@ -325,7 +368,7 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
             <MI key={x.t} icon={x.icon} label={x.label} on={ed.tool === x.t} onClick={() => ed.setTool(x.t)} />
           ))}
         </Drop>
-        <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Punkte klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
+        <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Klicken setzt Ecken, Ziehen setzt Kurvenpunkte; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
       </Group>
     </>
   );
@@ -344,10 +387,35 @@ function ShapeTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
     <>
       <Group label="Formen">
         <ToolBtn ed={ed} big t="select" icon="selectobject" label="Auswahl" />
-        {SHAPE_TOOLS.map((x) => (
-          <ToolBtn key={x.t} ed={ed} big t={x.t} icon={x.icon} label={x.label} title={`${x.label}: auf der Seite aufziehen`} />
-        ))}
-        <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Punkte klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
+        <div className={lst.shapeGrid}>
+          {SHAPE_TOOLS.map((x) => (
+            <RB key={x.t} icon={x.icon} label={x.label} hideLabel on={ed.tool === x.t} onClick={() => ed.setTool(ed.tool === x.t ? 'select' : x.t)} title={`${x.label}: auf der Seite aufziehen`} />
+          ))}
+          <RB icon="polygon_unfilled" label="Pfad" hideLabel on={ed.tool === 'pen'} onClick={() => ed.setTool(ed.tool === 'pen' ? 'select' : 'pen')} title="Pfad: Klicken setzt Ecken, Ziehen setzt Kurvenpunkte; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
+          {SHAPE_INLINE.map((id) => (
+            <PresetBtn key={id} ed={ed} id={id} />
+          ))}
+        </div>
+        <Drop big icon={SHAPES_ICON} label="Alle Formen" title="Alle Formen nach Art: Pfeile, Blasen, Bänder, Formen, Symbole" wide>
+          {SHAPE_CATS.map(([cat, ids]) => (
+            <div key={cat}>
+              <MH>{cat}</MH>
+              <div className={lst.shapeMenu}>
+                {ids.map((id) => (
+                  <PresetBtn key={id} ed={ed} id={id} close />
+                ))}
+              </div>
+            </div>
+          ))}
+        </Drop>
+      </Group>
+      <Group label="Punkte">
+        <RB big icon={NODES_ICON} label="Punkte bearbeiten" on={!!ed.nodeEdit} disabled={!ed.nodeEdit && !(s0 && s0.shape !== 'folio' && !s0.brush && shapes.length === 1)} onClick={ed.editNodes} title="Punkte und Bézier-Griffe der gewählten Form bearbeiten (auch Doppelklick auf die Form)" />
+        <Stack>
+          <RB icon={CORNER_ICON} label="Ecke" on={ed.nodeCorner === true} disabled={ed.nodeCorner === null} onClick={() => ed.nodeCmd('corner')} title="Gewählten Punkt zur Ecke machen (ohne Griffe)" />
+          <RB icon={CURVE_ICON} label="Kurve" on={ed.nodeCorner === false} disabled={ed.nodeCorner === null} onClick={() => ed.nodeCmd('curve')} title="Gewählten Punkt zum weichen Kurvenpunkt mit Griffen machen" />
+          <RB icon={DELNODE_ICON} label="Punkt löschen" disabled={ed.nodeCorner === null} onClick={() => ed.nodeCmd('delete')} title="Gewählten Punkt entfernen (Entf)" />
+        </Stack>
       </Group>
       <Group label={shapes.length ? 'Kontur der Auswahl' : 'Kontur für Neues'}>
         <ColorDrop big icon="formatline" label="Kontur" value={cur.stroke} scheme={scheme} allowNone onChange={(c) => set({ stroke: c })} />
@@ -372,7 +440,7 @@ function ShapeTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
         </Stack>
       </Group>
       <Group label="Füllung">
-        <ColorDrop big icon="backgroundcolor" label="Füllung" value={cur.fill} scheme={scheme} allowNone onChange={(c) => set({ fill: c })} />
+        <ColorDrop big icon="backgroundcolor" label="Füllung" value={cur.fill} scheme={scheme} allowNone gradient onChange={(c) => set({ fill: c })} />
         <Stack>
           <RB icon="bezier_unfilled" label="Glätten" on={cur.smooth} onClick={() => set({ smooth: !cur.smooth })} title="Pfade und Freihandlinien als weiche Kurven" />
           {s0?.shape === 'path' && <RB icon="polygon_unfilled" label="Geschlossen" on={!!s0.closed} onClick={() => ed.setFrames({ closed: !s0.closed })} title="Pfad schließen (dann füllbar)" />}
@@ -486,7 +554,7 @@ function FrameTab({ ed, scheme, f }: { ed: Ed; scheme: Scheme; f: Frame | undefi
       </Group>
       <Group label="Aussehen">
         <Stack>
-          <ColorDrop icon="backgroundcolor" label="Füllung" value={f.fill} scheme={scheme} allowNone onChange={(c) => ed.setFrames({ fill: c })} />
+          <ColorDrop icon="backgroundcolor" label="Füllung" value={f.fill} scheme={scheme} allowNone gradient onChange={(c) => ed.setFrames({ fill: c })} />
           <ColorDrop icon="formatline" label="Kontur" value={f.stroke} scheme={scheme} allowNone onChange={(c) => ed.setFrames({ stroke: c })} />
           <Drop icon="linewidth" label="Stärke" value={`${de(f.sw ?? 1)} pt`}>
             {SW.map((n) => (
@@ -610,19 +678,8 @@ function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Sch
             <MI key={k} label={FX_LABEL[k][0]} hint={FX_LABEL[k][1]} on={m === k} onClick={() => setFx({ mode: k, ink: k === 'none' ? fx.ink : (fx.ink ?? (k === 'gray' ? undefined : '#111111')) })} />
           ))}
         </Drop>
-        <div className={rk.numRow} style={{ maxWidth: 300 }}>
-          {(m === 'poster' || m === 'trace') && <Num label="Stufen" value={fx.levels ?? (m === 'trace' ? 2 : 4)} min={2} max={m === 'trace' ? 16 : 12} onChange={(v) => setFx({ levels: Math.round(v) })} />}
-          {(m === 'threshold' || m === 'fs' || m === 'atkinson' || m === 'xerox' || (m === 'trace' && (fx.levels ?? 2) === 2)) && <Num label="Schwelle" value={fx.thresh ?? (m === 'xerox' ? 120 : 128)} min={1} max={254} step={4} onChange={(v) => setFx({ thresh: v })} />}
-          {(m === 'halftone' || m === 'lines' || m === 'bayer') && <Num label="Raster" unit="px" value={fx.cell ?? (m === 'bayer' ? 2 : 10)} min={m === 'bayer' ? 1 : 3} max={80} onChange={(v) => setFx({ cell: v })} title="Rasterweite in Bildpunkten" />}
-          {(m === 'halftone' || m === 'lines') && <Num label="Winkel" unit="°" value={fx.angle ?? 45} min={0} max={180} step={5} onChange={(v) => setFx({ angle: v })} />}
-          {m === 'xerox' && <Num label="Körnung" value={fx.noise ?? 35} min={0} max={100} step={5} onChange={(v) => setFx({ noise: v })} />}
-          <Num label="Helligkeit" unit="%" value={fx.bright ?? 0} min={-80} max={150} step={5} onChange={(v) => setFx({ bright: v || undefined })} />
-          <Num label="Kontrast" unit="%" value={fx.contrast ?? 0} min={-80} max={200} step={5} onChange={(v) => setFx({ contrast: v || undefined })} />
-        </div>
-        <Stack>
-          <RB icon="graphicfilterinvert" label="Invertieren" on={!!fx.invert} onClick={() => setFx({ invert: !fx.invert || undefined })} />
-          {m === 'poster' && <RB icon="colorsettings" label="Farbig" on={!!fx.color} onClick={() => setFx({ color: !fx.color || undefined })} title="Tontrennung je Farbkanal statt einfarbig" />}
-        </Stack>
+        <RB big icon={SLIDERS} label="Bearbeiten" on={ed.fxOpen && m !== 'trace'} onClick={() => ed.openFx()} disabled={!f.src} title="Seitenleiste Bildbearbeitung: Tonwerte, Helligkeitsverlauf, Abwedeln und Nachbelichten, Schärfe, alle Filter mit Reglern" />
+        <RB big icon={VECTOR} label="Vektorisieren" on={ed.fxOpen && m === 'trace'} onClick={() => ed.openFx(true)} disabled={!f.src} title="Bild in Flächen umwandeln, mit Optionen in der Seitenleiste; danach als Formen mit Bézier-Punkten" />
       </Group>
       {monoModes.includes(m) && !(m === 'poster' && fx.color) && (
         <Group label="Druckfarbe und Papier">
@@ -694,7 +751,7 @@ function PagesTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
         </div>
       </Group>
       <Group label="Seitenhintergrund">
-        <ColorDrop big icon="backgroundcolor" label="Hintergrund" value={d.pages[ed.cur]?.bg} scheme={scheme} allowNone onChange={(c) => ed.change((x) => ({ ...x, pages: x.pages.map((p, i) => (i === ed.cur ? { ...p, bg: c } : p)) }))} />
+        <ColorDrop big icon="backgroundcolor" label="Hintergrund" value={d.pages[ed.cur]?.bg} scheme={scheme} allowNone gradient onChange={(c) => ed.change((x) => ({ ...x, pages: x.pages.map((p, i) => (i === ed.cur ? { ...p, bg: c } : p)) }))} />
       </Group>
     </>
   );
@@ -777,7 +834,8 @@ function ViewTab({ ed }: { ed: Ed }) {
         <span className="muted" style={{ fontSize: 12, alignSelf: 'center', padding: '0 6px' }}>{Math.round(ed.zoom * 100)} %</span>
       </Group>
       <Group label="Anzeigen">
-        <RB big icon="navigator" label="Navigator" on={v.nav} onClick={() => ed.setView({ nav: !v.nav })} title="Übersicht mit dem sichtbaren Ausschnitt (für Poster)" />
+        <RB big icon="navigator" label="Navigator" on={v.nav} onClick={() => ed.setView({ nav: !v.nav, panel: v.panel === 'off' ? 'right' : v.panel })} title="Übersicht mit dem sichtbaren Ausschnitt (für Poster)" />
+        <RB big icon={LAYERS_ICON} label="Ebenen" on={v.panel !== 'off'} onClick={() => ed.setView({ panel: v.panel === 'off' ? 'right' : 'off' })} title="Seitenleiste mit Navigator und Ebenen, links oder rechts" />
         <Stack>
           <RB icon="linenumberingdialog" label="Lineale" on={v.rulers} onClick={() => ed.setView({ rulers: !v.rulers })} />
           <RB icon="insertframe" label="Rahmenkanten" on={v.edges} onClick={() => ed.setView({ edges: !v.edges })} />
@@ -840,6 +898,11 @@ function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
     );
   return (
     <>
+        {f.toc && (
+          <Group label="Verzeichnis">
+            <RB big icon="insertmultiindex" label="Aktualisieren" onClick={ed.refreshToc} title="Inhaltsverzeichnis neu aus den Überschriften 1 und 2 schreiben, mit Seitenzahlen" />
+          </Group>
+        )}
         <Group label="Text im Rahmen">
           <div className={rk.numRow} style={{ maxWidth: 240 }}>
             <Num label="Spalten" value={f.cols ?? 1} min={1} max={12} onChange={(v) => ed.setFrames({ cols: Math.round(v) })} />
@@ -857,6 +920,81 @@ function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
         </Group>
       <Group label="Textfluss">
         <FlowDrop ed={ed} f={f} />
+      </Group>
+    </>
+  );
+}
+
+const INFO_ICON = '<svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2" fill="#f7f5ee" stroke="#888"/><rect x="6.5" y="5" width="11" height="3" rx="1" fill="#5f9e8f"/><circle cx="8.5" cy="11.5" r="1.6" fill="#a993d6"/><path d="M11 11.5h6" stroke="#888" stroke-width="1.3"/><circle cx="8.5" cy="16" r="1.6" fill="#efb38c"/><path d="M11 16h6" stroke="#888" stroke-width="1.3"/></svg>';
+const CHART_ICON: Record<OwnKind, string> = {
+  col: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="11" width="4" height="9" rx="1"/><rect x="10" y="5" width="4" height="15" rx="1"/><rect x="16" y="8" width="4" height="12" rx="1"/></g><path d="M3 20.5h18" stroke="#666"/></svg>',
+  bar: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="4" width="12" height="4" rx="1"/><rect x="4" y="10" width="16" height="4" rx="1"/><rect x="4" y="16" width="8" height="4" rx="1"/></g><path d="M3.5 3v18" stroke="#666"/></svg>',
+  stack: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="12" width="4" height="8"/><rect x="10" y="9" width="4" height="11"/><rect x="16" y="14" width="4" height="6"/></g><g fill="#f0a35e"><rect x="4" y="7" width="4" height="5"/><rect x="10" y="4" width="4" height="5"/><rect x="16" y="9" width="4" height="5"/></g></svg>',
+  line: '<svg viewBox="0 0 24 24"><path d="M3 17l5-6 5 3 8-9" fill="none" stroke="#1e8bcd" stroke-width="2" stroke-linejoin="round"/><g fill="#fff" stroke="#1e8bcd"><circle cx="8" cy="11" r="1.6"/><circle cx="13" cy="14" r="1.6"/></g><path d="M3 20.5h18" stroke="#666"/></svg>',
+  area: '<svg viewBox="0 0 24 24"><path d="M3 20V15l5-6 5 3 8-7v15z" fill="#9fcdee"/><path d="M3 15l5-6 5 3 8-7" fill="none" stroke="#1e8bcd" stroke-width="1.6"/></svg>',
+  pie: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#9fcdee"/><path d="M12 12V3a9 9 0 0 1 8.6 11.7z" fill="#1e8bcd"/><path d="M12 12l8.6 2.7A9 9 0 0 1 9 20.5z" fill="#f0a35e"/></svg>',
+  donut: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="#9fcdee" stroke-width="4"/><path d="M12 5a7 7 0 0 1 6.7 9" fill="none" stroke="#1e8bcd" stroke-width="4"/></svg>',
+  icons: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><circle cx="5" cy="6" r="2"/><path d="M2.5 9.5h5v5h-5z"/><circle cx="12" cy="6" r="2"/><path d="M9.5 9.5h5v5h-5z"/></g><g fill="#cfd8df"><circle cx="19" cy="6" r="2"/><path d="M16.5 9.5h5v5h-5z"/></g><path d="M3 19h18" stroke="#666"/></svg>',
+  number: '<svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3" fill="#e3f0fa"/><text x="12" y="15.5" font-size="9" font-weight="800" text-anchor="middle" fill="#1e8bcd" font-family="sans-serif">42</text></svg>',
+};
+
+/** Kontextreiter Infografik: Art, Darstellung; die Tabelle steht in der Seitenleiste */
+function ChartTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
+  if (f?.info)
+    return (
+      <Group label="Infografik">
+        <RB big icon={INFO_ICON} label="Bearbeiten" onClick={() => ed.openInfo(f.id)} title="Im Fenster Infografik bearbeiten (auch Doppelklick)" />
+      </Group>
+    );
+  const c = f?.chart;
+  if (!c) return null;
+  const set = (p: Partial<ChartSpec>) => ed.setFrames((x) => (x.chart ? { chart: { ...x.chart, ...p } } : {}));
+  const kinds = Object.keys(CHART_LABEL) as OwnKind[];
+  return (
+    <>
+      <Group label="Art">
+        {kinds.slice(0, 2).map((k) => (
+          <RB key={k} big icon={CHART_ICON[k]} label={CHART_LABEL[k]} on={c.kind === k} onClick={() => set({ kind: k })} />
+        ))}
+        <Stack>
+          {kinds.slice(2, 5).map((k) => (
+            <RB key={k} icon={CHART_ICON[k]} label={CHART_LABEL[k]} on={c.kind === k} onClick={() => set({ kind: k })} />
+          ))}
+        </Stack>
+        <Stack>
+          {kinds.slice(5, 7).map((k) => (
+            <RB key={k} icon={CHART_ICON[k]} label={CHART_LABEL[k]} on={c.kind === k} onClick={() => set({ kind: k })} />
+          ))}
+        </Stack>
+        {kinds.slice(7).map((k) => (
+          <RB key={k} big icon={CHART_ICON[k]} label={CHART_LABEL[k]} on={c.kind === k} onClick={() => set({ kind: k })} title={k === 'icons' ? 'Jede Figur steht für eine Menge (erste Reihe der Tabelle)' : 'Große Zahlen mit Beschriftung (erste Reihe der Tabelle)'} />
+        ))}
+        <RB big icon="insertobjectchart" label={isEcKind(c.kind) ? chartLabel(c.kind) : 'Alle Formen'} on={isEcKind(c.kind)} onClick={() => document.querySelector('[data-chart-gallery]')?.scrollIntoView({ block: 'start', behavior: 'smooth' })} title="Überblick über alle Darstellungsformen in der Seitenleiste: Verteilung, Zusammenhang, Flüsse, Anteile …" />
+      </Group>
+      <Group label="Darstellung">
+        <Stack>
+          <RB icon="insertfixedtext" label="Werte" on={c.values !== false} onClick={() => set({ values: c.values === false })} title="Zahlen an Säulen, Balken, Punkten und Stücken" />
+          <RB icon="tablenumberformatdialog" label="Legende" on={c.legend !== false} onClick={() => set({ legend: c.legend === false })} />
+          <RB icon="gridvisible" label="Hilfslinien" on={c.grid !== false} onClick={() => set({ grid: c.grid === false })} />
+        </Stack>
+        <Stack>
+          <RB icon="rect" label="Runde Ecken" on={c.round !== false} onClick={() => set({ round: c.round === false })} />
+          <Drop icon="insertfixedtext" label="Einheit" value={c.unit || 'keine'}>
+            {['', '%', '€', 'kg', 'km', 'h', 'Stimmen', 'Personen'].map((u) => (
+              <MI key={u} label={u || 'keine'} on={(c.unit ?? '') === u} onClick={() => set({ unit: u || undefined })} />
+            ))}
+          </Drop>
+          {c.kind === 'icons' && (
+            <Drop icon="insertgraphic" label="Figur" value={c.icon === 'dot' ? 'Kreis' : c.icon === 'square' ? 'Quadrat' : 'Person'}>
+              <MI label="Person" on={!c.icon || c.icon === 'person'} onClick={() => set({ icon: 'person' })} />
+              <MI label="Kreis" on={c.icon === 'dot'} onClick={() => set({ icon: 'dot' })} />
+              <MI label="Quadrat" on={c.icon === 'square'} onClick={() => set({ icon: 'square' })} />
+            </Drop>
+          )}
+        </Stack>
+      </Group>
+      <Group label="Daten">
+        <RB big icon="inserttable" label="Tabelle" on={ed.view.panel !== 'off'} onClick={() => ed.setView({ panel: ed.view.panel === 'off' ? 'right' : 'off' })} title="Tabelle in der Seitenleiste: eintippen oder aus einer Tabellenkalkulation einfügen (Strg+V in eine Zelle)" />
       </Group>
     </>
   );

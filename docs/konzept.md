@@ -1579,6 +1579,72 @@ Arbeitsblatt-Editor bleibt reduziert; Fanzine, Broschüre, Flyer und Poster beko
 Offen: Export nach PDF/Typst mit echten Druckbögen statt Browserdruck, gemeinsames Bearbeiten, die Ausarbeitung als
 Broschüre über diesen Editor (8j.5).
 
+## 8l. Typst als Gerüst unserer Basis (23. Dezember 2026)
+
+Jo: „Ich find typst als grüst hier immer noch sinnvoll. und zwar zur konzeption unserer basis.“ Entscheidung 14 und
+8e.9 bleiben gültig: Typst ist nicht das Bearbeitungsformat, und Lernende sehen kein Markup. Neu ist, dass Typsts
+**Dokumentmodell** das gemeinsame Vokabular aller eigenen Editoren wird. Wer einen Editor baut oder erweitert, fragt:
+Wie hieße das in Typst? Dann wird der Export eine Übersetzung statt einer Nachbildung, und die Editoren rücken
+zusammen.
+
+### 8l.1 Was wir von Typst übernehmen
+
+| Typst | Bedeutung bei uns |
+|---|---|
+| Inhaltsbaum (`content`: Überschrift, Absatz, Liste, Abbildung, Tabelle, Gleichung, Zitat) | ein Baum aus Elementen mit festen Namen, gleich in allen Editoren |
+| `set`-Regeln (`set text(font: …)`, `set par(justify: true)`) | **Stilvorlagen**: Schrift, Größe, Zeilenabstand, Farben für ein Element überall im Dokument |
+| `show`-Regeln (`show heading: …`) | **Vorlagen und Formen**: wie ein Element aussieht (Infografik-Varianten, Kasten-Stile, Titelseite) |
+| `page`, `columns`, Ränder, `place` | Seite, Spalten, Satzspiegel, frei gesetzte Rahmen |
+| `figure` mit `caption`, `label`, `ref` | Abbildung mit Unterschrift, Nummer und Verweis („siehe Abb. 3“) |
+| Randnotiz (Tufte-Vorlagen), `footnote` | Randnotiz, Fußnote, Worterklärung |
+| `bibliography`, `cite` (Hayagriva, CSL) | Quellen aus „Notizen und Quellen“ |
+| `outline` | Inhaltsverzeichnis aus den Überschriften |
+
+Das Datenformat bleibt JSON. Felder heißen im Code weiter englisch; maßgeblich ist, dass jedes Feld einem
+Typst-Begriff entspricht oder ausdrücklich keiner (Sichtbarkeit, Fertig-Sperre, Herkunft, Kommentare).
+
+### 8l.2 Wo wir heute abweichen
+
+- **Arbeitsblatt** (`ag-blatt/1`, `lib/blatt.ts`): flache Liste von Bausteinen mit kleinem Markdown; Stil hängt am Blatt
+  (`page.palette`, `headFont`, `bodyFont`) und teils am Baustein. Kommt Typst am nächsten (`lib/blattTypst.ts`
+  übersetzt schon hin und zurück). Abweichung: Aufgabe, Material, Kasten sind eigene Typen statt `figure`/Kasten mit
+  Art; Abbildungsnummern und Verweise fehlen.
+- **Layout-Editor** (`ag-layout/1`, `lib/layout.ts`): Seiten mit frei gesetzten Rahmen (`place`), Geschichten als HTML,
+  die durch Rahmen fließen. Stil steckt in jeder Geschichte (`font`, `size`, `lead` …), nicht in einer Stilvorlage.
+  Abweichung: keine benannten Absatz- und Zeichenformate; Inhaltsverzeichnis aus Rahmen statt aus dem Inhaltsbaum.
+- **Ausarbeitung** (`lib/tufte.ts`, `lib/tufteEdit.ts`): Markdown mit Randnotizen `^[…]`/`^^[…]` und Worterklärungen.
+  Inhaltlich nah an Typst, aber als Text gespeichert; Abbildungen ohne Nummer und Verweis.
+- **Infografik** (`lib/infoDoc.ts`): Bausteine mit `kind` und `variant`, Thema als Stil. Das entspricht bereits
+  Element + `show`-Regel; das Seitenverhältnis entspricht `page(width, height)`.
+- **Diagramme** (`lib/infographic.ts`): Tabelle + Form; gezeichnet von uns oder Apache ECharts als SVG.
+
+### 8l.3 Angleichen, Schritt für Schritt
+
+1. **Gemeinsame Elementnamen**: `heading`, `par`, `list`, `figure` (Bild, Diagramm, Infografik, Tabelle), `quote`,
+   `note` (Rand/Fuß), `term`, `aside` (Kasten), `task` als unsere eigene Art. Neue Bausteine bekommen einen dieser
+   Namen oder einen begründeten eigenen.
+2. **Stilvorlagen** (`set`): ein Satz benannter Formate je Dokument (Text, Überschrift 1–3, Bildunterschrift, Kasten,
+   Randnotiz), zuerst im Layout-Editor, wo Geschichten heute ihren Stil selbst tragen; dann im Arbeitsblatt statt der
+   Einzelfelder. Farbschemata und Schriften (`Palette`, Schriftlisten) werden ein Teil davon.
+3. **Vorlagen und Formen** (`show`): Vorlagenbibliothek, Infografik-Varianten und Kasten-Stile beschreiben, wie ein
+   Element aussieht, nicht was es ist. Ein Wechsel der Vorlage ändert das Aussehen, nicht den Inhalt.
+4. **Abbildung mit Nummer und Verweis**: `figure` mit Unterschrift und Marke in allen Editoren; Verweise im Text.
+5. **Inhaltsverzeichnis, Quellen, Fußnoten** aus dem Inhaltsbaum, gleich gebaut in Ausarbeitung, Layout und Blatt.
+6. **Export als Übersetzung**: je Editor eine Funktion Baum → Typst (wie `blattTypst.ts`), die nur noch Namen
+   übersetzt. Danach werden Druckbögen, Broschüre und Poster als PDF über Typst möglich (offen in 8k).
+
+### 8l.4 Diagramme und Typst
+
+Typst hat keinen grafischen Diagramm-Editor; Diagramme entstehen dort als Code (CeTZ, cetz-plot, Lilaq, Fletcher).
+Unser Editor bleibt maßgeblich: Beim Export geht das Diagramm als **unser SVG** mit (sieht genauso aus wie auf der
+Seite). Für Fortgeschrittene kann zusätzlich der passende Code für cetz-plot oder Lilaq aus Tabelle und Form erzeugt
+werden, damit man in Typst weiterarbeiten kann.
+
+### 8l.5 Was unsichtbar bleibt
+
+Lernende und Lehrkräfte sehen keine Typst-Begriffe. Die Oberfläche spricht von Formatvorlagen, Vorlagen, Abbildungen
+und Verweisen; Typst-Code gibt es nur „für Fortgeschrittene“ (Code-Ansicht und `.typ` im Arbeitsblatt, 8j.9).
+
 ## 9. Umsetzungsplan
 
 | Meilenstein | Inhalt | Ergebnis / Abnahme |
@@ -1625,6 +1691,9 @@ Entschieden (Jo, 1. November 2026):
 14. **Export über Typst, Quarto als Austauschformat** (11. November 2026, Jo): Auf dem Server läuft nur Typst
     (Apache-2.0, ein Programm); Quarto (MIT) und Pandoc (GPL) werden nicht mitgeliefert. Eine Datei
     `DRITTANBIETER.md` im Paket nennt Lizenzen und Hinweise (Typst, CSL-Stile CC BY-SA, Schriften OFL).
+15. **Typst als Gerüst** (23. Dezember 2026, Jo): Typsts Dokumentmodell (Inhaltsbaum, `set`-Regeln als Stilvorlagen,
+    `show`-Regeln als Vorlagen und Formen, Seite, Abbildung, Verweis) ist das gemeinsame Vokabular der eigenen Editoren
+    (8l). Gespeichert wird weiter JSON; Typst bleibt für Nutzende unsichtbar.
 
 Offen:
 

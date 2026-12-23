@@ -134,6 +134,8 @@ export interface Block {
   svg?: string;
   /** dazu der Stand des Editors (JSON), um später weiter zu bearbeiten */
   pdata?: string;
+  /** Infografik (lib/infoDoc, als JSON); svg ist ihr Bild, Doppelklick öffnet das Fenster Infografik */
+  info?: string;
   /** früher „Unten fest“; gilt weiter als pin: 'bottom' */
   bottom?: boolean;
   /** auf der Seite fixieren (Wunsch Jo, 26. November 2026): oben oder unten auf der Seite, auf der er landet */
@@ -830,6 +832,7 @@ export function blockSummary(b: Block): string {
     case 'wordart':
       return [WA_LABEL[b.wa ?? 'verlauf'], b.text].filter(Boolean).join(': ');
     case 'shape':
+      if (b.info) return 'Infografik';
       return [SHAPE_LABEL[b.shape ?? 'round'], b.text].filter(Boolean).join(': ');
     case 'grade':
       return [b.scoreTable !== false && 'Punkte je Aufgabe', b.text || 'Note', b.remark && 'Bemerkung', b.sign && 'Unterschrift'].filter(Boolean).join(', ');

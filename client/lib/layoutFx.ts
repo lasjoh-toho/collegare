@@ -5,6 +5,7 @@
  * im Speicher gehalten (Original und Einstellungen stehen im Dokument).
  */
 import type { ImgFx } from './layout';
+import type { PNode } from './layoutPath';
 
 const MAX = 1600;
 const cache = new Map<string, Promise<string>>();
@@ -29,7 +30,8 @@ function hex(c: string | undefined, fb: [number, number, number]): [number, numb
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-export const fxActive = (fx?: ImgFx) => !!fx && (fx.mode !== 'none' || !!fx.invert || !!fx.bright || !!fx.contrast);
+export const prepActive = (fx?: ImgFx) => !!fx && !!(fx.grad || fx.flat || fx.ramp || fx.dabs?.length || fx.blur || fx.sharp);
+export const fxActive = (fx?: ImgFx) => !!fx && (fx.mode !== 'none' || !!fx.invert || !!fx.bright || !!fx.contrast || prepActive(fx));
 
 /** gefiltertes Bild als data:-Adresse (zwischengespeichert) */
 export function applyFx(src: string, fx: ImgFx): Promise<string> {
@@ -43,20 +45,226 @@ export function applyFx(src: string, fx: ImgFx): Promise<string> {
   return p;
 }
 
-async function run(src: string, fx: ImgFx): Promise<string> {
+/** Arbeitskopie mit Vorbereitung (Tonwerte, Verläufe, Abwedeln, Schärfe) */
+async function work(src: string, fx: ImgFx, max: number) {
   const img = await load(src);
-  const traceMax = fx.mode === 'trace' ? 700 : MAX;
-  const k = Math.min(1, traceMax / Math.max(img.naturalWidth, img.naturalHeight));
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
   const W = Math.max(1, Math.round(img.naturalWidth * k));
   const H = Math.max(1, Math.round(img.naturalHeight * k));
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const g = c.getContext('2d', { willReadFrequently: true })!;
-  g.filter = `brightness(${100 + (fx.bright ?? 0)}%) contrast(${100 + (fx.contrast ?? 0)}%)`;
+  const blur = fx.blur ? `blur(${((fx.blur * Math.max(W, H)) / 1000).toFixed(2)}px)` : '';
+  g.filter = `brightness(${100 + (fx.bright ?? 0)}%) contrast(${100 + (fx.contrast ?? 0)}%) ${blur}`.trim();
   g.drawImage(img, 0, 0, W, H);
   g.filter = 'none';
   const im = g.getImageData(0, 0, W, H);
+  prepare(im, c, fx);
+  return { c, g, im, W, H };
+}
+
+/** weichgezeichnete Kopie (verkleinert gerechnet, wieder auf volle Größe gezogen) */
+function blurred(c: HTMLCanvasElement, r: number, shrink: number): Uint8ClampedArray {
+  const W = c.width, H = c.height;
+  const w = Math.max(1, Math.round(W / shrink)), h = Math.max(1, Math.round(H / shrink));
+  const s = document.createElement('canvas');
+  s.width = w;
+  s.height = h;
+  const sg = s.getContext('2d')!;
+  sg.filter = `blur(${Math.max(0.5, r / shrink).toFixed(2)}px)`;
+  // Rand mitziehen, damit die Kanten nicht dunkler werden
+  const pad = Math.ceil((r / shrink) * 2);
+  sg.drawImage(c, -pad, -pad, w + 2 * pad, h + 2 * pad);
+  sg.filter = 'none';
+  const o = document.createElement('canvas');
+  o.width = W;
+  o.height = H;
+  const og = o.getContext('2d', { willReadFrequently: true })!;
+  og.imageSmoothingQuality = 'high';
+  og.drawImage(s, 0, 0, W, H);
+  return og.getImageData(0, 0, W, H).data;
+}
+
+function prepare(im: ImageData, c: HTMLCanvasElement, fx: ImgFx) {
+  if (!prepActive(fx)) return;
+  const { width: W, height: H, data: d } = im;
+  const N = W * H;
+  const put = () => c.getContext('2d')!.putImageData(im, 0, 0);
+  // Schärfen: unscharf maskieren
+  if (fx.sharp) {
+    put();
+    const b = blurred(c, Math.max(1, Math.max(W, H) / 500), 1);
+    const a = fx.sharp / 100;
+    for (let i = 0; i < N * 4; i++) if ((i & 3) !== 3) d[i] = d[i] + (d[i] - b[i]) * a;
+  }
+  // Schatten ausgleichen: durch die weichgezeichnete Helligkeit teilen (Papier wird gleichmäßig hell)
+  if (fx.flat) {
+    put();
+    const b = blurred(c, Math.max(W, H) / 14, 8);
+    const s = fx.flat / 100;
+    for (let i = 0; i < N; i++) {
+      const bl = Math.max(16, 0.299 * b[i * 4] + 0.587 * b[i * 4 + 1] + 0.114 * b[i * 4 + 2]);
+      const gain = 1 + (Math.min(4, 245 / bl) - 1) * s;
+      d[i * 4] *= gain;
+      d[i * 4 + 1] *= gain;
+      d[i * 4 + 2] *= gain;
+    }
+  }
+  // Helligkeitsverlauf: zur gewählten Richtung heller (negativ: dunkler)
+  if (fx.ramp) {
+    const a = ((fx.rampA ?? 0) * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const ext = (Math.abs(ca) * W + Math.abs(sa) * H) / 2 || 1;
+    const k = (fx.ramp / 100) * 160;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const t = ((x - W / 2) * ca + (y - H / 2) * sa) / ext;
+        const i = (y * W + x) * 4, v = t * k;
+        d[i] += v;
+        d[i + 1] += v;
+        d[i + 2] += v;
+      }
+  }
+  // Abwedeln und Nachbelichten: weiche Tupfer, rot = heller, grün = dunkler
+  if (fx.dabs?.length) {
+    const m = document.createElement('canvas');
+    m.width = W;
+    m.height = H;
+    const mg = m.getContext('2d', { willReadFrequently: true })!;
+    mg.globalCompositeOperation = 'lighter';
+    const D = fx.dabs, S = Math.max(W, H);
+    for (let k = 0; k + 3 < D.length; k += 4) {
+      const x = D[k] * W, y = D[k + 1] * H, r = Math.max(1, D[k + 2] * S), s = D[k + 3];
+      const gr = mg.createRadialGradient(x, y, 0, x, y, r);
+      const col = s > 0 ? `rgba(255,0,0,${Math.min(1, s)})` : `rgba(0,255,0,${Math.min(1, -s)})`;
+      gr.addColorStop(0, col);
+      gr.addColorStop(1, s > 0 ? 'rgba(255,0,0,0)' : 'rgba(0,255,0,0)');
+      mg.fillStyle = gr;
+      mg.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    const md = mg.getImageData(0, 0, W, H).data;
+    for (let i = 0; i < N; i++) {
+      const al = md[i * 4 + 3] / 255;
+      if (!al) continue;
+      const up = ((md[i * 4] / 255) * al) * 0.85, dn = ((md[i * 4 + 1] / 255) * al) * 0.85;
+      for (let j = 0; j < 3; j++) {
+        let v = d[i * 4 + j];
+        v = v + (255 - v) * up;
+        d[i * 4 + j] = v * (1 - dn);
+      }
+    }
+  }
+  // Gradation: Mitteltöne heller oder dunkler
+  if (fx.grad) {
+    const gm = Math.pow(2, -fx.grad / 50);
+    const lut = new Uint8ClampedArray(256);
+    for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(v / 255, gm);
+    for (let i = 0; i < N * 4; i++) if ((i & 3) !== 3) d[i] = lut[d[i]];
+  }
+  put();
+}
+
+/** Einstellungen für imagetracerjs */
+function traceOpts(fx: ImgFx, mono: boolean): Record<string, unknown> {
+  const sm = [0.5, 1, 2, 4, 8][Math.max(0, Math.min(4, Math.round(fx.smooth ?? 1)))];
+  return {
+    numberofcolors: Math.max(2, Math.min(16, fx.levels ?? 2)),
+    colorsampling: mono ? 0 : 2,
+    pal: mono ? [{ r: 0, g: 0, b: 0, a: 255 }, { r: 255, g: 255, b: 255, a: 255 }] : undefined,
+    ltres: sm,
+    qtres: sm,
+    pathomit: fx.omit ?? 8,
+    rightangleenhance: !!fx.corners,
+    blurradius: fx.tblur ?? (mono ? 0 : 2),
+    blurdelta: 20,
+    strokewidth: 0,
+    linefilter: true,
+    roundcoords: 1,
+    viewbox: true,
+  };
+}
+
+/** Schwarz-Weiß-Vorlage für das einfarbige Vektorisieren */
+function monoData(g: CanvasRenderingContext2D, im: ImageData, fx: ImgFx): ImageData {
+  const { width: W, height: H, data: d } = im;
+  const t = fx.thresh ?? 128;
+  const o = g.createImageData(W, H);
+  for (let i = 0; i < W * H; i++) {
+    const a = d[i * 4 + 3] / 255;
+    let y = (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) * a + 255 * (1 - a);
+    if (fx.invert) y = 255 - y;
+    const v = y < t ? 0 : 255;
+    o.data[i * 4] = o.data[i * 4 + 1] = o.data[i * 4 + 2] = v;
+    o.data[i * 4 + 3] = 255;
+  }
+  return o;
+}
+
+type Seg = { type: 'L' | 'Q'; x1: number; y1: number; x2: number; y2: number; x3?: number; y3?: number };
+type TPath = { segments: Seg[]; isholepath: boolean; holechildren: number[] };
+type Tracer = {
+  imagedataToSVG: (d: ImageData, o: Record<string, unknown>) => string;
+  imagedataToTracedata: (d: ImageData, o: Record<string, unknown>) => { layers: TPath[][]; palette: { r: number; g: number; b: number; a: number }[] };
+};
+const tracer = async () => ((await import('imagetracerjs')) as unknown as { default: Tracer }).default;
+
+export type TraceShape = { color: string | null; nodes: PNode[]; holes: PNode[][]; area: number };
+
+function toNodes(p: TPath): PNode[] {
+  const n: PNode[] = [];
+  for (const s of p.segments) {
+    const a: [number, number] = [s.x1, s.y1];
+    if (s.type === 'Q') {
+      const c: [number, number] = [s.x2, s.y2], b: [number, number] = [s.x3!, s.y3!];
+      n.push({ p: a, i: a, o: [a[0] + ((c[0] - a[0]) * 2) / 3, a[1] + ((c[1] - a[1]) * 2) / 3] });
+      n.push({ p: b, i: [b[0] + ((c[0] - b[0]) * 2) / 3, b[1] + ((c[1] - b[1]) * 2) / 3], o: b });
+    } else n.push({ p: a, i: a, o: a });
+  }
+  // gleiche Nachbarpunkte zusammenlegen (Ende eines Stücks = Anfang des nächsten)
+  const out: PNode[] = [];
+  for (const q of n) {
+    const l = out[out.length - 1];
+    if (l && Math.abs(l.p[0] - q.p[0]) < 1e-6 && Math.abs(l.p[1] - q.p[1]) < 1e-6) l.o = q.o;
+    else out.push({ ...q });
+  }
+  const f = out[0], l = out[out.length - 1];
+  if (out.length > 1 && Math.abs(f.p[0] - l.p[0]) < 1e-6 && Math.abs(f.p[1] - l.p[1]) < 1e-6) {
+    f.i = l.i;
+    out.pop();
+  }
+  return out;
+}
+
+/** Vektorisieren als Formen: je Fläche Knoten (Bildpunkte der Arbeitskopie), Löcher, Farbe (null = Papier) */
+export async function traceShapes(src: string, fx: ImgFx): Promise<{ W: number; H: number; shapes: TraceShape[] }> {
+  const { g, im, W, H } = await work(src, fx, 700);
+  const IT = await tracer();
+  const mono = (fx.levels ?? 2) === 2;
+  const td = IT.imagedataToTracedata(mono ? monoData(g, im, fx) : im, traceOpts(fx, mono));
+  const ink = fx.ink ?? '#111111';
+  const shapes: TraceShape[] = [];
+  td.layers.forEach((paths, li) => {
+    const pc = td.palette[li];
+    if (!pc || pc.a < 128) return;
+    let color: string | null = '#' + [pc.r, pc.g, pc.b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+    if (mono) color = pc.r < 128 ? ink : (fx.paper ?? null);
+    if (!color) return;
+    paths.forEach((p) => {
+      if (p.isholepath) return;
+      const nodes = toNodes(p);
+      if (nodes.length < 3) return;
+      const xs = nodes.map((q) => q.p[0]), ys = nodes.map((q) => q.p[1]);
+      const area = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+      shapes.push({ color, nodes, holes: p.holechildren.map((h) => toNodes(paths[h])).filter((h) => h.length > 2), area });
+    });
+  });
+  // große Flächen zuerst, damit kleine obenauf liegen
+  shapes.sort((a, b) => b.area - a.area);
+  return { W, H, shapes };
+}
+
+async function run(src: string, fx: ImgFx): Promise<string> {
+  const { c, g, im, W, H } = await work(src, fx, fx.mode === 'trace' ? 700 : MAX);
   const d = im.data;
   const N = W * H;
   const ink = hex(fx.ink, [0, 0, 0]);
@@ -230,20 +438,9 @@ async function run(src: string, fx: ImgFx): Promise<string> {
       return mono(dark);
     }
     case 'trace': {
-      const { default: IT } = (await import('imagetracerjs')) as unknown as { default: { imagedataToSVG: (d: ImageData, o: Record<string, unknown>) => string } };
-      const n = Math.max(2, Math.min(16, fx.levels ?? 2));
-      let data = im;
-      const monoTrace = n === 2;
-      if (monoTrace) {
-        const t = fx.thresh ?? 128;
-        data = g.createImageData(W, H);
-        for (let i = 0; i < N; i++) {
-          const v = L[i] < t ? 0 : 255;
-          data.data[i * 4] = data.data[i * 4 + 1] = data.data[i * 4 + 2] = v;
-          data.data[i * 4 + 3] = 255;
-        }
-      }
-      let svg = IT.imagedataToSVG(data, { numberofcolors: n, colorsampling: monoTrace ? 0 : 2, pal: monoTrace ? [{ r: 0, g: 0, b: 0, a: 255 }, { r: 255, g: 255, b: 255, a: 255 }] : undefined, ltres: 1, qtres: 1, pathomit: 8, rightangleenhance: false, blurradius: monoTrace ? 0 : 2, strokewidth: 0, linefilter: true, roundcoords: 1, viewbox: true });
+      const IT = await tracer();
+      const monoTrace = (fx.levels ?? 2) === 2;
+      let svg = IT.imagedataToSVG(monoTrace ? monoData(g, im, { ...fx, invert: fx.invert }) : im, traceOpts(fx, monoTrace));
       if (monoTrace) {
         const ic = `rgb(${ink.join(',')})`;
         svg = svg.replace(/fill="rgb\(255,255,255\)"/g, paper ? `fill="rgb(${paper.join(',')})"` : 'fill="none"').replace(/fill="rgb\(0,0,0\)"/g, `fill="${ic}"`).replace(/stroke="rgb\(0,0,0\)"/g, `stroke="${ic}"`).replace(/stroke="rgb\(255,255,255\)"/g, 'stroke="none"');

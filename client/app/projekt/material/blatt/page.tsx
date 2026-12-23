@@ -102,9 +102,12 @@ import {
 import './fonts';
 
 /** Editor der Pinnwand (WordArt, Formen-Editor, Formel), wie in den Folien; bid: vorhandener Baustein */
-type PwEdit = { kind: 'wordart' | 'shape' | 'formula'; bid?: string; data: string; text?: string };
-const PW_TITLE = { wordart: 'WordArt', shape: 'Formen-Editor', formula: 'Formel' } as const;
+type PwEdit = { kind: 'wordart' | 'shape' | 'formula' | 'info'; bid?: string; data: string; text?: string };
+const PW_TITLE = { wordart: 'WordArt', shape: 'Formen-Editor', formula: 'Formel', info: 'Infografik' } as const;
 import type { ProjectView } from '@/lib/types';
+import { InfoEditor } from '@/components/infografik/InfoEditor';
+import { parseInfo, type InfoDoc } from '@/lib/infoDoc';
+const INFO_ICON = '<svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2" fill="#f7f5ee" stroke="#888"/><rect x="6.5" y="5" width="11" height="3" rx="1" fill="#5f9e8f"/><circle cx="8.5" cy="11.5" r="1.6" fill="#a993d6"/><path d="M11 11.5h6" stroke="#888" stroke-width="1.3"/><circle cx="8.5" cy="16" r="1.6" fill="#efb38c"/><path d="M11 16h6" stroke="#888" stroke-width="1.3"/></svg>';
 import { useMe, useQuery } from '@/lib/useMe';
 import { Freisteller } from '@/components/Freisteller';
 import { useGroupFold, useRibbonFit } from '@/lib/ribbonFit';
@@ -352,12 +355,21 @@ export default function BlattPage() {
   // Editor der Pinnwand für WordArt, Formen und Formeln (Wunsch Jo, 25. November 2026: die vorhandenen Editoren nehmen)
   const [pw, setPw] = useState<PwEdit | null>(null);
   const pwFrame = useRef<HTMLIFrameElement>(null);
-  const openPw = (kind: PwEdit['kind'], b?: Block) => setPw({ kind, bid: b?.id, data: b ? (kind === 'formula' ? (b.text ?? '') : (b.pdata ?? '')) : '', text: b?.type === 'wordart' && !b.pdata ? b.text : undefined });
+  // Fenster Infografik (Wunsch Jo, 23. Dezember 2026: übergreifendes Werkzeug wie WordArt)
+  const [infoEd, setInfoEd] = useState<{ bid?: string; init: InfoDoc | null } | null>(null);
+  const openPw = (kind: PwEdit['kind'], b?: Block) =>
+    kind === 'info' || b?.info
+      ? setInfoEd({ bid: b?.id, init: parseInfo(b?.info) })
+      : setPw({ kind, bid: b?.id, data: b ? (kind === 'formula' ? (b.text ?? '') : (b.pdata ?? '')) : '', text: b?.type === 'wordart' && !b.pdata ? b.text : undefined });
   /** Baustein unter dem Zeiger im Editor öffnen; der erste Klick kann die Seite schon neu gezeichnet haben */
   const pwOpenAt = (x: number, y: number, t: HTMLElement): boolean => {
     const at = (t.isConnected ? t : document.elementFromPoint(x, y)) as HTMLElement | null;
     const id = (at?.closest<HTMLElement>('[data-bid]') ?? (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-bid]'))?.dataset.bid;
     const blk = id && doc ? findBlock(doc.blocks, id) : null;
+    if (blk?.info && !pw && !infoEd) {
+      openPw('info', blk);
+      return true;
+    }
     if (!blk || pw || !(blk.type === 'formula' || ((blk.type === 'wordart' || blk.type === 'shape') && blk.svg))) return false;
     openPw(blk.type, blk);
     return true;
@@ -367,7 +379,7 @@ export default function BlattPage() {
     if (!pw) return;
     const p: Partial<Block> = pw.kind === 'formula' ? { text: typeof m.tex === 'string' ? m.tex : '' } : typeof m.svg === 'string' && m.svg.trimStart().startsWith('<svg') ? { svg: m.svg, pdata: m.data ?? '' } : {};
     if (pw.bid) setBlock(pw.bid, p);
-    else if (Object.keys(p).length) add(pw.kind, pw.kind === 'formula' ? p : { ...p, width: pw.kind === 'wordart' ? 60 : 40 });
+    else if (Object.keys(p).length) add(pw.kind === 'info' ? 'shape' : pw.kind, pw.kind === 'formula' ? p : { ...p, width: pw.kind === 'wordart' ? 60 : 40 });
     setPw(null);
   };
   useEffect(() => {
@@ -1748,6 +1760,19 @@ export default function BlattPage() {
           </div>
         </div>
       )}
+      {infoEd && (
+        <InfoEditor
+          projectId={id}
+          init={infoEd.init}
+          onCancel={() => setInfoEd(null)}
+          onDone={(r) => {
+            const p: Partial<Block> = { svg: r.svg, info: JSON.stringify(r.doc) };
+            if (infoEd.bid) setBlock(infoEd.bid, p);
+            else add('shape', { ...p, width: r.doc.bg ? 100 : 80 });
+            setInfoEd(null);
+          }}
+        />
+      )}
       {pw && (
         <div className={st.pwBack} onClick={(e) => e.target === e.currentTarget && setPw(null)}>
           <div className={`panel ${st.pwBox} ${pw.kind === 'formula' ? st.pwFormula : ''}`} role="dialog" aria-label={PW_TITLE[pw.kind]}>
@@ -2487,7 +2512,7 @@ const KI_SVG =
 
 /** Colibre-Icon (LibreOffice) */
 function Ico({ n, size = 24 }: { n: string; size?: number }) {
-  return <span className={st.ico} style={{ width: size, height: size }} aria-hidden dangerouslySetInnerHTML={{ __html: n.startsWith('shape:') ? `<svg class="cb" viewBox="0 0 24 24"><g fill="#dbe8f7" stroke="#1e8bcd" stroke-width="1.3" stroke-linejoin="round">${SHAPE_SVG[n.slice(6)] ?? ''}</g></svg>` : n === 'qr' ? QR_SVG : n === 'camera' ? CAM_SVG : n === 'ki' ? KI_SVG : colibre(n) }} />;
+  return <span className={st.ico} style={{ width: size, height: size }} aria-hidden dangerouslySetInnerHTML={{ __html: n.startsWith('<svg') ? n : n.startsWith('shape:') ? `<svg class="cb" viewBox="0 0 24 24"><g fill="#dbe8f7" stroke="#1e8bcd" stroke-width="1.3" stroke-linejoin="round">${SHAPE_SVG[n.slice(6)] ?? ''}</g></svg>` : n === 'qr' ? QR_SVG : n === 'camera' ? CAM_SVG : n === 'ki' ? KI_SVG : colibre(n) }} />;
 }
 /** Knopf im Menüband: groß (Icon über der Beschriftung) oder klein (Icon, Beschriftung daneben) */
 function RB({ icon, label, big, on, disabled, onClick, title, hideLabel }: { icon: string; label: string; big?: boolean; on?: boolean; disabled?: boolean; onClick: () => void; title?: string; hideLabel?: boolean }) {
@@ -3468,6 +3493,7 @@ function Ribbon(props: RibbonProps) {
             <Group label="Text-Objekte">
               <RB icon={BICON.wordart} label="WordArt" big onClick={() => props.openPw('wordart')} title="Schmuckschrift für Titel und Plakate" />
               <RB icon={BICON.formula} label="Formel" big onClick={() => props.openPw('formula')} title="Formel-Editor" />
+              <RB icon={INFO_ICON} label="Infografik" big onClick={() => props.openPw('info')} title="Fenster Infografik: Schritte, Zeitachse, Kennzahlen, Piktogramm, Vergleich, Diagramm, einzeln oder als ganze Infografik" />
             </Group>
             <Group label="Referenzen">
               <RefDrop rich={rich} exec={exec} after={() => setTab('refs')} />
@@ -4699,7 +4725,7 @@ function BlockTab(props: RibbonProps & { b: Block }) {
       {b.type === 'shape' && b.svg && (
         <>
           <Group label="Form">
-            <RB icon="rect_unfilled" label="Bearbeiten" big onClick={() => props.openPw('shape', b)} title="Im Formen-Editor öffnen (auch Doppelklick)" />
+            <RB icon={b.info ? INFO_ICON : 'rect_unfilled'} label="Bearbeiten" big onClick={() => props.openPw('shape', b)} title={b.info ? 'Im Fenster Infografik öffnen (auch Doppelklick)' : 'Im Formen-Editor öffnen (auch Doppelklick)'} />
           </Group>
           <Group label="Größe">
             <div className={st.rows}>

@@ -5,6 +5,7 @@
  * Formen und Zeichnungen, Bilder mit Filtern. Speicherformat JSON „ag-layout/1“.
  */
 import { SIZES, PALETTES, type PageSize, type Palette } from './blatt';
+import { gradCss, parseGrad } from './gradient';
 
 export const LAYOUT_FORMAT = 'ag-layout/1';
 export type LyKind = 'zine' | 'broschuere' | 'poster' | 'flyer';
@@ -69,17 +70,41 @@ export type ImgFx = {
   noise?: number;
   /** Tontrennung farbig statt grau */
   color?: boolean;
+  // Vorbereitung (Seitenleiste Bildbearbeitung, Wunsch Jo 23. Dezember 2026)
+  /** Gradation −100–100 (Mitteltöne heller oder dunkler) */
+  grad?: number;
+  /** Schatten ausgleichen 0–100 (wie im Scanner) */
+  flat?: number;
+  /** Helligkeitsverlauf −100–100 und seine Richtung in Grad (0 = nach rechts heller) */
+  ramp?: number;
+  rampA?: number;
+  /** Abwedeln/Nachbelichten: Tupfer u, v (0–1), r (Anteil der Bildbreite), s (+ heller, − dunkler) */
+  dabs?: number[];
+  /** Weichzeichnen 0–20 und Schärfen 0–200 */
+  blur?: number;
+  sharp?: number;
+  // Vektorisieren
+  /** Glätten 0–4 */
+  smooth?: number;
+  /** kleinste Fläche in Bildpunkten */
+  omit?: number;
+  /** Ecken betonen */
+  corners?: boolean;
+  /** Vorab weichzeichnen 0–5 (gegen Rauschen) */
+  tblur?: number;
 };
 
 export type Frame = {
   id: string;
-  type: 'text' | 'image' | 'shape';
+  type: 'text' | 'image' | 'shape' | 'chart';
   x: number;
   y: number;
   w: number;
   h: number;
   rot?: number;
   locked?: boolean;
+  /** Löcher eines Pfads (je Kontur Punkte, Griffe rein, Griffe raus: p, i, o als 6 Zahlen relativ zum Rahmen) */
+  holes?: number[][];
   hidden?: boolean;
   fill?: string;
   stroke?: string;
@@ -117,20 +142,37 @@ export type Frame = {
   shape?: ShapeKind;
   /** Punkte 0–1 relativ zum Rahmen, abwechselnd x, y */
   pts?: number[];
+  /** Bézier-Griffe je Punkt (hinein, hinaus), relativ wie pts; fehlen sie, sind alle Punkte Ecken */
+  hin?: number[];
+  hout?: number[];
   closed?: boolean;
   smooth?: boolean;
   arrow?: 'end' | 'both';
   /** Zeichenwerkzeug (Füller, Pinsel, Textmarker): Strich als Fläche, lib/brush.ts */
-  brush?: 'fountain' | 'brush' | 'marker';
+  brush?: string;
+  /** Einstellungen des Zeichenwerkzeugs zum Zeitpunkt des Strichs (lib/brush.ts BrushParams) */
+  bp?: import('./brush').BrushParams;
+  /** Spraydose: Tropfen relativ zum Rahmen (u, v) und Radius in mm, je drei Zahlen */
+  dots?: number[];
+  /** Textrahmen mit Inhaltsverzeichnis (wird aus den Überschriften erzeugt) */
+  toc?: boolean;
+  /** Infografik: Tabelle und Darstellung (lib/infographic.ts) */
+  chart?: import('./infographic').ChartSpec;
+  /** Infografik aus dem Fenster Infografik (Bausteine); Breite = Rahmenbreite */
+  info?: import('./infoDoc').InfoDoc;
   /** Druck je Punkt (Stift am Tablet) */
   pr?: number[];
   /** Seitenzahl: Vorsatz, z. B. „Seite “ */
   label?: string;
   font?: string;
   size?: number;
+  /** Ebene (Layer.id); fehlt sie, liegt der Rahmen auf der untersten */
+  layer?: string;
 };
 
 export type LyPage = { id: string; frames: Frame[]; bg?: string };
+/** Ebene (Wunsch Jo, 23. Dezember 2026): gilt für das ganze Dokument; erste Ebene liegt ganz unten */
+export type Layer = { id: string; name: string; hidden?: boolean; locked?: boolean; color?: string };
 export type Grid = { cols: number; rows: number; gutter: number; top: number; bottom: number; inner: number; outer: number; base: number; show: boolean; snap: boolean };
 export type PrintOrder = 'single' | 'zine' | 'booklet' | 'tiles';
 export type LayoutDoc = {
@@ -148,6 +190,8 @@ export type LayoutDoc = {
   pages: LyPage[];
   stories: Record<string, Story>;
   print: { order: PrintOrder; paper: 'a4' | 'a3'; overlap: number; marks: boolean };
+  /** Ebenen; fehlt das Feld, gibt es eine einzige */
+  layers?: Layer[];
 };
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -202,6 +246,8 @@ export const PAL_KEYS = ['ink', 'accent', 'accent2', 'paper'] as const;
 export const PAL_LABEL: Record<(typeof PAL_KEYS)[number], string> = { ink: 'Text', accent: 'Akzent', accent2: 'Zweitfarbe', paper: 'Papier' };
 export function col(c: string | undefined, pal: Palette): string | undefined {
   if (!c) return undefined;
+  const g = parseGrad(c);
+  if (g) return gradCss(g, (x) => col(x, pal));
   return (PAL_KEYS as readonly string[]).includes(c) ? pal[c as keyof Palette] : c;
 }
 
@@ -438,3 +484,30 @@ export const STAR_PTS = Array.from({ length: 10 }, (_, i) => {
   const r = i % 2 ? 0.2 : 0.5;
   return [0.5 + r * Math.cos(a) * 1, 0.5 + r * Math.sin(a) * 1.05] as [number, number];
 });
+
+// ---------- Ebenen ----------
+export const LAYER_COLORS = ['#3f8fd8', '#e0245e', '#18a058', '#e8a317', '#8a5cf6', '#0ea5a5'];
+export const BASE_LAYER: Layer = { id: 'base', name: 'Ebene 1' };
+export function layersOf(d: Pick<LayoutDoc, 'layers'>): Layer[] {
+  return d.layers?.length ? d.layers : [BASE_LAYER];
+}
+/** Ebene eines Rahmens (unbekannte oder fehlende: unterste) */
+export function layerOf(d: Pick<LayoutDoc, 'layers'>, f: Frame): Layer {
+  const ls = layersOf(d);
+  return ls.find((l) => l.id === f.layer) ?? ls[0];
+}
+/** Rahmen in Zeichenreihenfolge: nach Ebene, innerhalb der Ebene wie gespeichert; ausgeblendete Ebenen fehlen */
+export function stackFrames(d: Pick<LayoutDoc, 'layers'>, frames: Frame[]): Frame[] {
+  const ls = layersOf(d);
+  if (ls.length === 1 && !ls[0].hidden) return frames;
+  const idx = new Map(ls.map((l, i) => [l.id, i]));
+  return frames
+    .map((f, i) => ({ f, i, l: idx.get(layerOf(d, f).id) ?? 0 }))
+    .filter((x) => !ls[x.l].hidden)
+    .sort((a, b) => a.l - b.l || a.i - b.i)
+    .map((x) => x.f);
+}
+/** gesperrt: Rahmen selbst oder seine Ebene */
+export function isLocked(d: Pick<LayoutDoc, 'layers'>, f: Frame): boolean {
+  return !!f.locked || !!layerOf(d, f).locked;
+}
