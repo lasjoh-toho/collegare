@@ -4,6 +4,7 @@
  * das Seitenmenü mit Projekt, Gruppe, Phasen (Anleitung, Zustand, Link) und unten dem Tag/Nacht-Schalter.
  * Vorbild ist die Info aus /lernen in Autogra.fi. Auf breiten Bildschirmen lässt sich das Menü anheften.
  */
+import { createPortal } from 'react-dom';
 import { AiHelpContext, type AiHelp } from '@/lib/aiHelp';
 import { useEffect, useState } from 'react';
 import { loadSources, watchCopy, type ClipSource, type SourceAnswer } from '@/lib/clip';
@@ -597,9 +598,20 @@ function FullscreenButton() {
   }, []);
   if (!can) return null;
   const toggle = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  // Im Vollbild verschwindet die Kopfzeile; der Knopf zum Zurückkehren sitzt dann rechts unter der farbigen Linie
+  // (Wunsch Jo, 24. Dezember 2026: „so soll der vollbildknopf funktionieren“)
   return (
-    <button className={`btn icon ${sh.fullscreen} ${on ? 'on' : ''}`} onClick={toggle} title={on ? 'Vollbild beenden (Esc)' : 'Vollbild'} aria-pressed={on} aria-label="Vollbild">
-      <Icon name={on ? 'fullscreenExit' : 'fullscreen'} size={16} />
-    </button>
+    <>
+      <button className={`btn icon ${sh.fullscreen} ${on ? 'on' : ''}`} onClick={toggle} title={on ? 'Vollbild beenden (Esc)' : 'Vollbild'} aria-pressed={on} aria-label="Vollbild">
+        <Icon name={on ? 'fullscreenExit' : 'fullscreen'} size={16} />
+      </button>
+      {on &&
+        createPortal(
+          <button className={`btn icon ${sh.fsExit}`} onClick={toggle} title="Vollbild beenden (Esc)" aria-label="Vollbild beenden">
+            <Icon name="fullscreenExit" size={16} />
+          </button>,
+          document.body,
+        )}
+    </>
   );
 }

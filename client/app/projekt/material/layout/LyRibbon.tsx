@@ -4,7 +4,7 @@
  * Typografie, Rahmen, Anordnen, Bild, Seiten, Raster, Ansicht, Druck. Bausteine aus components/RibbonKit.
  */
 import { useRef } from 'react';
-import { ColorDrop, Drop, Group, MH, MI, Num, RB, Stack, rk } from '@/components/RibbonKit';
+import { ColorDrop, Drop, FoldBtn, Group, MH, MI, Num, RB, Stack, rk, useRibbonFold } from '@/components/RibbonKit';
 import { PALETTES } from '@/lib/blatt';
 import { LY_FONTS, PAL_KEYS, PAL_LABEL, fontCss, gridLines, type Frame, type LayoutDoc, type ImgFx, type PrintOrder, type Story } from '@/lib/layout';
 import { FX_LABEL } from '@/lib/layoutFx';
@@ -51,6 +51,8 @@ export function LyRibbon({ ed }: { ed: Ed }) {
   const { doc, sel, tab, setTab } = ed;
   const groupsRef = useRef<HTMLDivElement>(null);
   useRibbonFit(groupsRef);
+  const fold = useRibbonFold();
+  const pick = (k: Tab) => fold.pick(tab === k, () => setTab(k));
   const f0 = sel[0] as Frame | undefined;
   const imgF = sel.find((f) => f.type === 'image');
   const textF = sel.find((f) => f.type === 'text');
@@ -70,40 +72,41 @@ export function LyRibbon({ ed }: { ed: Ed }) {
     ['print', 'Druck'],
   ];
   return (
-    <div className={rk.ribbon} onMouseDown={keep}>
+    <div className={`${rk.ribbon} ${fold.folded ? rk.folded : ''}`} onMouseDown={keep}>
       <div className={rk.tabs} role="tablist">
-        <button role="tab" aria-selected={tab === 'file'} className={`${rk.tab} ${rk.tabFile} ${tab === 'file' ? rk.tabOn : ''}`} onClick={() => setTab('file')}>
+        <button role="tab" aria-selected={tab === 'file'} className={`${rk.tab} ${rk.tabFile} ${tab === 'file' ? rk.tabOn : ''}`} onClick={() => pick('file')}>
           Datei
         </button>
         {tabs.map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={`${rk.tab} ${tab === k ? rk.tabOn : ''}`} onClick={() => setTab(k)}>
+          <button key={k} role="tab" aria-selected={tab === k} className={`${rk.tab} ${tab === k ? rk.tabOn : ''}`} onClick={() => pick(k)}>
             {l}
           </button>
         ))}
         {(imgF || textF || shapeF || chartF || tab === 'image' || tab === 'shape') && (
           <span className={rk.ctxWrap}>
             {textF && (
-              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'textframe' ? rk.tabOn : ''}`} onClick={() => setTab('textframe')} title="Spalten, Abstände und Verkettung des gewählten Textrahmens">
+              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'textframe' ? rk.tabOn : ''}`} onClick={() => pick('textframe')} title="Spalten, Abstände und Verkettung des gewählten Textrahmens">
                 Textrahmen
               </button>
             )}
             {(imgF || tab === 'image') && (
-              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'image' ? rk.tabOn : ''}`} onClick={() => setTab('image')} title="Bild, Filter und Freistellen">
+              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'image' ? rk.tabOn : ''}`} onClick={() => pick('image')} title="Bild, Filter und Freistellen">
                 Bild
               </button>
             )}
             {chartF && (
-              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'chart' ? rk.tabOn : ''}`} onClick={() => setTab('chart')} title="Art und Darstellung der Infografik; die Tabelle steht in der Seitenleiste">
+              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'chart' ? rk.tabOn : ''}`} onClick={() => pick('chart')} title="Art und Darstellung der Infografik; die Tabelle steht in der Seitenleiste">
                 Infografik
               </button>
             )}
             {(shapeF || tab === 'shape') && (
-              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'shape' ? rk.tabOn : ''}`} onClick={() => setTab('shape')} title="Formen, Kontur und Füllung">
+              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'shape' ? rk.tabOn : ''}`} onClick={() => pick('shape')} title="Formen, Kontur und Füllung">
                 Form
               </button>
             )}
           </span>
         )}
+        <FoldBtn folded={fold.folded} set={fold.set} />
       </div>
       <div className={rk.groups} ref={groupsRef}>
         {tab === 'file' && <FileTab ed={ed} />}

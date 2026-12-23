@@ -117,6 +117,7 @@ import { type BrushMode, type Crop, rotatedSrc, brushCanvas, brushDab, canvasIma
 import { ScanDialog } from '@/components/ScanDialog';
 import { useKiHilfe } from '@/components/KiHilfe';
 import { MINDMAP_ICON } from '@/components/ImportDrop';
+import { FoldBtn, useRibbonFold } from '@/components/RibbonKit';
 import { BentoImport } from '@/components/BentoImport';
 import { PinImport } from '../layout/PinImport';
 import { boardToList, type PinBoard } from '@/lib/pinImport';
@@ -3203,6 +3204,8 @@ function Ribbon(props: RibbonProps) {
   const { tab, setTab, doc, b, inline, set } = props;
   const groupsRef = useRef<HTMLDivElement>(null);
   useRibbonFit(groupsRef);
+  const fold = useRibbonFold();
+  const pick = (k: Tab) => fold.pick(tab === k, () => setTab(k));
   // KI-Hilfe (Wunsch Jo, 10. Dezember 2026): arbeitet auf dem Text, in dem gerade geschrieben wird
   const ki = useKiHilfe({ el: () => (props.editingText ? (inline.current?.el ?? null) : null), range: () => props.savedRange.current, emit: () => inline.current?.emit(), multiline: props.multiline });
   const kiOff = !props.editingText;
@@ -3239,9 +3242,9 @@ function Ribbon(props: RibbonProps) {
   const task = b?.type === 'task' ? b : null;
   const total = totalPoints(doc);
   return (
-    <div className={`${st.ribbon} ${ctx && tab === 'block' ? st.ctxOn : ''}`} onMouseDown={keep}>
+    <div className={`${st.ribbon} ${ctx && tab === 'block' ? st.ctxOn : ''} ${fold.folded ? st.folded : ''}`} onMouseDown={keep}>
       <div className={st.tabs} role="tablist">
-        <button role="tab" aria-selected={tab === 'file'} className={`${st.tab} ${st.tabFile} ${tab === 'file' ? st.tabOn : ''}`} onClick={() => setTab('file')}>
+        <button role="tab" aria-selected={tab === 'file'} className={`${st.tab} ${st.tabFile} ${tab === 'file' ? st.tabOn : ''}`} onClick={() => pick('file')}>
           Datei
         </button>
         {(
@@ -3259,13 +3262,13 @@ function Ribbon(props: RibbonProps) {
           // Fanzine, Broschüre und Poster brauchen keinen Reiter „Aufgabe“ (Wunsch Jo, 22. Dezember 2026)
           .filter(([k]) => !(k === 'task' && P.kind))
           .map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={`${st.tab} ${tab === k ? st.tabOn : ''}`} onClick={() => setTab(k)}>
+          <button key={k} role="tab" aria-selected={tab === k} className={`${st.tab} ${tab === k ? st.tabOn : ''}`} onClick={() => pick(k)}>
             {l}
           </button>
         ))}
         {ctx && (
           <span className={st.ctxWrap}>
-            <button role="tab" aria-selected={tab === 'block'} className={`${st.tab} ${st.tabCtx} ${tab === 'block' ? st.tabOn : ''}`} onClick={() => setTab('block')} title={`Einstellungen für den gewählten Baustein: ${ctx}`}>
+            <button role="tab" aria-selected={tab === 'block'} className={`${st.tab} ${st.tabCtx} ${tab === 'block' ? st.tabOn : ''}`} onClick={() => pick('block')} title={`Einstellungen für den gewählten Baustein: ${ctx}`}>
               {ctx}
             </button>
           </span>
@@ -3284,6 +3287,7 @@ function Ribbon(props: RibbonProps) {
             {l}
           </button>
         ))}
+        <FoldBtn folded={fold.folded} set={fold.set} />
       </div>
       <div className={st.groups} ref={groupsRef}>
         {tab === 'file' && (

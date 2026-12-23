@@ -155,3 +155,26 @@ export function ColorDrop({ icon, label, value, onChange, scheme, allowNone, big
     </Drop>
   );
 }
+
+/**
+ * Menüband einklappen (Wunsch Jo, 24. Dezember 2026: „flacher machen, oder ganz einklappbar“): Klick auf den aktiven
+ * Reiter oder auf ⌃ klappt die Gruppen weg, ein Klick auf einen Reiter klappt sie wieder auf. Gilt für alle Editoren.
+ */
+export function useRibbonFold() {
+  const [folded, setFolded] = useState(false);
+  useEffect(() => setFolded(localStorage.getItem('cg-band-zu') === '1'), []);
+  const set = (v: boolean) => {
+    setFolded(v);
+    try {
+      localStorage.setItem('cg-band-zu', v ? '1' : '0');
+    } catch {}
+  };
+  return { folded, set, pick: (active: boolean, go: () => void) => (active ? set(!folded) : (folded && set(false), go())) };
+}
+export function FoldBtn({ folded, set }: { folded: boolean; set: (v: boolean) => void }) {
+  return (
+    <button type="button" className={st.foldBtn} onClick={() => set(!folded)} title={folded ? 'Menüband aufklappen' : 'Menüband einklappen (auch: Klick auf den aktiven Reiter)'} aria-label={folded ? 'Menüband aufklappen' : 'Menüband einklappen'} aria-expanded={!folded}>
+      {folded ? '⌄' : '⌃'}
+    </button>
+  );
+}
