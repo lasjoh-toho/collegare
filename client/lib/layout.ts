@@ -117,6 +117,9 @@ export type Frame = {
   shape?: ShapeKind;
   /** Punkte 0–1 relativ zum Rahmen, abwechselnd x, y */
   pts?: number[];
+  /** Bézier-Griffe je Punkt (hinein, hinaus), relativ wie pts; fehlen sie, sind alle Punkte Ecken */
+  hin?: number[];
+  hout?: number[];
   closed?: boolean;
   smooth?: boolean;
   arrow?: 'end' | 'both';

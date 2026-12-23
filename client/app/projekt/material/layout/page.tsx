@@ -14,6 +14,7 @@ import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch } from '@/lib/api';
 import { col, gridLines, isLocked, layerOf, layersOf, stackFrames, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { brushPath, brushSize } from '@/lib/brush';
+import { editable, isCorner, nearest, nodesD, nodesOf, nodesToFrame, splitAt, toggleNode, worldNodes, type PNode } from '@/lib/layoutPath';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
 import { blockOf, formatTabs, layoutTabs, parseTabs, tabSpan, TAB_DEFAULT, type TabStop } from '@/lib/layoutTabs';
 import { deferToSource } from '@/lib/sourcePaste';
@@ -42,7 +43,7 @@ Die Reiter folgen dem Arbeitsablauf: **Entwurf** und **Raster** zum Konzipieren 
 Unter **Raster** stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite (Ansicht → Lineale); zurück ins Lineal gezogen verschwinden sie.
 
 ## Text, der durch Rahmen läuft
-Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild vom Gerät oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den farbigen Reiter **Form** mit allen Formen, Kontur und Füllung; er erscheint auch, sobald eine Form gewählt ist. Im Reiter **Zeichnen** stehen die Zeichenwerkzeuge: **Stift** (gleichmäßig, bleibt als Pfad bearbeitbar), **Füller** (wird mit Tempo oder Druck dünner und dicker), **Pinsel** (breit und weich), **Textmarker** (durchscheinend) und **Radierer** (über Striche fahren entfernt sie). Mit einem Stift am Tablet zählt der Druck. Farbe und Stärke gelten für die nächsten Striche oder für gewählte. „Form“ und „Pfad“ gibt es dort auch. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
+Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild vom Gerät oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den farbigen Reiter **Form** mit allen Formen, Kontur und Füllung; er erscheint auch, sobald eine Form gewählt ist. Im Reiter **Zeichnen** stehen die Zeichenwerkzeuge: **Stift** (gleichmäßig, bleibt als Pfad bearbeitbar), **Füller** (wird mit Tempo oder Druck dünner und dicker), **Pinsel** (breit und weich), **Textmarker** (durchscheinend) und **Radierer** (über Striche fahren entfernt sie). Mit einem Stift am Tablet zählt der Druck. Farbe und Stärke gelten für die nächsten Striche oder für gewählte. „Form“ und „Pfad“ gibt es dort auch. **Pfad**: Klicken setzt Ecken, Ziehen setzt Kurvenpunkte mit Bézier-Griffen. **Punkte bearbeiten** (im Reiter Form oder Doppelklick auf eine Form) zeigt die Punkte jeder Form, auch von Rechteck, Ellipse und Stern: Punkte und Griffe ziehen (die Griffe bleiben gegenüber, mit Alt getrennt, Alt am Punkt zieht neue Griffe heraus), Klick auf die Linie setzt einen Punkt ein, Doppelklick auf einen Punkt wechselt zwischen Ecke und Kurve, Entf löscht ihn. Esc oder Klick daneben beendet. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
 
 **Tabulatoren:** Beim Schreiben steht über dem Textrahmen ein schmales Lineal. Die Tab-Taste setzt einen Tabulator. Ein Klick ins Lineal setzt einen Tabstopp für den Absatz (oder alle markierten). Ein Klick auf den Stopp wechselt zwischen linksbündig, zentriert und rechtsbündig. Ziehen verschiebt ihn, nach unten ziehen entfernt ihn. Ohne eigene Stopps springt der Tabulator alle 12,5 mm weiter. Die Lineale am Seitenrand (zum Herausziehen von Hilfslinien) schaltest du unter **Ansicht → Lineale** ein.
 
@@ -75,6 +76,8 @@ type Drag =
   | { k: 'create'; pi: number; tool: Tool; p0: [number, number]; p1: [number, number] }
   | { k: 'pencil'; pi: number; pts: [number, number][]; pr: number[]; pen: boolean }
   | { k: 'erase'; pi: number }
+  | { k: 'penDrag'; pi: number; p0: [number, number] }
+  | { k: 'node'; fid: string; idx: number; part: 'p' | 'i' | 'o'; alt: boolean; p0: [number, number]; n0: PNode[] }
   | { k: 'pan'; fid: string; p0: [number, number]; px0: number; py0: number }
   | { k: 'guide'; axis: 'v' | 'h'; idx: number; pi: number; at: number | null };
 type Cands = { xs: number[]; ys: number[] };
@@ -112,7 +115,9 @@ export default function LayoutPage() {
   const [view, setViewRaw] = useState<ViewOpts>({ nav: false, rulers: false, edges: true, preview: false, side: true, panel: 'right' });
   const [snaps, setSnaps] = useState<{ v: number[]; h: number[]; pi: number } | null>(null);
   const [ghost, setGhost] = useState<{ pi: number; kind: 'rect' | 'path'; x: number; y: number; w: number; h: number; pts?: [number, number][] } | null>(null);
-  const [penPts, setPenPts] = useState<{ pi: number; pts: [number, number][]; hover?: [number, number] } | null>(null);
+  const [penPts, setPenPts] = useState<{ pi: number; nodes: PNode[]; hover?: [number, number] } | null>(null);
+  /** Punkte eines Pfads bearbeiten (Wunsch Jo, 23. Dezember 2026) */
+  const [nodeEd, setNodeEd] = useState<{ fid: string; idx: number | null } | null>(null);
   const [drawStyle, setDrawStyleRaw] = useState<DrawStyle>({ stroke: 'ink', sw: 1.5, smooth: true });
   const [pan, setPan] = useState<string | null>(null);
   const [cutout, setCutout] = useState<string | null>(null);
@@ -264,6 +269,10 @@ export default function LayoutPage() {
     }
     return null;
   }, []);
+  useEffect(() => {
+    if (nodeEd && !selIds.includes(nodeEd.fid)) setNodeEd(null);
+  }, [selIds, nodeEd]);
+  const toPi = (fid: string) => find(fid)?.pi ?? 0;
   const sel = useMemo(() => (doc ? (selIds.map((s) => doc.pages.flatMap((p) => p.frames).find((f) => f.id === s)).filter(Boolean) as Frame[]) : []), [doc, selIds]);
   const mapFrames = (d: LayoutDoc, fn: (f: Frame) => Frame | null): LayoutDoc => ({ ...d, pages: d.pages.map((p) => ({ ...p, frames: p.frames.map(fn).filter((x): x is Frame => !!x) })) });
   const setFrames = useCallback(
@@ -426,9 +435,46 @@ export default function LayoutPage() {
   }
   function finishPen(close: boolean) {
     if (!penPts) return;
-    const f = pathFrame(penPts.pts, close, drawStyle.smooth && false);
+    const nodes = penPts.nodes;
     setPenPts(null);
-    if (f) addFrame(penPts.pi, f);
+    if (nodes.length < 2) return;
+    const ds = drawStyle;
+    addFrame(penPts.pi, { id: uid(), type: 'shape', stroke: ds.stroke ?? 'ink', sw: ds.sw, dash: ds.dash, fill: close ? ds.fill : undefined, ...nodesToFrame(nodes, close) } as Frame);
+  }
+  /** Rahmen in Pfadpunkte umwandeln (Rechteck, Ellipse, Stern …; Drehung und Spiegelung eingerechnet) und bearbeiten */
+  function startNodes(fid: string) {
+    const h = find(fid);
+    const d = docRef.current;
+    if (!h || !d || !editable(h.f) || isLocked(d, h.f)) return;
+    const f = h.f;
+    if (f.shape !== 'path' || f.rot || f.flipX || f.flipY || (f.smooth && !f.hin)) {
+      const closed = f.shape === 'path' ? !!f.closed : true;
+      const nf = { ...f, ...nodesToFrame(worldNodes(f), closed), flipX: undefined, flipY: undefined, radius: undefined };
+      change((dd) => mapFrames(dd, (x) => (x.id === fid ? nf : x)));
+    }
+    setTool('select');
+    setSel([fid]);
+    setNodeEd({ fid, idx: null });
+  }
+  function setNodes(fid: string, fn: (n: PNode[], closed: boolean) => PNode[] | null, hist = true) {
+    const d = docRef.current;
+    const h = find(fid);
+    if (!d || !h) return;
+    const n = fn(nodesOf(h.f), !!h.f.closed);
+    if (!n) return;
+    const upd = (dd: LayoutDoc) => mapFrames(dd, (x) => (x.id === fid ? { ...x, ...nodesToFrame(n, !!x.closed) } : x));
+    if (hist) change(upd);
+    else live(upd);
+  }
+  function nodeCmd(c: 'corner' | 'curve' | 'delete' | 'done') {
+    if (!nodeEd) return;
+    if (c === 'done') return setNodeEd(null);
+    const k = nodeEd.idx;
+    if (k === null) return;
+    if (c === 'delete') {
+      setNodes(nodeEd.fid, (n, closed) => (n.length > (closed ? 3 : 2) ? n.filter((_, j) => j !== k) : null));
+      setNodeEd({ ...nodeEd, idx: null });
+    } else setNodes(nodeEd.fid, (n, closed) => (isCorner(n[k]) === (c === 'corner') ? null : toggleNode(n, k, closed)));
   }
 
   // ---------- Schreiben im Rahmen ----------
@@ -836,6 +882,35 @@ export default function LayoutPage() {
     // Schreiben: Klicks im bearbeiteten Feld gehören dem Text
     if (editing && t.closest('.ly-box[contenteditable="true"]')) return;
     if (editing) stopEdit();
+    if (nodeEd) {
+      const nEl = t.closest('[data-node]') as HTMLElement | null;
+      const h = find(nodeEd.fid);
+      if (h && nEl) {
+        e.preventDefault();
+        const idx = Number(nEl.dataset.node);
+        snapshot();
+        setNodeEd({ fid: nodeEd.fid, idx });
+        drag.current = { k: 'node', fid: nodeEd.fid, idx, part: nEl.dataset.part as 'p' | 'i' | 'o', alt: e.altKey, p0: p, n0: nodesOf(h.f) };
+        return;
+      }
+      if (h && t.closest('[data-seg]')) {
+        // Klick auf die Linie: neuer Punkt, die Form bleibt gleich
+        e.preventDefault();
+        const n0 = nodesOf(h.f);
+        const at = nearest(n0, !!h.f.closed, p);
+        if (at.seg >= 0) {
+          const n = splitAt(n0, at.seg, at.t);
+          snapshot();
+          live((dd) => mapFrames(dd, (x) => (x.id === h.f.id ? { ...x, ...nodesToFrame(n, !!x.closed) } : x)));
+          setNodeEd({ fid: h.f.id, idx: at.seg + 1 });
+          drag.current = { k: 'node', fid: h.f.id, idx: at.seg + 1, part: 'p', alt: false, p0: p, n0: n };
+        }
+        return;
+      }
+      const fe = t.closest('[data-fid]') as HTMLElement | null;
+      if (fe?.dataset.fid === nodeEd.fid) return;
+      setNodeEd(null);
+    }
     const handle = t.closest('[data-h]') as HTMLElement | null;
     if (handle) {
       e.preventDefault();
@@ -873,9 +948,11 @@ export default function LayoutPage() {
     }
     if (pan) setPan(null);
     if (tool === 'pen') {
-      const pts = penPts?.pi === pi ? penPts.pts : [];
-      if (pts.length > 2 && Math.hypot(pts[0][0] - p[0], pts[0][1] - p[1]) < 8 / (MM * z)) return finishPen(true);
-      setPenPts({ pi, pts: [...pts, p] });
+      // Klick: Eckpunkt; Ziehen: Kurvenpunkt mit Griffen
+      const nodes = penPts?.pi === pi ? penPts.nodes : [];
+      if (nodes.length > 2 && Math.hypot(nodes[0].p[0] - p[0], nodes[0].p[1] - p[1]) < 8 / (MM * z)) return finishPen(true);
+      setPenPts({ pi, nodes: [...nodes, { p, i: p, o: p }] });
+      drag.current = { k: 'penDrag', pi, p0: p };
       return;
     }
     if (tool === 'pencil') {
@@ -1007,6 +1084,32 @@ export default function LayoutPage() {
         setGhost({ pi: g.pi, kind: 'path', x: 0, y: 0, w: 0, h: 0, pts: [...g.pts] });
       } else if (g.k === 'erase') {
         eraseAt(g.pi, toMM(e, g.pi));
+      } else if (g.k === 'penDrag') {
+        const p = toMM(e, g.pi);
+        if (Math.hypot(p[0] - g.p0[0], p[1] - g.p0[1]) < 1.5 / (MM * z)) return;
+        const a = g.p0;
+        setPenPts((x) => (x ? { ...x, hover: undefined, nodes: [...x.nodes.slice(0, -1), { p: a, o: p, i: [2 * a[0] - p[0], 2 * a[1] - p[1]] }] } : x));
+      } else if (g.k === 'node') {
+        const p = toMM(e, toPi(g.fid));
+        const dx = p[0] - g.p0[0], dy = p[1] - g.p0[1];
+        const n = g.n0.map((q) => ({ ...q }));
+        const q = n[g.idx];
+        if (!q) return;
+        const add = (v: [number, number]): [number, number] => [v[0] + dx, v[1] + dy];
+        if (g.part === 'p' && !g.alt) n[g.idx] = { p: add(q.p), i: add(q.i), o: add(q.o) };
+        else {
+          // Griff ziehen; der Gegengriff folgt in gleicher Richtung (Alt: Griffe getrennt). Alt am Punkt zieht Griffe heraus.
+          const part = g.part === 'p' ? 'o' : g.part;
+          const h: [number, number] = g.part === 'p' ? p : add(q[part]);
+          const other = part === 'o' ? 'i' : 'o';
+          const r = { ...q, [part]: h };
+          const ol = Math.hypot(q[other][0] - q.p[0], q[other][1] - q.p[1]);
+          const hl = Math.hypot(h[0] - q.p[0], h[1] - q.p[1]) || 1;
+          if (g.part === 'p') r[other] = [2 * q.p[0] - h[0], 2 * q.p[1] - h[1]];
+          else if (!g.alt && ol > 1e-6) r[other] = [q.p[0] - ((h[0] - q.p[0]) / hl) * ol, q.p[1] - ((h[1] - q.p[1]) / hl) * ol];
+          n[g.idx] = r;
+        }
+        setNodes(g.fid, () => n, false);
       } else if (g.k === 'pan') {
         const h = find(g.fid);
         if (!h) return;
@@ -1099,6 +1202,15 @@ export default function LayoutPage() {
     if (!canEdit || view.preview) return;
     if (tool === 'pen') return finishPen(false);
     const t = e.target as HTMLElement;
+    if (nodeEd) {
+      const nEl = t.closest('[data-node]') as HTMLElement | null;
+      if (nEl) {
+        const k = Number(nEl.dataset.node);
+        setNodes(nodeEd.fid, (n, closed) => toggleNode(n, k, closed));
+        return;
+      }
+      if (t.closest('[data-seg]')) return;
+    }
     const fEl = t.closest('[data-fid]') as HTMLElement | null;
     const h = fEl?.dataset.fid ? find(fEl.dataset.fid) : null;
     if (!h) return;
@@ -1110,7 +1222,36 @@ export default function LayoutPage() {
         imgTarget.current = h.f.id;
         fileIn.current?.click();
       } else setPan(pan === h.f.id ? null : h.f.id);
-    }
+    } else if (editable(h.f)) startNodes(h.f.id);
+  }
+  /** Punkte, Griffe und Linie des bearbeiteten Pfads */
+  function renderNodes(f: Frame, d: LayoutDoc, lw: number, hs: number) {
+    const n = nodesOf(f);
+    const r = hs / 2.2;
+    return (
+      <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }} viewBox={`0 0 ${d.w} ${d.h}`}>
+        <path data-seg="1" d={nodesD(n, !!f.closed)} fill="none" stroke="transparent" strokeWidth={hs * 1.2} style={{ pointerEvents: 'stroke', cursor: 'copy' }} />
+        <path d={nodesD(n, !!f.closed)} fill="none" stroke="#077568" strokeWidth={lw * 1.2} />
+        {n.map((q, k) =>
+          isCorner(q) ? null : (
+            <g key={'h' + k}>
+              <path d={`M${q.i[0]} ${q.i[1]} L${q.p[0]} ${q.p[1]} L${q.o[0]} ${q.o[1]}`} stroke="#077568" strokeWidth={lw} fill="none" />
+              {(['i', 'o'] as const).map((part) => (
+                <circle key={part} data-node={k} data-part={part} cx={q[part][0]} cy={q[part][1]} r={r * 0.8} fill="#077568" style={{ pointerEvents: 'auto', cursor: 'move' }} />
+              ))}
+            </g>
+          ),
+        )}
+        {n.map((q, k) => {
+          const on = nodeEd?.idx === k;
+          return isCorner(q) ? (
+            <rect key={'p' + k} data-node={k} data-part="p" x={q.p[0] - r} y={q.p[1] - r} width={2 * r} height={2 * r} fill={on ? '#077568' : '#fff'} stroke="#077568" strokeWidth={lw * 1.5} style={{ pointerEvents: 'auto', cursor: 'move' }} />
+          ) : (
+            <circle key={'p' + k} data-node={k} data-part="p" cx={q.p[0]} cy={q.p[1]} r={r * 1.1} fill={on ? '#077568' : '#fff'} stroke="#077568" strokeWidth={lw * 1.5} style={{ pointerEvents: 'auto', cursor: 'move' }} />
+          );
+        })}
+      </svg>
+    );
   }
   function onRulerDown(e: React.PointerEvent, pi: number, axis: 'v' | 'h') {
     if (!canEdit) return;
@@ -1134,6 +1275,7 @@ export default function LayoutPage() {
       if (mod && e.key.toLowerCase() === 's') return (e.preventDefault(), void save());
       if (e.key === 'Escape') {
         if (editing) return stopEdit();
+        if (nodeEd) return setNodeEd(null);
         if (linkFrom) return setLinkFrom(null);
         if (penPts) return finishPen(false);
         if (pan) return setPan(null);
@@ -1143,6 +1285,8 @@ export default function LayoutPage() {
       if (e.key === 'Tab' && editing && editEl.current?.contains(t)) return (e.preventDefault(), insertTab());
       if (typing) return;
       if (e.key === 'Enter' && penPts) return finishPen(false);
+      if (nodeEd && (e.key === 'Delete' || e.key === 'Backspace')) return (e.preventDefault(), nodeCmd('delete'));
+      if (nodeEd && e.key === 'Enter') return setNodeEd(null);
       if (mod && e.key.toLowerCase() === 'z') return (e.preventDefault(), e.shiftKey ? redo() : undo());
       if (mod && e.key.toLowerCase() === 'y') return (e.preventDefault(), redo());
       if (mod && e.key.toLowerCase() === 'c' && sel.length) return (e.preventDefault(), copy());
@@ -1209,7 +1353,11 @@ export default function LayoutPage() {
         sel,
         cur,
         tool,
-        setTool: (t) => (setTool(t), setPenPts(null), setLinkFrom(null), t !== 'select' && setEditing(null)),
+        setTool: (t) => (setTool(t), setPenPts(null), setLinkFrom(null), setNodeEd(null), t !== 'select' && setEditing(null)),
+        nodeEdit: nodeEd,
+        editNodes: () => (nodeEd ? setNodeEd(null) : sel[0] && startNodes(sel[0].id)),
+        nodeCmd,
+        nodeCorner: nodeEd && nodeEd.idx !== null ? (() => { const h = find(nodeEd.fid); const n = h ? nodesOf(h.f)[nodeEd.idx] : null; return n ? isCorner(n) : null; })() : null,
         tab,
         setTab,
         view,
@@ -1324,7 +1472,7 @@ export default function LayoutPage() {
     }
     if (f.type === 'image') return ['insertgraphic', f.alt || (f.src ? 'Bild' : 'Bildrahmen (leer)')];
     const names: Record<string, [string, string]> = { rect: ['rect', 'Rechteck'], ellipse: ['ellipse', 'Ellipse'], triangle: ['basicshapes_isosceles_triangle', 'Dreieck'], star: ['rect', 'Stern'], folio: ['insertpagenumberfield', 'Seitenzahl'] };
-    if (f.shape === 'path') return f.pts && f.pts.length === 4 ? ['line', f.arrow ? 'Pfeil' : 'Linie'] : ['freeline', 'Zeichnung'];
+    if (f.shape === 'path') return f.pts && f.pts.length === 4 && !f.hin ? ['line', f.arrow ? 'Pfeil' : 'Linie'] : f.brush || (!f.hin && (f.pts?.length ?? 0) > 40) ? ['freeline', 'Zeichnung'] : ['polygon_unfilled', 'Pfad'];
     return names[f.shape ?? 'rect'] ?? ['rect', 'Form'];
   }
   function sideHint(): string {
@@ -1465,8 +1613,14 @@ export default function LayoutPage() {
               )}
               {tool === 'pen' && (
                 <div className={st.status}>
-                  Pfad: Punkte klicken · Doppelklick oder Enter beendet · Klick auf den ersten Punkt schließt
+                  Pfad: klicken setzt Ecken, ziehen setzt Kurven · Doppelklick oder Enter beendet · Klick auf den ersten Punkt schließt
                   <button onClick={() => finishPen(false)}>Fertig</button>
+                </div>
+              )}
+              {nodeEd && (
+                <div className={st.status}>
+                  Punkte bearbeiten: Punkte und Griffe ziehen · Klick auf die Linie fügt einen Punkt ein · Doppelklick auf einen Punkt: Ecke oder Kurve · Entf löscht
+                  <button onClick={() => setNodeEd(null)}>Fertig</button>
                 </div>
               )}
               {pan && (
@@ -1768,7 +1922,7 @@ export default function LayoutPage() {
                 {tool === 'select' &&
                   d.guides.h.map((y, k) => <div key={'gh' + k} onPointerDown={(e) => onGuideDown(e, i, 'h', k)} style={{ position: 'absolute', top: `${y - 3 * lw}mm`, left: 0, height: `${6 * lw}mm`, width: '100%', cursor: 'ns-resize', pointerEvents: 'auto' }} />)}
                 {/* Auswahl mit Griffen */}
-                {selHere.map((f) => (
+                {selHere.filter((f) => f.id !== nodeEd?.fid).map((f) => (
                   <div key={'s' + f.id} style={{ position: 'absolute', left: `${f.x}mm`, top: `${f.y}mm`, width: `${f.w}mm`, height: `${f.h}mm`, transform: f.rot ? `rotate(${f.rot}deg)` : undefined, outline: `${1.5 * lw}mm solid ${f.locked ? '#999' : '#077568'}` }}>
                     {!f.locked &&
                       selHere.length === 1 &&
@@ -1828,12 +1982,17 @@ export default function LayoutPage() {
                 )}
                 {penPts?.pi === i && (
                   <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }} viewBox={`0 0 ${d.w} ${d.h}`}>
-                    <polyline points={[...penPts.pts, ...(penPts.hover ? [penPts.hover] : [])].map((q) => q.join(',')).join(' ')} fill="none" stroke="#077568" strokeWidth={lw * 1.5} />
-                    {penPts.pts.map((q, k) => (
-                      <circle key={k} cx={q[0]} cy={q[1]} r={hs / 2.5} fill={k === 0 ? '#077568' : '#fff'} stroke="#077568" strokeWidth={lw} />
+                    <path d={nodesD([...penPts.nodes, ...(penPts.hover ? [{ p: penPts.hover, i: penPts.hover, o: penPts.hover }] : [])], false)} fill="none" stroke="#077568" strokeWidth={lw * 1.5} />
+                    {(() => {
+                      const q = penPts.nodes[penPts.nodes.length - 1];
+                      return q && !isCorner(q) ? <path d={`M${q.i[0]} ${q.i[1]} L${q.o[0]} ${q.o[1]}`} stroke="#077568" strokeWidth={lw} fill="none" /> : null;
+                    })()}
+                    {penPts.nodes.map((q, k) => (
+                      <circle key={k} cx={q.p[0]} cy={q.p[1]} r={hs / 2.5} fill={k === 0 ? '#077568' : '#fff'} stroke="#077568" strokeWidth={lw} />
                     ))}
                   </svg>
                 )}
+                {nodeEd && p.frames.some((f) => f.id === nodeEd.fid) && renderNodes(p.frames.find((f) => f.id === nodeEd.fid)!, d, lw, hs)}
               </div>
             )}
           </div>

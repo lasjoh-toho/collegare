@@ -14,6 +14,12 @@ export type Ed = {
   cur: number;
   tool: Tool;
   setTool: (t: Tool) => void;
+  /** Punkte eines Pfads bearbeiten: Rahmen und gewählter Punkt */
+  nodeEdit: { fid: string; idx: number | null } | null;
+  editNodes: () => void;
+  nodeCmd: (c: 'corner' | 'curve' | 'delete' | 'done') => void;
+  /** gewählter Punkt ist Ecke (true), Kurve (false) oder keiner gewählt (null) */
+  nodeCorner: boolean | null;
   tab: Tab;
   setTab: (t: Tab) => void;
   view: ViewOpts;

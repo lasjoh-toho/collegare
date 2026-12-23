@@ -14,6 +14,10 @@ import { BRUSH_ICON } from '@/lib/brush';
 
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" fill="#fde68a" stroke="#d97706" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 const FLIPH = '<svg viewBox="0 0 24 24"><path d="M11 4v16H4z" fill="#1e8bcd"/><path d="M13 4v16h7z" fill="none" stroke="#1e8bcd" stroke-width="1.2"/><path d="M12 2v20" stroke="#666" stroke-dasharray="2 2"/></svg>';
+const NODES_ICON = '<svg viewBox="0 0 24 24"><path d="M4 18C6 8 12 5 20 6" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><path d="M7 4l5 9" stroke="#666" stroke-width="1"/><circle cx="7" cy="4" r="1.6" fill="#666"/><rect x="2.5" y="16.5" width="3" height="3" fill="#fff" stroke="#333"/><rect x="8.5" y="7.5" width="3" height="3" fill="#333"/><rect x="18.5" y="4.5" width="3" height="3" fill="#fff" stroke="#333"/></svg>';
+const CORNER_ICON = '<svg viewBox="0 0 24 24"><path d="M3 20L12 5L21 20" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><rect x="10.5" y="3.5" width="3" height="3" fill="#333"/></svg>';
+const CURVE_ICON = '<svg viewBox="0 0 24 24"><path d="M3 20C5 6 19 6 21 20" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><path d="M5 9.5h14" stroke="#666"/><circle cx="12" cy="9.5" r="1.8" fill="#333"/><circle cx="5" cy="9.5" r="1.2" fill="#666"/><circle cx="19" cy="9.5" r="1.2" fill="#666"/></svg>';
+const DELNODE_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18C7 8 15 8 21 18" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><rect x="10" y="8.5" width="4" height="4" fill="#fff" stroke="#333"/><path d="M15 2l6 6M21 2l-6 6" stroke="#e11d48" stroke-width="1.8"/></svg>';
 const FLIPV = '<svg viewBox="0 0 24 24"><path d="M4 11h16L20 4z" fill="#1e8bcd"/><path d="M4 13h16L20 20z" fill="none" stroke="#1e8bcd" stroke-width="1.2"/><path d="M2 12h20" stroke="#666" stroke-dasharray="2 2"/></svg>';
 const MULT = '<svg viewBox="0 0 24 24"><circle cx="9" cy="10" r="6" fill="#ff48b0" fill-opacity=".8"/><circle cx="15" cy="14" r="6" fill="#0078bf" fill-opacity=".8" style="mix-blend-mode:multiply"/></svg>';
 const FILTER = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="#fff" stroke="#666"/><g fill="#333">' + Array.from({ length: 30 }, (_, i) => `<circle cx="${5 + (i % 6) * 3}" cy="${7 + Math.floor(i / 6) * 2.8}" r="${0.25 + ((i % 6) / 6) * 1.1}"/>`).join('') + '</g></svg>';
@@ -328,7 +332,7 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
             <MI key={x.t} icon={x.icon} label={x.label} on={ed.tool === x.t} onClick={() => ed.setTool(x.t)} />
           ))}
         </Drop>
-        <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Punkte klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
+        <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Klicken setzt Ecken, Ziehen setzt Kurvenpunkte; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
       </Group>
     </>
   );
@@ -350,7 +354,15 @@ function ShapeTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
         {SHAPE_TOOLS.map((x) => (
           <ToolBtn key={x.t} ed={ed} big t={x.t} icon={x.icon} label={x.label} title={`${x.label}: auf der Seite aufziehen`} />
         ))}
-        <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Punkte klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
+        <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Klicken setzt Ecken, Ziehen setzt Kurvenpunkte; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
+      </Group>
+      <Group label="Punkte">
+        <RB big icon={NODES_ICON} label="Punkte bearbeiten" on={!!ed.nodeEdit} disabled={!ed.nodeEdit && !(s0 && s0.shape !== 'folio' && !s0.brush && shapes.length === 1)} onClick={ed.editNodes} title="Punkte und Bézier-Griffe der gewählten Form bearbeiten (auch Doppelklick auf die Form)" />
+        <Stack>
+          <RB icon={CORNER_ICON} label="Ecke" on={ed.nodeCorner === true} disabled={ed.nodeCorner === null} onClick={() => ed.nodeCmd('corner')} title="Gewählten Punkt zur Ecke machen (ohne Griffe)" />
+          <RB icon={CURVE_ICON} label="Kurve" on={ed.nodeCorner === false} disabled={ed.nodeCorner === null} onClick={() => ed.nodeCmd('curve')} title="Gewählten Punkt zum weichen Kurvenpunkt mit Griffen machen" />
+          <RB icon={DELNODE_ICON} label="Punkt löschen" disabled={ed.nodeCorner === null} onClick={() => ed.nodeCmd('delete')} title="Gewählten Punkt entfernen (Entf)" />
+        </Stack>
       </Group>
       <Group label={shapes.length ? 'Kontur der Auswahl' : 'Kontur für Neues'}>
         <ColorDrop big icon="formatline" label="Kontur" value={cur.stroke} scheme={scheme} allowNone onChange={(c) => set({ stroke: c })} />

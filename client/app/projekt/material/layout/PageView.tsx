@@ -4,6 +4,7 @@ import { memo, useEffect, useState } from 'react';
 import { col, fontCss, gridLines, pathD, stackFrames, STAR_PTS, type Frame, type LayoutDoc } from '@/lib/layout';
 import { boxesOf, storyStyle, type FlowOut } from '@/lib/layoutFlow';
 import { brushPath } from '@/lib/brush';
+import { bezierD, nodesD, nodesOf } from '@/lib/layoutPath';
 import { applyFx, fxActive } from '@/lib/layoutFx';
 
 const PT = 0.3528;
@@ -63,7 +64,7 @@ function ShapeSvg({ f, d, page }: { f: Frame; d: LayoutDoc; page: number }) {
             </marker>
           </defs>
         )}
-        <path d={pathD(pts, !!f.closed, !!f.smooth)} {...common} fill={f.closed ? (fill ?? 'none') : 'none'} markerEnd={f.arrow ? `url(#${id})` : undefined} markerStart={f.arrow === 'both' ? `url(#${id})` : undefined} />
+        <path d={bezierD(f) ?? pathD(pts, !!f.closed, !!f.smooth)} {...common} fill={f.closed ? (fill ?? 'none') : 'none'} markerEnd={f.arrow ? `url(#${id})` : undefined} markerStart={f.arrow === 'both' ? `url(#${id})` : undefined} />
       </>
     );
   } else el = <rect x={sw / 2} y={sw / 2} width={Math.max(0, w - sw)} height={Math.max(0, h - sw)} rx={f.radius ?? 0} {...common} />;
@@ -245,7 +246,7 @@ export function MiniPage({ d, i, width }: { d: LayoutDoc; i: number; width: numb
         if (f.shape === 'path' && f.pts) {
           const pts: [number, number][] = [];
           for (let k = 0; k + 1 < f.pts.length; k += 2) pts.push([f.x + f.pts[k] * f.w, f.y + f.pts[k + 1] * f.h]);
-          return <path key={f.id} d={pathD(pts, !!f.closed, !!f.smooth)} fill={f.closed ? (fill ?? 'none') : 'none'} stroke={stroke ?? '#000'} strokeWidth={Math.max((f.sw ?? 1) * PT, d.w / 300)} transform={tr} />;
+          return <path key={f.id} d={(f.hin && nodesD(nodesOf(f), !!f.closed)) || pathD(pts, !!f.closed, !!f.smooth)} fill={f.closed ? (fill ?? 'none') : 'none'} stroke={stroke ?? '#000'} strokeWidth={Math.max((f.sw ?? 1) * PT, d.w / 300)} transform={tr} />;
         }
         return <rect key={f.id} x={f.x} y={f.y} width={f.w} height={f.h} fill={fill ?? 'none'} stroke={stroke ?? 'none'} strokeWidth={(f.sw ?? 1) * PT} transform={tr} />;
       })}
