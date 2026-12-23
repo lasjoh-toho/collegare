@@ -78,9 +78,9 @@ export function Navigator({ d, canvas, pageEls, cur, zoom, setZoom, fit, onClose
       <div className={st.navHead}>
         Navigator <span className="muted" style={{ fontWeight: 400 }}>Seite {page + 1}</span>
         <span className="grow" style={{ flex: 1 }} />
-        <button onClick={onClose} aria-label="Navigator schließen" title="Navigator schließen (Ansicht → Navigator)">
+        {!docked && <button onClick={onClose} aria-label="Navigator schließen" title="Navigator schließen (Ansicht → Navigator)">
           ×
-        </button>
+        </button>}
       </div>
       <div className={st.navMap} onPointerDown={down}>
         <MiniPage d={d} i={Math.min(page, d.pages.length - 1)} width={W} />

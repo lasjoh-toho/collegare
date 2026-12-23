@@ -1,7 +1,7 @@
 'use client';
 /** Darstellung einer Seite des Layouts (Bildschirm und Druck): Rahmen, Raster, Hilfslinien */
 import { memo, useEffect, useState } from 'react';
-import { col, fontCss, gridLines, pathD, STAR_PTS, type Frame, type LayoutDoc } from '@/lib/layout';
+import { col, fontCss, gridLines, pathD, stackFrames, STAR_PTS, type Frame, type LayoutDoc } from '@/lib/layout';
 import { boxesOf, storyStyle, type FlowOut } from '@/lib/layoutFlow';
 import { brushPath } from '@/lib/brush';
 import { applyFx, fxActive } from '@/lib/layoutFx';
@@ -188,7 +188,7 @@ export function PlainPage({ d, i, flow }: { d: LayoutDoc; i: number; flow: FlowO
   const over = spreadOverhang(d, i);
   return (
     <div className="ly-page" style={{ width: `${d.w}mm`, height: `${d.h}mm`, ['--ly-paper' as string]: col(p.bg, d.palette) ?? d.palette.paper }}>
-      {p.frames.map((f) => (
+      {stackFrames(d, p.frames).map((f) => (
         <FrameView key={f.id} f={f} d={d} flow={flow} page={i} edit={null} />
       ))}
       {over.map((f) => (
@@ -221,7 +221,7 @@ export function MiniPage({ d, i, width }: { d: LayoutDoc; i: number; width: numb
   const h = (width * d.h) / d.w;
   return (
     <svg viewBox={`0 0 ${d.w} ${d.h}`} width={width} height={h} style={{ background: col(p.bg, d.palette) ?? d.palette.paper }}>
-      {p.frames.map((f) => {
+      {stackFrames(d, p.frames).map((f) => {
         if (f.hidden) return null;
         const tr = f.rot ? `rotate(${f.rot} ${f.x + f.w / 2} ${f.y + f.h / 2})` : undefined;
         if (f.type === 'image')

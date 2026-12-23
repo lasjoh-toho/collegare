@@ -133,3 +133,32 @@
 .tabStop { position: absolute; bottom: 0; width: 11px; height: 11px; margin-left: -5px; cursor: ew-resize; color: var(--accent, #3f5f8a); }
 .tabStop svg { display: block; }
 .navDocked { user-select: none; padding: 2px 1px 8px; border-bottom: 1px solid var(--line); }
+
+/* Seitenleiste Navigator und Ebenen (links oder rechts) */
+.sideRight { border-right: 0; border-left: 1px solid var(--line); width: 236px; }
+.panel { display: flex; flex-direction: column; gap: 8px; }
+.side .panel { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.sideRight .panel { border-bottom: 0; }
+.panelHead { display: flex; gap: 4px; align-items: center; }
+.panelHead button { border: 1px solid var(--line); background: var(--bg-elev); color: var(--fg-muted); border-radius: 6px; height: 22px; padding: 0 6px; font: inherit; font-size: 11px; cursor: pointer; }
+.panelHead .panelOn { color: var(--fg); background: color-mix(in srgb, var(--accent, #3f5f8a) 14%, var(--bg-elev)); }
+.layers { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.layersHead { display: flex; align-items: center; font-weight: 600; font-size: 12px; padding: 2px 2px 4px; }
+.layersHead button { border: 1px solid var(--line); background: var(--bg-elev); color: var(--fg); border-radius: 6px; width: 24px; height: 22px; cursor: pointer; font-size: 14px; line-height: 1; }
+.layer { border-radius: 7px; }
+.layerOver { outline: 2px dashed var(--accent, #3f5f8a); outline-offset: -1px; }
+.layerRow { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 7px; cursor: pointer; }
+.layerRow:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.layerActive { background: color-mix(in srgb, var(--accent, #3f5f8a) 14%, transparent); font-weight: 600; }
+.layerRow small { color: var(--fg-muted); font-size: 10.5px; font-weight: 400; }
+.layerCaret { border: 0; background: none; color: var(--fg-muted); width: 14px; padding: 0; cursor: pointer; font-size: 10px; }
+.layerDot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.layerName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
+input.layerName { border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; background: var(--bg); color: var(--fg); }
+.layerBtn { border: 0; background: none; color: var(--fg-muted); padding: 1px 2px; cursor: pointer; display: inline-flex; align-items: center; border-radius: 4px; font-size: 12px; line-height: 1; }
+.layerBtn:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.layerFrames { display: flex; flex-direction: column; gap: 1px; padding: 0 0 4px 16px; }
+.layerFrame { display: flex; align-items: center; gap: 5px; padding: 2px 4px; border-radius: 6px; cursor: pointer; min-width: 0; }
+.layerFrame:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.layerFrame .listText { flex: 1; }
+.layerStripe { width: 3px; align-self: stretch; border-radius: 2px; flex: none; }

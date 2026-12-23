@@ -128,9 +128,13 @@ export type Frame = {
   label?: string;
   font?: string;
   size?: number;
+  /** Ebene (Layer.id); fehlt sie, liegt der Rahmen auf der untersten */
+  layer?: string;
 };
 
 export type LyPage = { id: string; frames: Frame[]; bg?: string };
+/** Ebene (Wunsch Jo, 23. Dezember 2026): gilt für das ganze Dokument; erste Ebene liegt ganz unten */
+export type Layer = { id: string; name: string; hidden?: boolean; locked?: boolean; color?: string };
 export type Grid = { cols: number; rows: number; gutter: number; top: number; bottom: number; inner: number; outer: number; base: number; show: boolean; snap: boolean };
 export type PrintOrder = 'single' | 'zine' | 'booklet' | 'tiles';
 export type LayoutDoc = {
@@ -148,6 +152,8 @@ export type LayoutDoc = {
   pages: LyPage[];
   stories: Record<string, Story>;
   print: { order: PrintOrder; paper: 'a4' | 'a3'; overlap: number; marks: boolean };
+  /** Ebenen; fehlt das Feld, gibt es eine einzige */
+  layers?: Layer[];
 };
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -438,3 +444,30 @@ export const STAR_PTS = Array.from({ length: 10 }, (_, i) => {
   const r = i % 2 ? 0.2 : 0.5;
   return [0.5 + r * Math.cos(a) * 1, 0.5 + r * Math.sin(a) * 1.05] as [number, number];
 });
+
+// ---------- Ebenen ----------
+export const LAYER_COLORS = ['#3f8fd8', '#e0245e', '#18a058', '#e8a317', '#8a5cf6', '#0ea5a5'];
+export const BASE_LAYER: Layer = { id: 'base', name: 'Ebene 1' };
+export function layersOf(d: Pick<LayoutDoc, 'layers'>): Layer[] {
+  return d.layers?.length ? d.layers : [BASE_LAYER];
+}
+/** Ebene eines Rahmens (unbekannte oder fehlende: unterste) */
+export function layerOf(d: Pick<LayoutDoc, 'layers'>, f: Frame): Layer {
+  const ls = layersOf(d);
+  return ls.find((l) => l.id === f.layer) ?? ls[0];
+}
+/** Rahmen in Zeichenreihenfolge: nach Ebene, innerhalb der Ebene wie gespeichert; ausgeblendete Ebenen fehlen */
+export function stackFrames(d: Pick<LayoutDoc, 'layers'>, frames: Frame[]): Frame[] {
+  const ls = layersOf(d);
+  if (ls.length === 1 && !ls[0].hidden) return frames;
+  const idx = new Map(ls.map((l, i) => [l.id, i]));
+  return frames
+    .map((f, i) => ({ f, i, l: idx.get(layerOf(d, f).id) ?? 0 }))
+    .filter((x) => !ls[x.l].hidden)
+    .sort((a, b) => a.l - b.l || a.i - b.i)
+    .map((x) => x.f);
+}
+/** gesperrt: Rahmen selbst oder seine Ebene */
+export function isLocked(d: Pick<LayoutDoc, 'layers'>, f: Frame): boolean {
+  return !!f.locked || !!layerOf(d, f).locked;
+}

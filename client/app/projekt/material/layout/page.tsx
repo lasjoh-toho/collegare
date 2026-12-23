@@ -12,7 +12,7 @@ import { Ico } from '@/components/RibbonKit';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch } from '@/lib/api';
-import { col, gridLines, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { col, gridLines, isLocked, layerOf, layersOf, stackFrames, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { brushPath, brushSize } from '@/lib/brush';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
 import { blockOf, formatTabs, layoutTabs, parseTabs, tabSpan, TAB_DEFAULT, type TabStop } from '@/lib/layoutTabs';
@@ -23,6 +23,7 @@ import { boardToFrames, type PinBoard } from '@/lib/pinImport';
 import { PinImport } from './PinImport';
 import { LyRibbon } from './LyRibbon';
 import { Navigator } from './Navigator';
+import { LayersPanel } from './Layers';
 import { FrameView, GridOverlay, GuidesOverlay, MiniPage, PlainPage, type FrameEdit } from './PageView';
 import type { DrawStyle, Ed, Tab, Tool, ViewOpts } from './types';
 import './fonts';
@@ -60,7 +61,7 @@ Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beend
 Einfügen → **Aus Pinnwand** setzt ein Board der Pinnwand auf die Seite (oder eine neue): Zettel werden Textrahmen, deren Text du weiter bearbeiten kannst, Bilder, WordArt und Folien werden Bildrahmen. Lage, Drehung und Größenverhältnisse bleiben, das Ganze passt in den Satzspiegel. So sammelt die Gruppe auf der Pinnwand und setzt danach hier.
 
 ## Poster
-Links wählst du die Ansicht wie im Arbeitsblatt: **Seiten** untereinander, **Doppelseiten** wie im aufgeschlagenen Heft (auch hier setzt du; bei Broschüren voreingestellt) und **Druckbögen**, so wie die Seiten auf dem Papier liegen (nur zum Ansehen, die blaue Zahl ist die Seitennummer). Darunter wechselst du zwischen Seitenminiaturen, **Gliederung** (alle Überschriften) und **Elemente** (alle Rahmen je Seite, oben liegt vorn); ein Klick wählt den Rahmen und zeigt ihn.\n\nDer **Navigator** links oben in der Leiste zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
+Links wählst du die Ansicht wie im Arbeitsblatt: **Seiten** untereinander, **Doppelseiten** wie im aufgeschlagenen Heft (auch hier setzt du; bei Broschüren voreingestellt) und **Druckbögen**, so wie die Seiten auf dem Papier liegen (nur zum Ansehen, die blaue Zahl ist die Seitennummer). Darunter wechselst du zwischen Seitenminiaturen, **Gliederung** (alle Überschriften) und **Elemente** (alle Rahmen je Seite, oben liegt vorn); ein Klick wählt den Rahmen und zeigt ihn.\n\n**Ebenen** stehen in der Seitenleiste (Ansicht → Ebenen), rechts oder mit „⇤ links“ über der linken Leiste. Ebenen gelten für das ganze Dokument, die oberste liegt vorn. **+** legt eine neue an, Doppelklick benennt um. Mit dem Auge blendest du aus (auch im Druck), mit dem Schloss sperrst du: Rahmen gesperrter Ebenen lassen sich nicht wählen. Ein Klick auf eine Ebene macht sie zur Ebene für neue Rahmen. Ziehen ordnet Ebenen um und legt Rahmen auf eine andere Ebene oder über einen anderen Rahmen; ⇥ legt die gewählten Rahmen auf diese Ebene. Darüber steht der **Navigator**: er zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
 
 ## Drucken
 Unter **Druck** (Hinweise zum Druckfenster beim Darüberfahren über „Drucken“): Einzelseiten, Mini-Zine (acht A7-Seiten auf einem A4-Blatt, oben kopfüber, Schnitt in der Mitte), Broschüre (Bögen in Heftreihenfolge, beidseitig an der kurzen Kante drucken) oder Poster in Kacheln auf A4/A3 mit Überlappung zum Kleben. Als PDF: im Druckfenster „Als PDF speichern“.`;
@@ -104,9 +105,11 @@ export default function LayoutPage() {
   const [mode, setMode] = useState<'pages' | 'spreads' | 'sheets'>('pages');
   const [leftTab, setLeftTab] = useState<'thumbs' | 'outline' | 'frames'>('thumbs');
   /** Tabstopps des Absatzes an der Schreibmarke (Lineal über dem Textrahmen) */
+  /** Ebene für neue Rahmen */
+  const [activeLayer, setActiveLayer] = useState('base');
   const [tabStops, setTabStops] = useState<TabStop[] | null>(null);
   // Seitenlineale aus (Jo: „stört irgendwie“); beim Schreiben erscheint ein Lineal für Tabs über dem Rahmen
-  const [view, setViewRaw] = useState<ViewOpts>({ nav: false, rulers: false, edges: true, preview: false, side: true });
+  const [view, setViewRaw] = useState<ViewOpts>({ nav: false, rulers: false, edges: true, preview: false, side: true, panel: 'right' });
   const [snaps, setSnaps] = useState<{ v: number[]; h: number[]; pi: number } | null>(null);
   const [ghost, setGhost] = useState<{ pi: number; kind: 'rect' | 'path'; x: number; y: number; w: number; h: number; pts?: [number, number][] } | null>(null);
   const [penPts, setPenPts] = useState<{ pi: number; pts: [number, number][]; hover?: [number, number] } | null>(null);
@@ -355,8 +358,17 @@ export default function LayoutPage() {
 
   // ---------- Rahmen anlegen ----------
   function addFrame(pi: number, f: Frame, s?: Story) {
+    f = withLayer(f);
     change((d) => ({ ...d, pages: d.pages.map((p, k) => (k === pi ? { ...p, frames: [...p.frames, f] } : p)), stories: s ? { ...d.stories, [s.id]: s } : d.stories }));
     setSel([f.id]);
+  }
+  /** neuer Rahmen auf die gewählte Ebene */
+  function withLayer(f: Frame): Frame {
+    const d = docRef.current;
+    if (!d?.layers?.length) return f;
+    const ls = layersOf(d);
+    const l = ls.find((x) => x.id === activeLayer) ?? ls[ls.length - 1];
+    return { ...f, layer: l.id };
   }
   function createText(pi: number, x: number, y: number, w: number, h: number) {
     const d = docRef.current!;
@@ -397,7 +409,7 @@ export default function LayoutPage() {
     const d = docRef.current;
     if (!d) return;
     const hit = d.pages[pi].frames.filter((f) => {
-      if (f.type !== 'shape' || f.shape !== 'path' || !f.pts || f.locked || f.rot) return false;
+      if (f.type !== 'shape' || f.shape !== 'path' || !f.pts || isLocked(d, f) || layerOf(d, f).hidden || f.rot) return false;
       const r = (f.brush ? brushSize(f.brush, f.sw ?? 1) / 2 : ((f.sw ?? 1) * 25.4) / 72 / 2) + 1.2;
       if (p[0] < f.x - r || p[0] > f.x + f.w + r || p[1] < f.y - r || p[1] > f.y + f.h + r) return false;
       for (let i = 0; i + 3 < f.pts.length; i += 2) {
@@ -846,7 +858,9 @@ export default function LayoutPage() {
     }
     const fEl = t.closest('[data-fid]') as HTMLElement | null;
     const hitId = fEl?.dataset.fid;
-    const hit = hitId ? find(hitId) : null;
+    const hit0 = hitId ? find(hitId) : null;
+    // Rahmen auf gesperrten Ebenen lassen sich nicht wählen
+    const hit = hit0 && docRef.current && layerOf(docRef.current, hit0.f).locked ? null : hit0;
     if (linkFrom) {
       if (hit?.f.type === 'text') link(linkFrom, hit.f.id);
       else drag.current = { k: 'create', pi, tool: 'text', p0: p, p1: p };
@@ -883,7 +897,7 @@ export default function LayoutPage() {
       if (add) ids = selIds.includes(hit.f.id) ? selIds.filter((x) => x !== hit.f.id) : [...selIds, hit.f.id];
       else if (!selIds.includes(hit.f.id)) ids = [hit.f.id];
       setSel(ids);
-      const movable = ids.map((x) => find(x)).filter((x): x is Hit => !!x && !x.f.locked && x.pi === pi);
+      const movable = ids.map((x) => find(x)).filter((x): x is Hit => !!x && !isLocked(docRef.current!, x.f) && x.pi === pi);
       if (!movable.length) return;
       snapshot();
       drag.current = { k: 'move', pi, p0: p, orig: new Map(movable.map((x) => [x.f.id, { x: x.f.x, y: x.f.y }])), cands: cands(pi, new Set(ids)), moved: false };
@@ -1019,7 +1033,7 @@ export default function LayoutPage() {
       if (g.k === 'marquee') {
         const x0 = Math.min(g.p0[0], g.p1[0]), x1 = Math.max(g.p0[0], g.p1[0]), y0 = Math.min(g.p0[1], g.p1[1]), y1 = Math.max(g.p0[1], g.p1[1]);
         if (x1 - x0 < 1 && y1 - y0 < 1) return;
-        const hits = d.pages[g.pi].frames.filter((f) => !f.hidden && f.x < x1 && f.x + f.w > x0 && f.y < y1 && f.y + f.h > y0).map((f) => f.id);
+        const hits = stackFrames(d, d.pages[g.pi].frames).filter((f) => !f.hidden && !layerOf(d, f).locked && f.x < x1 && f.x + f.w > x0 && f.y < y1 && f.y + f.h > y0).map((f) => f.id);
         setSel((s) => (g.add ? [...new Set([...s, ...hits])] : hits));
       } else if (g.k === 'create') {
         const x0 = Math.min(g.p0[0], g.p1[0]), y0 = Math.min(g.p0[1], g.p1[1]);
@@ -1060,7 +1074,8 @@ export default function LayoutPage() {
         }
         if (f) {
           // beim Zeichnen nicht jedes Mal den Reiter wechseln: Strich entsteht ohne Auswahl
-          change((d) => ({ ...d, pages: d.pages.map((pg, k) => (k === g.pi ? { ...pg, frames: [...pg.frames, f] } : pg)) }));
+          const fl = withLayer(f);
+          change((d) => ({ ...d, pages: d.pages.map((pg, k) => (k === g.pi ? { ...pg, frames: [...pg.frames, fl] } : pg)) }));
         }
       } else if (g.k === 'guide') {
         change((dd) => {
@@ -1133,7 +1148,7 @@ export default function LayoutPage() {
       if (mod && e.key.toLowerCase() === 'c' && sel.length) return (e.preventDefault(), copy());
       if (mod && e.key.toLowerCase() === 'x' && sel.length) return (e.preventDefault(), copy(), remove());
       if (mod && e.key.toLowerCase() === 'd' && sel.length) return (e.preventDefault(), copy(), pasteFrames(cur));
-      if (mod && e.key.toLowerCase() === 'a') return (e.preventDefault(), setSel(doc.pages[cur].frames.map((f) => f.id)));
+      if (mod && e.key.toLowerCase() === 'a') return (e.preventDefault(), setSel(stackFrames(doc, doc.pages[cur].frames).filter((f) => !layerOf(doc, f).locked).map((f) => f.id)));
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) return (e.preventDefault(), remove());
       if (e.key.startsWith('Arrow') && sel.length) {
         e.preventDefault();
@@ -1350,6 +1365,7 @@ export default function LayoutPage() {
           <div className={st.body}>
             {view.side && (
               <aside className={st.side} aria-label="Ansicht und Seiten">
+                {view.panel === 'left' && renderPanel()}
                 <div className="seg" role="group" aria-label="Ansicht">
                   <button className={`btn ${mode === 'pages' ? 'on' : ''}`} onClick={() => setMode('pages')} title="Seiten untereinander">
                     Seiten
@@ -1375,9 +1391,8 @@ export default function LayoutPage() {
                     </button>
                   ))}
                 </div>
-                {leftTab === 'thumbs' && view.nav && mode !== 'sheets' && <Navigator docked d={doc} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit.setZoom} fit={() => fit('page')} onClose={() => edit.setView({ nav: false })} />}
                 {leftTab === 'thumbs' &&
-                  !(view.nav && doc.pages.length === 1 && mode !== 'sheets') &&
+                  !(view.nav && view.panel === 'left' && doc.pages.length === 1 && mode !== 'sheets') &&
                   rows.map((r) => (
                     <div key={r.join('-')} className={st.thumbPair}>
                       {r.map((i) => (
@@ -1469,7 +1484,8 @@ export default function LayoutPage() {
                 ))}
               </div>
             </div>
-            {view.nav && !view.side && <Navigator d={doc} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit.setZoom} fit={() => fit('page')} onClose={() => edit.setView({ nav: false })} />}
+            {view.panel === 'right' && <aside className={`${st.side} ${st.sideRight}`} aria-label="Navigator und Ebenen">{renderPanel()}</aside>}
+            {view.nav && (view.panel === 'off' || (view.panel === 'left' && !view.side)) && <Navigator d={doc} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit.setZoom} fit={() => fit('page')} onClose={() => edit.setView({ nav: false })} />}
           </div>
         </div>
       )}
@@ -1530,6 +1546,40 @@ export default function LayoutPage() {
     const a = paperOf(r[0]);
     const b = r[1] !== undefined ? paperOf(r[1]) : 'transparent';
     return { backgroundImage: `linear-gradient(to right, ${a} 50%, ${b} 50%)`, backgroundSize: `${2 * W}px ${H}px`, backgroundPosition: `${pad}px ${pad}px`, backgroundRepeat: 'no-repeat' };
+  }
+
+  /** Seitenleiste Navigator und Ebenen (links oder rechts, Wunsch Jo) */
+  function renderPanel() {
+    const d = doc!;
+    const ls = layersOf(d);
+    const active = ls.some((l) => l.id === activeLayer) ? activeLayer : ls[ls.length - 1].id;
+    return (
+      <div className={st.panel}>
+        <div className={st.panelHead}>
+          <button onClick={() => setViewRaw((v) => ({ ...v, panel: v.panel === 'left' ? 'right' : 'left' }))} title={view.panel === 'left' ? 'Leiste nach rechts' : 'Leiste nach links'}>
+            {view.panel === 'left' ? '⇥ rechts' : '⇤ links'}
+          </button>
+          <button onClick={() => setViewRaw((v) => ({ ...v, nav: !v.nav }))} className={view.nav ? st.panelOn : ''} title="Navigator ein- oder ausblenden">
+            Navigator
+          </button>
+          <span style={{ flex: 1 }} />
+          <button onClick={() => setViewRaw((v) => ({ ...v, panel: 'off' }))} title="Leiste schließen (Ansicht → Ebenen)">
+            ×
+          </button>
+        </div>
+        {view.nav && mode !== 'sheets' && <Navigator docked d={d} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit!.setZoom} fit={() => fit('page')} onClose={() => setViewRaw((v) => ({ ...v, nav: false }))} />}
+        <LayersPanel
+          d={d}
+          cur={cur}
+          sel={selIds}
+          active={active}
+          setActive={setActiveLayer}
+          change={(fn) => change(fn)}
+          select={(pi, fid, add) => (setCur(pi), setSel((s) => (add ? (s.includes(fid) ? s.filter((x) => x !== fid) : [...s, fid]) : [fid])))}
+          frameName={frameName}
+        />
+      </div>
+    );
   }
 
   /** Lineal für Tabstopps über der Spalte, in der geschrieben wird */
@@ -1675,7 +1725,7 @@ export default function LayoutPage() {
                 ...(facing && d.facing && i > 0 ? { background: 'transparent', overflow: 'visible', clipPath: i % 2 ? 'polygon(0 0, 300% 0, 300% 100%, 0 100%)' : 'polygon(-200% 0, 100% 0, 100% 100%, -200% 100%)' } : {}),
               }}
             >
-              {p.frames.map((f) => (
+              {stackFrames(d, p.frames).map((f) => (
                 <FrameView key={f.id} f={f} d={d} flow={flow} page={i} edit={editing?.fid === f.id ? frameEdit : null} />
               ))}
             </div>
@@ -1685,7 +1735,7 @@ export default function LayoutPage() {
               <div className="ly-ui">
                 {/* Rahmenkanten */}
                 {view.edges &&
-                  p.frames.map((f) =>
+                  stackFrames(d, p.frames).map((f) =>
                     f.hidden || f.type === 'shape' ? null : (
                       <div key={'e' + f.id} style={{ position: 'absolute', left: `${f.x}mm`, top: `${f.y}mm`, width: `${f.w}mm`, height: `${f.h}mm`, transform: f.rot ? `rotate(${f.rot}deg)` : undefined, outline: `${lw}mm solid rgba(7,117,104,0.35)` }} />
                     ),

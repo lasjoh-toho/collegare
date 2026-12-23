@@ -235,6 +235,9 @@ function SizeDrop({ ed }: { ed: Ed }) {
 const SHAPES_ICON =
   '<svg viewBox="0 0 24 24"><rect x="2.5" y="10.5" width="9" height="9" rx="1" fill="#fafafa" stroke="#3a3a38"/><circle cx="16" cy="8" r="5" fill="#83beec" stroke="#1e8bcd"/><path d="M15.5 13.5l5 8h-10z" fill="#f8db8f" stroke="#ed8733" stroke-linejoin="round"/></svg>';
 
+const LAYERS_ICON =
+  '<svg viewBox="0 0 24 24"><path d="M12 13.5l9-4.5-9-4.5-9 4.5z" fill="#83beec" stroke="#1e8bcd" stroke-linejoin="round"/><path d="M3 13l9 4.5 9-4.5" fill="none" stroke="#3a3a38" stroke-linejoin="round"/><path d="M3 17l9 4.5 9-4.5" fill="none" stroke="#3a3a38" stroke-linejoin="round"/></svg>';
+
 const SHAPE_TOOLS: { t: Tool; icon: string; label: string }[] = [
   { t: 'line', icon: 'line', label: 'Linie' },
   { t: 'arrow', icon: 'linearrowend', label: 'Pfeil' },
@@ -777,7 +780,8 @@ function ViewTab({ ed }: { ed: Ed }) {
         <span className="muted" style={{ fontSize: 12, alignSelf: 'center', padding: '0 6px' }}>{Math.round(ed.zoom * 100)} %</span>
       </Group>
       <Group label="Anzeigen">
-        <RB big icon="navigator" label="Navigator" on={v.nav} onClick={() => ed.setView({ nav: !v.nav })} title="Übersicht mit dem sichtbaren Ausschnitt (für Poster)" />
+        <RB big icon="navigator" label="Navigator" on={v.nav} onClick={() => ed.setView({ nav: !v.nav, panel: v.panel === 'off' ? 'right' : v.panel })} title="Übersicht mit dem sichtbaren Ausschnitt (für Poster)" />
+        <RB big icon={LAYERS_ICON} label="Ebenen" on={v.panel !== 'off'} onClick={() => ed.setView({ panel: v.panel === 'off' ? 'right' : 'off' })} title="Seitenleiste mit Navigator und Ebenen, links oder rechts" />
         <Stack>
           <RB icon="linenumberingdialog" label="Lineale" on={v.rulers} onClick={() => ed.setView({ rulers: !v.rulers })} />
           <RB icon="insertframe" label="Rahmenkanten" on={v.edges} onClick={() => ed.setView({ edges: !v.edges })} />
