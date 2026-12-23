@@ -29,16 +29,19 @@ const de1 = (n: number) => String(n).replace('.', ',');
 const INFO = `## Der Layout-Editor
 Für Fanzines, Broschüren, Poster und Flyer. Alles steht in **Rahmen**, die du frei auf die Seiten setzt: Textrahmen, Bildrahmen, Formen und Zeichnungen. Rahmen ziehen, an den Griffen in der Größe ändern, am runden Griff oben drehen. Mit Umschalt mehrere wählen oder ein Feld um mehrere aufziehen. Pfeiltasten schieben um 1 mm (mit Umschalt 10 mm, mit Alt 0,1 mm). Genaue Werte stehen unter **Rahmen**.
 
+## Das Menüband
+Die Reiter folgen dem Arbeitsablauf: **Entwurf** und **Raster** zum Konzipieren (Format, Seiten, Farben, Satzspiegel), **Start** und **Typografie** zum Schreiben, **Einfügen**, **Bild** und **Zeichnen** zum Bebildern, **Rahmen** und **Anordnen** zum Layouten, **Ansicht** und **Druck** zum Ausgeben. Was nur für einen gewählten Rahmen gilt, ist ausgegraut, bis einer gewählt ist. Ist das Fenster schmal, zeigt das Menüband zuerst nur noch Symbole (Name beim Darüberfahren) und klappt dann ganze Gruppen zu einem Knopf zusammen.
+
 ## Raster und Hilfslinien
 Unter **Raster** stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite; zurück ins Lineal gezogen verschwinden sie.
 
 ## Text, der durch Rahmen läuft
-Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Rahmen → Verketten**), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. „Textfluss über alle Seiten“ legt in jeden Satzspiegel einen verketteten Rahmen. Ein Textrahmen kann mehrere Spalten haben. Rahmen mit **Umfluss** lassen Text ausweichen.
+Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textrahmen → Verketten**; der farbige Reiter „Textrahmen“ erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. „Textfluss über alle Seiten“ legt in jeden Satzspiegel einen verketteten Rahmen. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
 
 Bei **Doppelseiten** (Broschüre) dürfen Rahmen über den Bund laufen, etwa eine Überschrift oder ein Bild über zwei Seiten: einfach über die Mitte ziehen. Im Druck kommt jeder Teil auf seine Seite. Der rot schraffierte Streifen am Bund zeigt, wo die Seiten auf verschiedenen Druckbögen liegen: dort verschwinden etwa 3 mm in der Heftung (innen etwas mehr), und was darüber läuft, wird getrennt. In der Heftmitte liegen beide Seiten auf einem Bogen; die goldene Falte zeigt, dass hier Bilder und Überschriften gefahrlos über die Mitte laufen.
 
 ## Typografie
-Schrift, Grad, Zeilenabstand, Laufweite, Wortabstand, Kerning, Ligaturen, Kapitälchen, Versalien, Silbentrennung, Initiale, Einzug, Absatzabstand und Grundlinienraster gelten für den ganzen Text einer Kette. Beim Schreiben wirken Fett, Kursiv, Farbe, Grad und Laufweite auf die Markierung. Absatzformate (Überschrift, Vorspann, Dachzeile, Zitat, Herausgestellt, Klein) unter **Start**.
+Schrift, Grad, Zeilenabstand, Laufweite, Wortabstand, Kerning, Ligaturen, Kapitälchen, Versalien, Silbentrennung, Initiale, Einzug, Absatzabstand und Grundlinienraster gelten für den ganzen Text einer Kette. Beim Schreiben wirken Fett, Kursiv, Farbe, Grad und Laufweite auf die Markierung. Absatzformate (Überschrift, Vorspann, Dachzeile, Zitat, Herausgestellt, Klein) unter **Start**. Ohne gewählten Textrahmen ist **Typografie** ausgegraut.
 
 ## Bilder und Filter
 Bild einfügen, hineinziehen oder einsetzen (Strg+V). Doppelklick verschiebt den Ausschnitt. Unter **Bild**: Füllen oder ganz zeigen, Zoom, **Freistellen** (Zauberstab, Pinsel, Rechteck, Ellipse, weiche Kante) und Filter für den Fanzine-Look: Graustufen, Tontrennung, Schwellwert, Dithering, Rastern mit Punkten oder Linien, Xerox und Vektorisieren, jeweils in einer Druckfarbe auf durchsichtigem Papier. Mit dem Mischmodus „Multiplizieren“ überlagern sich Farben wie im Risodruck.
@@ -50,7 +53,7 @@ Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beend
 Der **Navigator** unten rechts zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
 
 ## Drucken
-Unter **Druck**: Einzelseiten, Mini-Zine (acht A7-Seiten auf einem A4-Blatt, oben kopfüber, Schnitt in der Mitte), Broschüre (Bögen in Heftreihenfolge, beidseitig an der kurzen Kante drucken) oder Poster in Kacheln auf A4/A3 mit Überlappung zum Kleben. Als PDF: im Druckfenster „Als PDF speichern“.`;
+Unter **Druck** (Hinweise zum Druckfenster beim Darüberfahren über „Drucken“): Einzelseiten, Mini-Zine (acht A7-Seiten auf einem A4-Blatt, oben kopfüber, Schnitt in der Mitte), Broschüre (Bögen in Heftreihenfolge, beidseitig an der kurzen Kante drucken) oder Poster in Kacheln auf A4/A3 mit Überlappung zum Kleben. Als PDF: im Druckfenster „Als PDF speichern“.`;
 
 type Hit = { f: Frame; pi: number };
 type Drag =

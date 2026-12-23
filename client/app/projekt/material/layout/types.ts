@@ -2,7 +2,7 @@ import type { Frame, LayoutDoc, Story } from '@/lib/layout';
 import type { FlowOut } from '@/lib/layoutFlow';
 
 export type Tool = 'select' | 'text' | 'image' | 'rect' | 'ellipse' | 'triangle' | 'star' | 'line' | 'arrow' | 'pen' | 'pencil';
-export type Tab = 'file' | 'start' | 'insert' | 'draw' | 'type' | 'frame' | 'arrange' | 'image' | 'pages' | 'grid' | 'view' | 'print';
+export type Tab = 'file' | 'start' | 'insert' | 'draw' | 'type' | 'frame' | 'arrange' | 'image' | 'pages' | 'grid' | 'view' | 'print' | 'textframe';
 export type ViewOpts = { nav: boolean; rulers: boolean; edges: boolean; preview: boolean; side: boolean };
 export type DrawStyle = { stroke?: string; sw: number; fill?: string; dash?: 'dash' | 'dot'; smooth: boolean };
 

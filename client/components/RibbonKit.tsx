@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { colibre } from '@/lib/colibre';
+import { useGroupFold } from '@/lib/ribbonFit';
 import st from './ribbonKit.module.css';
 
 export const rk = st;
@@ -80,8 +81,13 @@ export function MI({ label, on, onClick, icon, hint, disabled, stay, style }: { 
 export const MH = ({ children }: { children: React.ReactNode }) => <div className={st.mh}>{children}</div>;
 
 export function Group({ label, children }: { label: string; children: React.ReactNode }) {
+  const fold = useGroupFold();
   return (
-    <div className={st.group}>
+    <div className={st.group} data-group="" data-open={fold.open ? '' : undefined} ref={fold.ref}>
+      <button type="button" className={st.groupFold} onClick={() => fold.setOpen(!fold.open)} aria-expanded={fold.open} title={label}>
+        {label}
+        <span className={st.caret}>▾</span>
+      </button>
       <div className={st.groupBody}>{children}</div>
       <div className={st.groupLabel}>{label}</div>
     </div>

@@ -478,7 +478,7 @@
 .pageMarkIn { opacity: 0.8; }
 
 /* Reiter Vorlagen: Galerie der Absatzvorlagen */
-.presets { display: grid; grid-template-columns: repeat(6, 96px); grid-auto-rows: 30px; gap: 4px; max-height: 64px; overflow: auto; padding-right: 2px; }
+.presets { display: grid; grid-template-columns: repeat(4, 92px); grid-auto-rows: 30px; gap: 4px; max-height: 64px; overflow: auto; padding-right: 2px; }
 .preset { border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elev); color: var(--fg); padding: 0 6px; font: inherit; font-size: 12px; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
 .preset span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .preset:hover:not(:disabled) { border-color: var(--office-word, #2b579a); }
@@ -739,3 +739,25 @@
 .capIco { display: grid; place-items: center; width: 24px; height: 24px; font: 700 22px/1 Georgia, serif; color: #1e8bcd; }
 .host :global(.bl-colored .bl-pin-front:not(.bl-image):not(.bl-wordart):not(.bl-shape):not(.bl-formula):not(.bl-tint)) { background: var(--bl-paper); }
 .swatchLabel { display: inline-flex; align-items: center; white-space: nowrap; }
+/* Menüband ohne zweite Zeile: Stauchen in Stufen (lib/ribbonFit.ts) */
+.groups { flex-wrap: nowrap !important; }
+.group { flex-shrink: 0; position: relative; }
+.groupFold { display: none; }
+.group:is([data-fit='1'], [data-fit='2']) .rb:not(.rbBig):has(> .ico) > span:not(.ico) { display: none; }
+.group:is([data-fit='1'], [data-fit='2']) .rb:not(.rbBig):has(> .ico) .dropLabel { font-size: 0; gap: 0; }
+.group:is([data-fit='1'], [data-fit='2']) .rb:not(.rbBig):has(> .ico) .dropVal { display: none; }
+.group:is([data-fit='1'], [data-fit='2']) .rb:not(.rbBig):has(> .ico) .caret { font-size: 9px; }
+.group[data-fit='2'] .rbBig:has(> .ico) { flex-direction: row; min-height: 28px; height: 28px; min-width: 0; padding: 0 5px; }
+.group[data-fit='2'] .rbBig:has(> .ico) > :not(.ico):not(.dropLabel) { display: none; }
+.group[data-fit='2'] .rbBig:has(> .ico) .dropLabel { font-size: 0; }
+.group[data-fit='2'] .rbBig:has(> .ico) .dropLabel .caret, .group[data-fit='2'] .rbBig:has(> .ico) .dropVal { display: none; }
+.group[data-fit='3'] > .groupBody { display: none; }
+.group[data-fit='3'] > .groupFold { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 2px 6px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--fg); font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.group[data-fit='3'] > .groupFold:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); border-color: var(--line); }
+.group[data-fit='3'] > .groupFold .caret { font-size: 9px; }
+.group[data-fit='3'][data-open] > .groupBody { display: flex; flex-wrap: nowrap; position: absolute; top: calc(100% + 2px); left: 0; z-index: 41; padding: 8px; background: var(--bg-elev); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); }
+.group[data-fit='3'] > .groupLabel { visibility: hidden; height: 0; padding: 0; }
+/* Reiterzeile ebenfalls einzeilig: bei schmalem Fenster engere Reiter, notfalls seitlich schieben */
+.tabs { flex-wrap: nowrap !important; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+@media (max-width: 1100px) { .tabs .tab { padding-left: 7px; padding-right: 7px; } }

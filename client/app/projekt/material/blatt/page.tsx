@@ -107,6 +107,7 @@ const PW_TITLE = { wordart: 'WordArt', shape: 'Formen-Editor', formula: 'Formel'
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import { Freisteller } from '@/components/Freisteller';
+import { useGroupFold, useRibbonFit } from '@/lib/ribbonFit';
 import { fromBlatt } from '@/lib/layout';
 import { type BrushMode, type Crop, rotatedSrc, brushCanvas, brushDab, canvasImage, cropImage, imageFilter, kb, loadImage, removeBackground, shrinkImage, srcBytes } from '@/lib/blattImage';
 import { ScanDialog } from '@/components/ScanDialog';
@@ -130,7 +131,7 @@ const INFO = `## Schreiben
 Hier entsteht ein Arbeitsblatt oder eine Klassenarbeit zum Ausdrucken. Du schreibst direkt auf der Seite wie in Word: Klick in einen Text und tipp los. Ein Klick ins Leere unter dem letzten Baustein schreibt dort weiter; ein neuer Textbaustein öffnet sich gleich zum Schreiben. Esc beendet das Schreiben.
 
 ## Menüband
-Den Namen des Blatts änderst du oben in der Kopfleiste. „Datei“: speichern, „Kopieren“ mit Klappmenü: Arbeitsblatt kopieren (z. B. für Gruppe B), für eine neue Klausur (öffnet gleich den Druckdialog mit neuer Aufgabe) oder „Für Nachschreibeklausur kopieren“ (legt in Autogra.fi die Ersatzklausur für die Angekreuzten an oder nimmt eine vorhandene; die Kopie ist mit ihr verbunden, und der Druckdialog druckt nur für die Nachschreibenden), drucken oder als PDF speichern, als Word-Datei, Webseite oder Text exportieren und das Blatt als Blatt-Datei weitergeben oder öffnen. Das Menüband beginnt mit „Einfügen“ (Textbausteine, Aufgaben, Bild, Tabelle, Diagramm, Spalten, Seitenumbruch, Glossar). „Start“: Format übertragen, Schrift (Größe, Stärke, Laufweite, fett, kursiv, Textmarker), Absatz (Listen, Einzug, Ausrichtung, Zeilen- und Absatzabstand), Formatvorlagen und Rand für Notizen, im Text Fußnote, Randbemerkung und Glossar-Wort. Ohne Markierung gelten fett und kursiv für den ganzen Baustein. „Aufgabe“: vorne QR-Code und Rahmendaten (Eingabefelder für Titel, Fach, Klasse, Lehrkraft und Datum mit Kalender, übernommen aus Blatt, Projekt und Konto; ein geleertes Feld erscheint nicht auf dem Blatt, sobald etwas drinsteht, wieder; der Titel kann nur für den Kopf gelten, auch den Namen des Blatts in der Sammlung ändern oder in die verbundene Klausur in Autogra.fi übernommen werden), dann neue Aufgaben mit „Antwortfelder“ (Breite aller Antwortfelder und Zeilen für neue Aufgaben), Nummern der Teilaufgaben, Nummer, Punkte und Antwort der gewählten Aufgabe (eigene Breite möglich), Bewertung und Korrekturrand. Material: unter „Überschrift“ das Muster für alle Materialien („Material 1“, „M1“, „Text 1“, eigenes, keine) oder nur dieses ohne Überschrift; „Zeilen zählen“ ist bei Material und bei Zitaten mit Quelle von selbst an (alle 5 Zeilen oder jede Zeile). Das + unter den Elementen links öffnet „Einfügen“. „Entwurf“: Schrift des Blatts, Kopfzeile, Textfluss und Typst-Code. „Layout“: Ränder, Hoch- oder Querformat, Format, Umbrüche, Spalten, Seitenfolge (einzeln, zwei Seiten je Blatt, Mantel für Klausur, Broschüre) mit fester Seitenzahl (fehlende Seiten werden mit Linien, Karos oder leer aufgefüllt) und Anordnen (Umfluss, Ausrichten, Reihenfolge). Die Klappmenüs zeigen unter dem Knopf, was gerade gewählt ist.
+Den Namen des Blatts änderst du oben in der Kopfleiste. „Datei“: speichern, „Kopieren“ mit Klappmenü: Arbeitsblatt kopieren (z. B. für Gruppe B), für eine neue Klausur (öffnet gleich den Druckdialog mit neuer Aufgabe) oder „Für Nachschreibeklausur kopieren“ (legt in Autogra.fi die Ersatzklausur für die Angekreuzten an oder nimmt eine vorhandene; die Kopie ist mit ihr verbunden, und der Druckdialog druckt nur für die Nachschreibenden), drucken oder als PDF speichern, als Word-Datei, Webseite oder Text exportieren und das Blatt als Blatt-Datei weitergeben oder öffnen. Das Menüband beginnt mit „Einfügen“ (Textbausteine, Aufgaben, Bild, Tabelle, Diagramm, Spalten, Seitenumbruch, Glossar). „Start“: Format übertragen, Schrift (Größe, Stärke, Laufweite, fett, kursiv, Textmarker), Absatz (Listen, Einzug, Ausrichtung, Zeilen- und Absatzabstand), Formatvorlagen, im Text Fußnote, Randbemerkung und Glossar-Wort. Ohne Markierung gelten fett und kursiv für den ganzen Baustein. „Aufgabe“: vorne QR-Code und Rahmendaten (Eingabefelder für Titel, Fach, Klasse, Lehrkraft und Datum mit Kalender, übernommen aus Blatt, Projekt und Konto; ein geleertes Feld erscheint nicht auf dem Blatt, sobald etwas drinsteht, wieder; der Titel kann nur für den Kopf gelten, auch den Namen des Blatts in der Sammlung ändern oder in die verbundene Klausur in Autogra.fi übernommen werden), dann neue Aufgaben mit „Antwortfelder“ (Breite aller Antwortfelder und Zeilen für neue Aufgaben), Nummern der Teilaufgaben, Nummer, Punkte und Antwort der gewählten Aufgabe (eigene Breite möglich), Bewertung und Korrekturrand. Material: unter „Überschrift“ das Muster für alle Materialien („Material 1“, „M1“, „Text 1“, eigenes, keine) oder nur dieses ohne Überschrift; „Zeilen zählen“ ist bei Material und bei Zitaten mit Quelle von selbst an (alle 5 Zeilen oder jede Zeile). Das + unter den Elementen links öffnet „Einfügen“. „Entwurf“: Schrift des Blatts, Kopfzeile, Textfluss und Typst-Code. „Layout“: Ränder, Hoch- oder Querformat, Format, Umbrüche, Spalten, Rand für Notizen, Seitenfolge (einzeln, zwei Seiten je Blatt, Mantel für Klausur, Broschüre) mit fester Seitenzahl (fehlende Seiten werden mit Linien, Karos oder leer aufgefüllt) und Anordnen (Umfluss, Ausrichten, Reihenfolge). Die Klappmenüs zeigen unter dem Knopf, was gerade gewählt ist.
 
 ## Format übertragen
 Baustein wählen, „Format übertragen“, dann auf einen anderen Baustein klicken. Doppelklick auf den Knopf überträgt auf mehrere nacheinander; Esc beendet.
@@ -2714,7 +2715,7 @@ function StylesTab(props: {
         </Drop>
         <RB icon="quoteparastyle" label="Motto" big onClick={() => props.add('quote', { md: '', source: '' })} title="Leitspruch mit Quelle, z. B. über einem Kapitel" />
       </Group>
-      <Group label={b ? `Absatzvorlagen für: ${BLOCK_LABEL[b.type]}` : 'Absatzvorlagen'}>
+      <Group label={b ? `Absatzvorlagen: ${BLOCK_LABEL[b.type]}` : 'Absatzvorlagen'}>
         <div className={st.presets}>
           {PARA_PRESETS.map((p) => (
             <button key={p.id} type="button" className={`${st.preset} ${textBlock && same(p.style) ? st.presetOn : ''}`} disabled={!textBlock} onClick={() => apply(p.style)} title={textBlock ? `„${p.label}“ auf den Baustein übertragen` : 'Erst einen Textbaustein anklicken'}>
@@ -2754,32 +2755,32 @@ function StylesTab(props: {
           </button>
         </div>
       </Group>
-      <Group label="Zeichenvorlagen für markierten Text">
-        <div className={st.rows}>
-          <div className={st.row}>
-            <RB icon="italic" label="Betont" disabled={!rich} onClick={() => sel() && exec('italic')} title="kursiv" />
-            <RB icon="bold" label="Stark" disabled={!rich} onClick={() => sel() && exec('bold')} title="fett" />
-            <RB icon="backcolor" label="Markiert" disabled={!rich} onClick={() => sel() && exec('hiliteColor', '#fff59a')} title="Textmarker" />
-            <RB icon="underline" label="Unterstrichen" disabled={!rich} onClick={() => sel() && exec('underline')} />
-          </div>
-          <div className={st.row}>
-            <RB icon="insertannotation" label="In den Rand" disabled={!rich} onClick={() => wrapNote('margin')} title="Markierten Text als Randbemerkung neben die Zeile setzen" />
-            <RB icon="insertfootnote" label="Als Fußnote" disabled={!rich} onClick={() => wrapNote('note')} title="Markierten Text als Fußnote unten auf die Seite" />
-            <RB
-              icon="insertmultiindex"
-              label="Begriff"
-              disabled={!rich}
-              title="Markiertes Wort als Begriff ins Glossar"
-              onClick={() => {
-                const w = sel().trim();
-                if (!w) return;
-                const known = glossaryTerms(doc).find((t) => t.word.toLowerCase() === w.toLowerCase());
-                exec('insertHTML', glossHtml(w, known?.explain ?? ''));
-                props.ensureGlossary();
-              }}
-            />
-            <RB icon="resetattributes" label="Zeichenformat entfernen" disabled={!rich} onClick={() => sel() && exec('removeFormat')} />
-          </div>
+      <Group label="Zeichenvorlagen (Markierung)">
+        <div className={st.stack}>
+          <RB icon="italic" label="Betont" disabled={!rich} onClick={() => sel() && exec('italic')} title="kursiv" />
+          <RB icon="bold" label="Stark" disabled={!rich} onClick={() => sel() && exec('bold')} title="fett" />
+          <RB icon="backcolor" label="Markiert" disabled={!rich} onClick={() => sel() && exec('hiliteColor', '#fff59a')} title="Textmarker" />
+        </div>
+        <div className={st.stack}>
+          <RB icon="underline" label="Unterstrichen" disabled={!rich} onClick={() => sel() && exec('underline')} />
+          <RB icon="insertannotation" label="In den Rand" disabled={!rich} onClick={() => wrapNote('margin')} title="Markierten Text als Randbemerkung neben die Zeile setzen" />
+          <RB icon="insertfootnote" label="Als Fußnote" disabled={!rich} onClick={() => wrapNote('note')} title="Markierten Text als Fußnote unten auf die Seite" />
+        </div>
+        <div className={st.stack}>
+          <RB
+            icon="insertmultiindex"
+            label="Begriff"
+            disabled={!rich}
+            title="Markiertes Wort als Begriff ins Glossar"
+            onClick={() => {
+              const w = sel().trim();
+              if (!w) return;
+              const known = glossaryTerms(doc).find((t) => t.word.toLowerCase() === w.toLowerCase());
+              exec('insertHTML', glossHtml(w, known?.explain ?? ''));
+              props.ensureGlossary();
+            }}
+          />
+          <RB icon="resetattributes" label="Format entfernen" disabled={!rich} onClick={() => sel() && exec('removeFormat')} title="Zeichenformat der Markierung entfernen" />
         </div>
       </Group>
     </>
@@ -3147,6 +3148,8 @@ const KORR_LINE = [
 
 function Ribbon(props: RibbonProps) {
   const { tab, setTab, doc, b, inline, set } = props;
+  const groupsRef = useRef<HTMLDivElement>(null);
+  useRibbonFit(groupsRef);
   // KI-Hilfe (Wunsch Jo, 10. Dezember 2026): arbeitet auf dem Text, in dem gerade geschrieben wird
   const ki = useKiHilfe({ el: () => (props.editingText ? (inline.current?.el ?? null) : null), range: () => props.savedRange.current, emit: () => inline.current?.emit(), multiline: props.multiline });
   const kiOff = !props.editingText;
@@ -3192,9 +3195,9 @@ function Ribbon(props: RibbonProps) {
           [
             ['start', 'Start'],
             ['insert', 'Einfügen'],
-            ['styles', 'Vorlagen'],
             ['task', 'Aufgabe'],
             ['design', 'Entwurf'],
+            ['styles', 'Vorlagen'],
             ['layout', 'Layout'],
             ['refs', 'Referenzen'],
             ['review', 'Überprüfen'],
@@ -3229,7 +3232,7 @@ function Ribbon(props: RibbonProps) {
           </button>
         ))}
       </div>
-      <div className={st.groups}>
+      <div className={st.groups} ref={groupsRef}>
         {tab === 'file' && (
           <>
             <Group label="Blatt">
@@ -3271,7 +3274,7 @@ function Ribbon(props: RibbonProps) {
                 <RB icon="redo" label="Wiederholen" disabled={!props.canRedo} onClick={props.redo} title="Wiederholen (Strg+Umschalt+Z)" />
               </div>
             </Group>
-            <Group label="Format">
+            <Group label="Zwischenablage">
               <button
                 type="button"
                 className={`${st.rb} ${st.rbBig} ${props.painter ? st.rbOn : ''}`}
@@ -3383,24 +3386,11 @@ function Ribbon(props: RibbonProps) {
                       ))}
                     </select>
                   ) : (
-                    <span className={st.hint}>{b ? 'keine Vorlagen' : 'Baustein anklicken'}</span>
+                    <select disabled aria-label="Vorlage" title={b ? 'Für diesen Baustein gibt es keine Vorlagen' : 'Erst einen Baustein anklicken'}>
+                      <option>{b ? 'keine Vorlagen' : 'Vorlage'}</option>
+                    </select>
                   )}
                   <RB icon="resetattributes" label="Wie Vorlage" hideLabel disabled={!textBlock} onClick={() => set({ ...STYLE_RESET, ...(b?.type === 'material' ? { justify: undefined } : {}) })} title="Eigene Gestaltung entfernen (wie Vorlage)" />
-                </div>
-                <div className={st.row}>
-                  <LineDrop b={b} set={set} />
-                  {P.kind && <TintDrop b={b} set={set} />}
-                  <Drop icon="pagemargin" label="Rand für Notizen" value={s.nm ? `${SIDE_LABEL[b?.nmSide ?? 'right']} ${cm(s.nm)}` : 'kein'} disabled={!textBlock} title="Freier Rand für Notizen; Randbemerkungen stehen dort">
-                    <MH>Breite</MH>
-                    <MI label="kein Rand" on={!s.nm} onClick={() => set({ nm: 0 })} />
-                    {withValue([15, 20, 25, 30, 40, 50, 60], s.nm || undefined).map((v) => (
-                      <MI key={v} label={cm(v)} on={s.nm === v} onClick={() => set({ nm: v })} stay />
-                    ))}
-                    <MH>Seite</MH>
-                    {(['right', 'left', 'inner', 'outer'] as const).map((v) => (
-                      <MI key={v} label={SIDE_LABEL[v]} hint={v === 'inner' ? 'zur Heftung hin, wechselt mit der Seite' : v === 'outer' ? 'vom Falz weg, wechselt mit der Seite' : undefined} on={(b?.nmSide ?? 'right') === v} onClick={() => set({ nmSide: v === 'right' ? undefined : v, nm: s.nm || 30 })} stay />
-                    ))}
-                  </Drop>
                 </div>
               </div>
             </Group>
@@ -3544,7 +3534,7 @@ function Ribbon(props: RibbonProps) {
                 <span className={st.hint} style={{ padding: '2px 10px' }}>eigene Zeilen und Breite unter „Antwort“</span>
               </Drop>
               <RB icon="hangingindent" label="Teilaufgabe" big onClick={() => props.add('task', { subtask: true })} />
-              <Drop icon="numberformatstandard" label="Nummern" value={(P.sub ?? 'letter') === 'letter' ? 'a), b)' : '1.1, 1.2'} big title="So werden Teilaufgaben nummeriert">
+              <Drop icon="defaultnumbering" label="Nummern" value={(P.sub ?? 'letter') === 'letter' ? 'a), b)' : '1.1, 1.2'} big title="So werden Teilaufgaben nummeriert">
                 <MH>Teilaufgaben nummerieren</MH>
                 <MI label="a), b), c) …" on={(P.sub ?? 'letter') === 'letter'} onClick={() => props.setPageOpt({ sub: 'letter' })} />
                 <MI label="1.1, 1.2, 1.3 …" on={P.sub === 'dot'} onClick={() => props.setPageOpt({ sub: 'dot' })} />
@@ -3582,11 +3572,11 @@ function Ribbon(props: RibbonProps) {
                   <RB icon={task.hidden ? 'showslide' : 'hideslide'} label={task.hidden ? 'Einblenden' : 'Ausblenden'} big on={!!task.hidden} onClick={() => props.toggleHidden(task.id)} title={task.hidden ? 'Wieder einblenden' : 'Vorübergehend ausblenden: fehlt auf dem Blatt und im Druck, bleibt in „Elemente“'} />
                 </>
               ) : (
-                <span className={st.hint}>
-                  Klick auf eine Aufgabe:
-                  <br />
-                  Nummer, Punkte, Antwort.
-                </span>
+                <>
+                  <RB icon="defaultnumbering" label="Nummer" big disabled onClick={() => {}} title="Erst eine Aufgabe anklicken" />
+                  <RB icon="checkbox" label="Punkte" big disabled onClick={() => {}} title="Erst eine Aufgabe anklicken" />
+                  <RB icon="insertfixedtext" label="Antwort" big disabled onClick={() => {}} title="Erst eine Aufgabe anklicken" />
+                </>
               )}
             </Group>
             <Group label="Bewertung">
@@ -3641,11 +3631,7 @@ function Ribbon(props: RibbonProps) {
                     <strong>{de(total)} Punkte</strong>
                   </>
                 ) : (
-                  <>
-                    Punkte: nicht bei
-                    <br />
-                    allen Aufgaben
-                  </>
+                  <span title="Nicht alle Aufgaben haben Punkte">Punkte fehlen</span>
                 )}
               </span>
             </Group>
@@ -3888,6 +3874,19 @@ function Ribbon(props: RibbonProps) {
                 )}
               </Drop>
             </Group>
+            <Group label="Rand">
+              <Drop icon="pagemargin" label="Rand für Notizen" big value={s.nm ? `${SIDE_LABEL[b?.nmSide ?? 'right']} ${cm(s.nm)}` : 'kein'} disabled={!textBlock} title="Freier Rand für Notizen; Randbemerkungen stehen dort">
+                    <MH>Breite</MH>
+                    <MI label="kein Rand" on={!s.nm} onClick={() => set({ nm: 0 })} />
+                    {withValue([15, 20, 25, 30, 40, 50, 60], s.nm || undefined).map((v) => (
+                      <MI key={v} label={cm(v)} on={s.nm === v} onClick={() => set({ nm: v })} stay />
+                    ))}
+                    <MH>Seite</MH>
+                    {(['right', 'left', 'inner', 'outer'] as const).map((v) => (
+                      <MI key={v} label={SIDE_LABEL[v]} hint={v === 'inner' ? 'zur Heftung hin, wechselt mit der Seite' : v === 'outer' ? 'vom Falz weg, wechselt mit der Seite' : undefined} on={(b?.nmSide ?? 'right') === v} onClick={() => set({ nmSide: v === 'right' ? undefined : v, nm: s.nm || 30 })} stay />
+                    ))}
+                  </Drop>
+            </Group>
             <Group label="Druck">
               <Drop icon="printpreview" label="Seitenfolge" value={(order === 'zine' ? 'Mini-Zine' : order === 'tiles' ? 'Kacheln' : order === 'booklet' ? 'Broschüre' : order === 'nup' ? (P.mantel ? 'Mantel' : '2 je Blatt') : 'Einzeln') + (P.minPages ? `, ${Math.ceil(P.minPages / pageStep(order)) * pageStep(order)} S.` : '')} big wide title="Wie die Seiten aufs Papier kommen">
                 {P.kind === 'zine' && (
@@ -3963,15 +3962,7 @@ function Ribbon(props: RibbonProps) {
                   <MI key={v} icon={i} label={l} on={(b?.align ?? 'center') === v} onClick={() => set({ align: v })} />
                 ))}
               </Drop>
-              {b ? (
-                <ArrangeRows {...props} b={b} />
-              ) : (
-                <span className={st.hint}>
-                  Klick auf einen
-                  <br />
-                  Baustein.
-                </span>
-              )}
+              {b && <ArrangeRows {...props} b={b} />}
             </Group>
           </>
         )}
@@ -4057,8 +4048,13 @@ function ColsIcon({ n }: { n: number }) {
 }
 
 function Group({ label, children }: { label: string; children: React.ReactNode }) {
+  const fold = useGroupFold();
   return (
-    <div className={st.group}>
+    <div className={st.group} data-group="" data-open={fold.open ? '' : undefined} ref={fold.ref}>
+      <button type="button" className={st.groupFold} onClick={() => fold.setOpen(!fold.open)} aria-expanded={fold.open} title={label}>
+        {label}
+        <span className={st.caret}>▾</span>
+      </button>
       <div className={st.groupBody}>{children}</div>
       <div className={st.groupLabel}>{label}</div>
     </div>
@@ -4869,7 +4865,7 @@ function ReviewTab(props: RibbonProps) {
       </Group>
       <Group label="Punkte">
         <RB icon="inserttable" label="Aufgaben und Punkte" big onClick={props.openPoints} title="Alle Aufgaben mit ganzem Text, Punkten und Erwartungshorizont bearbeiten und an Autogra.fi senden" />
-        <span className={st.hint}>{total !== null ? <>zusammen<br /><strong>{de(total)} Punkte</strong></> : <>Punkte: nicht bei<br />allen Aufgaben</>}</span>
+        <span className={st.hint}>{total !== null ? <>zusammen<br /><strong>{de(total)} Punkte</strong></> : <span title="Nicht alle Aufgaben haben Punkte">Punkte fehlen</span>}</span>
       </Group>
       <Group label="Ansicht">
         <RB icon="controlcodes" label="Textfluss zeigen" big on={props.flowView} onClick={() => props.setFlowView(!props.flowView)} title="Zeigt, wie der Text über Seiten und Spalten weiterläuft und wo Bausteine zusammengehalten werden" />
