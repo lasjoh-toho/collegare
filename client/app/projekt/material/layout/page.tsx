@@ -25,6 +25,9 @@ import { PinImport } from './PinImport';
 import { LyRibbon } from './LyRibbon';
 import { Navigator } from './Navigator';
 import { BrushPanel } from './Brushes';
+import { TemplatePicker } from './Templates';
+import { TEMPLATES, tocHtml, templateFrames, type Template } from '@/lib/layoutTemplates';
+const TEMPLATES_TOC = () => TEMPLATES.find((t) => t.id === 'toc');
 import { LayersPanel } from './Layers';
 import { FrameView, GridOverlay, GuidesOverlay, MiniPage, PlainPage, type FrameEdit } from './PageView';
 import type { DrawStyle, Ed, Tab, Tool, ViewOpts } from './types';
@@ -60,6 +63,8 @@ Bild einfügen, hineinziehen oder einsetzen (Strg+V). Doppelklick verschiebt den
 Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt), Linie, Pfeil, Rechteck, Ellipse, Dreieck, Stern. Kontur, Stärke, Strichart und Füllung unter **Zeichnen**; sie gelten für Neues und für das Gewählte.
 
 ## Aus der Pinnwand
+Einfügen → **Vorlagen** zeigt Titelseiten, Inhaltsverzeichnisse, Text- und Bildseiten und Poster im Format des Dokuments; ein Klick setzt die Vorlage auf eine neue Seite oder zusätzlich auf diese. Die Vorlagen richten sich nach dem Satzspiegel. **Inhaltsverzeichnis** legt eine neue Seite mit einem Verzeichnis aus allen Überschriften 1 und 2 an, mit Seitenzahlen und Punktlinie. Ändern sich Überschriften oder Seiten: Verzeichnis wählen, im Reiter **Textrahmen** auf **Aktualisieren**.
+
 Einfügen → **Aus Pinnwand** setzt ein Board der Pinnwand auf die Seite (oder eine neue): Zettel werden Textrahmen, deren Text du weiter bearbeiten kannst, Bilder, WordArt und Folien werden Bildrahmen. Lage, Drehung und Größenverhältnisse bleiben, das Ganze passt in den Satzspiegel. So sammelt die Gruppe auf der Pinnwand und setzt danach hier.
 
 ## Poster
@@ -123,6 +128,8 @@ export default function LayoutPage() {
   const [pan, setPan] = useState<string | null>(null);
   const [cutout, setCutout] = useState<string | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
+  const [tplOpen, setTplOpen] = useState(false);
+  const outlineRef = useRef<{ pi: number; fid: string; level: number; text: string }[]>([]);
   const [printing, setPrinting] = useState(false);
   const [fontTick, setFontTick] = useState(0);
   const hist = useRef<{ undo: LayoutDoc[]; redo: LayoutDoc[]; at: number }>({ undo: [], redo: [], at: 0 });
@@ -869,6 +876,41 @@ export default function LayoutPage() {
     setTimeout(() => goPage(pi), 60);
     if (skipped) setError(`${skipped} Objekt${skipped === 1 ? '' : 'e'} ließ${skipped === 1 ? '' : 'en'} sich nicht übernehmen.`);
   }
+  /** Vorlage einsetzen: auf eine neue Seite nach der aktuellen oder zusätzlich auf diese */
+  function applyTemplate(t: Template, newPage: boolean) {
+    const d = docRef.current;
+    if (!d) return;
+    const pi = newPage ? cur + 1 : cur;
+    const { frames, stories } = templateFrames(d, pi, t);
+    const fl = frames.map(withLayer);
+    change((dd) => {
+      const pages = [...dd.pages];
+      if (newPage) pages.splice(pi, 0, { id: uid(), frames: fl, bg: dd.pages[cur]?.bg });
+      else pages[pi] = { ...pages[pi], frames: [...pages[pi].frames, ...fl] };
+      return { ...dd, pages, stories: { ...dd.stories, ...stories } };
+    });
+    setTplOpen(false);
+    setSel(fl.map((f) => f.id));
+    setTimeout(() => goPage(pi), 60);
+    if (fl.some((f) => f.toc)) setTimeout(refreshToc, 400);
+  }
+  /** Inhaltsverzeichnisse neu aus den Überschriften schreiben */
+  function refreshToc() {
+    const d = docRef.current;
+    if (!d) return;
+    const entries = outlineRef.current.map((o) => ({ level: o.level, text: o.text, page: o.pi + 1 }));
+    change((dd) => {
+      const stories = { ...dd.stories };
+      for (const p of dd.pages)
+        for (const f of p.frames)
+          if (f.toc && f.story && stories[f.story]) {
+            const cols = Math.max(1, f.cols ?? 1);
+            const w = (f.w - 2 * (f.pad ?? 0) - (cols - 1) * (f.gap ?? 0)) / cols;
+            stories[f.story] = { ...stories[f.story], html: tocHtml(entries, w - 0.5) };
+          }
+      return { ...dd, stories };
+    });
+  }
   function addImage(file?: Blob) {
     if (file) return void placeImage(file);
     fileIn.current?.click();
@@ -1375,6 +1417,12 @@ export default function LayoutPage() {
         tool,
         setTool: (t) => (setTool(t), setPenPts(null), setLinkFrom(null), setNodeEd(null), t !== 'select' && setEditing(null)),
         nodeEdit: nodeEd,
+        openTemplates: () => setTplOpen(true),
+        insertToc: () => {
+          const t = TEMPLATES_TOC();
+          if (t) applyTemplate(t, true);
+        },
+        refreshToc,
         editNodes: () => (nodeEd ? setNodeEd(null) : sel[0] && startNodes(sel[0].id)),
         nodeCmd,
         nodeCorner: nodeEd && nodeEd.idx !== null ? (() => { const h = find(nodeEd.fid); const n = h ? nodesOf(h.f)[nodeEd.idx] : null; return n ? isCorner(n) : null; })() : null,
@@ -1473,7 +1521,7 @@ export default function LayoutPage() {
     if (!doc) return out;
     doc.pages.forEach((p, pi) =>
       [...p.frames]
-        .filter((f) => f.type === 'text' && !f.hidden)
+        .filter((f) => f.type === 'text' && !f.hidden && !f.toc)
         .sort((a, b) => a.y - b.y || a.x - b.x)
         .forEach((f) => {
           const html = (flow?.frags[f.id] ?? []).join('');
@@ -1485,6 +1533,7 @@ export default function LayoutPage() {
     );
     return out;
   })();
+  outlineRef.current = outline;
   function frameName(f: Frame): [string, string] {
     if (f.type === 'text') {
       const t = plain((flow?.frags[f.id] ?? []).join(' '));
@@ -1686,6 +1735,7 @@ export default function LayoutPage() {
           }}
         />
       )}
+      {tplOpen && doc && <TemplatePicker d={doc} cur={cur} onCancel={() => setTplOpen(false)} onPick={applyTemplate} />}
       {pinOpen && doc && <PinImport projectId={id} pageEmpty={!doc.pages[cur]?.frames.length} onCancel={() => setPinOpen(false)} onPick={importBoard} />}
       {printing && doc && <PrintSheets d={doc} flow={flow} />}
     </ProjectShell>

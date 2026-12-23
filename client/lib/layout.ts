@@ -130,6 +130,8 @@ export type Frame = {
   bp?: import('./brush').BrushParams;
   /** Spraydose: Tropfen relativ zum Rahmen (u, v) und Radius in mm, je drei Zahlen */
   dots?: number[];
+  /** Textrahmen mit Inhaltsverzeichnis (wird aus den Überschriften erzeugt) */
+  toc?: boolean;
   /** Druck je Punkt (Stift am Tablet) */
   pr?: number[];
   /** Seitenzahl: Vorsatz, z. B. „Seite “ */

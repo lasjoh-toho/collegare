@@ -18,6 +18,10 @@ export type Ed = {
   /** Punkte eines Pfads bearbeiten: Rahmen und gewählter Punkt */
   nodeEdit: { fid: string; idx: number | null } | null;
   editNodes: () => void;
+  /** Fenster Vorlagen, Inhaltsverzeichnis auf neuer Seite, Verzeichnisse aktualisieren */
+  openTemplates: () => void;
+  insertToc: () => void;
+  refreshToc: () => void;
   nodeCmd: (c: 'corner' | 'curve' | 'delete' | 'done') => void;
   /** gewählter Punkt ist Ecke (true), Kurve (false) oder keiner gewählt (null) */
   nodeCorner: boolean | null;

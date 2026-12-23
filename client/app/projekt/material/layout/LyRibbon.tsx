@@ -284,6 +284,8 @@ function InsertTab({ ed }: { ed: Ed }) {
         <RB big icon="insertdoc" label="Aus Pinnwand" onClick={ed.openPinImport} title="Zettel, Bilder und WordArt eines Pinnwand-Boards als Rahmen auf die Seite setzen" />
       </Group>
       <Group label="Seiten">
+        <RB big icon="pagesetup" label="Vorlagen" onClick={ed.openTemplates} title="Titelseiten, Inhaltsverzeichnis, Text- und Bildseiten, Poster" />
+        <RB big icon="insertmultiindex" label="Inhalt" onClick={ed.insertToc} title="Neue Seite mit Inhaltsverzeichnis aus den Überschriften 1 und 2" />
         <RB big icon={FOLIO} label="Seitenzahl" onClick={() => ed.insertShape('folio')} title="Seitenzahl unten in der Mitte; zählt selbst" />
         <RB big icon="insertpage" label="Neue Seite" onClick={() => ed.addPage(ed.cur)} />
       </Group>
@@ -868,6 +870,11 @@ function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
     );
   return (
     <>
+        {f.toc && (
+          <Group label="Verzeichnis">
+            <RB big icon="insertmultiindex" label="Aktualisieren" onClick={ed.refreshToc} title="Inhaltsverzeichnis neu aus den Überschriften 1 und 2 schreiben, mit Seitenzahlen" />
+          </Group>
+        )}
         <Group label="Text im Rahmen">
           <div className={rk.numRow} style={{ maxWidth: 240 }}>
             <Num label="Spalten" value={f.cols ?? 1} min={1} max={12} onChange={(v) => ed.setFrames({ cols: Math.round(v) })} />
