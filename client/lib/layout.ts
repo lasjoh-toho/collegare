@@ -167,6 +167,9 @@ export type Frame = {
   font?: string;
   size?: number;
   /** Ebene (Layer.id); fehlt sie, liegt der Rahmen auf der untersten */
+  /** Auswahlwerkzeug (Wunsch Jo, 23. Dezember 2026): sichtbarer Teil (in) und ausgeschnittene Löcher (out), Polygone
+   * relativ zum Rahmen wie pts. Nichts wird gelöscht, der Rahmen wird nur maskiert. */
+  clip?: { in?: number[]; out?: number[][] };
   layer?: string;
 };
 

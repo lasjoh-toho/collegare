@@ -354,6 +354,19 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
           title="Pinsel und Sprühdosen in der Seitenleiste: Vorlagen wählen, einstellen und als eigene sichern"
         />
       </Group>
+      <Group label="Auswählen und füllen">
+        <ToolBtn ed={ed} big t="cutRect" icon="rect_unfilled" label="Rechteck" title="Rechteck aufziehen: Teil von Strichen, Formen und Bildern auswählen, dann ausschneiden, kopieren, löschen oder zuschneiden" />
+        <ToolBtn ed={ed} big t="lasso" icon="freeline_unfilled" label="Lasso" title="Frei um den Teil herumfahren, der ausgewählt werden soll" />
+        <ToolBtn ed={ed} big t="bucket" icon="backgroundcolor" label="Füllen" title="In eine umschlossene Fläche klicken: sie wird mit der Zeichenfarbe gefüllt und liegt unter den Strichen" />
+        {ed.region && (
+          <Stack>
+            <RB icon="cut" label="Ausschneiden" onClick={() => ed.regionCmd('cut')} title="Teil herauslösen und verschieben (Strg+X)" />
+            <RB icon="copy" label="Kopieren" onClick={() => ed.regionCmd('copy')} title="Teil als Kopie darüberlegen (Strg+C)" />
+            <RB icon="delete" label="Löschen" onClick={() => ed.regionCmd('delete')} title="Teil entfernen (Entf)" />
+          </Stack>
+        )}
+        {ed.region && <RB big icon="crop" label="Zuschneiden" onClick={() => ed.regionCmd('crop')} title="Nur den ausgewählten Teil behalten" />}
+      </Group>
       <Group label={strokes.length ? 'Strich der Auswahl' : 'Strich'}>
         <ColorDrop big icon="formatline" label="Farbe" value={cur.stroke} scheme={scheme} onChange={(c) => set({ stroke: c })} />
         <Drop big icon="linewidth" label="Stärke" value={`${de(cur.sw)} pt`}>

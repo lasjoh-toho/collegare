@@ -3,7 +3,8 @@
 import { memo, useEffect, useState } from 'react';
 import { col, fontCss, gridLines, pathD, stackFrames, STAR_PTS, type Frame, type LayoutDoc } from '@/lib/layout';
 import { boxesOf, storyStyle, type FlowOut } from '@/lib/layoutFlow';
-import { brushPath, paramsOf } from '@/lib/brush';
+import { brushPath, paramsOf, softness } from '@/lib/brush';
+import { clipCss } from '@/lib/layoutCut';
 import { ChartSvg } from '@/components/infografik/Chart';
 import { InfoSvg } from '@/components/infografik/InfoSvg';
 import { bezierD, holesD, nodesD, nodesOf } from '@/lib/layoutPath';
@@ -92,7 +93,8 @@ function ShapeSvg({ f, d, page }: { f: Frame; d: LayoutDoc; page: number }) {
   else if (f.shape === 'path' && f.dots) {
     const dots = f.dots;
     el = (
-      <g fill={stroke ?? '#000'}>
+      <g fill={stroke ?? '#000'} filter={soft(f)?.url}>
+        {soft(f)?.def}
         {Array.from({ length: Math.floor(dots.length / 3) }, (_, k) => (
           <ellipse key={k} cx={dots[3 * k] * w} cy={dots[3 * k + 1] * h} rx={dots[3 * k + 2]} ry={dots[3 * k + 2]} />
         ))}
@@ -101,7 +103,13 @@ function ShapeSvg({ f, d, page }: { f: Frame; d: LayoutDoc; page: number }) {
   } else if (f.shape === 'path' && f.pts && f.brush) {
     const pts: [number, number][] = [];
     for (let i = 0; i + 1 < f.pts.length; i += 2) pts.push([f.pts[i] * w, f.pts[i + 1] * h]);
-    el = <path d={brushPath(paramsOf(f.brush, f.bp), f.sw ?? 1, pts, f.pr)} fill={stroke ?? '#000'} />;
+    const sf = soft(f);
+    el = (
+      <>
+        {sf?.def}
+        <path d={brushPath(paramsOf(f.brush, f.bp), f.sw ?? 1, pts, f.pr)} fill={stroke ?? '#000'} filter={sf?.url} />
+      </>
+    );
   } else if (f.shape === 'path' && f.pts) {
     const pts: [number, number][] = [];
     for (let i = 0; i + 1 < f.pts.length; i += 2) pts.push([f.pts[i] * w, f.pts[i + 1] * h]);
@@ -157,6 +165,7 @@ export const FrameView = memo(function FrameView({ f, d, flow, page, edit }: { f
     background: f.type !== 'shape' ? col(f.fill, d.palette) : undefined,
     border: f.type !== 'shape' && f.stroke ? `${(f.sw ?? 1) * PT}mm ${f.dash === 'dash' ? 'dashed' : f.dash === 'dot' ? 'dotted' : 'solid'} ${col(f.stroke, d.palette)}` : undefined,
     borderRadius: f.type !== 'shape' && f.radius ? `${f.radius}mm` : undefined,
+    clipPath: clipCss(f),
   };
   let inner: React.ReactNode = null;
   if (isText && f.story && d.stories[f.story]) {
@@ -381,13 +390,32 @@ export function MiniPage({ d, i, width }: { d: LayoutDoc; i: number; width: numb
   );
 }
 
+/** weiche Kante eines Pinselstrichs (Härte unter 1): Weichzeichner als SVG-Filter, Maße in mm */
+function soft(f: Frame): { def: React.ReactNode; url: string } | null {
+  if (!f.brush) return null;
+  const b = softness(paramsOf(f.brush, f.bp), f.sw ?? 1);
+  if (!b) return null;
+  const id = `soft-${f.id}`;
+  return {
+    def: (
+      <defs>
+        <filter id={id} x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation={b} />
+        </filter>
+      </defs>
+    ),
+    url: `url(#${id})`,
+  };
+}
+
 function shapeEl(f: Frame, fill: string | undefined, stroke: string | undefined, tr: string | undefined, d: LayoutDoc) {
   if (f.shape === 'ellipse')
     return <ellipse key={f.id} cx={f.x + f.w / 2} cy={f.y + f.h / 2} rx={f.w / 2} ry={f.h / 2} fill={fill ?? 'none'} stroke={stroke ?? 'none'} strokeWidth={(f.sw ?? 1) * PT} transform={tr} />;
   if (f.shape === 'path' && f.dots) {
     const dots = f.dots;
     return (
-      <g key={f.id} fill={stroke ?? '#000'} opacity={f.opacity !== undefined ? f.opacity / 100 : undefined} transform={tr}>
+      <g key={f.id} fill={stroke ?? '#000'} opacity={f.opacity !== undefined ? f.opacity / 100 : undefined} transform={tr} filter={soft(f)?.url}>
+        {soft(f)?.def}
         {Array.from({ length: Math.floor(dots.length / 3) }, (_, k) => (
           <circle key={k} cx={f.x + dots[3 * k] * f.w} cy={f.y + dots[3 * k + 1] * f.h} r={dots[3 * k + 2]} />
         ))}
@@ -397,7 +425,13 @@ function shapeEl(f: Frame, fill: string | undefined, stroke: string | undefined,
   if (f.shape === 'path' && f.pts && f.brush) {
     const pts: [number, number][] = [];
     for (let k = 0; k + 1 < f.pts.length; k += 2) pts.push([f.x + f.pts[k] * f.w, f.y + f.pts[k + 1] * f.h]);
-    return <path key={f.id} d={brushPath(paramsOf(f.brush, f.bp), f.sw ?? 1, pts, f.pr)} fill={stroke ?? '#000'} opacity={f.opacity !== undefined ? f.opacity / 100 : undefined} transform={tr} />;
+    const sf = soft(f);
+    return (
+      <g key={f.id} transform={tr}>
+        {sf?.def}
+        <path d={brushPath(paramsOf(f.brush, f.bp), f.sw ?? 1, pts, f.pr)} fill={stroke ?? '#000'} opacity={f.opacity !== undefined ? f.opacity / 100 : undefined} filter={sf?.url} />
+      </g>
+    );
   }
   if (f.shape === 'path' && f.pts) {
     const pts: [number, number][] = [];

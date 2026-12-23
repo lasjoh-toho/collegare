@@ -29,13 +29,22 @@
 .head h1 { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 24px; font-weight: 750; letter-spacing: -0.01em; }
 .head p { margin: 4px 0 0; color: var(--ui-muted); font-size: 13.5px; }
 
-@media (max-width: 860px) {
+.topbar, .backdrop { display: none; }
+
+/* Schmal: Seitenleiste als Overlay von links über der Seite; Klick daneben schließt sie (Jo, 23. Dezember 2026) */
+@media (max-width: 760px) {
   .shell { grid-template-columns: 1fr; }
-  .side { position: sticky; height: auto; z-index: 20; border-right: 0; border-bottom: 1px solid var(--ui-border); }
-  .brand { border-bottom: 0; padding: 10px 12px; }
+  .topbar {
+    display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 20; padding: 8px 12px;
+    background: var(--ui-panel); border-bottom: 1px solid var(--ui-border);
+  }
+  .topbar strong { font-size: 14px; }
+  .side {
+    position: fixed; left: 0; top: 0; z-index: 41; width: min(280px, 86vw); height: 100dvh; transform: translateX(-102%);
+    transition: transform 0.18s ease; box-shadow: none;
+  }
+  .side.navOpen { transform: none; box-shadow: 0 0 40px rgba(0, 0, 0, 0.28); }
+  .backdrop { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.18); }
   .burger { display: inline-flex; }
-  .nav, .bottom { display: none; }
-  .navOpen .nav, .navOpen .bottom { display: flex; }
-  .navOpen { max-height: 100dvh; overflow: auto; }
   .main { padding: 18px 14px 40px; }
 }

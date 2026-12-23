@@ -19,6 +19,12 @@ export function PortalShell({ me, active, children }: { me: Me; active: PortalPa
   const [courses, setCourses] = useState<Course[]>([]);
   const [counts, setCounts] = useState<Map<number, number>>(new Map());
   const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => {
+    if (!navOpen) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setNavOpen(false);
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [navOpen]);
 
   useEffect(() => {
     if (!teacher) return;
@@ -49,6 +55,19 @@ export function PortalShell({ me, active, children }: { me: Me; active: PortalPa
 
   return (
     <div className={ps.shell}>
+      {/* schmal: Leiste oben mit Menüknopf ganz links; das Menü kommt als Overlay von links */}
+      <div className={ps.topbar}>
+        <button className="btn icon" onClick={() => setNavOpen(true)} aria-label="Menü" aria-expanded={navOpen}>
+          <Icon name="menu" size={18} />
+        </button>
+        <a href={href('/')} className={ps.brandLink}>
+          <span className={ps.logo}>
+            <Icon name="users" size={15} />
+          </span>
+          <strong>Portal für Collega.re</strong>
+        </a>
+      </div>
+      {navOpen && <div className={ps.backdrop} onClick={() => setNavOpen(false)} aria-hidden />}
       <aside className={`${ps.side} ${navOpen ? ps.navOpen : ''}`}>
         <div className={ps.brand}>
           <a href={href('/')} className={ps.brandLink}>
@@ -60,8 +79,8 @@ export function PortalShell({ me, active, children }: { me: Me; active: PortalPa
               <small>Portal für Projekte und Aufgaben</small>
             </span>
           </a>
-          <button className={`btn icon ${ps.burger}`} onClick={() => setNavOpen((o) => !o)} aria-label="Menü" aria-expanded={navOpen}>
-            <Icon name={navOpen ? 'close' : 'menu'} size={18} />
+          <button className={`btn icon ${ps.burger}`} onClick={() => setNavOpen(false)} aria-label="Menü schließen">
+            <Icon name="close" size={18} />
           </button>
         </div>
         <nav className={ps.nav}>

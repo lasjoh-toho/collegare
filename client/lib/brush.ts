@@ -26,20 +26,26 @@ export type BrushParams = {
   density?: number;
   dot?: number;
   falloff?: number;
+  /** Härte der Kante wie bei Photoshop-Pinseln: 1 hart (Standard) … 0 ganz weich */
+  hardness?: number;
 };
-export type BrushDef = { id: string; name: string; p: BrushParams; own?: boolean };
+export type BrushDef = { id: string; name: string; p: BrushParams; own?: boolean; group?: 'round' | 'pen' | 'spray' };
 
 const S = (p: Partial<BrushParams>): BrushParams => ({ kind: 'stroke', size: 2, thinning: 0.5, smoothing: 0.5, streamline: 0.5, taperStart: 0, taperEnd: 0, opacity: 1, ...p });
 export const BRUSHES: BrushDef[] = [
+  // einfache runde Pinsel wie in Photoshop (Wunsch Jo, 23. Dezember 2026): gleich breit, runde Enden, Kante hart bis weich
+  ...[1, 0.75, 0.5, 0.25, 0].map((h): BrushDef => ({ id: `round-${Math.round(h * 100)}`, name: `Rund, Härte ${Math.round(h * 100)} %`, group: 'round', p: S({ size: 4, thinning: 0, smoothing: 0.6, streamline: 0.5, hardness: h }) })),
+  { id: 'airbrush', name: 'Airbrush', group: 'round', p: S({ size: 10, thinning: 0, smoothing: 0.8, streamline: 0.6, hardness: 0, opacity: 0.4 }) },
   { id: 'fountain', name: 'Füller', p: S({ size: 2.2, thinning: 0.65, smoothing: 0.5, streamline: 0.45, taperStart: 1.5, taperEnd: 4 }) },
   { id: 'brush', name: 'Pinsel', p: S({ size: 5, thinning: 0.55, smoothing: 0.7, streamline: 0.6, taperStart: 2, taperEnd: 3 }) },
   { id: 'marker', name: 'Textmarker', p: S({ size: 8, thinning: 0, smoothing: 0.6, streamline: 0.5, opacity: 0.5, multiply: true }) },
   { id: 'ink', name: 'Tusche', p: S({ size: 3, thinning: 0.85, smoothing: 0.4, streamline: 0.3, taperStart: 3, taperEnd: 6 }) },
   { id: 'felt', name: 'Filzstift', p: S({ size: 3, thinning: 0.1, smoothing: 0.6, streamline: 0.55, opacity: 0.9 }) },
   { id: 'watercolor', name: 'Aquarell', p: S({ size: 9, thinning: 0.4, smoothing: 0.9, streamline: 0.7, taperStart: 1, taperEnd: 1, opacity: 0.35, multiply: true }) },
-  { id: 'spray', name: 'Spraydose', p: S({ kind: 'spray', size: 12, opacity: 1, density: 5, dot: 0.25, falloff: 0.6 }) },
-  { id: 'spray-fine', name: 'Feine Sprühdose', p: S({ kind: 'spray', size: 6, opacity: 0.9, density: 10, dot: 0.2, falloff: 0.8 }) },
-  { id: 'spray-coarse', name: 'Grobe Sprühdose', p: S({ kind: 'spray', size: 20, opacity: 1, density: 3, dot: 0.5, falloff: 0.3 }) },
+  { id: 'spray', name: 'Spraydose', group: 'spray', p: S({ kind: 'spray', size: 12, opacity: 1, density: 5, dot: 0.25, falloff: 0.6 }) },
+  { id: 'spray-fine', name: 'Feine Sprühdose', group: 'spray', p: S({ kind: 'spray', size: 6, opacity: 0.9, density: 10, dot: 0.2, falloff: 0.8 }) },
+  { id: 'spray-coarse', name: 'Grobe Sprühdose', group: 'spray', p: S({ kind: 'spray', size: 20, opacity: 1, density: 3, dot: 0.5, falloff: 0.3 }) },
+  { id: 'spray-soft', name: 'Weiche Sprühdose', group: 'spray', p: S({ kind: 'spray', size: 14, opacity: 0.9, density: 4, dot: 0.4, falloff: 0.7, hardness: 0.2 }) },
 ];
 export type Brush = string;
 export const BRUSH_LABEL: Record<string, string> = Object.fromEntries(BRUSHES.map((b) => [b.id, b.name]));
@@ -48,6 +54,14 @@ const PT = 25.4 / 72;
 
 /** Einstellungen eines Strichs: eigene, sonst die der Vorlage */
 export const paramsOf = (id: string | undefined, bp?: BrushParams): BrushParams => bp ?? BRUSHES.find((b) => b.id === id)?.p ?? BRUSHES[0].p;
+
+/** Weichzeichnung der Kante in mm (Standardabweichung für feGaussianBlur); 0 = hart */
+export function softness(p: BrushParams, sw: number): number {
+  const h = p.hardness ?? 1;
+  if (h >= 1) return 0;
+  const base = p.kind === 'spray' ? sw * PT * (p.dot ?? 0.25) * 1.2 : brushSize(p, sw);
+  return Math.round(base * (1 - h) * 0.32 * 1000) / 1000;
+}
 
 /** Breite des Strichs in mm aus der Stärke in pt */
 export function brushSize(kind: Brush | BrushParams, sw: number): number {

@@ -12,7 +12,7 @@ import { Ico } from '@/components/RibbonKit';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch } from '@/lib/api';
-import { col, gridLines, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { PAL_KEYS, PAL_LABEL, col, gridLines, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
 import { editable, holesOf, holesRel, isCorner, nearest, nodesD, nodesOf, nodesToFrame, splitAt, toggleNode, worldNodes, type PNode } from '@/lib/layoutPath';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
@@ -24,11 +24,14 @@ import { boardToFrames, type PinBoard } from '@/lib/pinImport';
 import { PinImport } from './PinImport';
 import { LyRibbon } from './LyRibbon';
 import { Navigator } from './Navigator';
-import { BrushPanel } from './Brushes';
+import { BrushPanel, ToolPanel } from './Brushes';
+import { ColorPanel } from '@/components/ColorEditor';
 import { ChartPanel } from '@/components/infografik/Chart';
 import { ImageFxPanel } from './ImageFx';
 import { InfoEditor, type InfoResult } from '@/components/infografik/InfoEditor';
 import { traceShapes } from '@/lib/layoutFx';
+import { cuttable, keepOnly, punch, type Region } from '@/lib/layoutCut';
+import { fillRegion } from '@/lib/layoutFill';
 import { newChart } from '@/lib/infographic';
 import { SHAPE_PRESETS, presetFrames } from '@/lib/layoutShapes';
 import { TemplatePicker } from './Templates';
@@ -37,6 +40,9 @@ const TEMPLATES_TOC = () => TEMPLATES.find((t) => t.id === 'toc');
 import { LayersPanel } from './Layers';
 import { FrameView, GridOverlay, GuidesOverlay, MiniPage, PlainPage, type FrameEdit } from './PageView';
 import type { DrawStyle, Ed, Tab, Tool, ViewOpts } from './types';
+
+type SideTab = 'brush' | 'tool' | 'color' | 'layers' | 'chart' | 'fx';
+type ColorTarget = 'draw' | 'fill' | 'stroke';
 import './fonts';
 import st from './layout.module.css';
 
@@ -94,6 +100,7 @@ type Drag =
   | { k: 'create'; pi: number; tool: Tool; p0: [number, number]; p1: [number, number] }
   | { k: 'pencil'; pi: number; pts: [number, number][]; pr: number[]; pen: boolean; dots: number[] }
   | { k: 'erase'; pi: number }
+  | { k: 'region'; pi: number; p0: [number, number]; pts: [number, number][]; lasso: boolean }
   | { k: 'penDrag'; pi: number; p0: [number, number] }
   | { k: 'node'; fid: string; idx: number; part: 'p' | 'i' | 'o'; alt: boolean; p0: [number, number]; n0: PNode[] }
   | { k: 'pan'; fid: string; p0: [number, number]; px0: number; py0: number }
@@ -121,6 +128,20 @@ export default function LayoutPage() {
   const [preset, setPreset] = useState('arrowR');
   /** Seitenleiste Bildbearbeitung (Vorbereitung, Filter, Vektorisieren) */
   const [fxOpen, setFxOpen] = useState(false);
+  const [sideTab, setSideTab] = useState<SideTab>('layers');
+  /** Auswahl einer Fläche (Rechteck oder Lasso) zum Ausschneiden, Kopieren, Löschen, Zuschneiden */
+  const [region, setRegion] = useState<Region | null>(null);
+  const [colorTarget, setColorTarget] = useState<ColorTarget>('draw');
+  // Reiter folgen dem Werkzeug: Malen zeigt die Pinsel, Diagramm und Bild bearbeiten ihre Kontextreiter
+  useEffect(() => {
+    if (tool !== 'cutRect' && tool !== 'lasso') setRegion(null);
+  }, [tool]);
+  useEffect(() => {
+    if (tool === 'pencil') setSideTab((t) => (t === 'tool' || t === 'color' ? t : 'brush'));
+  }, [tool]);
+  useEffect(() => {
+    if (fxOpen) setSideTab('fx');
+  }, [fxOpen]);
   /** Fenster Infografik: neuer Rahmen (fid null) oder vorhandener */
   const [infoEd, setInfoEd] = useState<{ fid: string | null } | null>(null);
   const [tab, setTab] = useState<Tab>('insert');
@@ -300,6 +321,10 @@ export default function LayoutPage() {
   }, [selIds, nodeEd]);
   const toPi = (fid: string) => find(fid)?.pi ?? 0;
   const sel = useMemo(() => (doc ? (selIds.map((s) => doc.pages.flatMap((p) => p.frames).find((f) => f.id === s)).filter(Boolean) as Frame[]) : []), [doc, selIds]);
+  const chartSelId = sel.length === 1 && sel[0].type === 'chart' ? sel[0].id : null;
+  useEffect(() => {
+    if (chartSelId) setSideTab('chart');
+  }, [chartSelId]);
   const mapFrames = (d: LayoutDoc, fn: (f: Frame) => Frame | null): LayoutDoc => ({ ...d, pages: d.pages.map((p) => ({ ...p, frames: p.frames.map(fn).filter((x): x is Frame => !!x) })) });
   const setFrames = useCallback(
     (p: Partial<Frame> | ((f: Frame) => Partial<Frame>)) => {
@@ -396,6 +421,54 @@ export default function LayoutPage() {
     f = withLayer(f);
     change((d) => ({ ...d, pages: d.pages.map((p, k) => (k === pi ? { ...p, frames: [...p.frames, f] } : p)), stories: s ? { ...d.stories, [s.id]: s } : d.stories }));
     setSel([f.id]);
+  }
+  /**
+   * Auswahl anwenden: Ausschneiden (Loch ins Original, Kopie mit nur dem Teil wird gewählt und lässt sich ziehen),
+   * Kopieren (nur die Kopie), Löschen (nur das Loch), Zuschneiden (nur der Teil bleibt sichtbar).
+   */
+  function regionCmd(c: 'cut' | 'copy' | 'delete' | 'crop' | 'clear') {
+    const r = region;
+    if (!r || c === 'clear') return setRegion(null);
+    const d0 = docRef.current;
+    if (!d0) return;
+    const hit = d0.pages[r.pi].frames.filter((f) => cuttable(f, r.poly) && !layerOf(d0, f).locked && !layerOf(d0, f).hidden);
+    if (!hit.length) return setRegion(null);
+    const ids = new Set(hit.map((f) => f.id));
+    const pieces = c === 'cut' || c === 'copy' ? hit.map((f) => keepOnly({ ...f, id: uid() }, r.poly)) : [];
+    change((dd) => ({
+      ...dd,
+      pages: dd.pages.map((p, k) => {
+        if (k !== r.pi) return p;
+        const frames = p.frames.map((f) => (!ids.has(f.id) ? f : c === 'crop' ? keepOnly(f, r.poly) : c === 'copy' ? f : punch(f, r.poly)));
+        // Teile direkt über ihrem Original
+        const out: Frame[] = [];
+        for (const f of frames) {
+          out.push(f);
+          const i = hit.findIndex((h) => h.id === f.id);
+          if (i >= 0 && pieces[i]) out.push(pieces[i]);
+        }
+        return { ...p, frames: out };
+      }),
+    }));
+    setRegion(null);
+    if (pieces.length) {
+      setTool('select');
+      setCur(r.pi);
+      setSel(pieces.map((f) => f.id));
+    }
+  }
+  /** Fläche füllen mit der Zeichenfarbe; die Fläche kommt unter die Striche der aktiven Ebene */
+  async function bucketAt(pi: number, p: [number, number]) {
+    const d0 = docRef.current;
+    if (!d0) return;
+    const frames = stackFrames(d0, d0.pages[pi].frames).filter((f) => !layerOf(d0, f).hidden);
+    const r = await fillRegion(frames, d0.w, d0.h, p, Math.min(12, Math.max(1, 8 / (MM * z))));
+    if (r === 'none') return;
+    if (r === 'open') return setError('Diese Fläche ist nicht geschlossen. Lücken im Umriss schließen oder mit einer Auswahl begrenzen.');
+    setError('');
+    const nf = nodesToFrame(r.nodes, true) as Frame;
+    const f = withLayer({ ...nf, id: uid(), type: 'shape', fill: drawStyle.stroke ?? 'ink', stroke: undefined, sw: 0, holes: r.holes.length ? holesRel(r.holes, nf) : undefined });
+    change((dd) => ({ ...dd, pages: dd.pages.map((pg, k) => (k === pi ? { ...pg, frames: [f, ...pg.frames] } : pg)) }));
   }
   /** neuer Rahmen auf die gewählte Ebene */
   function withLayer(f: Frame): Frame {
@@ -1081,6 +1154,15 @@ export default function LayoutPage() {
       eraseAt(pi, p);
       return;
     }
+    if (tool === 'cutRect' || tool === 'lasso') {
+      setRegion(null);
+      drag.current = { k: 'region', pi, p0: p, pts: [p], lasso: tool === 'lasso' };
+      return;
+    }
+    if (tool === 'bucket') {
+      void bucketAt(pi, p);
+      return;
+    }
     if (tool !== 'select') {
       drag.current = { k: 'create', pi, tool, p0: p, p1: p };
       return;
@@ -1204,6 +1286,13 @@ export default function LayoutPage() {
           if (bp?.kind === 'spray') g.dots.push(...sprayDots(bp, drawStyle.sw * (g.pen ? 0.4 + (e.pressure || 0.5) * 1.2 : 1), last, p));
         }
         setGhost({ pi: g.pi, kind: 'path', x: 0, y: 0, w: 0, h: 0, pts: [...g.pts], dots: g.dots.length ? [...g.dots] : undefined });
+      } else if (g.k === 'region') {
+        const p = toMM(e, g.pi);
+        if (g.lasso) {
+          const last = g.pts[g.pts.length - 1];
+          if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.8 / z) g.pts.push(p);
+        } else g.pts = [g.p0, [p[0], g.p0[1]], p, [g.p0[0], p[1]]];
+        setRegion({ pi: g.pi, poly: [...g.pts] });
       } else if (g.k === 'erase') {
         eraseAt(g.pi, toMM(e, g.pi));
       } else if (g.k === 'penDrag') {
@@ -1322,6 +1411,10 @@ export default function LayoutPage() {
           const fl = withLayer(f);
           change((d) => ({ ...d, pages: d.pages.map((pg, k) => (k === g.pi ? { ...pg, frames: [...pg.frames, fl] } : pg)) }));
         }
+      } else if (g.k === 'region') {
+        const xs = g.pts.map((q) => q[0]), ys = g.pts.map((q) => q[1]);
+        const big = g.pts.length >= 3 && Math.max(...xs) - Math.min(...xs) > 1 && Math.max(...ys) - Math.min(...ys) > 1;
+        setRegion(big ? { pi: g.pi, poly: g.lasso ? simplify(g.pts, 0.3) : g.pts } : null);
       } else if (g.k === 'guide') {
         change((dd) => {
           const list = [...dd.guides[g.axis]];
@@ -1435,6 +1528,12 @@ export default function LayoutPage() {
       const typing = t.closest('input, textarea, select, [contenteditable="true"]');
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 's') return (e.preventDefault(), void save());
+      if (region && !typing) {
+        if (e.key === 'Escape') return setRegion(null);
+        if (e.key === 'Delete' || e.key === 'Backspace') return (e.preventDefault(), regionCmd('delete'));
+        if (mod && e.key.toLowerCase() === 'x') return (e.preventDefault(), regionCmd('cut'));
+        if (mod && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'j')) return (e.preventDefault(), regionCmd('copy'));
+      }
       if (e.key === 'Escape') {
         if (editing) return stopEdit();
         if (nodeEd) return setNodeEd(null);
@@ -1545,6 +1644,8 @@ export default function LayoutPage() {
         refreshToc,
         editNodes: () => (nodeEd ? setNodeEd(null) : sel[0] && startNodes(sel[0].id)),
         nodeCmd,
+        region: !!region,
+        regionCmd,
         nodeCorner: nodeEd && nodeEd.idx !== null ? (() => { const h = find(nodeEd.fid); const n = h ? nodesOf(h.f)[nodeEd.idx] : null; return n ? isCorner(n) : null; })() : null,
         tab,
         setTab,
@@ -1903,11 +2004,27 @@ export default function LayoutPage() {
     return { backgroundImage: `linear-gradient(to right, ${a} 50%, ${b} 50%)`, backgroundSize: `${2 * W}px ${H}px`, backgroundPosition: `${pad}px ${pad}px`, backgroundRepeat: 'no-repeat' };
   }
 
-  /** Seitenleiste Navigator und Ebenen (links oder rechts, Wunsch Jo) */
+  /**
+   * Seitenleiste mit Reitern (Wunsch Jo, 23. Dezember 2026: „Die seitenleiste als Tabs: Pinsel, Farbe, Ebene“;
+   * „Werkzeugeinstellungen könnte ein extra tab sein“). Diagramm und Bild bearbeiten kommen als Kontextreiter dazu.
+   * Links oder rechts, der Navigator bleibt oben.
+   */
   function renderPanel() {
     const d = doc!;
     const ls = layersOf(d);
     const active = ls.some((l) => l.id === activeLayer) ? activeLayer : ls[ls.length - 1].id;
+    const chartSel = sel.length === 1 && sel[0].type === 'chart' && sel[0].chart ? sel[0] : null;
+    const fxSel = fxOpen && sel.length === 1 && sel[0].type === 'image' && sel[0].src ? sel[0] : null;
+    const tabs: [SideTab, string, boolean?][] = [
+      ['brush', 'Pinsel'],
+      ['tool', 'Werkzeug'],
+      ['color', 'Farbe'],
+      ['layers', 'Ebenen'],
+      ...(chartSel ? ([['chart', 'Diagramm', true]] as [SideTab, string, boolean][]) : []),
+      ...(fxSel ? ([['fx', 'Bild', true]] as [SideTab, string, boolean][]) : []),
+    ];
+    const tab = tabs.some((t) => t[0] === sideTab) ? sideTab : 'layers';
+    const drawColor = col(drawStyle.stroke, d.palette) ?? '#000';
     return (
       <div className={st.panel}>
         <div className={st.panelHead}>
@@ -1923,31 +2040,91 @@ export default function LayoutPage() {
           </button>
         </div>
         {view.nav && mode !== 'sheets' && <Navigator docked d={d} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit!.setZoom} fit={() => fit('page')} onClose={() => setViewRaw((v) => ({ ...v, nav: false }))} />}
-        {sel.length === 1 && sel[0].type === 'chart' && sel[0].chart && (
-          <ChartPanel c={sel[0].chart} set={(q) => { const fid = sel[0].id; change((dd) => mapFrames(dd, (x) => (x.id === fid && x.chart ? { ...x, chart: { ...x.chart, ...q } } : x)), true); }} />
-        )}
-        {fxOpen && sel.length === 1 && sel[0].type === 'image' && sel[0].src && (
-          <ImageFxPanel
-            f={sel[0]}
-            set={(q) => {
-              const fid = sel[0].id;
-              change((dd) => mapFrames(dd, (x) => (x.id === fid ? { ...x, fx: { ...(x.fx ?? { mode: 'none' }), ...q } } : x)), true);
-            }}
-            onVectorize={(keep) => vectorize(sel[0].id, keep)}
-            onClose={() => setFxOpen(false)}
-          />
-        )}
-        {tool === 'pencil' && <BrushPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={col(drawStyle.stroke, d.palette) ?? '#000'} onPick={() => setTool('pencil')} />}
-        <LayersPanel
-          d={d}
-          cur={cur}
-          sel={selIds}
-          active={active}
-          setActive={setActiveLayer}
-          change={(fn) => change(fn)}
-          select={(pi, fid, add) => (setCur(pi), setSel((s) => (add ? (s.includes(fid) ? s.filter((x) => x !== fid) : [...s, fid]) : [fid])))}
-          frameName={frameName}
-        />
+        <div className={st.sideTabs} role="tablist">
+          {tabs.map(([k, label, ctx]) => (
+            <button key={k} role="tab" aria-selected={tab === k} className={`${tab === k ? st.sideTabOn : ''} ${ctx ? st.sideTabCtx : ''}`} onClick={() => setSideTab(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className={st.sideBody}>
+          {tab === 'brush' && <BrushPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={drawColor} onPick={() => setTool('pencil')} />}
+          {tab === 'tool' && <ToolPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={drawColor} />}
+          {tab === 'color' && renderColorTab()}
+          {tab === 'chart' && chartSel && (
+            <ChartPanel c={chartSel.chart!} set={(q) => { const fid = chartSel.id; change((dd) => mapFrames(dd, (x) => (x.id === fid && x.chart ? { ...x, chart: { ...x.chart, ...q } } : x)), true); }} />
+          )}
+          {tab === 'fx' && fxSel && (
+            <ImageFxPanel
+              f={fxSel}
+              set={(q) => {
+                const fid = fxSel.id;
+                change((dd) => mapFrames(dd, (x) => (x.id === fid ? { ...x, fx: { ...(x.fx ?? { mode: 'none' }), ...q } } : x)), true);
+              }}
+              onVectorize={(keep) => vectorize(fxSel.id, keep)}
+              onClose={() => setFxOpen(false)}
+            />
+          )}
+          {tab === 'layers' && (
+            <LayersPanel
+              d={d}
+              cur={cur}
+              sel={selIds}
+              active={active}
+              setActive={setActiveLayer}
+              change={(fn) => change(fn)}
+              select={(pi, fid, add) => (setCur(pi), setSel((s) => (add ? (s.includes(fid) ? s.filter((x) => x !== fid) : [...s, fid]) : [fid])))}
+              frameName={frameName}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /** Reiter „Farbe“: Zeichenfarbe oder Füllung/Kontur der Auswahl, mit Farbrad, Pipette und Verläufen */
+  function renderColorTab() {
+    const d = doc!;
+    const scheme = PAL_KEYS.map((k) => ({ key: k, css: d.palette[k], label: PAL_LABEL[k] }));
+    const shapes = sel;
+    const targets: [ColorTarget, string][] = [['draw', 'Zeichnen'], ...(shapes.length ? ([['fill', 'Füllung'], ['stroke', 'Kontur']] as [ColorTarget, string][]) : [])];
+    const t = targets.some((x) => x[0] === colorTarget) ? colorTarget : shapes.length ? 'fill' : 'draw';
+    const value = t === 'draw' ? drawStyle.stroke : t === 'fill' ? shapes[0]?.fill : shapes[0]?.stroke;
+    const set = (c: string | undefined) => {
+      if (t === 'draw') setDrawStyleRaw((x) => ({ ...x, stroke: c ?? 'ink' }));
+      else setFrames(t === 'fill' ? { fill: c } : { stroke: c });
+    };
+    const BASE = ['#000000', '#444444', '#888888', '#cccccc', '#ffffff', '#d62828', '#f77f00', '#fcbf49', '#2a9d8f', '#1d3557', '#0078bf', '#ff48b0', '#6a4c93', '#2d6a4f', '#8d6e63', '#e9dcc4'];
+    return (
+      <div>
+        <div className={st.colorTarget}>
+          {targets.map(([k, label]) => (
+            <button key={k} className={t === k ? st.sideTabOn : ''} onClick={() => setColorTarget(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className={st.layersHead}>
+          <b>Farben des Schemas</b>
+        </div>
+        <div className={st.swatches}>
+          {scheme.map((x) => (
+            <button key={x.key} title={x.label} className={value === x.key ? st.swatchOn : ''} style={{ background: x.css }} onClick={() => set(x.key)} />
+          ))}
+          {t !== 'draw' && <button title="keine" className={!value ? st.swatchOn : ''} style={{ background: 'linear-gradient(45deg,#fff 45%,#e11d48 47%,#e11d48 53%,#fff 55%)' }} onClick={() => set(undefined)} />}
+        </div>
+        <div className={st.layersHead}>
+          <b>Grundfarben</b>
+        </div>
+        <div className={st.swatches}>
+          {BASE.map((c) => (
+            <button key={c} title={c} className={value === c ? st.swatchOn : ''} style={{ background: c }} onClick={() => set(c)} />
+          ))}
+        </div>
+        <div className={st.layersHead}>
+          <b>{t === 'fill' ? 'Eigene Farbe oder Verlauf' : 'Eigene Farbe'}</b>
+        </div>
+        <ColorPanel value={value} onChange={set} scheme={scheme} gradient={t === 'fill'} />
       </div>
     );
   }
@@ -2185,6 +2362,13 @@ export default function LayoutPage() {
                     </div>
                   );
                 })}
+                {/* Auswahl einer Fläche: laufende Ameisen */}
+                {region?.pi === i && (
+                  <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }} viewBox={`0 0 ${d.w} ${d.h}`}>
+                    <polygon points={region.poly.map((q) => q.join(',')).join(' ')} fill="rgba(7,117,104,0.06)" stroke="#fff" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
+                    <polygon className={st.ants} points={region.poly.map((q) => q.join(',')).join(' ')} fill="none" stroke="#111" strokeWidth={1.4} strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />
+                  </svg>
+                )}
                 {/* Vorschau beim Aufziehen und Zeichnen */}
                 {ghost?.pi === i && ghost.kind === 'rect' && <div style={{ position: 'absolute', left: `${ghost.x}mm`, top: `${ghost.y}mm`, width: `${ghost.w}mm`, height: `${ghost.h}mm`, outline: `${lw * 1.5}mm dashed #077568`, background: 'rgba(7,117,104,0.06)' }} />}
                 {ghost?.pi === i && ghost.kind === 'path' && ghost.pts && (

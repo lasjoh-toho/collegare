@@ -466,3 +466,21 @@ export const FX_LABEL: Record<ImgFx['mode'], [string, string]> = {
   xerox: ['Xerox', 'Kopierer: hart, körnig, Flecken, Streifen'],
   trace: ['Vektorisieren', 'Flächen als Vektoren, scharf in jeder Größe'],
 };
+
+/** Schwarze Fläche einer Maske (Fläche füllen) als Formen mit Löchern; Koordinaten in Bildpunkten der Maske */
+export async function traceMask(im: ImageData): Promise<TraceShape[]> {
+  const IT = await tracer();
+  const td = IT.imagedataToTracedata(im, { ...traceOpts({ mode: 'trace', levels: 2, smooth: 1, omit: 4 }, true), blurradius: 0 });
+  const out: TraceShape[] = [];
+  td.layers.forEach((paths, li) => {
+    const pc = td.palette[li];
+    if (!pc || pc.r >= 128) return;
+    paths.forEach((p) => {
+      if (p.isholepath) return;
+      const nodes = toNodes(p);
+      if (nodes.length < 3) return;
+      out.push({ color: '#000000', nodes, holes: p.holechildren.map((h) => toNodes(paths[h])).filter((h) => h.length > 2), area: 0 });
+    });
+  });
+  return out;
+}
