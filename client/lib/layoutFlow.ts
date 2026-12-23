@@ -5,6 +5,7 @@
  * Floats ausgespart (data-flt, gehören nicht zum Text).
  */
 import { col, fontCss, type Frame, type LayoutDoc, type Story } from './layout';
+import { layoutTabs, unwrapTabs, wrapTabs } from './layoutTabs';
 
 export const MM = 96 / 25.4;
 export type Box = { fid: string; col: number; x: number; y: number; w: number; h: number };
@@ -78,6 +79,7 @@ function paragraphs(html: string): HTMLElement[] {
     }
   }
   if (out[0]) out[0].classList.add('ly-first');
+  for (const p of out) wrapTabs(p);
   return out;
 }
 
@@ -211,6 +213,7 @@ export function flowAll(d: LayoutDoc, host: HTMLElement): FlowOut {
           const next: HTMLElement | undefined = carry ?? queue[qi];
           if (!next) break;
           c.appendChild(next);
+          if (next.querySelector('.ly-tab')) layoutTabs(c);
           if (fits(next)) {
             placed++;
             if (carry) carry = null;
@@ -225,6 +228,7 @@ export function flowAll(d: LayoutDoc, host: HTMLElement): FlowOut {
             const mid = (lo + hi) >> 1;
             const [a] = cut(next, ends[mid]);
             c.appendChild(a);
+            if (a.querySelector('.ly-tab')) layoutTabs(c);
             const ok = fits(a);
             c.removeChild(a);
             if (ok) (best = mid), (lo = mid + 1);
@@ -233,12 +237,14 @@ export function flowAll(d: LayoutDoc, host: HTMLElement): FlowOut {
           if (best >= 0 && best < ends.length - 1) {
             const [a, rest] = cut(next, ends[best]);
             c.appendChild(a);
+            if (a.querySelector('.ly-tab')) layoutTabs(c);
             placed++;
             if (!carry) qi++;
             carry = rest;
           } else if (best === ends.length - 1) {
             // passt ganz (Messungenauigkeit)
             c.appendChild(next);
+            if (next.querySelector('.ly-tab')) layoutTabs(c);
             placed++;
             if (carry) carry = null;
             else qi++;
@@ -281,6 +287,7 @@ export function joinFrags(parts: string[]): string {
   const t = document.createElement('div');
   t.innerHTML = parts.join('');
   t.querySelectorAll('[data-flt]').forEach((n) => n.remove());
+  unwrapTabs(t);
   for (const el of Array.from(t.children)) {
     if (el.hasAttribute('data-cont')) {
       const prev = el.previousElementSibling;

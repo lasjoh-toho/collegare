@@ -120,6 +120,10 @@ export type Frame = {
   closed?: boolean;
   smooth?: boolean;
   arrow?: 'end' | 'both';
+  /** Zeichenwerkzeug (Füller, Pinsel, Textmarker): Strich als Fläche, lib/brush.ts */
+  brush?: 'fountain' | 'brush' | 'marker';
+  /** Druck je Punkt (Stift am Tablet) */
+  pr?: number[];
   /** Seitenzahl: Vorsatz, z. B. „Seite “ */
   label?: string;
   font?: string;
