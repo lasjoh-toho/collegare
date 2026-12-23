@@ -848,6 +848,16 @@ function mindmap(b: InfoBlock, c: Ctx): Out {
   const { th, w } = c;
   const hd = heading(b, c);
   const v = b.variant ?? 'branches';
+  if (v === 'real' || v === 'realcards') {
+    const sn = b.snap;
+    if (!sn) {
+      const t = txt('Mindmap aus dem Projekt übernehmen (rechts)', FS, w - FS * 4, th.body);
+      const h = t.h + FS * 6;
+      return { h: hd.h + h, el: <g>{hd.el}<rect y={hd.h} width={w} height={h} rx={th.radius} fill="none" stroke={th.soft} strokeWidth={0.3} strokeDasharray="1.5 1" /><T t={t} x={w / 2} y={hd.h + FS * 3} fill={th.soft} font={th.body} anchor="middle" /></g> };
+    }
+    const h = (w * sn.h) / sn.w;
+    return { h: hd.h + h, el: <g>{hd.el}<svg x={0} y={hd.h} width={w} height={h} viewBox={`0 0 ${sn.w} ${sn.h}`} dangerouslySetInnerHTML={{ __html: sn.svg }} /></g> };
+  }
   const gs = mindGroups(b);
   const topic = (b.sub ?? '').trim();
   let y = hd.h;

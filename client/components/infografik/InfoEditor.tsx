@@ -3,13 +3,15 @@
  * Fenster „Infografik“ für alle Editoren (wie der WordArt-Editor): Reiterleiste oben, Vorschau in der Mitte
  * (Klick wählt einen Baustein), rechts der Inhalt des gewählten Bausteins. Ergebnis: Daten (InfoDoc) und SVG.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { MindMap } from '@/lib/types';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Drop, Group, MI, RB, Stack, Num, rk } from '@/components/RibbonKit';
 import { ChartPanel } from './Chart';
 import { parseTable } from '@/lib/infographic';
 import { InfoSvg, areaNames, layoutInfo, loadMaps } from './InfoSvg';
 import { mindmapItems } from './mindmapImport';
+import { snapshotMap } from './mapSnapshot';
 import { KIND_LABEL, RATIOS, THEMES, VARIANTS, newBlock, newInfoDoc, themeOf, type InfoBlock, type InfoDoc, type InfoItem, type InfoKind } from '@/lib/infoDoc';
 import st from './infoeditor.module.css';
 
@@ -142,6 +144,33 @@ export function InfoEditor({ init, kind, width, embed = true, projectId, onDone,
     });
     setSel(nb.id);
     setTab('block');
+    if (k === 'mindmap' && projectId !== undefined && Number.isFinite(projectId)) {
+      setMm({ busy: true });
+      void takeMap(undefined, nb.id, nb.variant).then(
+        (r) => setMm(r.scopes.length > 1 ? { scopes: r.scopes } : null),
+        (e: Error & { scopes?: { scope: string; title: string }[] }) => setMm({ error: e.message, scopes: e.scopes && e.scopes.length > 1 ? e.scopes : undefined }),
+      );
+    }
+  };
+  // Mindmap des Projekts übernehmen: als Äste/Zweige und, für „Wie in Collegare“, als Bild der echten Ansicht
+  const lastMap = useRef<{ map: MindMap; title: string } | null>(null);
+  const patchBlock = (id: string, p: Partial<InfoBlock>) => set((d) => ({ ...d, blocks: d.blocks.map((x) => (x.id === id ? { ...x, ...p } : x)) }));
+  const takeMap = async (scope?: string, id = b?.id, variant = b?.variant) => {
+    if (!id || projectId === undefined) throw new Error('Kein Projekt');
+    const r = await mindmapItems(projectId, scope);
+    lastMap.current = { map: r.map, title: r.title || r.topic };
+    const snap = variant === 'real' || variant === 'realcards' ? await snapshotMap(r.map, r.title || r.topic, variant === 'realcards' ? 'karten' : 'aeste') : undefined;
+    patchBlock(id, { sub: r.topic || r.title || undefined, items: r.items, ...(snap ? { snap } : {}) });
+    return r;
+  };
+  const setVariant = (v: string) => {
+    if (!b) return;
+    setB({ variant: v });
+    const lm = lastMap.current;
+    if (b.kind === 'mindmap' && (v === 'real' || v === 'realcards') && lm) {
+      const id = b.id;
+      void snapshotMap(lm.map, lm.title, v === 'realcards' ? 'karten' : 'aeste').then((snap) => patchBlock(id, { snap }), () => {});
+    }
   };
   const items = b?.items ?? [];
   const setItem = (i: number, p: Partial<InfoItem>) => setB({ items: items.map((x, j) => (j === i ? { ...x, ...p } : x)) });
@@ -232,7 +261,7 @@ export function InfoEditor({ init, kind, width, embed = true, projectId, onDone,
                 <Group label="Form">
                   <div className={st.variants}>
                     {VARIANTS[b.kind].map(([v, l]) => (
-                      <button key={v} type="button" className={`${st.variant} ${(b.variant ?? VARIANTS[b.kind][0][0]) === v ? st.variantOn : ''}`} onClick={() => setB({ variant: v })}>
+                      <button key={v} type="button" className={`${st.variant} ${(b.variant ?? VARIANTS[b.kind][0][0]) === v ? st.variantOn : ''}`} onClick={() => setVariant(v)}>
                         {l}
                       </button>
                     ))}
@@ -301,9 +330,9 @@ export function InfoEditor({ init, kind, width, embed = true, projectId, onDone,
                           disabled={mm?.busy}
                           onClick={() => {
                             setMm({ busy: true });
-                            void mindmapItems(projectId).then(
-                              (r) => (setB({ sub: r.topic || b.sub, items: r.items }), setMm(r.scopes.length > 1 ? { scopes: r.scopes } : null)),
-                              (e: Error) => setMm({ error: e.message }),
+                            void takeMap().then(
+                              (r) => setMm(r.scopes.length > 1 ? { scopes: r.scopes } : null),
+                              (e: Error & { scopes?: { scope: string; title: string }[] }) => setMm({ error: e.message, scopes: e.scopes && e.scopes.length > 1 ? e.scopes : undefined }),
                             );
                           }}
                         >
@@ -314,7 +343,7 @@ export function InfoEditor({ init, kind, width, embed = true, projectId, onDone,
                     {mm?.scopes && (
                       <div className={st.variants}>
                         {mm.scopes.map((x) => (
-                          <button key={x.scope} type="button" className={st.variant} onClick={() => void mindmapItems(projectId!, x.scope).then((r) => setB({ sub: r.topic || b.sub, items: r.items }), (e: Error) => setMm({ error: e.message }))}>
+                          <button key={x.scope} type="button" className={st.variant} onClick={() => void takeMap(x.scope).then(() => setMm((m) => (m ? { ...m, error: undefined } : m)), (e: Error) => setMm((m) => ({ ...m, error: e.message })))}>
                             {x.title}
                           </button>
                         ))}

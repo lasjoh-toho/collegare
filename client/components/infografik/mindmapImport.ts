@@ -37,7 +37,7 @@ export function mindmapToItems(m: MindMap): { topic: string; items: InfoItem[] }
   return { topic, items };
 }
 
-export function mindmapItems(projectId: number, scope?: string): Promise<{ topic: string; items: InfoItem[]; scopes: { scope: string; title: string }[] }> {
+export function mindmapItems(projectId: number, scope?: string): Promise<{ topic: string; items: InfoItem[]; scopes: { scope: string; title: string }[]; map: MindMap; title: string }> {
   return new Promise((resolve, reject) => {
     const so = projectSocket();
     const done = (f: () => void) => (clearTimeout(t), so.disconnect(), f());
@@ -45,10 +45,13 @@ export function mindmapItems(projectId: number, scope?: string): Promise<{ topic
     so.on('connect', () =>
       so.emit('map:join', { projectId, scope }, (r: Join) => {
         if (!r?.ok) return done(() => reject(new Error(r?.error ?? 'Mindmap nicht erreichbar')));
-        if (!r.map) return done(() => reject(new Error('In diesem Projekt gibt es noch keine Mindmap.')));
+        // leer: andere Mindmaps (z. B. die Themen-Mindmap) zur Auswahl mitgeben
+        const empty = (msg: string) => done(() => reject(Object.assign(new Error(msg), { scopes: r.scopes ?? [] })));
+        if (!r.map) return empty('In diesem Projekt gibt es noch keine Mindmap.');
         const o = mindmapToItems(r.map);
-        if (!o.items.length) return done(() => reject(new Error('Die Mindmap ist noch leer.')));
-        done(() => resolve({ ...o, scopes: r.scopes ?? [] }));
+        if (!o.items.length) return empty('Diese Mindmap ist noch leer.');
+        const title = r.scopes?.find((x) => x.scope === r.scope)?.title ?? '';
+        done(() => resolve({ ...o, scopes: r.scopes ?? [], map: r.map!, title }));
       }),
     );
     so.on('connect_error', () => done(() => reject(new Error('Keine Verbindung zur Mindmap.'))));

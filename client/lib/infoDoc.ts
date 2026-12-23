@@ -28,6 +28,8 @@ export type InfoBlock = {
   /** Schritte abwechselnd links und rechts; ohne Rahmen und Flächen */
   alt?: boolean;
   plain?: boolean;
+  /** Mindmap wie in Collegare: abgenommenes SVG (Inhalt, Breite, Höhe in px) */
+  snap?: { svg: string; w: number; h: number };
 };
 export type InfoTheme = {
   id: string;
@@ -129,6 +131,8 @@ export const VARIANTS: Record<InfoKind, [string, string][]> = {
     ['schweiz', 'Schweiz'],
   ],
   mindmap: [
+    ['real', 'Wie in Collegare: Äste'],
+    ['realcards', 'Wie in Collegare: Karten'],
     ['branches', 'Äste'],
     ['cards', 'Karten'],
     ['tree', 'Gliederung'],
@@ -224,7 +228,7 @@ export function newBlock(kind: InfoKind): InfoBlock {
       return {
         id,
         kind,
-        variant: 'branches',
+        variant: 'real',
         sub: 'Wasser',
         items: [
           { t: 'Kreislauf', lv: 1 },
