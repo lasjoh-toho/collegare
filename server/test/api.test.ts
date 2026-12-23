@@ -182,7 +182,7 @@ describe('Anmeldung', () => {
     const bad = await fetch(`${base}/api/projects/${project}/materials/file?name=x.html`, { method: 'POST', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/octet-stream' }, body: Buffer.from('<script>') });
     expect(bad.status).toBe(400);
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0]] })).json.codes as J[];
-    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code })).json.token as string;
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
     const list = await call('GET', `/api/projects/${project}/materials`, anna);
     expect(list.json).toMatchObject({ canEdit: false, materials: [{ kind: 'video', title: 'Einführung' }, { kind: 'file', title: 'Quelle', fileName: 'Quelle 1.pdf' }] });
     const f = await fetch(`${base}/api/projects/${project}/materials/${fid}/datei`, { headers: { authorization: 'Bearer ' + anna } });
@@ -268,7 +268,7 @@ describe('Anmeldung', () => {
     const inProject = (await call('GET', `/api/projects/${project}/materials`, t)).json.materials[0];
     expect(inProject).toMatchObject({ title: 'Quellenarbeit', sourceId: pg, audience: { groups: [g1], users: [ids[2]] } });
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: ids })).json.codes as J[];
-    const tok = async (i: number) => (await call('POST', '/api/access/redeem', undefined, { code: codes[i].code })).json.token as string;
+    const tok = async (i: number) => (await call('POST', '/api/access/redeem', undefined, { code: codes[i].code, name: codes[i].name })).json.token as string;
     const [anna, ben, clara] = [await tok(0), await tok(1), await tok(2)];
     expect((await call('GET', `/api/projects/${project}/materials`, anna)).json.materials).toHaveLength(1);
     expect((await call('GET', `/api/projects/${project}/materials`, ben)).json.materials).toHaveLength(0);
@@ -295,7 +295,7 @@ describe('Anmeldung', () => {
     };
     const ue = (await call('POST', `/api/projects/${project}/materials/page`, t, { kind: 'uebung', title: 'Test', body: JSON.stringify(doc) })).json.id as number;
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0], ids[1]] })).json.codes as J[];
-    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code })).json.token as string;
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
     const url = `/api/projects/${project}/materials/${ue}`;
     // Lehrkraft probiert: nichts gespeichert
     expect((await call('POST', `${url}/versuche`, t, { taskId: 'c1', kind: 'check', answer: { type: 'choice', picked: ['o1'] } })).json).toEqual({ stored: false });
@@ -416,7 +416,10 @@ describe('Projekte und Kanban', () => {
     expect(codes.codes[0].url).toMatch(/^http:\/\/localhost\/collegare\/zugang#k=/);
     expect(codes.codes[0].code).toMatch(/^[A-Z2-9]{6}$/);
 
-    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes.codes[0].code.toLowerCase() })).json;
+    // der Code allein reicht nicht, nur mit Vor- oder Nachnamen
+    expect((await call('POST', '/api/access/redeem', undefined, { code: codes.codes[0].code })).status).toBe(400);
+    expect((await call('POST', '/api/access/redeem', undefined, { code: codes.codes[0].code, name: 'Clara' })).status).toBe(404);
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes.codes[0].code.toLowerCase(), name: 'anna' })).json;
     expect(anna).toMatchObject({ ok: true, projectId: project, name: 'Anna' });
     const ben = (await call('POST', '/api/access/redeem', undefined, { secret: codes.codes[1].secret })).json;
     expect(ben.name).toBe('Ben');
@@ -438,7 +441,7 @@ describe('Projekte und Kanban', () => {
 
     // gesperrte Codes gehen nicht mehr
     await call('POST', `/api/projects/${project}/access-codes/revoke`, t, {});
-    expect((await call('POST', '/api/access/redeem', undefined, { code: codes.codes[0].code })).status).toBe(404);
+    expect((await call('POST', '/api/access/redeem', undefined, { code: codes.codes[0].code, name: codes.codes[0].name })).status).toBe(404);
   });
 
   it('Zugangscodes: Ende mit Uhrzeit oder solange das Projekt freigegeben ist', async () => {
@@ -464,9 +467,9 @@ describe('Projekte und Kanban', () => {
     expect((await call('GET', `/api/projects/${project}`, t)).json.codesValidUntil[ids[1]]).toBe(later);
     // alles geschlossen: Code gilt nicht mehr; wieder freigegeben: gilt wieder
     await call('PATCH', `/api/projects/${project}`, t, { settings: { phases: { ...scheduled, research: { state: 'closed', from: null, to: null } } } });
-    expect((await call('POST', '/api/access/redeem', undefined, { code: rel.code })).status).toBe(404);
+    expect((await call('POST', '/api/access/redeem', undefined, { code: rel.code, name: rel.name })).status).toBe(404);
     await call('PATCH', `/api/projects/${project}`, t, { settings: { phases: { ...scheduled, research: { state: 'on', from: null, to: null } } } });
-    expect((await call('POST', '/api/access/redeem', undefined, { code: rel.code })).status).toBe(200);
+    expect((await call('POST', '/api/access/redeem', undefined, { code: rel.code, name: rel.name })).status).toBe(200);
     expect((await call('GET', `/api/projects/${project}`, t)).json.codesValidUntil[ids[1]]).toBeGreaterThan(Date.now() + 170 * 86_400_000);
     // der Code mit fester Uhrzeit bleibt unberührt
     expect((await call('GET', `/api/projects/${project}`, t)).json.codesValidUntil[ids[0]]).toBe(at);
@@ -493,7 +496,7 @@ describe('Projekte und Kanban', () => {
     expect((await call('PUT', `/api/projects/${project}/gradings/999`, t, { points: 3 })).status).toBe(404);
 
     const code = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0]] })).json.codes[0].code;
-    const anna = (await call('POST', '/api/access/redeem', undefined, { code })).json.token;
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code, name: 'Anna' })).json.token;
     expect((await call('GET', `/api/projects/${project}/korrektur`, anna)).status).toBe(403);
     expect((await call('PUT', `/api/projects/${project}/gradings/${ids[0]}`, anna, { points: 15 })).status).toBe(403);
   });
@@ -570,8 +573,8 @@ describe('Mindmap in Echtzeit', () => {
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[1], groupId: g1, position: 1 });
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[2], groupId: g2, position: 0 });
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0], ids[2]] })).json.codes as J[];
-    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code })).json.token as string;
-    const clara = (await call('POST', '/api/access/redeem', undefined, { code: codes[1].code })).json.token as string;
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
+    const clara = (await call('POST', '/api/access/redeem', undefined, { code: codes[1].code, name: codes[1].name })).json.token as string;
 
     const sa = connect(anna);
     const joined = await emit(sa, 'map:join', { projectId: project });
@@ -605,8 +608,8 @@ describe('Mindmap in Echtzeit', () => {
     const g1 = (await call('POST', `/api/projects/${project}/groups`, t, { title: 'Inflation' })).json.id;
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[0], groupId: g1, position: 0 });
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0], ids[2]] })).json.codes as J[];
-    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code })).json.token as string;
-    const clara = (await call('POST', '/api/access/redeem', undefined, { code: codes[1].code })).json.token as string;
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
+    const clara = (await call('POST', '/api/access/redeem', undefined, { code: codes[1].code, name: codes[1].name })).json.token as string;
     const deck = (await call('GET', `/api/projects/${project}/folien`, anna)).json.doc as J;
     const page = async (tok: string) => {
       const r = await fetch(`${base}/api/documents/${deck.id}/bento`, { headers: { authorization: 'Bearer ' + tok } });
@@ -650,7 +653,7 @@ describe('Mindmap in Echtzeit', () => {
 
     // Bearbeitung sperren: nur Anna ändert noch, Ben (gleiche Gruppe) nicht; die Lehrkraft entsperrt
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[1], groupId: g1, position: 1 });
-    const ben = (await call('POST', '/api/access/redeem', undefined, { code: ((await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[1]] })).json.codes as J[])[0].code })).json.token as string;
+    const ben = (await call('POST', '/api/access/redeem', undefined, { code: ((await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[1]] })).json.codes as J[])[0].code, name: 'Ben' })).json.token as string;
     expect((await call('POST', `/api/documents/${deck.id}/sperre`, anna, { locked: true })).status).toBe(200);
     expect((await page(ben)).cfg.readOnly).toBe(true);
     expect((await call('PUT', `/api/documents/${deck.id}/bento`, ben, { doc, version: 1 })).status).toBe(403);
@@ -675,8 +678,8 @@ describe('Mindmap in Echtzeit', () => {
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[0], groupId: g1, position: 0 });
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[2], groupId: g2, position: 0 });
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0], ids[2]] })).json.codes as J[];
-    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code })).json.token as string;
-    const clara = (await call('POST', '/api/access/redeem', undefined, { code: codes[1].code })).json.token as string;
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
+    const clara = (await call('POST', '/api/access/redeem', undefined, { code: codes[1].code, name: codes[1].name })).json.token as string;
     const sa = connect(anna);
     const sc = connect(clara);
     const st = connect(t);
@@ -734,8 +737,8 @@ describe('Mindmap in Echtzeit', () => {
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[0], groupId: g1, position: 0 });
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[2], groupId: g2, position: 0 });
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0], ids[2]] })).json.codes as J[];
-    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code })).json.token as string;
-    const clara = (await call('POST', '/api/access/redeem', undefined, { code: codes[1].code })).json.token as string;
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
+    const clara = (await call('POST', '/api/access/redeem', undefined, { code: codes[1].code, name: codes[1].name })).json.token as string;
     const sa = connect(anna);
     const sc = connect(clara);
     expect(await emit(sa, 'notes:join', { projectId: project })).toMatchObject({ ok: true, scope: 'g' + g1, notes: [] });
@@ -771,7 +774,7 @@ describe('Mindmap in Echtzeit', () => {
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[1], groupId: g1, position: 1 });
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[2], groupId: g2, position: 0 });
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0], ids[1], ids[2]] })).json.codes as J[];
-    const tok = async (i: number) => (await call('POST', '/api/access/redeem', undefined, { code: codes[i].code })).json.token as string;
+    const tok = async (i: number) => (await call('POST', '/api/access/redeem', undefined, { code: codes[i].code, name: codes[i].name })).json.token as string;
     const sa = connect(await tok(0));
     const sb = connect(await tok(1));
     const sc = connect(await tok(2));
@@ -836,7 +839,7 @@ describe('Mindmap in Echtzeit', () => {
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[1], groupId: g1, position: 1 });
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[2], groupId: g2, position: 0 });
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: ids })).json.codes as J[];
-    const [anna, ben] = await Promise.all(codes.map(async (c) => (await call('POST', '/api/access/redeem', undefined, { code: c.code })).json.token as string));
+    const [anna, ben] = await Promise.all(codes.map(async (c) => (await call('POST', '/api/access/redeem', undefined, { code: c.code, name: c.name })).json.token as string));
     const text = 'Die Hyperinflation erreichte im November 1923 ihren Höhepunkt. '.repeat(10);
     expect((await call('POST', `/api/projects/${project}/einfuegen`, anna, { scope: 'g' + g2, place: 'Karte', text })).status).toBe(403);
     const id = (await call('POST', `/api/projects/${project}/einfuegen`, anna, { scope: 'g' + g1, place: 'Karte „Ursachen“', text })).json.id;
@@ -912,7 +915,7 @@ describe('Mindmap in Echtzeit', () => {
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[1], groupId: g1, position: 1 });
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[2], groupId: g2, position: 0 });
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: ids })).json.codes as J[];
-    const [anna, ben, clara] = await Promise.all(codes.map(async (c) => (await call('POST', '/api/access/redeem', undefined, { code: c.code })).json.token as string));
+    const [anna, ben, clara] = await Promise.all(codes.map(async (c) => (await call('POST', '/api/access/redeem', undefined, { code: c.code, name: c.name })).json.token as string));
     const pin = (tok: string, scope: string, methodname: string, args: J = {}) => call('POST', `/api/projects/${project}/pinnwand/${scope}/call`, tok, { methodname: 'mod_pinnwand_' + methodname, args: { cmid: project, ...args } });
     const gs = 'g' + g1;
     expect((await call('GET', `/api/projects/${project}/pinnwand`, anna)).json.scopes).toEqual([{ scope: gs, title: 'Inflation' }]);
@@ -1023,7 +1026,7 @@ describe('Mindmap in Echtzeit', () => {
   it('Themen-Mindmap vor den Gruppen: alle arbeiten mit, Gruppe übernimmt sie als Start', async () => {
     const { t, project, ids } = await setup();
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0]] })).json.codes as J[];
-    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code })).json.token as string;
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
     const sa = connect(anna);
     // noch keine Gruppe: Anna landet in der Themen-Mindmap und darf mitschreiben
     expect(await emit(sa, 'map:join', { projectId: project })).toMatchObject({ ok: true, scope: 'p', readOnly: false });
@@ -1079,7 +1082,7 @@ describe('Ausarbeitung: Dokumente aus der Gliederung', () => {
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[1], groupId: g1, position: 1 });
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[2], groupId: g2, position: 0 });
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: ids })).json.codes as J[];
-    const [anna, ben, clara] = await Promise.all(codes.map(async (c) => (await call('POST', '/api/access/redeem', undefined, { code: c.code })).json.token as string));
+    const [anna, ben, clara] = await Promise.all(codes.map(async (c) => (await call('POST', '/api/access/redeem', undefined, { code: c.code, name: c.name })).json.token as string));
 
     // Mindmap mit einem Cluster und zwei Karten, Gliederung übernehmen (über den Speicher, Echtzeit ist oben geprüft)
     const people = new Set([ids[0], ids[1]]);
@@ -1134,7 +1137,7 @@ describe('Ausarbeitung: Dokumente aus der Gliederung', () => {
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[0], groupId: g1, position: 0 });
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[1], groupId: g1, position: 1 });
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: ids.slice(0, 2) })).json.codes as J[];
-    const [anna, ben] = await Promise.all(codes.map(async (c) => (await call('POST', '/api/access/redeem', undefined, { code: c.code })).json.token as string));
+    const [anna, ben] = await Promise.all(codes.map(async (c) => (await call('POST', '/api/access/redeem', undefined, { code: c.code, name: c.name })).json.token as string));
     const people = new Set([ids[0], ids[1]]);
     const add = (id: string, extra: J) => s.maps.apply(project, 'g' + g1, { type: 'add', card: { id, kind: 'card', title: id, text: '', x: 0, y: 0, w: 160, h: 90, color: null, parent: null, owner: null, ...extra } } as never, ids[0], people);
     await add('clus1', { kind: 'cluster', title: 'Ursachen', pick: true });

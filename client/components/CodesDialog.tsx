@@ -6,6 +6,7 @@
  * „solange das Projekt freigegeben ist“; dann folgt das Ende den Freigaben der Phasen in den Einstellungen.
  * Nach Gruppen (Wunsch Jo, 23. Dezember 2026): Auswahl und Zettel stehen in Blöcken je Gruppe (Reihenfolge des
  * Gruppen-Boards, zuletzt „Ohne Gruppe“), jeder Block mit eigener Zeile zum Drucken und Ankreuzen der ganzen Gruppe.
+ * Der Code gilt nur mit Vor- oder Nachnamen; die Webadresse steht nicht auf dem Zettel, falls er verloren geht.
  */
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
@@ -179,7 +180,7 @@ export function CodesDialog({
           {group ? ` · ${group}` : ''}
         </div>
         <div className={c.slipCode}>{x.code}</div>
-        <div className={c.slipHint}>QR-Code scannen oder Code eingeben: {redeemUrl}</div>
+        <div className={c.slipHint}>QR-Code scannen oder mit Vor- oder Nachnamen und diesem Code anmelden</div>
         <div className={c.slipHint}>{x.followRelease ? `gültig, solange freigegeben (zurzeit bis ${fmtUntil(x.expiresAt)})` : `gültig bis ${fmtUntil(x.expiresAt)}`}</div>
       </div>
     </div>
@@ -257,7 +258,7 @@ export function CodesDialog({
         ) : (
           <>
             <div className="row no-print">
-              <p className="muted grow">Die Codes erscheinen nur jetzt. Drucke die Zettel oder lass die Lernenden den QR-Code abfotografieren.</p>
+              <p className="muted grow">Die Codes erscheinen nur jetzt. Drucke die Zettel oder lass die Lernenden den QR-Code abfotografieren. Anmelden mit Code: {redeemUrl}</p>
               <button className="btn" onClick={onClose}>
                 Schließen
               </button>

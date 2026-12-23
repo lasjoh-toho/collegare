@@ -39,7 +39,7 @@ async function setup() {
   const ids = (await call('POST', `/api/projects/${project}/students`, t, { names: ['Anna', 'Ben', 'Clara'] })).json.ids as number[];
   const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: ids })).json.codes as J[];
   const st: string[] = [];
-  for (const c of codes) st.push((await call('POST', '/api/access/redeem', undefined, { code: c.code })).json.token);
+  for (const c of codes) st.push((await call('POST', '/api/access/redeem', undefined, { code: c.code, name: c.name })).json.token);
   return { at, t, project, ids, st };
 }
 
