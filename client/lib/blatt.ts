@@ -1548,8 +1548,31 @@ function safeColor(c: string | undefined, fb: string): string {
   return c && /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(c) ? c : fb;
 }
 
+/* Chemie (\ce{…}, \pu{…}) über die mhchem-Erweiterung von temml: wird erst geladen, wenn eine Formel sie enthält.
+   Bis dahin steht ein Platzhalter da, der danach an Ort und Stelle neu gezeichnet wird. */
+const CHEM_RE = /\\(ce|pu)(?![A-Za-z])/;
+let chemState: 'none' | 'loading' | 'ready' | 'failed' = 'none';
+function loadChem(): void {
+  if (chemState !== 'none' || typeof window === 'undefined') return;
+  chemState = 'loading';
+  // die Erweiterung erwartet ein globales temml
+  (globalThis as unknown as { temml: typeof temml }).temml = temml;
+  import('temml/contrib/mhchem/mhchem.js')
+    .then(() => { chemState = 'ready'; })
+    .catch(() => { chemState = 'failed'; })
+    .finally(() => {
+      document.querySelectorAll<HTMLElement>('[data-chem-wait]').forEach((w) => {
+        w.outerHTML = formulaHtml(w.dataset.chemWait ?? '');
+      });
+    });
+}
+
 /** LaTeX als MathML (temml); Fehler zeigt temml rot im Text */
 export function formulaHtml(tex: string): string {
+  if (CHEM_RE.test(tex) && chemState !== 'ready' && chemState !== 'failed') {
+    loadChem();
+    return `<span class="bl-ph" data-chem-wait="${esc(tex)}">${esc(tex)}</span>`;
+  }
   try {
     return temml.renderToString(tex, { displayMode: true, throwOnError: false });
   } catch {

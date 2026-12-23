@@ -6,9 +6,10 @@
 import { useRef } from 'react';
 import { ColorDrop, Drop, Group, MH, MI, Num, RB, Stack, rk } from '@/components/RibbonKit';
 import { PALETTES, SIZES, type PageSize } from '@/lib/blatt';
-import { LY_FONTS, PAL_KEYS, PAL_LABEL, fontCss, gridLines, sizeOfKey, type Frame, type ImgFx, type PrintOrder } from '@/lib/layout';
+import { LY_FONTS, PAL_KEYS, PAL_LABEL, fontCss, gridLines, sizeOfKey, type Frame, type ImgFx, type PrintOrder, type Story } from '@/lib/layout';
 import { FX_LABEL } from '@/lib/layoutFx';
 import type { Ed, Tab, Tool } from './types';
+import { useRibbonFit } from '@/lib/ribbonFit';
 
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" fill="#fde68a" stroke="#d97706" stroke-width="1.2" stroke-linejoin="round"/></svg>';
 const FLIPH = '<svg viewBox="0 0 24 24"><path d="M11 4v16H4z" fill="#1e8bcd"/><path d="M13 4v16h7z" fill="none" stroke="#1e8bcd" stroke-width="1.2"/><path d="M12 2v20" stroke="#666" stroke-dasharray="2 2"/></svg>';
@@ -29,6 +30,8 @@ const de = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
 
 export function LyRibbon({ ed }: { ed: Ed }) {
   const { doc, sel, tab, setTab } = ed;
+  const groupsRef = useRef<HTMLDivElement>(null);
+  useRibbonFit(groupsRef);
   const f0 = sel[0] as Frame | undefined;
   const imgF = sel.find((f) => f.type === 'image');
   const textF = sel.find((f) => f.type === 'text');
@@ -38,13 +41,13 @@ export function LyRibbon({ ed }: { ed: Ed }) {
   const tabs: [Tab, string][] = [
     ['start', 'Start'],
     ['insert', 'Einfügen'],
-    ['draw', 'Zeichnen'],
+    ['pages', 'Entwurf'],
+    ['grid', 'Raster'],
     ['type', 'Typografie'],
+    ['image', 'Bild'],
+    ['draw', 'Zeichnen'],
     ['frame', 'Rahmen'],
     ['arrange', 'Anordnen'],
-    ['image', 'Bild'],
-    ['pages', 'Seiten'],
-    ['grid', 'Raster'],
     ['view', 'Ansicht'],
     ['print', 'Druck'],
   ];
@@ -62,8 +65,8 @@ export function LyRibbon({ ed }: { ed: Ed }) {
         {(imgF || textF || shapeF) && (
           <span className={rk.ctxWrap}>
             {textF && (
-              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'type' ? rk.tabOn : ''}`} onClick={() => setTab('type')} title="Typografie des gewählten Textrahmens">
-                Text
+              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'textframe' ? rk.tabOn : ''}`} onClick={() => setTab('textframe')} title="Spalten, Abstände und Verkettung des gewählten Textrahmens">
+                Textrahmen
               </button>
             )}
             {imgF && (
@@ -79,13 +82,14 @@ export function LyRibbon({ ed }: { ed: Ed }) {
           </span>
         )}
       </div>
-      <div className={rk.groups}>
+      <div className={rk.groups} ref={groupsRef}>
         {tab === 'file' && <FileTab ed={ed} />}
         {tab === 'start' && <StartTab ed={ed} scheme={scheme} />}
         {tab === 'insert' && <InsertTab ed={ed} />}
         {tab === 'draw' && <DrawTab ed={ed} scheme={scheme} />}
         {tab === 'type' && <TypeTab ed={ed} scheme={scheme} />}
         {tab === 'frame' && <FrameTab ed={ed} scheme={scheme} f={f0} />}
+        {tab === 'textframe' && <TextFrameTab ed={ed} f={textF} />}
         {tab === 'arrange' && <ArrangeTab ed={ed} />}
         {tab === 'image' && <ImageTab ed={ed} f={imgF} scheme={scheme} />}
         {tab === 'pages' && <PagesTab ed={ed} scheme={scheme} />}
@@ -103,19 +107,16 @@ function FileTab({ ed }: { ed: Ed }) {
   const inp = useRef<HTMLInputElement>(null);
   return (
     <>
-      <Group label="Ausgeben">
-        <RB big icon="print" label="Drucken" onClick={ed.print} title="Drucken oder als PDF speichern; Seitenfolge unter „Druck“" />
-        <RB big icon="exportdirecttopdf" label="Als PDF" onClick={ed.print} title="Im Druckfenster „Als PDF speichern“ wählen" />
+      <Group label="Drucken">
+        <RB big icon="print" label="Drucken …" onClick={ed.print} title="Drucken; Seitenfolge unter „Druck“" />
       </Group>
-      <Group label="Datei">
-        <RB big icon="exportto" label="Exportieren" onClick={ed.exportJson} title="Layout als Datei speichern (z. B. für einen anderen Server)" />
-        <RB big icon="open" label="Importieren" onClick={() => inp.current?.click()} title="Layout-Datei laden; ersetzt den Inhalt (Rückgängig möglich)" />
+      <Group label="Exportieren">
+        <RB big icon="exportdirecttopdf" label="PDF" onClick={ed.print} title="Im Druckfenster „Als PDF speichern“ wählen" />
+      </Group>
+      <Group label="Weitergeben">
+        <RB big icon="exportto" label="Layout-Datei" onClick={ed.exportJson} title="Layout als Datei speichern (z. B. für einen anderen Server)" />
+        <RB big icon="open" label="Layout-Datei öffnen" onClick={() => inp.current?.click()} title="Layout-Datei laden; ersetzt den Inhalt (Rückgängig möglich)" />
         <input ref={inp} type="file" accept=".json,application/json" hidden onChange={(e) => (e.target.files?.[0] && ed.importJson(e.target.files[0]), (e.target.value = ''))} />
-      </Group>
-      <Group label="Stand">
-        <span className="muted" style={{ fontSize: 12, padding: '0 8px' }}>
-          {ed.saved === 'ok' ? 'Gespeichert' : ed.saved === 'saving' ? 'Speichert …' : 'Nicht gespeichert'} · {ed.doc.pages.length} Seiten · {Math.round(ed.doc.w)} × {Math.round(ed.doc.h)} mm
-        </span>
       </Group>
     </>
   );
@@ -172,11 +173,7 @@ function StartTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
           <RB icon="duplicatepage" label="Duplizieren" onClick={ed.duplicate} disabled={!has} title="Strg+D" />
         </Stack>
       </Group>
-      <Group label="Werkzeug">
-        <ToolBtn ed={ed} big t="select" icon="selectobject" label="Auswahl" />
-        <ToolBtn ed={ed} big t="text" icon="text" label="Text" title="Klick in eine Spalte: Textrahmen in Spaltenbreite; Ziehen: beliebig groß" />
-      </Group>
-      <Group label="Zeichen">
+      <Group label="Schrift">
         <FontDrop value={s?.font} onPick={(c) => (ed.editing ? ed.styleSel({ fontFamily: fontCss(c) }) : ed.setStory({ font: c }))} big />
         <Stack>
           <div style={{ display: 'flex' }}>
@@ -205,11 +202,17 @@ function StartTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
           <RB icon="defaultnumbering" label="Nummerierung" hideLabel onClick={() => ed.exec('insertOrderedList')} disabled={!ed.editing} />
           <RB icon="resetattributes" label="Format löschen" hideLabel onClick={() => ed.exec('removeFormat')} disabled={!ed.editing} />
         </div>
+      </Group>
+      <Group label="Formatvorlagen">
         <Drop big icon="editstyle" label="Absatzformat" value="wählen" disabled={!ed.editing} title={ed.editing ? 'Format für die markierten Absätze' : 'Erst in einen Textrahmen doppelklicken'}>
           {PARA.map(([l, tag, cls, i]) => (
             <MI key={l} icon={i} label={l} onClick={() => ed.blockClass(tag, cls)} />
           ))}
         </Drop>
+      </Group>
+      <Group label="Werkzeug">
+        <ToolBtn ed={ed} big t="select" icon="selectobject" label="Auswahl" />
+        <ToolBtn ed={ed} big t="text" icon="text" label="Text" title="Klick in eine Spalte: Textrahmen in Spaltenbreite; Ziehen: beliebig groß" />
       </Group>
     </>
   );
@@ -231,16 +234,14 @@ function SizeDrop({ ed }: { ed: Ed }) {
 function InsertTab({ ed }: { ed: Ed }) {
   return (
     <>
-      <Group label="Rahmen">
+      <Group label="Text">
         <ToolBtn ed={ed} big t="text" icon="text" label="Textrahmen" title="Klick in eine Spalte oder Rahmen aufziehen" />
-        <ToolBtn ed={ed} big t="image" icon="insertgraphic" label="Bildrahmen" title="Rahmen aufziehen, dann Bild wählen" />
-        <RB big icon="insertgraphic" label="Bild" onClick={() => ed.addImage()} title="Bild vom Gerät als neuen Rahmen; auch Hineinziehen oder Strg+V" />
-      </Group>
-      <Group label="Textfluss">
         <RB big icon="chainframes" label="Über alle Seiten" onClick={ed.linkAllPages} title="In jeden Satzspiegel einen Textrahmen, alle verkettet: ein Text läuft durch das ganze Heft" />
         <RB big icon="chainframes" label="Verketten" onClick={ed.startLink} disabled={!ed.sel.some((f) => f.type === 'text')} title="Text des gewählten Rahmens in einem weiteren Rahmen fortsetzen" />
       </Group>
-      <Group label="Formen">
+      <Group label="Illustrationen">
+        <RB big icon="insertgraphic" label="Bild" onClick={() => ed.addImage()} title="Bild vom Gerät als neuen Rahmen; auch Hineinziehen oder Strg+V" />
+        <ToolBtn ed={ed} big t="image" icon="insertgraphic" label="Bildrahmen" title="Rahmen aufziehen, dann Bild wählen" />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, auto)' }}>
           <RB icon="rect" label="Rechteck" hideLabel onClick={() => ed.insertShape('rect')} />
           <RB icon="ellipse" label="Ellipse" hideLabel onClick={() => ed.insertShape('ellipse')} />
@@ -251,7 +252,10 @@ function InsertTab({ ed }: { ed: Ed }) {
         </div>
         <RB big icon="freeline" label="Zeichnen" onClick={() => (ed.setTab('draw'), ed.setTool('pencil'))} title="Stift und weitere Zeichenwerkzeuge" />
       </Group>
-      <Group label="Seite">
+      <Group label="Übernehmen">
+        <RB big icon="insertdoc" label="Aus Pinnwand" onClick={ed.openPinImport} title="Zettel, Bilder und WordArt eines Pinnwand-Boards als Rahmen auf die Seite setzen" />
+      </Group>
+      <Group label="Seiten">
         <RB big icon={FOLIO} label="Seitenzahl" onClick={() => ed.insertShape('folio')} title="Seitenzahl unten in der Mitte; zählt selbst" />
         <RB big icon="insertpage" label="Neue Seite" onClick={() => ed.addPage(ed.cur)} />
       </Group>
@@ -318,15 +322,14 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
 }
 
 function TypeTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
-  const s = ed.story;
-  if (!s)
+  // ohne Textrahmen ausgegraut statt Erklärtext, damit das Band nicht springt (Erklärung im ⓘ)
+  if (!ed.story)
     return (
-      <Group label="Typografie">
-        <span className="muted" style={{ fontSize: 12.5, padding: '0 10px', maxWidth: 520 }}>
-          Einen Textrahmen wählen (oder mit dem Werkzeug „Text“ einen anlegen). Die Einstellungen gelten für den ganzen Text der Kette; beim Schreiben wirken Grad, Laufweite, Schrift und Farbe auf die Markierung.
-        </span>
-      </Group>
+      <Off>
+        <TypeTab ed={{ ...ed, story: EMPTY_STORY, setStory: () => {} }} scheme={scheme} />
+      </Off>
     );
+  const s = ed.story;
   const tracks = [-60, -40, -20, -10, 0, 10, 25, 50, 100, 150, 200, 300];
   return (
     <>
@@ -387,13 +390,10 @@ function TypeTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
 function FrameTab({ ed, scheme, f }: { ed: Ed; scheme: Scheme; f: Frame | undefined }) {
   if (!f)
     return (
-      <Group label="Rahmen">
-        <span className="muted" style={{ fontSize: 12.5, padding: '0 10px' }}>
-          Einen Rahmen wählen. Hier stehen Lage, Größe, Drehung, Spalten, Verkettung, Umfluss und Aussehen.
-        </span>
-      </Group>
+      <Off>
+        <FrameTab ed={ed} scheme={scheme} f={EMPTY_FRAME} />
+      </Off>
     );
-  const s = f.story ? ed.doc.stories[f.story] : null;
   const opac = [100, 90, 75, 60, 50, 35, 20, 10];
   const BLEND: [Frame['blend'] | undefined, string, string][] = [
     [undefined, 'normal', 'deckt ab'],
@@ -418,32 +418,6 @@ function FrameTab({ ed, scheme, f }: { ed: Ed; scheme: Scheme; f: Frame | undefi
           <RB icon="hideslide" label="Ausblenden" on={!!f.hidden} onClick={() => ed.setFrames({ hidden: !f.hidden || undefined })} />
         </Stack>
       </Group>
-      {f.type === 'text' && (
-        <Group label="Text im Rahmen">
-          <div className={rk.numRow} style={{ maxWidth: 240 }}>
-            <Num label="Spalten" value={f.cols ?? 1} min={1} max={12} onChange={(v) => ed.setFrames({ cols: Math.round(v) })} />
-            <Num label="Abstand" unit="mm" value={f.gap ?? 4} step={0.5} min={0} onChange={(v) => ed.setFrames({ gap: v })} title="Spaltenabstand" />
-            <Num label="Innen" unit="mm" value={f.pad ?? 0} step={0.5} min={0} onChange={(v) => ed.setFrames({ pad: v || undefined })} title="Innenabstand zum Rand des Rahmens" />
-          </div>
-          <Stack>
-            <Drop icon="alignmiddle" label="Vertikal" value={f.valign === 'middle' ? 'Mitte' : f.valign === 'bottom' ? 'unten' : 'oben'}>
-              <MI label="oben" on={!f.valign || f.valign === 'top'} onClick={() => ed.setFrames({ valign: undefined })} />
-              <MI label="Mitte" on={f.valign === 'middle'} onClick={() => ed.setFrames({ valign: 'middle' })} />
-              <MI label="unten" on={f.valign === 'bottom'} onClick={() => ed.setFrames({ valign: 'bottom' })} />
-            </Drop>
-            <RB icon="formatcolumns" label="Linie dazwischen" on={!!f.rule} onClick={() => ed.setFrames({ rule: !f.rule || undefined })} />
-          </Stack>
-        </Group>
-      )}
-      {f.type === 'text' && (
-        <Group label="Verkettung">
-          <RB big icon="chainframes" label="Verketten" onClick={ed.startLink} title="Text in einem weiteren Rahmen fortsetzen" />
-          <RB big icon="unhainframes" label="Trennen" onClick={ed.unlink} disabled={!s || s.frames.indexOf(f.id) <= 0} title="Kette vor diesem Rahmen trennen; der Text bleibt im vorderen Teil" />
-          <span className="muted" style={{ fontSize: 11.5, alignSelf: 'center', padding: '0 4px' }}>
-            {s ? `Rahmen ${s.frames.indexOf(f.id) + 1} von ${s.frames.length}${ed.flow?.over[s.id] ? ' · Übersatz' : ''}` : ''}
-          </span>
-        </Group>
-      )}
       <Group label="Umfluss">
         <RB big icon={f.wrap ? 'wrapleft' : 'wrapoff'} label={f.wrap ? 'Text weicht aus' : 'Kein Umfluss'} on={!!f.wrap} onClick={() => ed.setFrames({ wrap: !f.wrap || undefined })} title="Text anderer Rahmen weicht diesem Rahmen aus" />
         {f.wrap && <Num label="Abstand" unit="mm" value={f.wrapGap ?? 2} step={0.5} min={0} onChange={(v) => ed.setFrames({ wrapGap: v })} />}
@@ -514,6 +488,11 @@ function ArrangeTab({ ed }: { ed: Ed }) {
           <RB icon="movedown" label="Eins nach hinten" disabled={!has} onClick={() => ed.order('back')} />
         </Stack>
         <RB big icon="sendtoback" label="Ganz nach hinten" disabled={!has} onClick={() => ed.order('bottom')} />
+        <Drop big icon="showtwopages" label="Auf Seite" disabled={!has} title="Gewählte Rahmen auf eine andere Seite legen">
+          {ed.doc.pages.map((_, i) => (
+            <MI key={i} label={`Seite ${i + 1}`} on={i === ed.cur} onClick={() => ed.toPage(i)} />
+          ))}
+        </Drop>
       </Group>
       <Group label="Drehen und Spiegeln">
         <Stack>
@@ -525,15 +504,6 @@ function ArrangeTab({ ed }: { ed: Ed }) {
           <RB icon={FLIPV} label="Senkrecht spiegeln" disabled={!has} onClick={() => ed.setFrames((f) => ({ flipY: !f.flipY || undefined }))} />
         </Stack>
       </Group>
-      <Group label="Rahmen">
-        <RB big icon="duplicatepage" label="Duplizieren" disabled={!has} onClick={ed.duplicate} />
-        <Drop big icon="showtwopages" label="Auf Seite" disabled={!has} title="Gewählte Rahmen auf eine andere Seite legen">
-          {ed.doc.pages.map((_, i) => (
-            <MI key={i} label={`Seite ${i + 1}`} on={i === ed.cur} onClick={() => ed.toPage(i)} />
-          ))}
-        </Drop>
-        <RB big icon="delete" label="Löschen" disabled={!has} onClick={ed.remove} />
-      </Group>
     </>
   );
 }
@@ -541,12 +511,14 @@ function ArrangeTab({ ed }: { ed: Ed }) {
 function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Scheme }) {
   if (!f)
     return (
-      <Group label="Bild">
-        <RB big icon="insertgraphic" label="Bild einfügen" onClick={() => ed.addImage()} />
-        <span className="muted" style={{ fontSize: 12.5, padding: '0 10px', maxWidth: 460, alignSelf: 'center' }}>
-          Ein Bild wählen: dann stehen hier Freistellen, Ausschnitt und Filter (Tontrennung, Schwellwert, Dither, Rastern, Xerox, Vektorisieren).
-        </span>
-      </Group>
+      <>
+        <Group label="Einfügen">
+          <RB big icon="insertgraphic" label="Bild einfügen" onClick={() => ed.addImage()} />
+        </Group>
+        <Off>
+          <ImageTab ed={ed} f={EMPTY_FRAME} scheme={scheme} />
+        </Off>
+      </>
     );
   const fx: ImgFx = f.fx ?? { mode: 'none' };
   const setFx = (p: Partial<ImgFx>) => ed.setFrames({ fx: { ...fx, ...p } });
@@ -618,7 +590,7 @@ function PagesTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
   };
   return (
     <>
-      <Group label="Format">
+      <Group label="Seite einrichten">
         <Drop big icon="attributepagesize" label="Format" value={d.size === 'custom' ? 'eigenes' : d.size.toUpperCase()}>
           {(Object.keys(SIZES) as PageSize[]).map((k) => (
             <MI key={k} label={k.toUpperCase()} hint={`${SIZES[k][0]} × ${SIZES[k][1]} mm`} on={d.size === k} onClick={() => setSize(k)} />
@@ -642,9 +614,6 @@ function PagesTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
           <RB icon="movedown" label="Nach hinten" disabled={ed.cur >= d.pages.length - 1} onClick={() => ed.movePage(ed.cur, 1)} />
         </Stack>
         <RB big icon="deletepage" label="Löschen" disabled={d.pages.length <= 1} onClick={() => ed.delPage(ed.cur)} title="Aktuelle Seite mit ihren Rahmen löschen" />
-        <span className="muted" style={{ fontSize: 11.5, alignSelf: 'center', padding: '0 6px' }}>
-          Seite {ed.cur + 1} von {d.pages.length}
-        </span>
       </Group>
       <Group label="Farben">
         <Drop big icon="colorsettings" label="Farbschema" value={PALETTES.find((p) => p.id === d.paletteId)?.label ?? 'eigenes'} wide>
@@ -660,6 +629,8 @@ function PagesTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
             </label>
           ))}
         </div>
+      </Group>
+      <Group label="Seitenhintergrund">
         <ColorDrop big icon="backgroundcolor" label="Hintergrund" value={d.pages[ed.cur]?.bg} scheme={scheme} allowNone onChange={(c) => ed.change((x) => ({ ...x, pages: x.pages.map((p, i) => (i === ed.cur ? { ...p, bg: c } : p)) }))} />
       </Group>
     </>
@@ -696,8 +667,7 @@ function GridTab({ ed }: { ed: Ed }) {
         <div className={rk.numRow} style={{ maxWidth: 260 }}>
           <Num label="Spalten" value={g.cols} min={1} max={24} onChange={(v) => set({ cols: Math.round(v) })} />
           <Num label="Zeilen" value={g.rows} min={1} max={24} onChange={(v) => set({ rows: Math.round(v) })} />
-          <Num label="Steg" unit="mm" value={g.gutter} step={0.5} min={0} onChange={(v) => set({ gutter: v })} title="Abstand zwischen Spalten und Zeilen" />
-          <span className="muted" style={{ fontSize: 11, alignSelf: 'center' }}>Spalte {de(gl.cols[0][1] - gl.cols[0][0])} mm</span>
+          <Num label="Steg" unit="mm" value={g.gutter} step={0.5} min={0} onChange={(v) => set({ gutter: v })} title={`Abstand zwischen Spalten und Zeilen; eine Spalte ist ${de(gl.cols[0][1] - gl.cols[0][0])} mm breit`} />
         </div>
       </Group>
       <Group label={d.facing ? 'Ränder (Satzspiegel, innen/außen)' : 'Ränder (Satzspiegel)'}>
@@ -718,13 +688,12 @@ function GridTab({ ed }: { ed: Ed }) {
         </Stack>
       </Group>
       <Group label="Hilfslinien">
-        <Drop big icon="helplinesvisible" label="Hinzufügen">
+        <Drop big icon="helplinesvisible" label="Hinzufügen" title="Hilfslinien hinzufügen; einzelne Linien aus den Linealen ziehen, zurück ins Lineal löscht">
           <MI label="Mittellinien" onClick={() => addGuides('center')} />
           <MI label="Drittel" onClick={() => addGuides('thirds')} />
           <MI label="Goldener Schnitt" onClick={() => addGuides('golden')} />
         </Drop>
         <RB big icon="delete" label="Alle löschen" disabled={!d.guides.v.length && !d.guides.h.length} onClick={() => ed.change((x) => ({ ...x, guides: { v: [], h: [] } }))} />
-        <span className="muted" style={{ fontSize: 11.5, alignSelf: 'center', maxWidth: 160, padding: '0 6px' }}>Aus den Linealen ziehen; zurück ins Lineal löscht</span>
       </Group>
     </>
   );
@@ -782,12 +751,57 @@ function PrintTab({ ed }: { ed: Ed }) {
       <Group label="Marken">
         <RB big icon="pagemargin" label="Schnittlinien" on={pr.marks} onClick={() => set({ marks: !pr.marks })} title="Schnitt- und Klebelinien (Mini-Zine, Kacheln, Broschüre)" />
       </Group>
-      <Group label="Drucken">
-        <RB big icon="print" label="Drucken" onClick={ed.print} />
-        <span className="muted" style={{ fontSize: 12, alignSelf: 'center', maxWidth: 280, padding: '0 6px' }}>
-          {PRINT_LABEL[pr.order][1]}
-          {warn ? ` · ${warn}` : ''}. Im Druckfenster Ränder „Keine“ und Skalierung 100 % wählen.
-        </span>
+      <Group label={warn || 'Drucken'}>
+        <RB big icon="print" label="Drucken" onClick={ed.print} title={`${PRINT_LABEL[pr.order][1]}${warn ? ` · ${warn}` : ''}. Im Druckfenster Ränder „Keine“ und Skalierung 100 % wählen.`} />
+      </Group>
+    </>
+  );
+}
+
+/** ausgegraute Gruppen ohne eigenes Element (display: contents), z. B. Typografie ohne gewählten Textrahmen */
+const Off = ({ children }: { children: React.ReactNode }) => (
+  <fieldset disabled style={{ display: 'contents' }}>
+    {children}
+  </fieldset>
+);
+const EMPTY_STORY: Story = { id: '', html: '', frames: [], font: 'inter', size: 10, lead: 1.35, align: 'left' };
+const EMPTY_FRAME: Frame = { id: '', type: 'image', x: 0, y: 0, w: 0, h: 0 } as Frame;
+
+/** Kontextreiter „Textrahmen“: Spalten, Abstände und Verkettung (Wunsch Jo: Menüband ohne zweite Zeile) */
+function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
+  if (!f)
+    return (
+      <Off>
+        <TextFrameTab ed={ed} f={{ ...EMPTY_FRAME, type: 'text' }} />
+      </Off>
+    );
+  const s = f.story ? ed.doc.stories[f.story] : null;
+  return (
+    <>
+        <Group label="Text im Rahmen">
+          <div className={rk.numRow} style={{ maxWidth: 240 }}>
+            <Num label="Spalten" value={f.cols ?? 1} min={1} max={12} onChange={(v) => ed.setFrames({ cols: Math.round(v) })} />
+            <Num label="Abstand" unit="mm" value={f.gap ?? 4} step={0.5} min={0} onChange={(v) => ed.setFrames({ gap: v })} title="Spaltenabstand" />
+            <Num label="Innen" unit="mm" value={f.pad ?? 0} step={0.5} min={0} onChange={(v) => ed.setFrames({ pad: v || undefined })} title="Innenabstand zum Rand des Rahmens" />
+          </div>
+          <Stack>
+            <Drop icon="alignmiddle" label="Vertikal" value={f.valign === 'middle' ? 'Mitte' : f.valign === 'bottom' ? 'unten' : 'oben'}>
+              <MI label="oben" on={!f.valign || f.valign === 'top'} onClick={() => ed.setFrames({ valign: undefined })} />
+              <MI label="Mitte" on={f.valign === 'middle'} onClick={() => ed.setFrames({ valign: 'middle' })} />
+              <MI label="unten" on={f.valign === 'bottom'} onClick={() => ed.setFrames({ valign: 'bottom' })} />
+            </Drop>
+            <RB icon="formatcolumns" label="Linie dazwischen" on={!!f.rule} onClick={() => ed.setFrames({ rule: !f.rule || undefined })} />
+          </Stack>
+        </Group>
+        <Group label="Verkettung">
+          <RB big icon="chainframes" label="Verketten" onClick={ed.startLink} title="Text in einem weiteren Rahmen fortsetzen" />
+          <RB big icon="unhainframes" label="Trennen" onClick={ed.unlink} disabled={!s || s.frames.indexOf(f.id) <= 0} title="Kette vor diesem Rahmen trennen; der Text bleibt im vorderen Teil" />
+          <span className="muted" style={{ fontSize: 11.5, alignSelf: 'center', padding: '0 4px' }}>
+            {s ? `Rahmen ${s.frames.indexOf(f.id) + 1} von ${s.frames.length}${ed.flow?.over[s.id] ? ' · Übersatz' : ''}` : ''}
+          </span>
+        </Group>
+      <Group label="Textfluss">
+        <RB big icon="chainframes" label="Über alle Seiten" onClick={ed.linkAllPages} title="Je ein Rahmen pro Seite im Satzspiegel, alle verkettet" />
       </Group>
     </>
   );

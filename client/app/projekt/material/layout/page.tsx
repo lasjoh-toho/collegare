@@ -16,6 +16,8 @@ import { flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
 import { deferToSource } from '@/lib/sourcePaste';
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
+import { boardToFrames, type PinBoard } from '@/lib/pinImport';
+import { PinImport } from './PinImport';
 import { LyRibbon } from './LyRibbon';
 import { Navigator } from './Navigator';
 import { FrameView, GridOverlay, GuidesOverlay, MiniPage, PlainPage, type FrameEdit } from './PageView';
@@ -29,16 +31,19 @@ const de1 = (n: number) => String(n).replace('.', ',');
 const INFO = `## Der Layout-Editor
 Für Fanzines, Broschüren, Poster und Flyer. Alles steht in **Rahmen**, die du frei auf die Seiten setzt: Textrahmen, Bildrahmen, Formen und Zeichnungen. Rahmen ziehen, an den Griffen in der Größe ändern, am runden Griff oben drehen. Mit Umschalt mehrere wählen oder ein Feld um mehrere aufziehen. Pfeiltasten schieben um 1 mm (mit Umschalt 10 mm, mit Alt 0,1 mm). Genaue Werte stehen unter **Rahmen**.
 
+## Das Menüband
+Die Reiter folgen dem Arbeitsablauf: **Entwurf** und **Raster** zum Konzipieren (Format, Seiten, Farben, Satzspiegel), **Start** und **Typografie** zum Schreiben, **Einfügen**, **Bild** und **Zeichnen** zum Bebildern, **Rahmen** und **Anordnen** zum Layouten, **Ansicht** und **Druck** zum Ausgeben. Was nur für einen gewählten Rahmen gilt, ist ausgegraut, bis einer gewählt ist. Ist das Fenster schmal, zeigt das Menüband zuerst nur noch Symbole (Name beim Darüberfahren) und klappt dann ganze Gruppen zu einem Knopf zusammen.
+
 ## Raster und Hilfslinien
 Unter **Raster** stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite; zurück ins Lineal gezogen verschwinden sie.
 
 ## Text, der durch Rahmen läuft
-Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Rahmen → Verketten**), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. „Textfluss über alle Seiten“ legt in jeden Satzspiegel einen verketteten Rahmen. Ein Textrahmen kann mehrere Spalten haben. Rahmen mit **Umfluss** lassen Text ausweichen.
+Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textrahmen → Verketten**; der farbige Reiter „Textrahmen“ erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. „Textfluss über alle Seiten“ legt in jeden Satzspiegel einen verketteten Rahmen. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
 
 Bei **Doppelseiten** (Broschüre) dürfen Rahmen über den Bund laufen, etwa eine Überschrift oder ein Bild über zwei Seiten: einfach über die Mitte ziehen. Im Druck kommt jeder Teil auf seine Seite. Der rot schraffierte Streifen am Bund zeigt, wo die Seiten auf verschiedenen Druckbögen liegen: dort verschwinden etwa 3 mm in der Heftung (innen etwas mehr), und was darüber läuft, wird getrennt. In der Heftmitte liegen beide Seiten auf einem Bogen; die goldene Falte zeigt, dass hier Bilder und Überschriften gefahrlos über die Mitte laufen.
 
 ## Typografie
-Schrift, Grad, Zeilenabstand, Laufweite, Wortabstand, Kerning, Ligaturen, Kapitälchen, Versalien, Silbentrennung, Initiale, Einzug, Absatzabstand und Grundlinienraster gelten für den ganzen Text einer Kette. Beim Schreiben wirken Fett, Kursiv, Farbe, Grad und Laufweite auf die Markierung. Absatzformate (Überschrift, Vorspann, Dachzeile, Zitat, Herausgestellt, Klein) unter **Start**.
+Schrift, Grad, Zeilenabstand, Laufweite, Wortabstand, Kerning, Ligaturen, Kapitälchen, Versalien, Silbentrennung, Initiale, Einzug, Absatzabstand und Grundlinienraster gelten für den ganzen Text einer Kette. Beim Schreiben wirken Fett, Kursiv, Farbe, Grad und Laufweite auf die Markierung. Absatzformate (Überschrift, Vorspann, Dachzeile, Zitat, Herausgestellt, Klein) unter **Start**. Ohne gewählten Textrahmen ist **Typografie** ausgegraut.
 
 ## Bilder und Filter
 Bild einfügen, hineinziehen oder einsetzen (Strg+V). Doppelklick verschiebt den Ausschnitt. Unter **Bild**: Füllen oder ganz zeigen, Zoom, **Freistellen** (Zauberstab, Pinsel, Rechteck, Ellipse, weiche Kante) und Filter für den Fanzine-Look: Graustufen, Tontrennung, Schwellwert, Dithering, Rastern mit Punkten oder Linien, Xerox und Vektorisieren, jeweils in einer Druckfarbe auf durchsichtigem Papier. Mit dem Mischmodus „Multiplizieren“ überlagern sich Farben wie im Risodruck.
@@ -46,11 +51,14 @@ Bild einfügen, hineinziehen oder einsetzen (Strg+V). Doppelklick verschiebt den
 ## Zeichnen
 Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt), Linie, Pfeil, Rechteck, Ellipse, Dreieck, Stern. Kontur, Stärke, Strichart und Füllung unter **Zeichnen**; sie gelten für Neues und für das Gewählte.
 
+## Aus der Pinnwand
+Einfügen → **Aus Pinnwand** setzt ein Board der Pinnwand auf die Seite (oder eine neue): Zettel werden Textrahmen, deren Text du weiter bearbeiten kannst, Bilder, WordArt und Folien werden Bildrahmen. Lage, Drehung und Größenverhältnisse bleiben, das Ganze passt in den Satzspiegel. So sammelt die Gruppe auf der Pinnwand und setzt danach hier.
+
 ## Poster
 Der **Navigator** unten rechts zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
 
 ## Drucken
-Unter **Druck**: Einzelseiten, Mini-Zine (acht A7-Seiten auf einem A4-Blatt, oben kopfüber, Schnitt in der Mitte), Broschüre (Bögen in Heftreihenfolge, beidseitig an der kurzen Kante drucken) oder Poster in Kacheln auf A4/A3 mit Überlappung zum Kleben. Als PDF: im Druckfenster „Als PDF speichern“.`;
+Unter **Druck** (Hinweise zum Druckfenster beim Darüberfahren über „Drucken“): Einzelseiten, Mini-Zine (acht A7-Seiten auf einem A4-Blatt, oben kopfüber, Schnitt in der Mitte), Broschüre (Bögen in Heftreihenfolge, beidseitig an der kurzen Kante drucken) oder Poster in Kacheln auf A4/A3 mit Überlappung zum Kleben. Als PDF: im Druckfenster „Als PDF speichern“.`;
 
 type Hit = { f: Frame; pi: number };
 type Drag =
@@ -93,6 +101,7 @@ export default function LayoutPage() {
   const [drawStyle, setDrawStyleRaw] = useState<DrawStyle>({ stroke: 'ink', sw: 1.5, smooth: true });
   const [pan, setPan] = useState<string | null>(null);
   const [cutout, setCutout] = useState<string | null>(null);
+  const [pinOpen, setPinOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [fontTick, setFontTick] = useState(0);
   const hist = useRef<{ undo: LayoutDoc[]; redo: LayoutDoc[]; at: number }>({ undo: [], redo: [], at: 0 });
@@ -689,6 +698,23 @@ export default function LayoutPage() {
       setError(e instanceof Error ? e.message : String(e));
     }
   }
+  /** Board der Pinnwand als Rahmen auf die aktuelle oder eine neue Seite (lib/pinImport.ts) */
+  async function importBoard(b: PinBoard, newPage: boolean) {
+    const d0 = docRef.current!;
+    const pi = newPage ? cur + 1 : cur;
+    const { frames, stories, skipped } = await boardToFrames(d0, Math.min(pi, d0.pages.length - 1), b);
+    if (!frames.length) throw new Error('Auf diesem Board ließ sich nichts übernehmen.');
+    change((d) => {
+      const pages = [...d.pages];
+      if (newPage) pages.splice(cur + 1, 0, { id: uid(), frames: [], bg: d.pages[cur]?.bg });
+      pages[pi] = { ...pages[pi], frames: [...pages[pi].frames, ...frames] };
+      return { ...d, pages, stories: { ...d.stories, ...Object.fromEntries(stories.map((s) => [s.id, s])) } };
+    });
+    setSel(frames.map((f) => f.id));
+    setPinOpen(false);
+    setTimeout(() => goPage(pi), 60);
+    if (skipped) setError(`${skipped} Objekt${skipped === 1 ? '' : 'e'} ließ${skipped === 1 ? '' : 'en'} sich nicht übernehmen.`);
+  }
   function addImage(file?: Blob) {
     if (file) return void placeImage(file);
     fileIn.current?.click();
@@ -1090,6 +1116,7 @@ export default function LayoutPage() {
         unlink,
         linkAllPages,
         addImage,
+        openPinImport: () => setPinOpen(true),
         insertShape: (k) => {
           const g = gridLines(doc, cur);
           if (k === 'folio') {
@@ -1257,6 +1284,7 @@ export default function LayoutPage() {
           }}
         />
       )}
+      {pinOpen && doc && <PinImport projectId={id} pageEmpty={!doc.pages[cur]?.frames.length} onCancel={() => setPinOpen(false)} onPick={importBoard} />}
       {printing && doc && <PrintSheets d={doc} flow={flow} />}
     </ProjectShell>
   );
