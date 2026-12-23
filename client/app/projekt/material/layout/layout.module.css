@@ -208,3 +208,20 @@ input.layerName { border: 1px solid var(--line); border-radius: 4px; padding: 1p
 .chartTable td.chartX { border: 0; text-align: center; }
 .chartX button { border: 0; background: none; color: #999; cursor: pointer; font-size: 12px; padding: 0 3px; }
 .chartX button:hover { color: #e11d48; }
+
+/* Seitenleiste Bildbearbeitung */
+.fxPrev { position: relative; margin: 0 2px 4px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: repeating-conic-gradient(#e8e8e8 0 25%, #fff 0 50%) 0 0 / 12px 12px; line-height: 0; touch-action: none; }
+.fxPrev img { width: 100%; height: auto; max-height: 260px; object-fit: contain; display: block; }
+.fxPrev canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fxPaint { cursor: crosshair; outline: 2px solid #077568; outline-offset: -2px; }
+.fxBusy { position: absolute; right: 4px; bottom: 4px; line-height: 1.2; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: rgba(0,0,0,.6); color: #fff; }
+.fxSec { border-top: 1px solid var(--line); padding: 3px 0 4px; }
+.fxSecHead { display: flex; align-items: center; }
+.fxSecHead > button:first-child { flex: 1; text-align: left; font: inherit; font-size: 12px; font-weight: 600; border: 0; background: none; color: var(--fg); padding: 3px 2px; cursor: pointer; }
+.fxSecHead > button:first-child span { display: inline-block; width: 12px; color: var(--fg-muted, #777); }
+.fxReset { border: 0; background: none; color: var(--fg-muted, #777); font: inherit; font-size: 13px; cursor: pointer; padding: 0 4px; }
+.fxReset:hover { color: #077568; }
+.fxOn { border-color: #077568 !important; box-shadow: 0 0 0 1px #077568; background: color-mix(in srgb, #077568 10%, var(--bg)) !important; }
+.fxModes { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.fxModes button { font: inherit; font-size: 11px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--fg); cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fxMsg { font-size: 11.5px; margin: 4px 2px 0; color: var(--fg-muted, #555); line-height: 1.35; }

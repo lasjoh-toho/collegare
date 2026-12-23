@@ -41,7 +41,7 @@ function Preview({ p, color }: { p: BrushParams; color: string }) {
   );
 }
 
-function Slider({ label, value, min, max, step, onChange, fmt }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; fmt?: (v: number) => string }) {
+export function Slider({ label, value, min, max, step, onChange, fmt }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; fmt?: (v: number) => string }) {
   return (
     <label className={st.brushSlider}>
       <span>{label}</span>

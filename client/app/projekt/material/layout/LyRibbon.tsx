@@ -31,6 +31,8 @@ const CURVE_ICON = '<svg viewBox="0 0 24 24"><path d="M3 20C5 6 19 6 21 20" fill
 const DELNODE_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18C7 8 15 8 21 18" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><rect x="10" y="8.5" width="4" height="4" fill="#fff" stroke="#333"/><path d="M15 2l6 6M21 2l-6 6" stroke="#e11d48" stroke-width="1.8"/></svg>';
 const FLIPV = '<svg viewBox="0 0 24 24"><path d="M4 11h16L20 4z" fill="#1e8bcd"/><path d="M4 13h16L20 20z" fill="none" stroke="#1e8bcd" stroke-width="1.2"/><path d="M2 12h20" stroke="#666" stroke-dasharray="2 2"/></svg>';
 const MULT = '<svg viewBox="0 0 24 24"><circle cx="9" cy="10" r="6" fill="#ff48b0" fill-opacity=".8"/><circle cx="15" cy="14" r="6" fill="#0078bf" fill-opacity=".8" style="mix-blend-mode:multiply"/></svg>';
+const SLIDERS = '<svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2" fill="#2f7fd0" stroke="#2f7fd0"/><circle cx="10" cy="12" r="2" fill="#e0245e" stroke="#e0245e"/><circle cx="18" cy="18" r="2" fill="#18a058" stroke="#18a058"/></svg>';
+const VECTOR = '<svg viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="1.5"><path d="M4 19 C6 8, 14 4, 20 5"/><path d="M4 19 L10 13M20 5 L14 4.2" stroke-dasharray="1.5 1.5"/><rect x="2.5" y="17.5" width="3" height="3" fill="#fff"/><rect x="18.5" y="3.5" width="3" height="3" fill="#fff"/><circle cx="10" cy="13" r="1.6" fill="#2f7fd0" stroke="none"/><circle cx="14" cy="4.2" r="1.6" fill="#2f7fd0" stroke="none"/></svg>';
 const FILTER = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="#fff" stroke="#666"/><g fill="#333">' + Array.from({ length: 30 }, (_, i) => `<circle cx="${5 + (i % 6) * 3}" cy="${7 + Math.floor(i / 6) * 2.8}" r="${0.25 + ((i % 6) / 6) * 1.1}"/>`).join('') + '</g></svg>';
 const CUTOUT = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="#666" stroke-dasharray="2 1.5"/><path d="M8 18c0-4 1-7 4-9 3 2 4 5 4 9z" fill="#1e8bcd"/><circle cx="12" cy="7.5" r="2.2" fill="#1e8bcd"/></svg>';
 const FOLIO = 'insertpagenumberfield';
@@ -675,19 +677,8 @@ function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Sch
             <MI key={k} label={FX_LABEL[k][0]} hint={FX_LABEL[k][1]} on={m === k} onClick={() => setFx({ mode: k, ink: k === 'none' ? fx.ink : (fx.ink ?? (k === 'gray' ? undefined : '#111111')) })} />
           ))}
         </Drop>
-        <div className={rk.numRow} style={{ maxWidth: 300 }}>
-          {(m === 'poster' || m === 'trace') && <Num label="Stufen" value={fx.levels ?? (m === 'trace' ? 2 : 4)} min={2} max={m === 'trace' ? 16 : 12} onChange={(v) => setFx({ levels: Math.round(v) })} />}
-          {(m === 'threshold' || m === 'fs' || m === 'atkinson' || m === 'xerox' || (m === 'trace' && (fx.levels ?? 2) === 2)) && <Num label="Schwelle" value={fx.thresh ?? (m === 'xerox' ? 120 : 128)} min={1} max={254} step={4} onChange={(v) => setFx({ thresh: v })} />}
-          {(m === 'halftone' || m === 'lines' || m === 'bayer') && <Num label="Raster" unit="px" value={fx.cell ?? (m === 'bayer' ? 2 : 10)} min={m === 'bayer' ? 1 : 3} max={80} onChange={(v) => setFx({ cell: v })} title="Rasterweite in Bildpunkten" />}
-          {(m === 'halftone' || m === 'lines') && <Num label="Winkel" unit="°" value={fx.angle ?? 45} min={0} max={180} step={5} onChange={(v) => setFx({ angle: v })} />}
-          {m === 'xerox' && <Num label="Körnung" value={fx.noise ?? 35} min={0} max={100} step={5} onChange={(v) => setFx({ noise: v })} />}
-          <Num label="Helligkeit" unit="%" value={fx.bright ?? 0} min={-80} max={150} step={5} onChange={(v) => setFx({ bright: v || undefined })} />
-          <Num label="Kontrast" unit="%" value={fx.contrast ?? 0} min={-80} max={200} step={5} onChange={(v) => setFx({ contrast: v || undefined })} />
-        </div>
-        <Stack>
-          <RB icon="graphicfilterinvert" label="Invertieren" on={!!fx.invert} onClick={() => setFx({ invert: !fx.invert || undefined })} />
-          {m === 'poster' && <RB icon="colorsettings" label="Farbig" on={!!fx.color} onClick={() => setFx({ color: !fx.color || undefined })} title="Tontrennung je Farbkanal statt einfarbig" />}
-        </Stack>
+        <RB big icon={SLIDERS} label="Bearbeiten" on={ed.fxOpen && m !== 'trace'} onClick={() => ed.openFx()} disabled={!f.src} title="Seitenleiste Bildbearbeitung: Tonwerte, Helligkeitsverlauf, Abwedeln und Nachbelichten, Schärfe, alle Filter mit Reglern" />
+        <RB big icon={VECTOR} label="Vektorisieren" on={ed.fxOpen && m === 'trace'} onClick={() => ed.openFx(true)} disabled={!f.src} title="Bild in Flächen umwandeln, mit Optionen in der Seitenleiste; danach als Formen mit Bézier-Punkten" />
       </Group>
       {monoModes.includes(m) && !(m === 'poster' && fx.color) && (
         <Group label="Druckfarbe und Papier">

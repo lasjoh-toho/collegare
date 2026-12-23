@@ -23,6 +23,9 @@ export type Ed = {
   setPreset: (id: string) => void;
   /** Fenster Vorlagen, Inhaltsverzeichnis auf neuer Seite, Verzeichnisse aktualisieren */
   openTemplates: () => void;
+  /** Seitenleiste Bildbearbeitung; mit true gleich Vektorisieren einschalten */
+  fxOpen: boolean;
+  openFx: (trace?: boolean) => void;
   /** Infografik einfügen (mit Beispieldaten) und Tabelle in der Seitenleiste zeigen */
   addChart: () => void;
   insertToc: () => void;

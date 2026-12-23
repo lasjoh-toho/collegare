@@ -70,6 +70,28 @@ export type ImgFx = {
   noise?: number;
   /** Tontrennung farbig statt grau */
   color?: boolean;
+  // Vorbereitung (Seitenleiste Bildbearbeitung, Wunsch Jo 23. Dezember 2026)
+  /** Gradation −100–100 (Mitteltöne heller oder dunkler) */
+  grad?: number;
+  /** Schatten ausgleichen 0–100 (wie im Scanner) */
+  flat?: number;
+  /** Helligkeitsverlauf −100–100 und seine Richtung in Grad (0 = nach rechts heller) */
+  ramp?: number;
+  rampA?: number;
+  /** Abwedeln/Nachbelichten: Tupfer u, v (0–1), r (Anteil der Bildbreite), s (+ heller, − dunkler) */
+  dabs?: number[];
+  /** Weichzeichnen 0–20 und Schärfen 0–200 */
+  blur?: number;
+  sharp?: number;
+  // Vektorisieren
+  /** Glätten 0–4 */
+  smooth?: number;
+  /** kleinste Fläche in Bildpunkten */
+  omit?: number;
+  /** Ecken betonen */
+  corners?: boolean;
+  /** Vorab weichzeichnen 0–5 (gegen Rauschen) */
+  tblur?: number;
 };
 
 export type Frame = {
@@ -81,6 +103,8 @@ export type Frame = {
   h: number;
   rot?: number;
   locked?: boolean;
+  /** Löcher eines Pfads (je Kontur Punkte, Griffe rein, Griffe raus: p, i, o als 6 Zahlen relativ zum Rahmen) */
+  holes?: number[][];
   hidden?: boolean;
   fill?: string;
   stroke?: string;

@@ -12,9 +12,9 @@ import { Ico } from '@/components/RibbonKit';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch } from '@/lib/api';
-import { col, gridLines, isLocked, layerOf, layersOf, stackFrames, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { col, gridLines, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
-import { editable, isCorner, nearest, nodesD, nodesOf, nodesToFrame, splitAt, toggleNode, worldNodes, type PNode } from '@/lib/layoutPath';
+import { editable, holesOf, holesRel, isCorner, nearest, nodesD, nodesOf, nodesToFrame, splitAt, toggleNode, worldNodes, type PNode } from '@/lib/layoutPath';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
 import { blockOf, formatTabs, layoutTabs, parseTabs, tabSpan, TAB_DEFAULT, type TabStop } from '@/lib/layoutTabs';
 import { deferToSource } from '@/lib/sourcePaste';
@@ -26,6 +26,8 @@ import { LyRibbon } from './LyRibbon';
 import { Navigator } from './Navigator';
 import { BrushPanel } from './Brushes';
 import { ChartPanel } from './Chart';
+import { ImageFxPanel } from './ImageFx';
+import { traceShapes } from '@/lib/layoutFx';
 import { newChart } from '@/lib/infographic';
 import { SHAPE_PRESETS, presetFrames } from '@/lib/layoutShapes';
 import { TemplatePicker } from './Templates';
@@ -66,6 +68,8 @@ Bild einfügen, hineinziehen oder einsetzen (Strg+V). Doppelklick verschiebt den
 Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt), Linie, Pfeil, Rechteck, Ellipse, Dreieck, Stern. Kontur, Stärke, Strichart und Füllung unter **Zeichnen**; sie gelten für Neues und für das Gewählte.
 
 ## Aus der Pinnwand
+Im Reiter **Bild** öffnet **Bearbeiten** die Seitenleiste Bildbearbeitung: oben die Vorschau, darunter Tonwerte (Helligkeit, Kontrast, Gradation), Helligkeitsverlauf (Schatten weg wie im Scanner, Verlauf mit Richtung), Abwedeln und Nachbelichten (mit dem Pinsel auf der Vorschau malen), Schärfe und alle Filter mit ihren Reglern. **Vektorisieren** schaltet dort die Optionen ein (Farben, Glätten, kleinste Fläche, Entrauschen, Ecken betonen). **In Formen umwandeln** macht aus jeder Fläche eine Form mit Bézier-Punkten auf einer neuen Ebene; das Bild bleibt auf Wunsch ausgeblendet darunter. Teile, die beim Einpassen abgeschnitten waren, ragen danach über den Rahmen hinaus.
+
 Einfügen → **Infografik** setzt ein Diagramm mit Beispielzahlen auf die Seite. Die Tabelle steht in der Seitenleiste: Zahlen eintippen oder aus einer Tabellenkalkulation kopieren und in eine Zelle einfügen (erste Zeile Reihen, erste Spalte Kategorien). Im farbigen Reiter **Infografik** wählst du die Art (Säulen, Balken, gestapelt, Linie, Fläche, Kreis, Ring, Piktogramm, Kennzahlen) und die Darstellung (Werte, Legende, Hilfslinien, runde Ecken, Einheit). Die Farben kommen aus dem Farbschema.
 
 Einfügen → **Vorlagen** zeigt Titelseiten, Inhaltsverzeichnisse, Text- und Bildseiten und Poster im Format des Dokuments; ein Klick setzt die Vorlage auf eine neue Seite oder zusätzlich auf diese. Die Vorlagen richten sich nach dem Satzspiegel. **Inhaltsverzeichnis** legt eine neue Seite mit einem Verzeichnis aus allen Überschriften 1 und 2 an, mit Seitenzahlen und Punktlinie. Ändern sich Überschriften oder Seiten: Verzeichnis wählen, im Reiter **Textrahmen** auf **Aktualisieren**.
@@ -112,6 +116,8 @@ export default function LayoutPage() {
   const [tool, setTool] = useState<Tool>('select');
   /** gewählte Form aus der Galerie (Werkzeug „preset“) */
   const [preset, setPreset] = useState('arrowR');
+  /** Seitenleiste Bildbearbeitung (Vorbereitung, Filter, Vektorisieren) */
+  const [fxOpen, setFxOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('insert');
   const [zoom, setZoom] = useState(0);
   const [flow, setFlow] = useState<FlowOut | null>(null);
@@ -477,9 +483,64 @@ export default function LayoutPage() {
     if (!d || !h) return;
     const n = fn(nodesOf(h.f), !!h.f.closed);
     if (!n) return;
-    const upd = (dd: LayoutDoc) => mapFrames(dd, (x) => (x.id === fid ? { ...x, ...nodesToFrame(n, !!x.closed) } : x));
+    const upd = (dd: LayoutDoc) =>
+      mapFrames(dd, (x) => {
+        if (x.id !== fid) return x;
+        const nf = nodesToFrame(n, !!x.closed) as Frame;
+        // Löcher wandern mit: in Seitenkoordinaten bleiben sie stehen
+        return { ...x, ...nf, holes: x.holes ? holesRel(holesOf(x), nf) : undefined };
+      });
     if (hist) change(upd);
     else live(upd);
+  }
+  /** Vektorisieren: jede Fläche wird eine Form mit Bézier-Punkten (Löcher gerade-ungerade) auf einer neuen Ebene */
+  async function vectorize(fid: string, keep: boolean): Promise<string | null> {
+    const h = find(fid);
+    const d0 = docRef.current;
+    if (!h || !h.f.src || !d0) return null;
+    const f = h.f;
+    const { W, H, shapes } = await traceShapes(f.src!, f.fx ?? { mode: 'trace' });
+    if (!shapes.length) return 'Keine Flächen gefunden. Schwelle oder Farben ändern.';
+    if (shapes.length > 1500) return `${shapes.length} Flächen sind zu viele. „Kleinste Fläche“ erhöhen, stärker glätten oder weniger Farben wählen.`;
+    // Bildpunkte → Seite (wie das Bild im Rahmen liegt: Einpassen, Ausschnitt, Zoom, Drehung)
+    const s = (f.fit === 'contain' ? Math.min : Math.max)(f.w / W, f.h / H);
+    const px = (f.px ?? 50) / 100, py = (f.py ?? 50) / 100, z = (f.zoom ?? 100) / 100;
+    const ox = (f.w - W * s) * px, oy = (f.h - H * s) * py, Ox = f.w * px, Oy = f.h * py;
+    const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+    const a = ((f.rot ?? 0) * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const T = (q: [number, number]): [number, number] => {
+      let x = f.x + Ox + (ox + q[0] * s - Ox) * z, y = f.y + Oy + (oy + q[1] * s - Oy) * z;
+      if (f.flipX) x = 2 * cx - x;
+      if (f.flipY) y = 2 * cy - y;
+      const dx = x - cx, dy = y - cy;
+      return [cx + dx * ca - dy * sa, cy + dx * sa + dy * ca];
+    };
+    const TN = (n: PNode): PNode => ({ p: T(n.p), i: T(n.i), o: T(n.o) });
+    const ls = layersOf(d0);
+    const lid = uid();
+    const layer = { id: lid, name: `Vektor: ${frameName(f)[1].slice(0, 24)}`, color: LAYER_COLORS[ls.length % LAYER_COLORS.length] };
+    const fl: Frame[] = [];
+    for (const sh of shapes) {
+      const nodes = sh.nodes.map(TN);
+      const nf = nodesToFrame(nodes, true) as Frame;
+      // Flächen ganz außerhalb des Rahmens (Bild beschnitten) fallen weg
+      if (nf.x > f.x + f.w || nf.y > f.y + f.h || nf.x + nf.w < f.x || nf.y + nf.h < f.y) continue;
+      fl.push({ ...nf, id: uid(), type: 'shape', fill: sh.color!, stroke: undefined, sw: 0, holes: holesRel(sh.holes.map((hh) => hh.map(TN)), nf), layer: lid, opacity: f.opacity, blend: f.blend });
+    }
+    change((dd) => {
+      const base = layersOf(dd);
+      const idx = base.findIndex((l) => l.id === (f.layer ?? base[0].id));
+      const layers = [...base.slice(0, idx + 1), layer, ...base.slice(idx + 1)];
+      return {
+        ...dd,
+        layers,
+        pages: dd.pages.map((p, k) => (k === h.pi ? { ...p, frames: [...(keep ? p.frames.map((x) => (x.id === fid ? { ...x, hidden: true } : x)) : p.frames.filter((x) => x.id !== fid)), ...fl] } : p)),
+      };
+    });
+    setActiveLayer(lid);
+    setSel(fl.map((x) => x.id));
+    setFxOpen(false);
+    return `${fl.length} Formen auf der Ebene „${layer.name}“.`;
   }
   function nodeCmd(c: 'corner' | 'curve' | 'delete' | 'done') {
     if (!nodeEd) return;
@@ -1434,6 +1495,15 @@ export default function LayoutPage() {
         preset,
         setPreset: (id) => (setPreset(id), setTool('preset'), setPenPts(null), setNodeEd(null)),
         openTemplates: () => setTplOpen(true),
+        fxOpen,
+        openFx: (trace) => {
+          if (trace && sel[0]?.type === 'image') {
+            const fx = sel[0].fx ?? { mode: 'none' as const };
+            if (fx.mode !== 'trace') change((dd) => mapFrames(dd, (x) => (x.id === sel[0].id ? { ...x, fx: { ...fx, mode: 'trace', ink: fx.ink ?? '#111111' } } : x)));
+          }
+          setFxOpen(trace ? true : !fxOpen);
+          if (view.panel === 'off') setViewRaw((v) => ({ ...v, panel: 'right' }));
+        },
         addChart: () => {
           const g = gridLines(doc, cur);
           const w = Math.round(g.r - g.l), h = Math.round(Math.min(w * 0.62, (g.b - g.t) * 0.6));
@@ -1819,6 +1889,17 @@ export default function LayoutPage() {
         {view.nav && mode !== 'sheets' && <Navigator docked d={d} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit!.setZoom} fit={() => fit('page')} onClose={() => setViewRaw((v) => ({ ...v, nav: false }))} />}
         {sel.length === 1 && sel[0].type === 'chart' && sel[0].chart && (
           <ChartPanel c={sel[0].chart} set={(q) => { const fid = sel[0].id; change((dd) => mapFrames(dd, (x) => (x.id === fid && x.chart ? { ...x, chart: { ...x.chart, ...q } } : x)), true); }} />
+        )}
+        {fxOpen && sel.length === 1 && sel[0].type === 'image' && sel[0].src && (
+          <ImageFxPanel
+            f={sel[0]}
+            set={(q) => {
+              const fid = sel[0].id;
+              change((dd) => mapFrames(dd, (x) => (x.id === fid ? { ...x, fx: { ...(x.fx ?? { mode: 'none' }), ...q } } : x)), true);
+            }}
+            onVectorize={(keep) => vectorize(sel[0].id, keep)}
+            onClose={() => setFxOpen(false)}
+          />
         )}
         {tool === 'pencil' && <BrushPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={col(drawStyle.stroke, d.palette) ?? '#000'} onPick={() => setTool('pencil')} />}
         <LayersPanel

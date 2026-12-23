@@ -101,8 +101,32 @@ export function nodesD(nodes: PNode[], closed: boolean): string {
 /** Bézier-Pfad eines Rahmens in Rahmenkoordinaten (mm ab der linken oberen Ecke), sonst null */
 export function bezierD(f: Frame): string | null {
   if (!(f.shape === 'path' && f.pts && f.hin && f.hout)) return null;
-  const n = nodesOf({ ...f, x: 0, y: 0 });
-  return nodesD(n, !!f.closed);
+  const g = { ...f, x: 0, y: 0 };
+  return nodesD(nodesOf(g), !!f.closed) + holesD(g);
+}
+
+/** Löcher als Knoten in Seitenkoordinaten */
+export function holesOf(f: Frame): PNode[][] {
+  const X = (u: number) => f.x + u * f.w;
+  const Y = (v: number) => f.y + v * f.h;
+  return (f.holes ?? []).map((h) => {
+    const n: PNode[] = [];
+    for (let k = 0; k + 5 < h.length; k += 6) n.push({ p: [X(h[k]), Y(h[k + 1])], i: [X(h[k + 2]), Y(h[k + 3])], o: [X(h[k + 4]), Y(h[k + 5])] });
+    return n;
+  });
+}
+/** Löcher als weitere Teilpfade (gerade-ungerade gefüllt) */
+export function holesD(f: Frame): string {
+  return holesOf(f)
+    .map((n) => ' ' + nodesD(n, true))
+    .join('');
+}
+/** Löcher (Seitenkoordinaten) relativ zu einem Rahmen speichern */
+export function holesRel(holes: PNode[][], f: Pick<Frame, 'x' | 'y' | 'w' | 'h'>): number[][] | undefined {
+  if (!holes.length) return undefined;
+  const r = (v: number) => Math.round(v * 1e5) / 1e5;
+  const u = (q: P) => [r((q[0] - f.x) / f.w), r((q[1] - f.y) / f.h)];
+  return holes.map((h) => h.flatMap((n) => [...u(n.p), ...u(n.i), ...u(n.o)]));
 }
 
 /** nächster Punkt auf dem Pfad: Segment, t, Abstand */

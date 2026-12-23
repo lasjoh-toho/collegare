@@ -5,7 +5,7 @@ import { col, fontCss, gridLines, pathD, stackFrames, STAR_PTS, type Frame, type
 import { boxesOf, storyStyle, type FlowOut } from '@/lib/layoutFlow';
 import { brushPath, paramsOf } from '@/lib/brush';
 import { ChartSvg } from './Chart';
-import { bezierD, nodesD, nodesOf } from '@/lib/layoutPath';
+import { bezierD, holesD, nodesD, nodesOf } from '@/lib/layoutPath';
 import { gradSvg, parseGrad } from '@/lib/gradient';
 import { applyFx, fxActive } from '@/lib/layoutFx';
 
@@ -115,9 +115,10 @@ function ShapeSvg({ f, d, page }: { f: Frame; d: LayoutDoc; page: number }) {
           </defs>
         )}
         <path
-          d={bezierD(f) ?? pathD(pts, !!f.closed, !!f.smooth)}
+          d={bezierD(f) ?? pathD(pts, !!f.closed, !!f.smooth) + holesD({ ...f, x: 0, y: 0 })}
           {...common}
           fill={f.closed ? (fill ?? 'none') : 'none'}
+          fillRule={f.holes ? 'evenodd' : undefined}
           markerEnd={f.arrow ? `url(#${id})` : undefined}
           markerStart={f.arrow === 'both' ? `url(#${id})` : undefined}
         />
@@ -389,9 +390,10 @@ function shapeEl(f: Frame, fill: string | undefined, stroke: string | undefined,
     return (
       <path
         key={f.id}
-        d={(f.hin && nodesD(nodesOf(f), !!f.closed)) || pathD(pts, !!f.closed, !!f.smooth)}
+        d={((f.hin && nodesD(nodesOf(f), !!f.closed)) || pathD(pts, !!f.closed, !!f.smooth)) + holesD(f)}
         fill={f.closed ? (fill ?? 'none') : 'none'}
-        stroke={stroke ?? '#000'}
+        fillRule={f.holes ? 'evenodd' : undefined}
+        stroke={f.stroke || !f.closed ? (stroke ?? '#000') : 'none'}
         strokeWidth={Math.max((f.sw ?? 1) * PT, d.w / 300)}
         transform={tr}
       />
