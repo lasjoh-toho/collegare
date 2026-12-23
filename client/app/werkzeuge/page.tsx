@@ -68,7 +68,7 @@ export default function Werkzeuge() {
               <Icon name="doc" size={26} />
             </span>
             <span className={t.title}>Fanzine, Broschüre, Poster</span>
-            <span className={t.line}>Frei gestalten zum Drucken: Farben, Schriften, Textrahmen, Mini-Zine aus einem Blatt, Poster in Kacheln</span>
+            <span className={t.line}>Layout-Editor: freie Rahmen im Raster, verkettete Textrahmen, Typografie, Zeichnen, Bildfilter, Mini-Zine und Poster in Kacheln</span>
           </a>
           <a className={`${t.tile} ${t.released}`} href={href('/materialien/?neu=uebung')} style={{ '--tile-color': '#0f7b6c' } as React.CSSProperties}>
             <span className={t.icon} style={{ color: '#0f7b6c' }}>

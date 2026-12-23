@@ -1,0 +1,1530 @@
+'use client';
+/**
+ * Layout-Editor (Material „layout“, Wunsch Jo, 22. Dezember 2026): Fanzines, Broschüren, Wissenschaftsposter.
+ * Eigener Editor neben dem Arbeitsblatt („der Arbeitsblatteditor sollte reduziert bleiben, der Fanzineeditor baut
+ * darauf auf, kann aber ähnliche Strukturen nutzen“): gleiches Menüband, aber freie Rahmen auf den Seiten, Raster,
+ * Hilfslinien und Lineale, verkettete Textrahmen, Typografie, Zeichenwerkzeuge, Bildfilter, Navigator für Poster.
+ */
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Freisteller } from '@/components/Freisteller';
+import { ProjectShell } from '@/components/ProjectShell';
+import { Topbar } from '@/components/Topbar';
+import { ApiError, get, href, patch } from '@/lib/api';
+import { gridLines, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
+import { deferToSource } from '@/lib/sourcePaste';
+import type { ProjectView } from '@/lib/types';
+import { useMe, useQuery } from '@/lib/useMe';
+import { LyRibbon } from './LyRibbon';
+import { Navigator } from './Navigator';
+import { FrameView, GridOverlay, GuidesOverlay, MiniPage, PlainPage, type FrameEdit } from './PageView';
+import type { DrawStyle, Ed, Tab, Tool, ViewOpts } from './types';
+import './fonts';
+import st from './layout.module.css';
+
+const MAX = 4_000_000;
+const de1 = (n: number) => String(n).replace('.', ',');
+
+const INFO = `## Der Layout-Editor
+Für Fanzines, Broschüren, Poster und Flyer. Alles steht in **Rahmen**, die du frei auf die Seiten setzt: Textrahmen, Bildrahmen, Formen und Zeichnungen. Rahmen ziehen, an den Griffen in der Größe ändern, am runden Griff oben drehen. Mit Umschalt mehrere wählen oder ein Feld um mehrere aufziehen. Pfeiltasten schieben um 1 mm (mit Umschalt 10 mm, mit Alt 0,1 mm). Genaue Werte stehen unter **Rahmen**.
+
+## Raster und Hilfslinien
+Unter **Raster** stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite; zurück ins Lineal gezogen verschwinden sie.
+
+## Text, der durch Rahmen läuft
+Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Rahmen → Verketten**), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. „Textfluss über alle Seiten“ legt in jeden Satzspiegel einen verketteten Rahmen. Ein Textrahmen kann mehrere Spalten haben. Rahmen mit **Umfluss** lassen Text ausweichen.
+
+Bei **Doppelseiten** (Broschüre) dürfen Rahmen über den Bund laufen, etwa eine Überschrift oder ein Bild über zwei Seiten: einfach über die Mitte ziehen. Im Druck kommt jeder Teil auf seine Seite. Der rot schraffierte Streifen am Bund zeigt, wo die Seiten auf verschiedenen Druckbögen liegen: dort verschwinden etwa 3 mm in der Heftung (innen etwas mehr), und was darüber läuft, wird getrennt. In der Heftmitte liegen beide Seiten auf einem Bogen; die goldene Falte zeigt, dass hier Bilder und Überschriften gefahrlos über die Mitte laufen.
+
+## Typografie
+Schrift, Grad, Zeilenabstand, Laufweite, Wortabstand, Kerning, Ligaturen, Kapitälchen, Versalien, Silbentrennung, Initiale, Einzug, Absatzabstand und Grundlinienraster gelten für den ganzen Text einer Kette. Beim Schreiben wirken Fett, Kursiv, Farbe, Grad und Laufweite auf die Markierung. Absatzformate (Überschrift, Vorspann, Dachzeile, Zitat, Herausgestellt, Klein) unter **Start**.
+
+## Bilder und Filter
+Bild einfügen, hineinziehen oder einsetzen (Strg+V). Doppelklick verschiebt den Ausschnitt. Unter **Bild**: Füllen oder ganz zeigen, Zoom, **Freistellen** (Zauberstab, Pinsel, Rechteck, Ellipse, weiche Kante) und Filter für den Fanzine-Look: Graustufen, Tontrennung, Schwellwert, Dithering, Rastern mit Punkten oder Linien, Xerox und Vektorisieren, jeweils in einer Druckfarbe auf durchsichtigem Papier. Mit dem Mischmodus „Multiplizieren“ überlagern sich Farben wie im Risodruck.
+
+## Zeichnen
+Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt), Linie, Pfeil, Rechteck, Ellipse, Dreieck, Stern. Kontur, Stärke, Strichart und Füllung unter **Zeichnen**; sie gelten für Neues und für das Gewählte.
+
+## Poster
+Der **Navigator** unten rechts zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
+
+## Drucken
+Unter **Druck**: Einzelseiten, Mini-Zine (acht A7-Seiten auf einem A4-Blatt, oben kopfüber, Schnitt in der Mitte), Broschüre (Bögen in Heftreihenfolge, beidseitig an der kurzen Kante drucken) oder Poster in Kacheln auf A4/A3 mit Überlappung zum Kleben. Als PDF: im Druckfenster „Als PDF speichern“.`;
+
+type Hit = { f: Frame; pi: number };
+type Drag =
+  | { k: 'move'; pi: number; p0: [number, number]; orig: Map<string, { x: number; y: number }>; cands: Cands; moved: boolean }
+  | { k: 'resize'; pi: number; fid: string; hx: number; hy: number; f0: Frame; p0: [number, number]; cands: Cands }
+  | { k: 'rotate'; fid: string; c: [number, number]; a0: number; rot0: number }
+  | { k: 'marquee'; pi: number; p0: [number, number]; p1: [number, number]; add: boolean }
+  | { k: 'create'; pi: number; tool: Tool; p0: [number, number]; p1: [number, number] }
+  | { k: 'pencil'; pi: number; pts: [number, number][] }
+  | { k: 'pan'; fid: string; p0: [number, number]; px0: number; py0: number }
+  | { k: 'guide'; axis: 'v' | 'h'; idx: number; pi: number; at: number | null };
+type Cands = { xs: number[]; ys: number[] };
+
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+
+export default function LayoutPage() {
+  const [me] = useMe();
+  const idParam = useQuery('id');
+  const mParam = useQuery('m');
+  const id = idParam ? Number(idParam) : NaN;
+  const mid = mParam ? Number(mParam) : NaN;
+  const [project, setProject] = useState<ProjectView | null>(null);
+  const [canEdit, setCanEdit] = useState(false);
+  const [doc, setDocRaw] = useState<LayoutDoc | null>(null);
+  const [title, setTitle] = useState('');
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState<'ok' | 'dirty' | 'saving'>('ok');
+  const [selIds, setSel] = useState<string[]>([]);
+  const [cur, setCur] = useState(0);
+  const [tool, setTool] = useState<Tool>('select');
+  const [tab, setTab] = useState<Tab>('insert');
+  const [zoom, setZoom] = useState(0);
+  const [flow, setFlow] = useState<FlowOut | null>(null);
+  const [editing, setEditing] = useState<{ fid: string; col: number; pre: string[]; post: string[]; html: { __html: string } } | null>(null);
+  const [linkFrom, setLinkFrom] = useState<string | null>(null);
+  const [view, setViewRaw] = useState<ViewOpts>({ nav: false, rulers: true, edges: true, preview: false, side: true });
+  const [snaps, setSnaps] = useState<{ v: number[]; h: number[]; pi: number } | null>(null);
+  const [ghost, setGhost] = useState<{ pi: number; kind: 'rect' | 'path'; x: number; y: number; w: number; h: number; pts?: [number, number][] } | null>(null);
+  const [penPts, setPenPts] = useState<{ pi: number; pts: [number, number][]; hover?: [number, number] } | null>(null);
+  const [drawStyle, setDrawStyleRaw] = useState<DrawStyle>({ stroke: 'ink', sw: 1.5, smooth: true });
+  const [pan, setPan] = useState<string | null>(null);
+  const [cutout, setCutout] = useState<string | null>(null);
+  const [printing, setPrinting] = useState(false);
+  const [fontTick, setFontTick] = useState(0);
+  const hist = useRef<{ undo: LayoutDoc[]; redo: LayoutDoc[]; at: number }>({ undo: [], redo: [], at: 0 });
+  const measure = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLDivElement>(null);
+  const pageEls = useRef(new Map<number, HTMLDivElement>());
+  const drag = useRef<Drag | null>(null);
+  const editEl = useRef<HTMLDivElement | null>(null);
+  const clip = useRef<{ frames: Frame[]; stories: Story[] } | null>(null);
+  const fileIn = useRef<HTMLInputElement>(null);
+  const imgTarget = useRef<string | null>(null);
+  const docRef = useRef<LayoutDoc | null>(null);
+  docRef.current = doc;
+
+  // ---------- Laden und Speichern ----------
+  useEffect(() => {
+    if (!Number.isInteger(id) || !Number.isInteger(mid)) return;
+    get<ProjectView>(`/api/projects/${id}`).then(setProject, (e) => setError(String(e.message ?? e)));
+    get<{ page: { title: string; body: string }; canEdit: boolean }>(`/api/projects/${id}/materials/${mid}`).then(
+      (r) => {
+        const d = parseLayout(r.page.body);
+        setDocRaw(d);
+        setTitle(r.page.title);
+        setCanEdit(r.canEdit);
+        setViewRaw((v) => ({ ...v, nav: d.kind === 'poster' }));
+        if (!r.canEdit) setViewRaw((v) => ({ ...v, preview: true, rulers: false, edges: false }));
+      },
+      (e) => setError(e instanceof ApiError ? e.message : String(e)),
+    );
+  }, [id, mid]);
+
+  const change = useCallback((f: (d: LayoutDoc) => LayoutDoc, merge = false) => {
+    setDocRaw((d) => {
+      if (!d) return d;
+      const h = hist.current;
+      const now = Date.now();
+      if (!merge || now - h.at > 1000) {
+        h.undo.push(d);
+        if (h.undo.length > 100) h.undo.shift();
+      }
+      h.at = now;
+      h.redo = [];
+      return f(d);
+    });
+    setSaved('dirty');
+  }, []);
+  /** Änderung während eines Zugs (ohne eigenen Rückgängig-Schritt) */
+  const live = useCallback((f: (d: LayoutDoc) => LayoutDoc) => {
+    setDocRaw((d) => (d ? f(d) : d));
+    setSaved('dirty');
+  }, []);
+  const snapshot = useCallback(() => {
+    const d = docRef.current;
+    if (!d) return;
+    hist.current.undo.push(d);
+    if (hist.current.undo.length > 100) hist.current.undo.shift();
+    hist.current.redo = [];
+    hist.current.at = 0;
+  }, []);
+  function undo() {
+    const h = hist.current;
+    const prev = h.undo.pop();
+    if (!prev || !doc) return;
+    h.redo.push(doc);
+    h.at = 0;
+    setEditing(null);
+    setDocRaw(prev);
+    setSaved('dirty');
+  }
+  function redo() {
+    const h = hist.current;
+    const next = h.redo.pop();
+    if (!next || !doc) return;
+    h.undo.push(doc);
+    h.at = 0;
+    setEditing(null);
+    setDocRaw(next);
+    setSaved('dirty');
+  }
+
+  const body = useMemo(() => (doc ? JSON.stringify(doc) : ''), [doc]);
+  const save = useCallback(async () => {
+    if (!doc || !canEdit) return;
+    if (body.length > MAX) return setError('Das Layout ist zu groß (höchstens 4 MB samt Bildern). Bitte Bilder unter „Bild“ verkleinern oder entfernen.');
+    setSaved('saving');
+    try {
+      await patch(`/api/projects/${id}/materials/${mid}`, { title: title.trim() || LY_KIND_LABEL[doc.kind], body });
+      setSaved((s) => (s === 'saving' ? 'ok' : s));
+      setError('');
+    } catch (e) {
+      setSaved('dirty');
+      setError(e instanceof ApiError ? e.message : String(e));
+    }
+  }, [doc, canEdit, body, id, mid, title]);
+  useEffect(() => {
+    if (saved !== 'dirty') return;
+    const t = setTimeout(() => void save(), 1500);
+    return () => clearTimeout(t);
+  }, [saved, body, title, save]);
+  useEffect(() => {
+    if (saved === 'ok') return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, [saved]);
+
+  // ---------- Textfluss ----------
+  useEffect(() => {
+    const bump = () => setFontTick((t) => t + 1);
+    document.fonts?.addEventListener?.('loadingdone', bump);
+    void document.fonts?.ready.then(bump);
+    return () => document.fonts?.removeEventListener?.('loadingdone', bump);
+  }, []);
+  useLayoutEffect(() => {
+    if (!doc || !measure.current) return;
+    setFlow(flowAll(doc, measure.current));
+  }, [doc, fontTick]);
+
+  // ---------- Zoom ----------
+  const fit = useCallback(
+    (mode: 'page' | 'width') => {
+      const c = canvas.current;
+      if (!c || !doc) return;
+      const r = c.getBoundingClientRect();
+      const pw = (doc.facing ? 2 : 1) * doc.w * MM;
+      const ph = doc.h * MM;
+      const zw = (r.width - 160) / pw;
+      const zh = (r.height - 110) / ph;
+      setZoom(Math.max(0.05, Math.min(4, mode === 'width' ? zw : Math.min(zw, zh))));
+    },
+    [doc],
+  );
+  useEffect(() => {
+    if (doc && !zoom && canvas.current) fit('page');
+  }, [doc, zoom, fit]);
+  const z = zoom || 1;
+
+  // ---------- Hilfen ----------
+  const find = useCallback((fid: string): Hit | null => {
+    const d = docRef.current;
+    if (!d) return null;
+    for (let pi = 0; pi < d.pages.length; pi++) {
+      const f = d.pages[pi].frames.find((x) => x.id === fid);
+      if (f) return { f, pi };
+    }
+    return null;
+  }, []);
+  const sel = useMemo(() => (doc ? (selIds.map((s) => doc.pages.flatMap((p) => p.frames).find((f) => f.id === s)).filter(Boolean) as Frame[]) : []), [doc, selIds]);
+  const mapFrames = (d: LayoutDoc, fn: (f: Frame) => Frame | null): LayoutDoc => ({ ...d, pages: d.pages.map((p) => ({ ...p, frames: p.frames.map(fn).filter((x): x is Frame => !!x) })) });
+  const setFrames = useCallback(
+    (p: Partial<Frame> | ((f: Frame) => Partial<Frame>)) => {
+      const ids = new Set(selIds);
+      if (!ids.size) return;
+      change((d) => mapFrames(d, (f) => (ids.has(f.id) ? { ...f, ...(typeof p === 'function' ? p(f) : p) } : f)), true);
+    },
+    [selIds, change],
+  );
+  const storyId = editing ? find(editing.fid)?.f.story : sel.find((f) => f.type === 'text')?.story;
+  const story = doc && storyId ? (doc.stories[storyId] ?? null) : null;
+  const setStory = useCallback(
+    (p: Partial<Story>) => {
+      if (!storyId) return;
+      if (p.font) void document.fonts?.load(`16px '${p.font}'`).then(() => setFontTick((t) => t + 1));
+      if (p.headFont) void document.fonts?.load(`bold 16px '${p.headFont}'`).then(() => setFontTick((t) => t + 1));
+      change((d) => ({ ...d, stories: { ...d.stories, [storyId]: { ...d.stories[storyId], ...p } } }), true);
+    },
+    [storyId, change],
+  );
+  const toMM = (e: { clientX: number; clientY: number }, pi: number): [number, number] => {
+    const el = pageEls.current.get(pi);
+    if (!el) return [0, 0];
+    const r = el.getBoundingClientRect();
+    return [(e.clientX - r.left) / (MM * z), (e.clientY - r.top) / (MM * z)];
+  };
+
+  /** Einrastpunkte einer Seite */
+  function cands(pi: number, except: Set<string>): Cands {
+    const d = docRef.current!;
+    const xs = [0, d.w / 2, d.w, ...d.guides.v];
+    const ys = [0, d.h / 2, d.h, ...d.guides.h];
+    if (d.grid.snap) {
+      const g = gridLines(d, pi);
+      for (const [a, b] of g.cols) xs.push(a, b);
+      for (const [a, b] of g.rows) ys.push(a, b);
+      ys.push(g.t, g.b);
+      if (d.grid.base) for (let y = g.t + d.grid.base; y < g.b; y += d.grid.base) ys.push(y);
+    }
+    for (const f of d.pages[pi].frames) {
+      if (except.has(f.id) || f.rot || f.hidden) continue;
+      xs.push(f.x, f.x + f.w / 2, f.x + f.w);
+      ys.push(f.y, f.y + f.h / 2, f.y + f.h);
+    }
+    return { xs, ys };
+  }
+  const near = (v: number[], list: number[], thr: number): { d: number; at: number } | null => {
+    let best: { d: number; at: number } | null = null;
+    for (const a of v)
+      for (const b of list) {
+        const dd = b - a;
+        if (Math.abs(dd) <= thr && (!best || Math.abs(dd) < Math.abs(best.d))) best = { d: dd, at: b };
+      }
+    return best;
+  };
+
+  // ---------- Verketten ----------
+  function link(fromFid: string, toFid: string) {
+    change((d) => {
+      const a = find(fromFid)?.f;
+      const b = find(toFid)?.f;
+      if (!a?.story || !b || b.type !== 'text' || !b.story || a.story === b.story) return d;
+      const A = d.stories[a.story];
+      const B = d.stories[b.story];
+      const bText = joinFrags([B.html]);
+      const empty = !document.createRange().createContextualFragment(bText).textContent?.trim();
+      const frames = [...A.frames];
+      frames.splice(frames.indexOf(fromFid) + 1, 0, ...B.frames);
+      const stories = { ...d.stories, [A.id]: { ...A, frames, html: empty ? A.html : A.html + bText } };
+      delete stories[B.id];
+      const ids = new Set(B.frames);
+      return { ...mapFrames(d, (f) => (ids.has(f.id) ? { ...f, story: A.id } : f)), stories };
+    });
+    setLinkFrom(null);
+    setSel([toFid]);
+  }
+  function unlink() {
+    const f = sel.find((x) => x.type === 'text');
+    if (!f?.story || !doc) return;
+    const s = doc.stories[f.story];
+    const i = s.frames.indexOf(f.id);
+    if (i <= 0) return setError('Dieser Rahmen ist der erste der Kette. Wähle den Rahmen, ab dem getrennt werden soll.');
+    change((d) => {
+      const S = d.stories[s.id];
+      const rest = S.frames.slice(i);
+      const nid = uid();
+      const ids = new Set(rest);
+      return { ...mapFrames(d, (x) => (ids.has(x.id) ? { ...x, story: nid } : x)), stories: { ...d.stories, [s.id]: { ...S, frames: S.frames.slice(0, i) }, [nid]: { ...S, id: nid, frames: rest, html: '<p><br></p>' } } };
+    });
+  }
+
+  // ---------- Rahmen anlegen ----------
+  function addFrame(pi: number, f: Frame, s?: Story) {
+    change((d) => ({ ...d, pages: d.pages.map((p, k) => (k === pi ? { ...p, frames: [...p.frames, f] } : p)), stories: s ? { ...d.stories, [s.id]: s } : d.stories }));
+    setSel([f.id]);
+  }
+  function createText(pi: number, x: number, y: number, w: number, h: number) {
+    const d = docRef.current!;
+    const { frame, story: s } = newTextFrame(d, x, y, w, h);
+    if (linkFrom) {
+      addFrame(pi, frame, s);
+      setTimeout(() => link(linkFrom, frame.id), 0);
+      return;
+    }
+    addFrame(pi, frame, s);
+    setTool('select');
+    setTimeout(() => startEdit(frame.id, 0), 30);
+  }
+  function shapeFrame(t: Tool, x: number, y: number, w: number, h: number): Frame {
+    const ds = drawStyle;
+    const base = { id: uid(), type: 'shape' as const, x, y, w, h, stroke: ds.stroke, sw: ds.sw, fill: ds.fill, dash: ds.dash };
+    if (t === 'line' || t === 'arrow') return { ...base, shape: 'path', pts: [0, 0, 1, 1], arrow: t === 'arrow' ? 'end' : undefined, fill: undefined };
+    return { ...base, shape: t === 'rect' ? 'rect' : t === 'ellipse' ? 'ellipse' : t === 'triangle' ? 'triangle' : 'star', fill: ds.fill ?? (ds.stroke ? undefined : 'accent') };
+  }
+  /** Linie aus zwei Punkten: Rahmen = umgebendes Rechteck, Punkte relativ */
+  function lineFrame(t: Tool, a: [number, number], b: [number, number]): Frame {
+    const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]);
+    const w = Math.max(0.5, Math.abs(b[0] - a[0])), h = Math.max(0.5, Math.abs(b[1] - a[1]));
+    const f = shapeFrame(t, x, y, w, h);
+    f.pts = [(a[0] - x) / w, (a[1] - y) / h, (b[0] - x) / w, (b[1] - y) / h];
+    return f;
+  }
+  function pathFrame(pts: [number, number][], closed: boolean, smooth: boolean): Frame | null {
+    if (pts.length < 2) return null;
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    const w = Math.max(0.5, Math.max(...xs) - x), h = Math.max(0.5, Math.max(...ys) - y);
+    const ds = drawStyle;
+    return { id: uid(), type: 'shape', shape: 'path', x, y, w, h, closed, smooth, stroke: ds.stroke ?? 'ink', sw: ds.sw, dash: ds.dash, fill: closed ? ds.fill : undefined, pts: pts.flatMap(([px, py]) => [(px - x) / w, (py - y) / h]) };
+  }
+  function finishPen(close: boolean) {
+    if (!penPts) return;
+    const f = pathFrame(penPts.pts, close, drawStyle.smooth && false);
+    setPenPts(null);
+    if (f) addFrame(penPts.pi, f);
+  }
+
+  // ---------- Schreiben im Rahmen ----------
+  function startEdit(fid: string, colIdx: number) {
+    const d = docRef.current;
+    const h = find(fid);
+    if (!d || !h?.f.story) return;
+    // aktuellen Fluss berechnen (Rahmen kann eben erst entstanden sein)
+    const fl = measure.current ? flowAll(d, measure.current) : flow;
+    if (!fl) return;
+    const s = d.stories[h.f.story];
+    const pieces: { fid: string; col: number; html: string }[] = [];
+    for (const f of s.frames) (fl.frags[f] ?? []).forEach((html, k) => pieces.push({ fid: f, col: k, html }));
+    let at = pieces.findIndex((p) => p.fid === fid && p.col === colIdx);
+    if (at < 0) at = pieces.findIndex((p) => p.fid === fid);
+    if (at < 0) return;
+    // leeres Feld mitten in der Kette: im letzten nichtleeren schreiben
+    const pre = pieces.slice(0, at).map((p) => p.html);
+    const post = pieces.slice(at + 1).map((p) => p.html);
+    let html = pieces[at].html;
+    if (!html.replace(/<span data-flt[^>]*><\/span>/g, '').trim()) {
+      // ganzer Text steht davor oder fehlt: Rest des Textes (Übersatz) anhängen
+      if (!pre.join('').replace(/<span data-flt[^>]*><\/span>/g, '').trim()) html = html + joinFrags([s.html]);
+      else html = html + '<p><br></p>';
+    }
+    setFlow(fl);
+    setSel([fid]);
+    setEditing({ fid, col: pieces[at].col, pre, post, html: { __html: html } });
+    setTimeout(() => {
+      const el = editEl.current;
+      if (!el) return;
+      el.focus();
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      r.collapse(false);
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(r);
+    }, 20);
+  }
+  const onEditInput = useCallback(
+    (el: HTMLDivElement) => {
+      const e = editing;
+      if (!e) return;
+      // Marken: data-cont nur am ersten, data-brk nur am letzten Absatz; .ly-first nur ganz vorn in der Kette
+      const kids = Array.from(el.children).filter((k) => !k.hasAttribute('data-flt'));
+      kids.forEach((k, i) => {
+        if (i > 0) k.removeAttribute('data-cont');
+        if (i < kids.length - 1) k.removeAttribute('data-brk');
+        if (i > 0 || e.pre.length) k.classList.remove('ly-first');
+      });
+      const html = joinFrags([...e.pre, el.innerHTML, ...e.post]);
+      const h = find(e.fid);
+      if (!h?.f.story) return;
+      const sid = h.f.story;
+      change((d) => ({ ...d, stories: { ...d.stories, [sid]: { ...d.stories[sid], html } } }), true);
+    },
+    [editing, change, find],
+  );
+  const stopEdit = useCallback(() => {
+    setEditing(null);
+    editEl.current = null;
+  }, []);
+  /** Text in der Markierung formatieren */
+  const exec = useCallback((cmd: string, val?: string) => {
+    const el = editEl.current;
+    if (!el) return;
+    el.focus();
+    document.execCommand('styleWithCSS', false, cmd === 'foreColor' || cmd === 'hiliteColor' ? 'true' : 'false');
+    document.execCommand(cmd, false, val);
+    onEditInput(el);
+  }, [onEditInput]);
+  const styleSel = useCallback(
+    (css: Partial<CSSStyleDeclaration>) => {
+      const el = editEl.current;
+      const s = getSelection();
+      if (!el || !s?.rangeCount || s.isCollapsed || !el.contains(s.anchorNode)) return setError('Erst Text im Rahmen markieren. Für den ganzen Text gelten die Felder unter „Typografie“.');
+      setError('');
+      document.execCommand('styleWithCSS', false, 'false');
+      document.execCommand('fontName', false, 'lymark');
+      el.querySelectorAll('font[face="lymark"]').forEach((n) => {
+        const sp = document.createElement('span');
+        Object.assign(sp.style, css);
+        while (n.firstChild) sp.appendChild(n.firstChild);
+        n.replaceWith(sp);
+      });
+      onEditInput(el);
+    },
+    [onEditInput],
+  );
+  const blockClass = useCallback(
+    (tag: string, cls?: string) => {
+      const el = editEl.current;
+      if (!el) return setError('Erst in einen Textrahmen doppelklicken und den Absatz wählen.');
+      el.focus();
+      document.execCommand('formatBlock', false, tag);
+      // Klasse auf die Absätze der Markierung
+      const s = getSelection();
+      if (s?.rangeCount) {
+        const r = s.getRangeAt(0);
+        for (const k of Array.from(el.children)) {
+          if (k.hasAttribute('data-flt') || !r.intersectsNode(k)) continue;
+          k.classList.remove('ly-small', 'ly-lead', 'ly-kicker', 'ly-pull');
+          if (cls) k.classList.add(cls);
+          if (!k.getAttribute('class')) k.removeAttribute('class');
+        }
+      }
+      onEditInput(el);
+    },
+    [onEditInput],
+  );
+
+  // ---------- Zwischenablage, Anordnen ----------
+  function copy() {
+    if (!doc || !sel.length) return;
+    const stories = sel.filter((f) => f.type === 'text' && f.story).map((f) => doc.stories[f.story!]);
+    clip.current = { frames: clone(sel), stories: clone(stories) };
+  }
+  function pasteFrames(pi = cur, offset = 5) {
+    const c = clip.current;
+    if (!c) return;
+    const map = new Map<string, string>();
+    const frames = c.frames.map((f) => {
+      const nf = { ...clone(f), id: uid(), x: f.x + offset, y: f.y + offset };
+      map.set(f.id, nf.id);
+      return nf;
+    });
+    const stories: Record<string, Story> = {};
+    for (const f of frames)
+      if (f.type === 'text' && f.story) {
+        const s = c.stories.find((x) => x.id === f.story);
+        const nid = uid();
+        stories[nid] = { ...(s ? clone(s) : { html: '<p><br></p>', font: 'Inter', size: 10, lead: 1.3, align: 'left' }), id: nid, frames: [f.id] } as Story;
+        f.story = nid;
+      }
+    change((d) => ({ ...d, stories: { ...d.stories, ...stories }, pages: d.pages.map((p, k) => (k === pi ? { ...p, frames: [...p.frames, ...frames] } : p)) }));
+    setSel(frames.map((f) => f.id));
+  }
+  function remove() {
+    if (!sel.length) return;
+    const ids = new Set(sel.filter((f) => !f.locked).map((f) => f.id));
+    change((d) => {
+      const stories: Record<string, Story> = {};
+      for (const s of Object.values(d.stories)) {
+        const frames = s.frames.filter((f) => !ids.has(f));
+        if (frames.length) stories[s.id] = { ...s, frames };
+      }
+      return { ...mapFrames(d, (f) => (ids.has(f.id) ? null : f)), stories };
+    });
+    setSel([]);
+  }
+  function align(how: 'l' | 'c' | 'r' | 't' | 'm' | 'b', rel: 'sel' | 'margin' | 'page') {
+    if (!doc || !sel.length) return;
+    const h = find(sel[0].id)!;
+    let box: { x: number; y: number; w: number; h: number };
+    if (rel === 'page' || (rel === 'sel' && sel.length === 1)) box = { x: 0, y: 0, w: doc.w, h: doc.h };
+    else if (rel === 'margin') {
+      const g = gridLines(doc, h.pi);
+      box = { x: g.l, y: g.t, w: g.r - g.l, h: g.b - g.t };
+    } else {
+      const x0 = Math.min(...sel.map((f) => f.x)), y0 = Math.min(...sel.map((f) => f.y));
+      box = { x: x0, y: y0, w: Math.max(...sel.map((f) => f.x + f.w)) - x0, h: Math.max(...sel.map((f) => f.y + f.h)) - y0 };
+    }
+    setFrames((f) => (how === 'l' ? { x: box.x } : how === 'c' ? { x: box.x + (box.w - f.w) / 2 } : how === 'r' ? { x: box.x + box.w - f.w } : how === 't' ? { y: box.y } : how === 'm' ? { y: box.y + (box.h - f.h) / 2 } : { y: box.y + box.h - f.h }));
+  }
+  function distribute(axis: 'h' | 'v') {
+    if (sel.length < 3) return setError('Zum Verteilen mindestens drei Rahmen wählen (Umschalt + Klick).');
+    const s = [...sel].sort((a, b) => (axis === 'h' ? a.x - b.x : a.y - b.y));
+    const first = s[0], last = s[s.length - 1];
+    const span = axis === 'h' ? last.x + last.w - first.x : last.y + last.h - first.y;
+    const sum = s.reduce((n, f) => n + (axis === 'h' ? f.w : f.h), 0);
+    const gap = (span - sum) / (s.length - 1);
+    const pos = new Map<string, number>();
+    let at = axis === 'h' ? first.x : first.y;
+    for (const f of s) (pos.set(f.id, at), (at += (axis === 'h' ? f.w : f.h) + gap));
+    setFrames((f) => (axis === 'h' ? { x: pos.get(f.id)! } : { y: pos.get(f.id)! }));
+  }
+  function order(how: 'front' | 'fwd' | 'back' | 'bottom') {
+    const ids = new Set(selIds);
+    change((d) => ({
+      ...d,
+      pages: d.pages.map((p) => {
+        const fr = [...p.frames];
+        const mine = fr.filter((f) => ids.has(f.id));
+        if (!mine.length) return p;
+        if (how === 'front') return { ...p, frames: [...fr.filter((f) => !ids.has(f.id)), ...mine] };
+        if (how === 'bottom') return { ...p, frames: [...mine, ...fr.filter((f) => !ids.has(f.id))] };
+        const step = how === 'fwd' ? 1 : -1;
+        const idx = fr.map((f, i) => (ids.has(f.id) ? i : -1)).filter((i) => i >= 0);
+        for (const i of step > 0 ? idx.reverse() : idx) {
+          const j = i + step;
+          if (j < 0 || j >= fr.length || ids.has(fr[j].id)) continue;
+          [fr[i], fr[j]] = [fr[j], fr[i]];
+        }
+        return { ...p, frames: fr };
+      }),
+    }));
+  }
+  function addPage(after: number, dup = false) {
+    change((d) => {
+      const pages = [...d.pages];
+      let p = { id: uid(), frames: [] as Frame[], bg: d.pages[after]?.bg };
+      const stories = { ...d.stories };
+      if (dup && d.pages[after]) {
+        const src = d.pages[after];
+        p = { ...p, frames: src.frames.map((f) => {
+          const nf = { ...clone(f), id: uid() };
+          if (nf.type === 'text' && nf.story) {
+            const s = d.stories[nf.story];
+            const nid = uid();
+            stories[nid] = { ...clone(s), id: nid, frames: [nf.id], html: s.frames[0] === f.id ? s.html : '<p><br></p>' };
+            nf.story = nid;
+          }
+          return nf;
+        }) };
+      }
+      pages.splice(after + 1, 0, p);
+      return { ...d, pages, stories };
+    });
+    setCur(after + 1);
+  }
+  function delPage(i: number) {
+    if (!doc || doc.pages.length <= 1) return;
+    const ids = new Set(doc.pages[i].frames.map((f) => f.id));
+    change((d) => {
+      const stories: Record<string, Story> = {};
+      for (const s of Object.values(d.stories)) {
+        const frames = s.frames.filter((f) => !ids.has(f));
+        if (frames.length) stories[s.id] = { ...s, frames };
+      }
+      return { ...d, pages: d.pages.filter((_, k) => k !== i), stories };
+    });
+    setSel([]);
+    setCur(Math.max(0, i - 1));
+  }
+  function movePage(i: number, dir: -1 | 1) {
+    const j = i + dir;
+    if (!doc || j < 0 || j >= doc.pages.length) return;
+    change((d) => {
+      const pages = [...d.pages];
+      [pages[i], pages[j]] = [pages[j], pages[i]];
+      return { ...d, pages };
+    });
+    setCur(j);
+  }
+  function toPage(pi: number) {
+    const ids = new Set(selIds);
+    change((d) => {
+      const moving = d.pages.flatMap((p) => p.frames.filter((f) => ids.has(f.id)));
+      return { ...d, pages: d.pages.map((p, k) => ({ ...p, frames: [...p.frames.filter((f) => !ids.has(f.id)), ...(k === pi ? moving : [])] })) };
+    });
+    goPage(pi);
+  }
+  function goPage(pi: number) {
+    setCur(pi);
+    pageEls.current.get(pi)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+  }
+  function linkAllPages() {
+    if (!doc) return;
+    const d0 = doc;
+    const sid = uid();
+    const frames: { pi: number; f: Frame }[] = d0.pages.map((_, pi) => {
+      const g = gridLines(d0, pi);
+      return { pi, f: { id: uid(), type: 'text', x: g.l, y: g.t, w: g.r - g.l, h: g.b - g.t, story: sid, cols: d0.kind === 'poster' || d0.kind === 'flyer' ? d0.grid.cols : 1, gap: d0.grid.gutter } };
+    });
+    const { story: s } = newTextFrame(d0, 0, 0, 1, 1);
+    change((d) => ({ ...d, stories: { ...d.stories, [sid]: { ...s, id: sid, frames: frames.map((x) => x.f.id), html: '<p><br></p>' } }, pages: d.pages.map((p, k) => ({ ...p, frames: [...p.frames, ...frames.filter((x) => x.pi === k).map((x) => x.f)] })) }));
+    setSel([frames[0].f.id]);
+  }
+
+  // ---------- Bilder ----------
+  async function readImage(file: Blob): Promise<{ src: string; ar: number }> {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((res, rej) => {
+        const i = new Image();
+        i.onload = () => res(i);
+        i.onerror = () => rej(new Error('Das Bild ließ sich nicht lesen.'));
+        i.src = url;
+      });
+      const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k);
+      c.height = Math.round(img.naturalHeight * k);
+      const g = c.getContext('2d')!;
+      g.drawImage(img, 0, 0, c.width, c.height);
+      // durchsichtige Bilder bleiben PNG
+      const png = file.type === 'image/png' && g.getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v < 250);
+      return { src: png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85), ar: c.height / c.width };
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  async function placeImage(file: Blob, pi = cur, at?: [number, number]) {
+    try {
+      const { src, ar } = await readImage(file);
+      const target = imgTarget.current;
+      imgTarget.current = null;
+      if (target) {
+        change((d) => mapFrames(d, (f) => (f.id === target ? { ...f, src, orig: undefined, fx: undefined } : f)));
+        return;
+      }
+      const d = docRef.current!;
+      const g = gridLines(d, pi);
+      const w = Math.min(g.r - g.l, (g.cols[0][1] - g.cols[0][0]) * Math.max(1, Math.ceil(d.grid.cols / 2)) + d.grid.gutter * (Math.ceil(d.grid.cols / 2) - 1));
+      const h = w * ar;
+      const x = at ? at[0] - w / 2 : g.l;
+      const y = at ? at[1] - h / 2 : g.t;
+      addFrame(pi, { id: uid(), type: 'image', x, y, w, h, src, fit: 'cover' });
+      setTab('image');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+  function addImage(file?: Blob) {
+    if (file) return void placeImage(file);
+    fileIn.current?.click();
+  }
+
+  // ---------- Zeiger auf der Seite ----------
+  function onPageDown(e: React.PointerEvent, pi: number) {
+    if (!doc || !canEdit || view.preview || e.button !== 0) return;
+    const t = e.target as HTMLElement;
+    const p = toMM(e, pi);
+    setCur(pi);
+    // Schreiben: Klicks im bearbeiteten Feld gehören dem Text
+    if (editing && t.closest('.ly-box[contenteditable="true"]')) return;
+    if (editing) stopEdit();
+    const handle = t.closest('[data-h]') as HTMLElement | null;
+    if (handle) {
+      e.preventDefault();
+      const fid = handle.dataset.fid!;
+      const h = find(fid);
+      if (!h) return;
+      snapshot();
+      if (handle.dataset.h === 'rot') {
+        const c: [number, number] = [h.f.x + h.f.w / 2, h.f.y + h.f.h / 2];
+        drag.current = { k: 'rotate', fid, c, a0: Math.atan2(p[1] - c[1], p[0] - c[0]), rot0: h.f.rot ?? 0 };
+      } else if (handle.dataset.h === 'out') {
+        setLinkFrom(fid);
+        drag.current = null;
+        return;
+      } else {
+        const [hx, hy] = handle.dataset.h!.split(',').map(Number);
+        drag.current = { k: 'resize', pi, fid, hx, hy, f0: { ...h.f }, p0: p, cands: cands(pi, new Set([fid])) };
+      }
+      return;
+    }
+    const fEl = t.closest('[data-fid]') as HTMLElement | null;
+    const hitId = fEl?.dataset.fid;
+    const hit = hitId ? find(hitId) : null;
+    if (linkFrom) {
+      if (hit?.f.type === 'text') link(linkFrom, hit.f.id);
+      else drag.current = { k: 'create', pi, tool: 'text', p0: p, p1: p };
+      return;
+    }
+    if (pan && hit?.f.id === pan) {
+      snapshot();
+      drag.current = { k: 'pan', fid: pan, p0: p, px0: hit.f.px ?? 50, py0: hit.f.py ?? 50 };
+      return;
+    }
+    if (pan) setPan(null);
+    if (tool === 'pen') {
+      const pts = penPts?.pi === pi ? penPts.pts : [];
+      if (pts.length > 2 && Math.hypot(pts[0][0] - p[0], pts[0][1] - p[1]) < 8 / (MM * z)) return finishPen(true);
+      setPenPts({ pi, pts: [...pts, p] });
+      return;
+    }
+    if (tool === 'pencil') {
+      drag.current = { k: 'pencil', pi, pts: [p] };
+      return;
+    }
+    if (tool !== 'select') {
+      drag.current = { k: 'create', pi, tool, p0: p, p1: p };
+      return;
+    }
+    if (hit) {
+      const add = e.shiftKey;
+      let ids = selIds;
+      if (add) ids = selIds.includes(hit.f.id) ? selIds.filter((x) => x !== hit.f.id) : [...selIds, hit.f.id];
+      else if (!selIds.includes(hit.f.id)) ids = [hit.f.id];
+      setSel(ids);
+      const movable = ids.map((x) => find(x)).filter((x): x is Hit => !!x && !x.f.locked && x.pi === pi);
+      if (!movable.length) return;
+      snapshot();
+      drag.current = { k: 'move', pi, p0: p, orig: new Map(movable.map((x) => [x.f.id, { x: x.f.x, y: x.f.y }])), cands: cands(pi, new Set(ids)), moved: false };
+      return;
+    }
+    if (!e.shiftKey) setSel([]);
+    drag.current = { k: 'marquee', pi, p0: p, p1: p, add: e.shiftKey };
+  }
+
+  useEffect(() => {
+    const mv = (e: PointerEvent) => {
+      const g = drag.current;
+      if (!g) {
+        if (penPts) {
+          const p = toMM(e, penPts.pi);
+          setPenPts((x) => (x ? { ...x, hover: p } : x));
+        }
+        return;
+      }
+      const thr = 6 / (MM * z);
+      const snapOn = !e.ctrlKey && !e.metaKey;
+      if (g.k === 'move') {
+        const p = toMM(e, g.pi);
+        let dx = p[0] - g.p0[0], dy = p[1] - g.p0[1];
+        if (!g.moved && Math.hypot(dx, dy) < 2 / (MM * z)) return;
+        g.moved = true;
+        if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
+        const d = docRef.current!;
+        const fr = d.pages[g.pi].frames.filter((f) => g.orig.has(f.id));
+        const x0 = Math.min(...fr.map((f) => g.orig.get(f.id)!.x)) + dx;
+        const y0 = Math.min(...fr.map((f) => g.orig.get(f.id)!.y)) + dy;
+        const x1 = Math.max(...fr.map((f) => g.orig.get(f.id)!.x + f.w)) + dx;
+        const y1 = Math.max(...fr.map((f) => g.orig.get(f.id)!.y + f.h)) + dy;
+        const lines = { v: [] as number[], h: [] as number[], pi: g.pi };
+        if (snapOn) {
+          const sx = near([x0, (x0 + x1) / 2, x1], g.cands.xs, thr);
+          const sy = near([y0, (y0 + y1) / 2, y1], g.cands.ys, thr);
+          if (sx) (dx += sx.d), lines.v.push(sx.at);
+          if (sy) (dy += sy.d), lines.h.push(sy.at);
+        }
+        setSnaps(lines);
+        live((d) => mapFrames(d, (f) => (g.orig.has(f.id) ? { ...f, x: g.orig.get(f.id)!.x + dx, y: g.orig.get(f.id)!.y + dy } : f)));
+      } else if (g.k === 'resize') {
+        const p = toMM(e, g.pi);
+        const f0 = g.f0;
+        const a = ((f0.rot ?? 0) * Math.PI) / 180;
+        const dx = p[0] - g.p0[0], dy = p[1] - g.p0[1];
+        let lx = dx * Math.cos(a) + dy * Math.sin(a);
+        let ly = -dx * Math.sin(a) + dy * Math.cos(a);
+        const lines = { v: [] as number[], h: [] as number[], pi: g.pi };
+        if (!f0.rot && snapOn) {
+          if (g.hx) {
+            const edge = g.hx > 0 ? f0.x + f0.w + lx : f0.x + lx;
+            const s = near([edge], g.cands.xs, thr);
+            if (s) (lx += s.d), lines.v.push(s.at);
+          }
+          if (g.hy) {
+            const edge = g.hy > 0 ? f0.y + f0.h + ly : f0.y + ly;
+            const s = near([edge], g.cands.ys, thr);
+            if (s) (ly += s.d), lines.h.push(s.at);
+          }
+        }
+        let w = Math.max(1, f0.w + g.hx * lx);
+        let h = Math.max(1, f0.h + g.hy * ly);
+        const keep = e.shiftKey !== (f0.type === 'image' && !!g.hx && !!g.hy);
+        if (keep && g.hx && g.hy) {
+          const k = Math.max(w / f0.w, h / f0.h);
+          w = f0.w * k;
+          h = f0.h * k;
+        }
+        const sx = (g.hx * (w - f0.w)) / 2, sy = (g.hy * (h - f0.h)) / 2;
+        const cx = f0.x + f0.w / 2 + sx * Math.cos(a) - sy * Math.sin(a);
+        const cy = f0.y + f0.h / 2 + sx * Math.sin(a) + sy * Math.cos(a);
+        setSnaps(lines);
+        live((d) => mapFrames(d, (f) => (f.id === g.fid ? { ...f, x: cx - w / 2, y: cy - h / 2, w, h } : f)));
+      } else if (g.k === 'rotate') {
+        const h = find(g.fid);
+        if (!h) return;
+        const p = toMM(e, h.pi);
+        let r = g.rot0 + ((Math.atan2(p[1] - g.c[1], p[0] - g.c[0]) - g.a0) * 180) / Math.PI;
+        r = ((r % 360) + 540) % 360 - 180;
+        if (e.shiftKey) r = Math.round(r / 15) * 15;
+        else if (Math.abs(r % 90) < 2 || Math.abs(r % 90) > 88) r = Math.round(r / 90) * 90;
+        live((d) => mapFrames(d, (f) => (f.id === g.fid ? { ...f, rot: Math.round(r * 10) / 10 || undefined } : f)));
+      } else if (g.k === 'marquee' || g.k === 'create') {
+        let p = toMM(e, g.pi);
+        if (g.k === 'create' && (g.tool === 'line' || g.tool === 'arrow') && e.shiftKey) {
+          const ang = Math.round(Math.atan2(p[1] - g.p0[1], p[0] - g.p0[0]) / (Math.PI / 4)) * (Math.PI / 4);
+          const len = Math.hypot(p[0] - g.p0[0], p[1] - g.p0[1]);
+          p = [g.p0[0] + len * Math.cos(ang), g.p0[1] + len * Math.sin(ang)];
+        } else if (g.k === 'create' && e.shiftKey) {
+          const s = Math.max(Math.abs(p[0] - g.p0[0]), Math.abs(p[1] - g.p0[1]));
+          p = [g.p0[0] + Math.sign(p[0] - g.p0[0] || 1) * s, g.p0[1] + Math.sign(p[1] - g.p0[1] || 1) * s];
+        } else if (g.k === 'create' && snapOn) {
+          const c = cands(g.pi, new Set());
+          const sx = near([p[0]], c.xs, thr), sy = near([p[1]], c.ys, thr);
+          if (sx) p = [sx.at, p[1]];
+          if (sy) p = [p[0], sy.at];
+        }
+        g.p1 = p;
+        const line = g.k === 'create' && (g.tool === 'line' || g.tool === 'arrow');
+        setGhost({ pi: g.pi, kind: line ? 'path' : 'rect', x: Math.min(g.p0[0], p[0]), y: Math.min(g.p0[1], p[1]), w: Math.abs(p[0] - g.p0[0]), h: Math.abs(p[1] - g.p0[1]), pts: line ? [g.p0, p] : undefined });
+      } else if (g.k === 'pencil') {
+        const p = toMM(e, g.pi);
+        const last = g.pts[g.pts.length - 1];
+        if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.6 / z) g.pts.push(p);
+        setGhost({ pi: g.pi, kind: 'path', x: 0, y: 0, w: 0, h: 0, pts: [...g.pts] });
+      } else if (g.k === 'pan') {
+        const h = find(g.fid);
+        if (!h) return;
+        const p = toMM(e, h.pi);
+        const px = Math.max(0, Math.min(100, g.px0 - ((p[0] - g.p0[0]) / h.f.w) * 100));
+        const py = Math.max(0, Math.min(100, g.py0 - ((p[1] - g.p0[1]) / h.f.h) * 100));
+        live((d) => mapFrames(d, (f) => (f.id === g.fid ? { ...f, px: Math.round(px), py: Math.round(py) } : f)));
+      } else if (g.k === 'guide') {
+        const p = toMM(e, g.pi);
+        const d = docRef.current!;
+        const v = g.axis === 'v' ? p[0] : p[1];
+        const inside = g.axis === 'v' ? p[1] >= 0 && v >= 0 && v <= d.w : p[0] >= 0 && v >= 0 && v <= d.h;
+        g.at = inside ? Math.round(v * 2) / 2 : null;
+        setSnaps(inside ? { v: g.axis === 'v' ? [g.at!] : [], h: g.axis === 'h' ? [g.at!] : [], pi: g.pi } : null);
+      }
+    };
+    const up = (e: PointerEvent) => {
+      const g = drag.current;
+      drag.current = null;
+      setSnaps(null);
+      setGhost(null);
+      if (!g) return;
+      const d = docRef.current!;
+      if (g.k === 'marquee') {
+        const x0 = Math.min(g.p0[0], g.p1[0]), x1 = Math.max(g.p0[0], g.p1[0]), y0 = Math.min(g.p0[1], g.p1[1]), y1 = Math.max(g.p0[1], g.p1[1]);
+        if (x1 - x0 < 1 && y1 - y0 < 1) return;
+        const hits = d.pages[g.pi].frames.filter((f) => !f.hidden && f.x < x1 && f.x + f.w > x0 && f.y < y1 && f.y + f.h > y0).map((f) => f.id);
+        setSel((s) => (g.add ? [...new Set([...s, ...hits])] : hits));
+      } else if (g.k === 'create') {
+        const x0 = Math.min(g.p0[0], g.p1[0]), y0 = Math.min(g.p0[1], g.p1[1]);
+        let w = Math.abs(g.p1[0] - g.p0[0]), h = Math.abs(g.p1[1] - g.p0[1]);
+        const small = w < 2 && h < 2;
+        if (g.tool === 'text') {
+          if (small) {
+            // Klick: Rahmen in Spaltenbreite bis zum unteren Rand
+            const gl = gridLines(d, g.pi);
+            const c = gl.cols.find(([a, b]) => g.p0[0] >= a && g.p0[0] <= b) ?? gl.cols[0];
+            const y = Math.max(gl.t, Math.min(g.p0[1], gl.b - 10));
+            createText(g.pi, c[0], y, c[1] - c[0], gl.b - y);
+          } else createText(g.pi, x0, y0, w, h);
+        } else if (g.tool === 'image') {
+          if (small) (w = 60), (h = 45);
+          const f: Frame = { id: uid(), type: 'image', x: x0, y: y0, w, h, fit: 'cover' };
+          addFrame(g.pi, f);
+          imgTarget.current = f.id;
+          fileIn.current?.click();
+          setTool('select');
+        } else if (g.tool === 'line' || g.tool === 'arrow') {
+          if (small) return;
+          addFrame(g.pi, lineFrame(g.tool, g.p0, g.p1));
+        } else {
+          if (small) (w = 30), (h = 30);
+          addFrame(g.pi, shapeFrame(g.tool, x0, y0, w, h));
+        }
+      } else if (g.k === 'pencil') {
+        const pts = simplify(g.pts, 0.25 / Math.max(0.3, z));
+        const f = pathFrame(pts, false, drawStyle.smooth);
+        if (f) addFrame(g.pi, f);
+      } else if (g.k === 'guide') {
+        change((dd) => {
+          const list = [...dd.guides[g.axis]];
+          if (g.idx >= 0) list.splice(g.idx, 1);
+          if (g.at !== null) list.push(g.at);
+          return { ...dd, guides: { ...dd.guides, [g.axis]: list } };
+        });
+      }
+      void e;
+    };
+    addEventListener('pointermove', mv);
+    addEventListener('pointerup', up);
+    return () => {
+      removeEventListener('pointermove', mv);
+      removeEventListener('pointerup', up);
+    };
+  });
+
+  function onPageDbl(e: React.MouseEvent) {
+    if (!canEdit || view.preview) return;
+    if (tool === 'pen') return finishPen(false);
+    const t = e.target as HTMLElement;
+    const fEl = t.closest('[data-fid]') as HTMLElement | null;
+    const h = fEl?.dataset.fid ? find(fEl.dataset.fid) : null;
+    if (!h) return;
+    if (h.f.type === 'text') {
+      const box = t.closest('.ly-box') as HTMLElement | null;
+      startEdit(h.f.id, box ? Number(box.dataset.col) : 0);
+    } else if (h.f.type === 'image') {
+      if (!h.f.src) {
+        imgTarget.current = h.f.id;
+        fileIn.current?.click();
+      } else setPan(pan === h.f.id ? null : h.f.id);
+    }
+  }
+  function onRulerDown(e: React.PointerEvent, pi: number, axis: 'v' | 'h') {
+    if (!canEdit) return;
+    e.preventDefault();
+    drag.current = { k: 'guide', axis, idx: -1, pi, at: null };
+  }
+  function onGuideDown(e: React.PointerEvent, pi: number, axis: 'v' | 'h', idx: number) {
+    if (!canEdit || tool !== 'select') return;
+    e.stopPropagation();
+    e.preventDefault();
+    drag.current = { k: 'guide', axis, idx, pi, at: null };
+  }
+
+  // ---------- Tastatur ----------
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (!doc || !canEdit) return;
+      const t = e.target as HTMLElement;
+      const typing = t.closest('input, textarea, select, [contenteditable="true"]');
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 's') return (e.preventDefault(), void save());
+      if (e.key === 'Escape') {
+        if (editing) return stopEdit();
+        if (linkFrom) return setLinkFrom(null);
+        if (penPts) return finishPen(false);
+        if (pan) return setPan(null);
+        if (tool !== 'select') return setTool('select');
+        return setSel([]);
+      }
+      if (typing) return;
+      if (e.key === 'Enter' && penPts) return finishPen(false);
+      if (mod && e.key.toLowerCase() === 'z') return (e.preventDefault(), e.shiftKey ? redo() : undo());
+      if (mod && e.key.toLowerCase() === 'y') return (e.preventDefault(), redo());
+      if (mod && e.key.toLowerCase() === 'c' && sel.length) return (e.preventDefault(), copy());
+      if (mod && e.key.toLowerCase() === 'x' && sel.length) return (e.preventDefault(), copy(), remove());
+      if (mod && e.key.toLowerCase() === 'd' && sel.length) return (e.preventDefault(), copy(), pasteFrames(cur));
+      if (mod && e.key.toLowerCase() === 'a') return (e.preventDefault(), setSel(doc.pages[cur].frames.map((f) => f.id)));
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) return (e.preventDefault(), remove());
+      if (e.key.startsWith('Arrow') && sel.length) {
+        e.preventDefault();
+        const s = e.altKey ? 0.1 : e.shiftKey ? 10 : 1;
+        const dx = e.key === 'ArrowLeft' ? -s : e.key === 'ArrowRight' ? s : 0;
+        const dy = e.key === 'ArrowUp' ? -s : e.key === 'ArrowDown' ? s : 0;
+        setFrames((f) => (f.locked ? {} : { x: Math.round((f.x + dx) * 10) / 10, y: Math.round((f.y + dy) * 10) / 10 }));
+      }
+    };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  });
+  // Einsetzen: Bilder als Bildrahmen, kopierte Rahmen
+  useEffect(() => {
+    const p = (e: ClipboardEvent) => {
+      if (!canEdit || editing) return;
+      const t = e.target as HTMLElement;
+      if (t.closest?.('input, textarea, [contenteditable="true"]')) return;
+      const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
+      if (file) {
+        e.preventDefault();
+        void placeImage(file);
+      } else if (clip.current) {
+        e.preventDefault();
+        pasteFrames(cur);
+      }
+    };
+    addEventListener('paste', p);
+    return () => removeEventListener('paste', p);
+  });
+
+  // ---------- Drucken ----------
+  useEffect(() => {
+    if (!printing) return;
+    document.body.classList.add('ly-printing');
+    const done = () => {
+      document.body.classList.remove('ly-printing');
+      setPrinting(false);
+    };
+    addEventListener('afterprint', done, { once: true });
+    const t = setTimeout(() => window.print(), 300);
+    return () => {
+      clearTimeout(t);
+      removeEventListener('afterprint', done);
+      document.body.classList.remove('ly-printing');
+    };
+  }, [printing]);
+
+  if (!me || !project) return <Topbar me={me ?? null} />;
+
+  const edit: Ed | null = doc
+    ? {
+        doc,
+        flow,
+        sel,
+        cur,
+        tool,
+        setTool: (t) => (setTool(t), setPenPts(null), setLinkFrom(null), t !== 'select' && setEditing(null)),
+        tab,
+        setTab,
+        view,
+        setView: (p) => setViewRaw((v) => ({ ...v, ...p })),
+        zoom: z,
+        setZoom: (n) => setZoom(Math.max(0.05, Math.min(6, n))),
+        fit,
+        drawStyle,
+        setDrawStyle: (p) => setDrawStyleRaw((s) => ({ ...s, ...p })),
+        change,
+        setFrames,
+        story,
+        setStory,
+        editing: !!editing,
+        exec,
+        styleSel,
+        blockClass,
+        undo,
+        redo,
+        canUndo: hist.current.undo.length > 0,
+        canRedo: hist.current.redo.length > 0,
+        copy,
+        cut: () => (copy(), remove()),
+        paste: () => pasteFrames(cur),
+        duplicate: () => (copy(), pasteFrames(cur)),
+        remove,
+        align,
+        distribute,
+        order,
+        startLink: () => {
+          const f = sel.find((x) => x.type === 'text');
+          if (!f) return setError('Erst einen Textrahmen wählen.');
+          const s = doc.stories[f.story!];
+          setLinkFrom(s.frames[s.frames.length - 1]);
+        },
+        unlink,
+        linkAllPages,
+        addImage,
+        insertShape: (k) => {
+          const g = gridLines(doc, cur);
+          if (k === 'folio') {
+            addFrame(cur, { id: uid(), type: 'shape', shape: 'folio', x: doc.w / 2 - 10, y: doc.h - doc.grid.bottom / 2 - 3, w: 20, h: 6, font: 'Inter', size: Math.max(7, Math.round(doc.w / 20)), stroke: 'ink' });
+            return;
+          }
+          const s = Math.min(g.r - g.l, g.b - g.t) / 3;
+          addFrame(cur, shapeFrame(k, g.l + (g.r - g.l - s) / 2, g.t + (g.b - g.t - s) / 2, s, s));
+        },
+        addPage,
+        delPage,
+        movePage,
+        toPage,
+        goPage,
+        openCutout: () => {
+          const f = sel.find((x) => x.type === 'image' && x.src);
+          if (!f) return setError('Erst ein Bild wählen.');
+          setCutout(f.id);
+        },
+        pan,
+        setPan,
+        print: () => (stopEdit(), setSel([]), setPrinting(true)),
+        exportJson: () => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
+          a.download = `${(title || 'layout').replace(/[^\p{L}\p{N} _-]/gu, '')}.layout.json`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        },
+        importJson: (file) => {
+          void file.text().then((t) => {
+            const d = parseLayout(t);
+            if (!/ag-layout\/1/.test(t)) return setError('Das ist keine Layout-Datei.');
+            change(() => d);
+            setSel([]);
+          });
+        },
+        onError: setError,
+        saved,
+      }
+    : null;
+
+  const facing = !!doc?.facing;
+  const rows: number[][] = [];
+  if (doc) {
+    if (facing) {
+      rows.push([0]);
+      for (let i = 1; i < doc.pages.length; i += 2) rows.push(i + 1 < doc.pages.length ? [i, i + 1] : [i]);
+    } else doc.pages.forEach((_, i) => rows.push([i]));
+  }
+  const showUi = canEdit && !view.preview;
+  const cutF = cutout ? sel.find((f) => f.id === cutout) : null;
+
+  return (
+    <ProjectShell
+      me={me}
+      project={project}
+      where="Material"
+      fill
+      info={{ key: 'layout', title: 'Layout-Editor', text: INFO }}
+      crumbs={canEdit ? <input className={st.crumbTitle} value={title} onChange={(e) => (setTitle(e.target.value), setSaved('dirty'))} placeholder="Name" aria-label="Name des Layouts" size={Math.max(12, Math.min(48, title.length + 2))} /> : <span className="muted">{title}</span>}
+      actions={
+        <>
+          <a className="btn" href={href(project.werkstatt ? '/materialien/' : `/projekt/material/?id=${id}`)}>
+            ← {project.werkstatt ? 'Materialien' : 'Material'}
+          </a>
+          {canEdit && <span className="muted" style={{ fontSize: 12 }}>{saved === 'ok' ? 'Gespeichert' : saved === 'saving' ? 'Speichert …' : 'Nicht gespeichert'}</span>}
+        </>
+      }
+    >
+      {error && (
+        <div className="error" onClick={() => setError('')} style={{ cursor: 'pointer' }}>
+          {error}
+        </div>
+      )}
+      {doc && edit && (
+        <div className={`${st.shell} ${st.host}`}>
+          {canEdit && <LyRibbon ed={edit} />}
+          <div className={st.body}>
+            {view.side && (
+              <aside className={st.side} aria-label="Seiten">
+                {rows.map((r) => (
+                  <div key={r.join('-')} className={st.thumbPair}>
+                    {r.map((i) => (
+                      <button key={doc.pages[i].id} className={`${st.thumb} ${i === cur ? st.thumbOn : ''}`} onClick={() => goPage(i)} title={`Seite ${i + 1}`}>
+                        <MiniPage d={doc} i={i} width={facing && r.length === 2 ? 52 : facing ? 52 : 100} />
+                        <span>{i + 1}</span>
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </aside>
+            )}
+            <div
+              className={`${st.canvas} ${view.rulers && showUi ? '' : st.noRulers}`}
+              ref={canvas}
+              onDragOver={(e) => canEdit && e.dataTransfer.types.includes('Files') && e.preventDefault()}
+              onDrop={(e) => {
+                const file = [...e.dataTransfer.files].find((f) => f.type.startsWith('image/'));
+                if (!file || !canEdit) return;
+                e.preventDefault();
+                const pi = [...pageEls.current.entries()].find(([, el]) => {
+                  const r = el.getBoundingClientRect();
+                  return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+                })?.[0];
+                if (pi === undefined) return void placeImage(file);
+                void placeImage(file, pi, toMM(e, pi));
+              }}
+              onWheel={(e) => {
+                if (!(e.ctrlKey || e.metaKey)) return;
+                e.preventDefault();
+                setZoom((v) => Math.max(0.05, Math.min(6, (v || 1) * (e.deltaY < 0 ? 1.1 : 1 / 1.1))));
+              }}
+            >
+              {linkFrom && (
+                <div className={st.status}>
+                  Text weiterführen: in einen Textrahmen klicken oder einen neuen aufziehen
+                  <button onClick={() => setLinkFrom(null)}>Abbrechen</button>
+                </div>
+              )}
+              {tool === 'pen' && (
+                <div className={st.status}>
+                  Pfad: Punkte klicken · Doppelklick oder Enter beendet · Klick auf den ersten Punkt schließt
+                  <button onClick={() => finishPen(false)}>Fertig</button>
+                </div>
+              )}
+              {pan && (
+                <div className={st.status}>
+                  Ausschnitt verschieben: im Bild ziehen
+                  <button onClick={() => setPan(null)}>Fertig</button>
+                </div>
+              )}
+              <div className={st.rows}>
+                {rows.map((r) => (
+                  <div key={r.join('-')} className={`${st.row} ${facing ? st.rowFacing : ''}`} style={facing ? spreadStyle(r) : undefined}>
+                    {r.map((i) => renderPage(i))}
+                  </div>
+                ))}
+              </div>
+            </div>
+            {view.nav && <Navigator d={doc} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit.setZoom} fit={() => fit('page')} onClose={() => edit.setView({ nav: false })} />}
+          </div>
+        </div>
+      )}
+      <div ref={measure} aria-hidden className={st.host} style={{ position: 'fixed', left: -100000, top: 0, visibility: 'hidden', pointerEvents: 'none' }} />
+      <input
+        ref={fileIn}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void placeImage(f);
+          else imgTarget.current = null;
+        }}
+      />
+      {cutF?.src && (
+        <Freisteller
+          src={cutF.src}
+          onCancel={() => setCutout(null)}
+          onApply={(r) => {
+            setCutout(null);
+            change((d) => mapFrames(d, (f) => (f.id === cutF.id ? { ...f, src: r.src, orig: f.orig ?? f.src, h: f.fit === 'contain' ? f.h : f.w * r.ar, fit: 'contain' } : f)));
+          }}
+        />
+      )}
+      {printing && doc && <PrintSheets d={doc} flow={flow} />}
+    </ProjectShell>
+  );
+
+  /**
+   * Bund einer Doppelseite im Heft (Rückstichheftung): Heftmitte = beide Seiten auf einem Bogen. Sonst geht am Bund
+   * etwa 3 mm verloren, dazu der Bundzuwachs (je umschließendem Bogen rund 0,1 mm Papier).
+   */
+  function gutterOf(i: number): { left: boolean; center: boolean; loss: number } | null {
+    const d = doc!;
+    const n = Math.ceil(d.pages.length / 4) * 4;
+    const left = i % 2 === 1;
+    const partner = left ? i + 1 : i - 1;
+    if (i === 0 || partner >= d.pages.length) return null;
+    const center = left ? i === n / 2 - 1 : i === n / 2;
+    const fromOut = Math.floor(Math.min(i, n - 1 - i) / 2);
+    return { left, center, loss: Math.round((3 + fromOut * 0.1) * 10) / 10 };
+  }
+  function paperOf(i: number): string {
+    const d = doc!;
+    const bg = d.pages[i]?.bg;
+    return (bg && (bg in d.palette ? d.palette[bg as keyof typeof d.palette] : bg)) || d.palette.paper;
+  }
+  /** Doppelseite: Papier beider Seiten als Hintergrund der Zeile (unter allen Rahmen), damit Rahmen über den Bund ragen können */
+  function spreadStyle(r: number[]): React.CSSProperties {
+    const d = doc!;
+    const pad = view.rulers && showUi ? 18 : 0;
+    const W = d.w * MM * z;
+    const H = d.h * MM * z;
+    if (r.length === 1 && r[0] === 0) return { paddingLeft: W + pad };
+    const a = paperOf(r[0]);
+    const b = r[1] !== undefined ? paperOf(r[1]) : 'transparent';
+    return { backgroundImage: `linear-gradient(to right, ${a} 50%, ${b} 50%)`, backgroundSize: `${2 * W}px ${H}px`, backgroundPosition: `${pad}px ${pad}px`, backgroundRepeat: 'no-repeat' };
+  }
+
+  /** eine Seite auf der Arbeitsfläche (Funktion, keine Komponente: das bearbeitete Feld darf nicht neu entstehen) */
+  function renderPage(i: number) {
+    const d = doc!;
+    const p = d.pages[i];
+    const W = d.w * MM * z;
+    const H = d.h * MM * z;
+    const hs = 9 / (MM * z);
+    const lw = 1 / (MM * z);
+    const frameEdit: FrameEdit | null = editing
+      ? {
+          fid: editing.fid,
+          col: editing.col,
+          html: editing.html,
+          onInput: onEditInput,
+          ref: (el) => {
+            editEl.current = el;
+          },
+        }
+      : null;
+    const selHere = sel.filter((f) => p.frames.includes(f));
+    /** rechte Seite einer Doppelseite: liegt ohne Lineal direkt an der linken */
+    const second = facing && i > 0 && i % 2 === 0 && i - 1 >= 1;
+    const gutter = facing ? gutterOf(i) : null;
+    const ports = showUi ? p.frames.filter((f) => f.type === 'text' && f.story && d.stories[f.story]) : [];
+    return (
+      <div key={p.id} className={st.pageWrap} style={second ? { paddingLeft: 0 } : undefined}>
+        {view.rulers && showUi && (
+          <>
+            <div className={st.rulerH} style={second ? { left: 0 } : undefined} onPointerDown={(e) => onRulerDown(e, i, 'h')} title="Ziehen: waagerechte Hilfslinie">
+              <Ruler len={d.w} z={z} axis="h" />
+            </div>
+            {!second && (
+              <div className={st.rulerV} onPointerDown={(e) => onRulerDown(e, i, 'v')} title="Ziehen: senkrechte Hilfslinie">
+                <Ruler len={d.h} z={z} axis="v" />
+              </div>
+            )}
+          </>
+        )}
+        <div
+          className={st.pageBox}
+          style={{ width: W, height: H, cursor: linkFrom ? 'copy' : tool === 'select' ? (pan ? 'move' : 'default') : tool === 'text' ? 'text' : 'crosshair' }}
+          ref={(el) => {
+            if (el) pageEls.current.set(i, el);
+            else pageEls.current.delete(i);
+          }}
+          onPointerDown={(e) => onPageDown(e, i)}
+          onDoubleClick={onPageDbl}
+          onPaste={(e) => {
+            if (!editing || !(e.target as HTMLElement).closest('.ly-box[contenteditable="true"]')) return;
+            // Text von außen fragt der Wächter nach der Quelle; sonst nur reiner Text
+            if (deferToSource(e.nativeEvent)) return;
+            const text = e.clipboardData.getData('text/plain');
+            if (!text) return;
+            e.preventDefault();
+            document.execCommand('insertText', false, text);
+          }}
+        >
+          <div className={st.pageScale} style={{ transform: `scale(${z})`, width: `${d.w}mm`, height: `${d.h}mm` }}>
+            <div
+              className="ly-page"
+              style={{
+                width: `${d.w}mm`,
+                height: `${d.h}mm`,
+                ['--ly-paper' as string]: paperOf(i),
+                // Doppelseite: Papier liegt unter der Zeile, Rahmen dürfen über den Bund auf die Nachbarseite ragen
+                ...(facing && i > 0 ? { background: 'transparent', overflow: 'visible', clipPath: i % 2 ? 'polygon(0 0, 300% 0, 300% 100%, 0 100%)' : 'polygon(-200% 0, 100% 0, 100% 100%, -200% 100%)' } : {}),
+              }}
+            >
+              {p.frames.map((f) => (
+                <FrameView key={f.id} f={f} d={d} flow={flow} page={i} edit={editing?.fid === f.id ? frameEdit : null} />
+              ))}
+            </div>
+            {showUi && d.grid.show && <GridOverlay d={d} i={i} />}
+            {showUi && <GuidesOverlay d={d} snaps={snaps?.pi === i ? snaps : null} />}
+            {showUi && (
+              <div className="ly-ui">
+                {/* Rahmenkanten */}
+                {view.edges &&
+                  p.frames.map((f) =>
+                    f.hidden || f.type === 'shape' ? null : (
+                      <div key={'e' + f.id} style={{ position: 'absolute', left: `${f.x}mm`, top: `${f.y}mm`, width: `${f.w}mm`, height: `${f.h}mm`, transform: f.rot ? `rotate(${f.rot}deg)` : undefined, outline: `${lw}mm solid rgba(7,117,104,0.35)` }} />
+                    ),
+                  )}
+                {/* Bund der Doppelseite (Wunsch Jo, 22. Dezember 2026): wo linke und rechte Seite auf verschiedenen Bögen liegen,
+                    verschluckt der Bund Inhalt; in der Heftmitte liegen beide auf einem Bogen: goldene Falte */}
+                {gutter && (
+                  <div
+                    title={gutter.center ? 'Heftmitte: beide Seiten liegen auf demselben Bogen, Inhalt darf über die Falte laufen' : `Bund: hier liegen die Seiten auf verschiedenen Bögen. Etwa ${de1(gutter.loss)} mm verschwinden in der Heftung; was über den Bund läuft, wird getrennt und kann versetzt sein.`}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      bottom: 0,
+                      ...(gutter.left ? { right: 0 } : { left: 0 }),
+                      width: gutter.center ? `${Math.max(lw * 2.5, 0.6)}mm` : `${gutter.loss}mm`,
+                      background: gutter.center ? 'linear-gradient(to bottom, #f6d365, #d4a017, #f6d365)' : `repeating-linear-gradient(${gutter.left ? 45 : -45}deg, rgba(225,29,72,0.16) 0 ${lw * 4}mm, rgba(225,29,72,0.05) ${lw * 4}mm ${lw * 8}mm)`,
+                      boxShadow: gutter.center ? '0 0 2mm rgba(212,160,23,0.7)' : undefined,
+                      pointerEvents: 'auto',
+                    }}
+                  />
+                )}
+                {gutter &&
+                  !gutter.center &&
+                  p.frames
+                    .filter((f) => !f.hidden && (gutter.left ? f.x + f.w > d.w - gutter.loss : f.x < gutter.loss))
+                    .map((f) => <div key={'g' + f.id} title="Dieser Rahmen reicht in den Bund und wird dort wahrscheinlich verschluckt" style={{ position: 'absolute', left: `${f.x}mm`, top: `${f.y}mm`, width: `${f.w}mm`, height: `${f.h}mm`, transform: f.rot ? `rotate(${f.rot}deg)` : undefined, outline: `${lw * 1.5}mm dashed #e11d48` }} />)}
+                {/* Hilfslinien zum Greifen */}
+                {tool === 'select' &&
+                  d.guides.v.map((x, k) => <div key={'gv' + k} onPointerDown={(e) => onGuideDown(e, i, 'v', k)} style={{ position: 'absolute', left: `${x - 3 * lw}mm`, top: 0, width: `${6 * lw}mm`, height: '100%', cursor: 'ew-resize', pointerEvents: 'auto' }} />)}
+                {tool === 'select' &&
+                  d.guides.h.map((y, k) => <div key={'gh' + k} onPointerDown={(e) => onGuideDown(e, i, 'h', k)} style={{ position: 'absolute', top: `${y - 3 * lw}mm`, left: 0, height: `${6 * lw}mm`, width: '100%', cursor: 'ns-resize', pointerEvents: 'auto' }} />)}
+                {/* Auswahl mit Griffen */}
+                {selHere.map((f) => (
+                  <div key={'s' + f.id} style={{ position: 'absolute', left: `${f.x}mm`, top: `${f.y}mm`, width: `${f.w}mm`, height: `${f.h}mm`, transform: f.rot ? `rotate(${f.rot}deg)` : undefined, outline: `${1.5 * lw}mm solid ${f.locked ? '#999' : '#077568'}` }}>
+                    {!f.locked &&
+                      selHere.length === 1 &&
+                      !editing &&
+                      [
+                        [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0],
+                      ].map(([hx, hy]) => (
+                        <div
+                          key={`${hx},${hy}`}
+                          data-h={`${hx},${hy}`}
+                          data-fid={f.id}
+                          style={{ position: 'absolute', left: `calc(${((hx + 1) / 2) * 100}% - ${hs / 2}mm)`, top: `calc(${((hy + 1) / 2) * 100}% - ${hs / 2}mm)`, width: `${hs}mm`, height: `${hs}mm`, background: '#fff', border: `${lw * 1.5}mm solid #077568`, borderRadius: `${lw * 2}mm`, pointerEvents: 'auto', cursor: hx && hy ? (hx === hy ? 'nwse-resize' : 'nesw-resize') : hx ? 'ew-resize' : 'ns-resize' }}
+                        />
+                      ))}
+                    {!f.locked && selHere.length === 1 && !editing && (
+                      <div data-h="rot" data-fid={f.id} title="Drehen (Umschalt: in 15°-Schritten)" style={{ position: 'absolute', left: `calc(50% - ${hs / 2}mm)`, top: `${-hs * 3}mm`, width: `${hs}mm`, height: `${hs}mm`, borderRadius: '50%', background: '#077568', pointerEvents: 'auto', cursor: 'grab' }} />
+                    )}
+                  </div>
+                ))}
+                {/* Ein- und Ausgänge der Textrahmen */}
+                {ports.map((f) => {
+                  const s = d.stories[f.story!];
+                  const n = s.frames.indexOf(f.id);
+                  const last = n === s.frames.length - 1;
+                  const over = last && flow?.over[s.id];
+                  const show = over || selIds.includes(f.id) || linkFrom === f.id || s.frames.length > 1;
+                  if (!show || f.rot) return null;
+                  const ps = hs * 1.3;
+                  return (
+                    <div key={'p' + f.id}>
+                      {s.frames.length > 1 && (
+                        <div style={{ position: 'absolute', left: `${f.x}mm`, top: `${f.y - ps - lw}mm`, height: `${ps}mm`, padding: `0 ${lw * 3}mm`, background: '#077568', color: '#fff', fontSize: `${ps * 0.75}mm`, lineHeight: `${ps}mm`, borderRadius: `${lw * 2}mm`, fontFamily: 'Inter, sans-serif' }}>
+                          {n + 1}/{s.frames.length}
+                        </div>
+                      )}
+                      <div
+                        data-h="out"
+                        data-fid={f.id}
+                        title={over ? 'Übersatz: Text passt nicht. Klicken, dann in einen anderen Textrahmen klicken oder einen neuen aufziehen.' : 'Text weiterführen: klicken, dann in einen anderen Textrahmen klicken oder einen neuen aufziehen'}
+                        style={{ position: 'absolute', left: `${f.x + f.w - ps * 0.6}mm`, top: `${f.y + f.h - ps * 0.6}mm`, width: `${ps}mm`, height: `${ps}mm`, background: over ? '#e11d48' : '#fff', color: over ? '#fff' : '#077568', border: `${lw * 1.5}mm solid ${over ? '#e11d48' : '#077568'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: `${ps * 0.9}mm`, fontWeight: 700, lineHeight: 1, pointerEvents: 'auto', cursor: 'pointer', fontFamily: 'Inter, sans-serif', boxShadow: linkFrom === f.id ? '0 0 0 1mm rgba(7,117,104,0.4)' : undefined }}
+                      >
+                        {over ? '+' : last ? '' : '▸'}
+                      </div>
+                    </div>
+                  );
+                })}
+                {/* Vorschau beim Aufziehen und Zeichnen */}
+                {ghost?.pi === i && ghost.kind === 'rect' && <div style={{ position: 'absolute', left: `${ghost.x}mm`, top: `${ghost.y}mm`, width: `${ghost.w}mm`, height: `${ghost.h}mm`, outline: `${lw * 1.5}mm dashed #077568`, background: 'rgba(7,117,104,0.06)' }} />}
+                {ghost?.pi === i && ghost.kind === 'path' && ghost.pts && (
+                  <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }} viewBox={`0 0 ${d.w} ${d.h}`}>
+                    <polyline points={ghost.pts.map((q) => q.join(',')).join(' ')} fill="none" stroke="#077568" strokeWidth={Math.max(lw * 1.5, drawStyle.sw * 0.3528)} strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
+                {penPts?.pi === i && (
+                  <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }} viewBox={`0 0 ${d.w} ${d.h}`}>
+                    <polyline points={[...penPts.pts, ...(penPts.hover ? [penPts.hover] : [])].map((q) => q.join(',')).join(' ')} fill="none" stroke="#077568" strokeWidth={lw * 1.5} />
+                    {penPts.pts.map((q, k) => (
+                      <circle key={k} cx={q[0]} cy={q[1]} r={hs / 2.5} fill={k === 0 ? '#077568' : '#fff'} stroke="#077568" strokeWidth={lw} />
+                    ))}
+                  </svg>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className={st.pageNo} style={second ? { left: 'auto', right: 0 } : undefined}>{i + 1}</div>
+      </div>
+    );
+  }
+}
+
+/** Lineal in mm; Teilung nach Zoom */
+function Ruler({ len, z, axis }: { len: number; z: number; axis: 'h' | 'v' }) {
+  const px = len * MM * z;
+  const steps = [1, 2, 5, 10, 20, 50, 100, 200, 500];
+  const major = steps.find((s) => s * MM * z >= 45) ?? 500;
+  const minor = major / (String(major).startsWith('5') ? 5 : major >= 10 ? 10 : 2);
+  const ticks: React.ReactNode[] = [];
+  for (let v = 0, k = 0; v <= len + 0.001 && k < 3000; v += minor, k++) {
+    const isMaj = Math.abs(v / major - Math.round(v / major)) < 1e-6;
+    const half = !isMaj && Math.abs(v / (major / 2) - Math.round(v / (major / 2))) < 1e-6;
+    const t = isMaj ? 9 : half ? 6 : 3.5;
+    const at = v * MM * z;
+    ticks.push(axis === 'h' ? <line key={k} x1={at} x2={at} y1={16 - t} y2={16} /> : <line key={k} y1={at} y2={at} x1={16 - t} x2={16} />);
+    if (isMaj && v > 0) ticks.push(axis === 'h' ? <text key={'t' + k} x={at + 2} y={8}>{Math.round(v)}</text> : <text key={'t' + k} x={11} y={at - 2} transform={`rotate(-90 11 ${at - 2})`}>{Math.round(v)}</text>);
+  }
+  return (
+    <svg width={axis === 'h' ? px : 16} height={axis === 'h' ? 16 : px} style={{ background: 'var(--bg-elev)', color: 'var(--fg-muted)' }}>
+      <g stroke="currentColor" strokeWidth={0.6} fill="currentColor" fontSize={8} fontFamily="Inter, sans-serif">
+        {ticks}
+      </g>
+    </svg>
+  );
+}
+
+/** Druckbögen (nur im Druck sichtbar) */
+function PrintSheets({ d, flow }: { d: LayoutDoc; flow: FlowOut | null }) {
+  const list = sheets(d);
+  const w = list[0]?.w ?? d.w, h = list[0]?.h ?? d.h;
+  return createPortal(
+    <div className={`${st.print} ${st.host}`}>
+      <style>{`@page { size: ${w}mm ${h}mm; margin: 0 }`}</style>
+      {list.map((s, k) => (
+        <div key={k} className={st.sheet} style={{ width: `${s.w}mm`, height: `${s.h}mm` }}>
+          {s.cells.map((c, j) => {
+            const k2 = c.clip ? 1 : Math.min(c.w / d.w, c.h / d.h);
+            const ox = c.clip ? -c.clip.x : (c.w - d.w * k2) / 2;
+            const oy = c.clip ? -c.clip.y : (c.h - d.h * k2) / 2;
+            return (
+              <div key={j} className={st.cell} style={{ left: `${c.x}mm`, top: `${c.y}mm`, width: `${c.w}mm`, height: `${c.h}mm`, transform: c.rot ? 'rotate(180deg)' : undefined }}>
+                <div style={{ position: 'absolute', left: `${ox}mm`, top: `${oy}mm`, transform: k2 !== 1 ? `scale(${k2})` : undefined, transformOrigin: '0 0' }}>
+                  <PlainPage d={d} i={c.page} flow={flow} />
+                </div>
+              </div>
+            );
+          })}
+          {s.cells.map((c, j) => c.label && <div key={'l' + j} className={st.tileLabel} style={{ left: `${c.x}mm`, top: `${c.y + c.h + 1.5}mm` }}>{c.label}</div>)}
+          {s.cuts?.map((c, j) => (c.y1 === c.y2 ? <div key={'c' + j} className={st.cutLine} style={{ left: `${c.x1}mm`, top: `${c.y1}mm`, width: `${c.x2 - c.x1}mm` }} /> : <div key={'c' + j} className={st.cutLineV} style={{ left: `${c.x1}mm`, top: `${c.y1}mm`, height: `${c.y2 - c.y1}mm` }} />))}
+        </div>
+      ))}
+    </div>,
+    document.body,
+  );
+}

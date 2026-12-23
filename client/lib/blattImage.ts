@@ -14,7 +14,7 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** Bild mit seiner Drehung (0, 90, 180, 270) auf eine Leinwand zeichnen */
-async function rotated(src: string, rot: number): Promise<HTMLCanvasElement> {
+export async function rotated(src: string, rot: number): Promise<HTMLCanvasElement> {
   const img = await loadImage(src);
   const r = (((rot || 0) % 360) + 360) % 360;
   const side = r % 180 !== 0;
@@ -295,4 +295,10 @@ export function brushDab(c: HTMLCanvasElement, x: number, y: number, r: number, 
 
 export function canvasImage(c: HTMLCanvasElement): { src: string; ar: number } {
   return out(c, 0.9);
+}
+
+/** Bild gedreht als data:-Adresse (für das Freistellen mit Werkzeugen) */
+export async function rotatedSrc(src: string, rot: number): Promise<string> {
+  if (!rot) return src;
+  return (await rotated(src, rot)).toDataURL('image/png');
 }

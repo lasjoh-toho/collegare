@@ -1,0 +1,794 @@
+'use client';
+/**
+ * Menüband des Layout-Editors (Jo: „dazu brauche ich unbedingt mehr Reiter“): Datei, Start, Einfügen, Zeichnen,
+ * Typografie, Rahmen, Anordnen, Bild, Seiten, Raster, Ansicht, Druck. Bausteine aus components/RibbonKit.
+ */
+import { useRef } from 'react';
+import { ColorDrop, Drop, Group, MH, MI, Num, RB, Stack, rk } from '@/components/RibbonKit';
+import { PALETTES, SIZES, type PageSize } from '@/lib/blatt';
+import { LY_FONTS, PAL_KEYS, PAL_LABEL, fontCss, gridLines, sizeOfKey, type Frame, type ImgFx, type PrintOrder } from '@/lib/layout';
+import { FX_LABEL } from '@/lib/layoutFx';
+import type { Ed, Tab, Tool } from './types';
+
+const STAR = '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" fill="#fde68a" stroke="#d97706" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+const FLIPH = '<svg viewBox="0 0 24 24"><path d="M11 4v16H4z" fill="#1e8bcd"/><path d="M13 4v16h7z" fill="none" stroke="#1e8bcd" stroke-width="1.2"/><path d="M12 2v20" stroke="#666" stroke-dasharray="2 2"/></svg>';
+const FLIPV = '<svg viewBox="0 0 24 24"><path d="M4 11h16L20 4z" fill="#1e8bcd"/><path d="M4 13h16L20 20z" fill="none" stroke="#1e8bcd" stroke-width="1.2"/><path d="M2 12h20" stroke="#666" stroke-dasharray="2 2"/></svg>';
+const MULT = '<svg viewBox="0 0 24 24"><circle cx="9" cy="10" r="6" fill="#ff48b0" fill-opacity=".8"/><circle cx="15" cy="14" r="6" fill="#0078bf" fill-opacity=".8" style="mix-blend-mode:multiply"/></svg>';
+const FILTER = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="#fff" stroke="#666"/><g fill="#333">' + Array.from({ length: 30 }, (_, i) => `<circle cx="${5 + (i % 6) * 3}" cy="${7 + Math.floor(i / 6) * 2.8}" r="${0.25 + ((i % 6) / 6) * 1.1}"/>`).join('') + '</g></svg>';
+const CUTOUT = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="#666" stroke-dasharray="2 1.5"/><path d="M8 18c0-4 1-7 4-9 3 2 4 5 4 9z" fill="#1e8bcd"/><circle cx="12" cy="7.5" r="2.2" fill="#1e8bcd"/></svg>';
+const FOLIO = 'insertpagenumberfield';
+const PRINT_ICON: Record<PrintOrder, string> = { single: 'showsinglepage', zine: 'pagesetup', booklet: 'showtwopages', tiles: 'gridvisible' };
+const PRINT_LABEL: Record<PrintOrder, [string, string]> = {
+  single: ['Einzelseiten', 'jede Seite auf ein Blatt ihrer Größe'],
+  zine: ['Mini-Zine', 'acht A7-Seiten auf A4 quer, oben kopfüber, Schnitt in der Mitte'],
+  booklet: ['Broschüre', 'Bögen in Heftreihenfolge, beidseitig (kurze Kante) drucken, falten, heften'],
+  tiles: ['Poster in Kacheln', 'auf A4 oder A3 mit Überlappung zum Zusammenkleben'],
+};
+const SW = [0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12];
+const de = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
+
+export function LyRibbon({ ed }: { ed: Ed }) {
+  const { doc, sel, tab, setTab } = ed;
+  const f0 = sel[0] as Frame | undefined;
+  const imgF = sel.find((f) => f.type === 'image');
+  const textF = sel.find((f) => f.type === 'text');
+  const shapeF = sel.find((f) => f.type === 'shape');
+  const scheme = PAL_KEYS.map((k) => ({ key: k, css: doc.palette[k], label: PAL_LABEL[k] }));
+  const keep = (e: React.MouseEvent) => (e.target as Element).closest('button') && e.preventDefault();
+  const tabs: [Tab, string][] = [
+    ['start', 'Start'],
+    ['insert', 'Einfügen'],
+    ['draw', 'Zeichnen'],
+    ['type', 'Typografie'],
+    ['frame', 'Rahmen'],
+    ['arrange', 'Anordnen'],
+    ['image', 'Bild'],
+    ['pages', 'Seiten'],
+    ['grid', 'Raster'],
+    ['view', 'Ansicht'],
+    ['print', 'Druck'],
+  ];
+  return (
+    <div className={rk.ribbon} onMouseDown={keep}>
+      <div className={rk.tabs} role="tablist">
+        <button role="tab" aria-selected={tab === 'file'} className={`${rk.tab} ${rk.tabFile} ${tab === 'file' ? rk.tabOn : ''}`} onClick={() => setTab('file')}>
+          Datei
+        </button>
+        {tabs.map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={`${rk.tab} ${tab === k ? rk.tabOn : ''}`} onClick={() => setTab(k)}>
+            {l}
+          </button>
+        ))}
+        {(imgF || textF || shapeF) && (
+          <span className={rk.ctxWrap}>
+            {textF && (
+              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'type' ? rk.tabOn : ''}`} onClick={() => setTab('type')} title="Typografie des gewählten Textrahmens">
+                Text
+              </button>
+            )}
+            {imgF && (
+              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'image' ? rk.tabOn : ''}`} onClick={() => setTab('image')} title="Bild, Filter und Freistellen">
+                Bild
+              </button>
+            )}
+            {shapeF && (
+              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'draw' ? rk.tabOn : ''}`} onClick={() => setTab('draw')} title="Kontur und Füllung der Form">
+                Form
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+      <div className={rk.groups}>
+        {tab === 'file' && <FileTab ed={ed} />}
+        {tab === 'start' && <StartTab ed={ed} scheme={scheme} />}
+        {tab === 'insert' && <InsertTab ed={ed} />}
+        {tab === 'draw' && <DrawTab ed={ed} scheme={scheme} />}
+        {tab === 'type' && <TypeTab ed={ed} scheme={scheme} />}
+        {tab === 'frame' && <FrameTab ed={ed} scheme={scheme} f={f0} />}
+        {tab === 'arrange' && <ArrangeTab ed={ed} />}
+        {tab === 'image' && <ImageTab ed={ed} f={imgF} scheme={scheme} />}
+        {tab === 'pages' && <PagesTab ed={ed} scheme={scheme} />}
+        {tab === 'grid' && <GridTab ed={ed} />}
+        {tab === 'view' && <ViewTab ed={ed} />}
+        {tab === 'print' && <PrintTab ed={ed} />}
+      </div>
+    </div>
+  );
+}
+
+type Scheme = { key: string; css: string; label: string }[];
+
+function FileTab({ ed }: { ed: Ed }) {
+  const inp = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <Group label="Ausgeben">
+        <RB big icon="print" label="Drucken" onClick={ed.print} title="Drucken oder als PDF speichern; Seitenfolge unter „Druck“" />
+        <RB big icon="exportdirecttopdf" label="Als PDF" onClick={ed.print} title="Im Druckfenster „Als PDF speichern“ wählen" />
+      </Group>
+      <Group label="Datei">
+        <RB big icon="exportto" label="Exportieren" onClick={ed.exportJson} title="Layout als Datei speichern (z. B. für einen anderen Server)" />
+        <RB big icon="open" label="Importieren" onClick={() => inp.current?.click()} title="Layout-Datei laden; ersetzt den Inhalt (Rückgängig möglich)" />
+        <input ref={inp} type="file" accept=".json,application/json" hidden onChange={(e) => (e.target.files?.[0] && ed.importJson(e.target.files[0]), (e.target.value = ''))} />
+      </Group>
+      <Group label="Stand">
+        <span className="muted" style={{ fontSize: 12, padding: '0 8px' }}>
+          {ed.saved === 'ok' ? 'Gespeichert' : ed.saved === 'saving' ? 'Speichert …' : 'Nicht gespeichert'} · {ed.doc.pages.length} Seiten · {Math.round(ed.doc.w)} × {Math.round(ed.doc.h)} mm
+        </span>
+      </Group>
+    </>
+  );
+}
+
+function ToolBtn({ ed, t, icon, label, big, title }: { ed: Ed; t: Tool; icon: string; label: string; big?: boolean; title?: string }) {
+  return <RB big={big} icon={icon} label={label} on={ed.tool === t} onClick={() => ed.setTool(ed.tool === t ? 'select' : t)} title={title} />;
+}
+
+function FontDrop({ value, onPick, label = 'Schrift', big }: { value?: string; onPick: (css: string) => void; label?: string; big?: boolean }) {
+  const groups = [...new Set(LY_FONTS.map((f) => f.group))];
+  return (
+    <Drop big={big} icon="charfontname" label={label} value={LY_FONTS.find((f) => f.css === value)?.label ?? value ?? 'Inter'} wide>
+      {groups.map((g) => (
+        <div key={g}>
+          <MH>{g}</MH>
+          {LY_FONTS.filter((f) => f.group === g).map((f) => (
+            <MI key={f.css} label={f.label} on={value === f.css} onClick={() => onPick(f.css)} style={{ fontFamily: fontCss(f.css), fontSize: 15 }} />
+          ))}
+        </div>
+      ))}
+    </Drop>
+  );
+}
+
+const PARA: [string, string, string | undefined, string][] = [
+  ['Fließtext', 'p', undefined, 'textbodyparastyle'],
+  ['Überschrift 1', 'h1', undefined, 'heading1parastyle'],
+  ['Überschrift 2', 'h2', undefined, 'heading2parastyle'],
+  ['Überschrift 3', 'h3', undefined, 'heading2parastyle'],
+  ['Dachzeile', 'p', 'ly-kicker', 'titleparastyle'],
+  ['Vorspann', 'p', 'ly-lead', 'textbodyparastyle'],
+  ['Herausgestellt', 'p', 'ly-pull', 'quoteparastyle'],
+  ['Zitat', 'blockquote', undefined, 'quoteparastyle'],
+  ['Klein (Bildunterschrift)', 'p', 'ly-small', 'insertcaptiondialog'],
+];
+
+function StartTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
+  const s = ed.story;
+  const has = ed.sel.length > 0;
+  return (
+    <>
+      <Group label="Rückgängig">
+        <Stack>
+          <RB icon="undo" label="Rückgängig" onClick={ed.undo} disabled={!ed.canUndo} title="Rückgängig (Strg+Z)" />
+          <RB icon="redo" label="Wiederholen" onClick={ed.redo} disabled={!ed.canRedo} title="Wiederholen (Strg+Umschalt+Z)" />
+        </Stack>
+      </Group>
+      <Group label="Zwischenablage">
+        <RB big icon="paste" label="Einfügen" onClick={ed.paste} title="Kopierte Rahmen einfügen (Strg+V); Bilder aus der Zwischenablage mit Strg+V" />
+        <Stack>
+          <RB icon="cut" label="Ausschneiden" onClick={ed.cut} disabled={!has} />
+          <RB icon="copy" label="Kopieren" onClick={ed.copy} disabled={!has} />
+          <RB icon="duplicatepage" label="Duplizieren" onClick={ed.duplicate} disabled={!has} title="Strg+D" />
+        </Stack>
+      </Group>
+      <Group label="Werkzeug">
+        <ToolBtn ed={ed} big t="select" icon="selectobject" label="Auswahl" />
+        <ToolBtn ed={ed} big t="text" icon="text" label="Text" title="Klick in eine Spalte: Textrahmen in Spaltenbreite; Ziehen: beliebig groß" />
+      </Group>
+      <Group label="Zeichen">
+        <FontDrop value={s?.font} onPick={(c) => (ed.editing ? ed.styleSel({ fontFamily: fontCss(c) }) : ed.setStory({ font: c }))} big />
+        <Stack>
+          <div style={{ display: 'flex' }}>
+            <RB icon="bold" label="Fett" hideLabel onClick={() => (ed.editing ? ed.exec('bold') : ed.setStory({ weight: s?.weight === 700 ? 400 : 700 }))} on={!ed.editing && s?.weight === 700} disabled={!s} />
+            <RB icon="italic" label="Kursiv" hideLabel onClick={() => (ed.editing ? ed.exec('italic') : ed.setStory({ italic: !s?.italic }))} on={!ed.editing && !!s?.italic} disabled={!s} />
+            <RB icon="underline" label="Unterstrichen" hideLabel onClick={() => ed.exec('underline')} disabled={!ed.editing} />
+            <RB icon="superscript" label="Hochgestellt" hideLabel onClick={() => ed.exec('superscript')} disabled={!ed.editing} />
+          </div>
+          <SizeDrop ed={ed} />
+          <ColorDrop icon="backgroundcolor" label="Farbe" value={s?.color} scheme={scheme} onChange={(c) => (ed.editing ? ed.exec('foreColor', scheme.find((x) => x.key === c)?.css ?? c ?? '#000') : ed.setStory({ color: c }))} disabled={!s} />
+        </Stack>
+      </Group>
+      <Group label="Absatz">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, auto)' }}>
+          {(
+            [
+              ['left', 'leftpara', 'Linksbündig'],
+              ['center', 'centerpara', 'Zentriert'],
+              ['right', 'rightpara', 'Rechtsbündig'],
+              ['justify', 'justifypara', 'Blocksatz'],
+            ] as const
+          ).map(([a, i, l]) => (
+            <RB key={a} icon={i} label={l} hideLabel on={s?.align === a} disabled={!s} onClick={() => ed.setStory({ align: a })} />
+          ))}
+          <RB icon="defaultbullet" label="Aufzählung" hideLabel onClick={() => ed.exec('insertUnorderedList')} disabled={!ed.editing} />
+          <RB icon="defaultnumbering" label="Nummerierung" hideLabel onClick={() => ed.exec('insertOrderedList')} disabled={!ed.editing} />
+          <RB icon="resetattributes" label="Format löschen" hideLabel onClick={() => ed.exec('removeFormat')} disabled={!ed.editing} />
+        </div>
+        <Drop big icon="editstyle" label="Absatzformat" value="wählen" disabled={!ed.editing} title={ed.editing ? 'Format für die markierten Absätze' : 'Erst in einen Textrahmen doppelklicken'}>
+          {PARA.map(([l, tag, cls, i]) => (
+            <MI key={l} icon={i} label={l} onClick={() => ed.blockClass(tag, cls)} />
+          ))}
+        </Drop>
+      </Group>
+    </>
+  );
+}
+
+function SizeDrop({ ed }: { ed: Ed }) {
+  const s = ed.story;
+  const sizes = [6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72, 96, 120, 160, 200];
+  return (
+    <Drop icon="grow" label="Grad" value={s ? `${de(s.size)} pt` : ''} disabled={!s} title={ed.editing ? 'Grad der Markierung (sonst des ganzen Textes)' : 'Grad des ganzen Textes'}>
+      <MH>{ed.editing ? 'Markierung' : 'Ganzer Text'}</MH>
+      {sizes.map((n) => (
+        <MI key={n} label={`${n} pt`} on={!ed.editing && s?.size === n} onClick={() => (ed.editing ? ed.styleSel({ fontSize: `${n}pt` }) : ed.setStory({ size: n }))} />
+      ))}
+    </Drop>
+  );
+}
+
+function InsertTab({ ed }: { ed: Ed }) {
+  return (
+    <>
+      <Group label="Rahmen">
+        <ToolBtn ed={ed} big t="text" icon="text" label="Textrahmen" title="Klick in eine Spalte oder Rahmen aufziehen" />
+        <ToolBtn ed={ed} big t="image" icon="insertgraphic" label="Bildrahmen" title="Rahmen aufziehen, dann Bild wählen" />
+        <RB big icon="insertgraphic" label="Bild" onClick={() => ed.addImage()} title="Bild vom Gerät als neuen Rahmen; auch Hineinziehen oder Strg+V" />
+      </Group>
+      <Group label="Textfluss">
+        <RB big icon="chainframes" label="Über alle Seiten" onClick={ed.linkAllPages} title="In jeden Satzspiegel einen Textrahmen, alle verkettet: ein Text läuft durch das ganze Heft" />
+        <RB big icon="chainframes" label="Verketten" onClick={ed.startLink} disabled={!ed.sel.some((f) => f.type === 'text')} title="Text des gewählten Rahmens in einem weiteren Rahmen fortsetzen" />
+      </Group>
+      <Group label="Formen">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, auto)' }}>
+          <RB icon="rect" label="Rechteck" hideLabel onClick={() => ed.insertShape('rect')} />
+          <RB icon="ellipse" label="Ellipse" hideLabel onClick={() => ed.insertShape('ellipse')} />
+          <RB icon="basicshapes_isosceles_triangle" label="Dreieck" hideLabel onClick={() => ed.insertShape('triangle')} />
+          <RB icon={STAR} label="Stern" hideLabel onClick={() => ed.insertShape('star')} />
+          <ToolBtn ed={ed} t="line" icon="line" label="Linie" />
+          <ToolBtn ed={ed} t="arrow" icon="linearrowend" label="Pfeil" />
+        </div>
+        <RB big icon="freeline" label="Zeichnen" onClick={() => (ed.setTab('draw'), ed.setTool('pencil'))} title="Stift und weitere Zeichenwerkzeuge" />
+      </Group>
+      <Group label="Seite">
+        <RB big icon={FOLIO} label="Seitenzahl" onClick={() => ed.insertShape('folio')} title="Seitenzahl unten in der Mitte; zählt selbst" />
+        <RB big icon="insertpage" label="Neue Seite" onClick={() => ed.addPage(ed.cur)} />
+      </Group>
+    </>
+  );
+}
+
+function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
+  const ds = ed.drawStyle;
+  const shapes = ed.sel.filter((f) => f.type === 'shape');
+  const s0 = shapes[0];
+  const cur = { stroke: s0 ? s0.stroke : ds.stroke, sw: s0 ? (s0.sw ?? 1) : ds.sw, fill: s0 ? s0.fill : ds.fill, dash: s0 ? s0.dash : ds.dash, smooth: s0 ? !!s0.smooth : ds.smooth };
+  const set = (p: Partial<Frame>) => {
+    ed.setDrawStyle(p as never);
+    if (shapes.length) ed.setFrames((f) => (f.type === 'shape' ? p : {}));
+  };
+  return (
+    <>
+      <Group label="Werkzeuge">
+        <ToolBtn ed={ed} big t="select" icon="selectobject" label="Auswahl" />
+        <ToolBtn ed={ed} big t="pencil" icon="freeline" label="Stift" title="Freihand zeichnen (wird geglättet)" />
+        <ToolBtn ed={ed} big t="pen" icon="polygon_unfilled" label="Pfad" title="Punkte klicken; Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt" />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, auto)' }}>
+          <ToolBtn ed={ed} t="line" icon="line" label="Linie" />
+          <ToolBtn ed={ed} t="arrow" icon="linearrowend" label="Pfeil" />
+          <ToolBtn ed={ed} t="rect" icon="rect" label="Rechteck" />
+          <ToolBtn ed={ed} t="ellipse" icon="ellipse" label="Ellipse" />
+          <ToolBtn ed={ed} t="triangle" icon="basicshapes_isosceles_triangle" label="Dreieck" />
+          <ToolBtn ed={ed} t="star" icon={STAR} label="Stern" />
+        </div>
+      </Group>
+      <Group label={shapes.length ? 'Kontur der Auswahl' : 'Kontur für Neues'}>
+        <ColorDrop big icon="formatline" label="Kontur" value={cur.stroke} scheme={scheme} allowNone onChange={(c) => set({ stroke: c })} />
+        <Stack>
+          <Drop icon="linewidth" label="Stärke" value={`${de(cur.sw)} pt`}>
+            {SW.map((n) => (
+              <MI key={n} label={`${de(n)} pt`} on={cur.sw === n} onClick={() => set({ sw: n })} />
+            ))}
+          </Drop>
+          <Drop icon="linestyle" label="Strich" value={cur.dash === 'dash' ? 'gestrichelt' : cur.dash === 'dot' ? 'gepunktet' : 'durchgezogen'}>
+            <MI label="durchgezogen" on={!cur.dash} onClick={() => set({ dash: undefined })} />
+            <MI label="gestrichelt" on={cur.dash === 'dash'} onClick={() => set({ dash: 'dash' })} />
+            <MI label="gepunktet" on={cur.dash === 'dot'} onClick={() => set({ dash: 'dot' })} />
+          </Drop>
+          {s0?.shape === 'path' && (
+            <Drop icon="linearrowend" label="Pfeilspitzen" value={s0.arrow === 'both' ? 'beide' : s0.arrow ? 'Ende' : 'keine'}>
+              <MI label="keine" on={!s0.arrow} onClick={() => ed.setFrames({ arrow: undefined })} />
+              <MI label="am Ende" on={s0.arrow === 'end'} onClick={() => ed.setFrames({ arrow: 'end' })} />
+              <MI label="an beiden Enden" on={s0.arrow === 'both'} onClick={() => ed.setFrames({ arrow: 'both' })} />
+            </Drop>
+          )}
+        </Stack>
+      </Group>
+      <Group label="Füllung">
+        <ColorDrop big icon="backgroundcolor" label="Füllung" value={cur.fill} scheme={scheme} allowNone onChange={(c) => set({ fill: c })} />
+        <Stack>
+          <RB icon="bezier_unfilled" label="Glätten" on={cur.smooth} onClick={() => set({ smooth: !cur.smooth })} title="Pfade und Freihandlinien als weiche Kurven" />
+          {s0?.shape === 'path' && <RB icon="polygon_unfilled" label="Geschlossen" on={!!s0.closed} onClick={() => ed.setFrames({ closed: !s0.closed })} title="Pfad schließen (dann füllbar)" />}
+          {s0?.shape === 'rect' && <Num label="Ecken" unit="mm" value={s0.radius ?? 0} min={0} onChange={(v) => ed.setFrames({ radius: v || undefined })} />}
+        </Stack>
+      </Group>
+    </>
+  );
+}
+
+function TypeTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
+  const s = ed.story;
+  if (!s)
+    return (
+      <Group label="Typografie">
+        <span className="muted" style={{ fontSize: 12.5, padding: '0 10px', maxWidth: 520 }}>
+          Einen Textrahmen wählen (oder mit dem Werkzeug „Text“ einen anlegen). Die Einstellungen gelten für den ganzen Text der Kette; beim Schreiben wirken Grad, Laufweite, Schrift und Farbe auf die Markierung.
+        </span>
+      </Group>
+    );
+  const tracks = [-60, -40, -20, -10, 0, 10, 25, 50, 100, 150, 200, 300];
+  return (
+    <>
+      <Group label="Schrift">
+        <FontDrop big value={s.font} onPick={(c) => ed.setStory({ font: c })} />
+        <Stack>
+          <FontDrop label="Überschriften" value={s.headFont ?? s.font} onPick={(c) => ed.setStory({ headFont: c })} />
+          <SizeDrop ed={ed} />
+          <ColorDrop icon="backgroundcolor" label="Farbe" value={s.color} scheme={scheme} onChange={(c) => ed.setStory({ color: c })} />
+        </Stack>
+      </Group>
+      <Group label="Abstände (ganzer Text)">
+        <div className={rk.numRow}>
+          <Num label="Grad" unit="pt" value={s.size} step={0.5} min={4} max={400} onChange={(v) => ed.setStory({ size: v })} />
+          <Num label="Zeilenabstand" value={s.lead} step={0.05} min={0.7} max={3} onChange={(v) => ed.setStory({ lead: v })} title="Zeilenabstand als Vielfaches des Grads" />
+          <Num label="Laufweite" unit="‰" value={s.track ?? 0} step={5} min={-200} max={1000} onChange={(v) => ed.setStory({ track: v || undefined })} title="Sperren (+) oder enger setzen (−), Tausendstel Geviert" />
+          <Num label="Wortabstand" unit="%" value={s.word ?? 0} step={2} min={-30} max={200} onChange={(v) => ed.setStory({ word: v || undefined })} title="zusätzlicher Wortabstand in Prozent eines Gevierts" />
+        </div>
+      </Group>
+      <Group label="Markierung">
+        <Stack>
+          <Drop icon="spacing" label="Laufweite" value="sperren" disabled={!ed.editing} title={ed.editing ? 'Laufweite der Markierung' : 'Erst Text im Rahmen markieren'}>
+            {tracks.map((n) => (
+              <MI key={n} label={`${n > 0 ? '+' : ''}${n} ‰`} onClick={() => ed.styleSel({ letterSpacing: n ? `${n / 1000}em` : 'normal' })} />
+            ))}
+          </Drop>
+          <RB icon="smallcaps" label="Kapitälchen" disabled={!ed.editing} onClick={() => ed.styleSel({ fontVariantCaps: 'small-caps' })} />
+          <RB icon="changecasetoupper" label="Versalien" disabled={!ed.editing} onClick={() => ed.styleSel({ textTransform: 'uppercase', letterSpacing: '0.06em' })} />
+        </Stack>
+      </Group>
+      <Group label="Satz">
+        <Stack>
+          <RB icon="hyphenate" label="Silbentrennung" on={!!s.hyph} onClick={() => ed.setStory({ hyph: !s.hyph })} />
+          <RB icon="spacing" label="Kerning" on={!s.noKern} onClick={() => ed.setStory({ noKern: !s.noKern || undefined })} title="Unterschneidung der Schrift (Paare wie „Te“, „AV“)" />
+          <RB icon="fontdialog" label="Ligaturen" on={!s.noLig} onClick={() => ed.setStory({ noLig: !s.noLig || undefined })} title="fi, fl, ff als Ligatur" />
+        </Stack>
+        <Stack>
+          <RB icon="smallcaps" label="Kapitälchen" on={s.caps === 'small'} onClick={() => ed.setStory({ caps: s.caps === 'small' ? undefined : 'small' })} title="ganzer Text in Kapitälchen" />
+          <RB icon="changecasetoupper" label="Versalien" on={s.caps === 'upper'} onClick={() => ed.setStory({ caps: s.caps === 'upper' ? undefined : 'upper' })} title="ganzer Text in Großbuchstaben" />
+          <RB icon="togglegridhorizontal" label="Grundlinienraster" on={!!s.baseline} disabled={!ed.doc.grid.base} onClick={() => ed.setStory({ baseline: !s.baseline || undefined })} title={ed.doc.grid.base ? 'Zeilen auf das Grundlinienraster (Raster → Grundlinie)' : 'Erst unter „Raster“ eine Grundlinie einstellen'} />
+        </Stack>
+      </Group>
+      <Group label="Absatz">
+        <Drop big icon="fontworkgalleryfloater" label="Initiale" value={s.cap ? `${s.cap} Zeilen` : 'aus'} title="Großer Anfangsbuchstabe im ersten Absatz">
+          {[0, 2, 3, 4, 5].map((n) => (
+            <MI key={n} label={n ? `über ${n} Zeilen` : 'aus'} on={(s.cap ?? 0) === n} onClick={() => ed.setStory({ cap: n || undefined })} />
+          ))}
+        </Drop>
+        <div className={rk.numRow} style={{ maxWidth: 170 }}>
+          <Num label="Einzug" unit="mm" value={s.indent ?? 0} step={0.5} min={0} onChange={(v) => ed.setStory({ indent: v || undefined })} title="Erstzeileneinzug (nicht nach Überschriften)" />
+          <Num label="Abstand" unit="mm" value={s.space ?? 0} step={0.5} min={0} onChange={(v) => ed.setStory({ space: v || undefined })} title="Abstand nach jedem Absatz" />
+        </div>
+      </Group>
+    </>
+  );
+}
+
+function FrameTab({ ed, scheme, f }: { ed: Ed; scheme: Scheme; f: Frame | undefined }) {
+  if (!f)
+    return (
+      <Group label="Rahmen">
+        <span className="muted" style={{ fontSize: 12.5, padding: '0 10px' }}>
+          Einen Rahmen wählen. Hier stehen Lage, Größe, Drehung, Spalten, Verkettung, Umfluss und Aussehen.
+        </span>
+      </Group>
+    );
+  const s = f.story ? ed.doc.stories[f.story] : null;
+  const opac = [100, 90, 75, 60, 50, 35, 20, 10];
+  const BLEND: [Frame['blend'] | undefined, string, string][] = [
+    [undefined, 'normal', 'deckt ab'],
+    ['multiply', 'Multiplizieren', 'Farben überlagern sich wie im Risodruck'],
+    ['screen', 'Negativ multiplizieren', 'hellt auf'],
+    ['overlay', 'Ineinanderkopieren', 'Kontrast'],
+    ['darken', 'Abdunkeln', 'nur dunklere Stellen'],
+    ['difference', 'Differenz', 'kehrt Farben um'],
+  ];
+  return (
+    <>
+      <Group label="Lage und Größe (mm)">
+        <div className={rk.numRow} style={{ maxWidth: 260 }}>
+          <Num label="X" value={f.x} step={0.5} onChange={(v) => ed.setFrames({ x: v })} />
+          <Num label="Y" value={f.y} step={0.5} onChange={(v) => ed.setFrames({ y: v })} />
+          <Num label="B" value={f.w} step={0.5} min={1} onChange={(v) => ed.setFrames({ w: v })} title="Breite" />
+          <Num label="H" value={f.h} step={0.5} min={1} onChange={(v) => ed.setFrames({ h: v })} title="Höhe" />
+          <Num label="Winkel" unit="°" value={f.rot ?? 0} step={1} min={-180} max={180} onChange={(v) => ed.setFrames({ rot: v || undefined })} />
+        </div>
+        <Stack>
+          <RB icon="protect" label={f.locked ? 'Gesperrt' : 'Sperren'} on={!!f.locked} onClick={() => ed.setFrames({ locked: !f.locked || undefined })} title="Gesperrte Rahmen lassen sich nicht verschieben" />
+          <RB icon="hideslide" label="Ausblenden" on={!!f.hidden} onClick={() => ed.setFrames({ hidden: !f.hidden || undefined })} />
+        </Stack>
+      </Group>
+      {f.type === 'text' && (
+        <Group label="Text im Rahmen">
+          <div className={rk.numRow} style={{ maxWidth: 240 }}>
+            <Num label="Spalten" value={f.cols ?? 1} min={1} max={12} onChange={(v) => ed.setFrames({ cols: Math.round(v) })} />
+            <Num label="Abstand" unit="mm" value={f.gap ?? 4} step={0.5} min={0} onChange={(v) => ed.setFrames({ gap: v })} title="Spaltenabstand" />
+            <Num label="Innen" unit="mm" value={f.pad ?? 0} step={0.5} min={0} onChange={(v) => ed.setFrames({ pad: v || undefined })} title="Innenabstand zum Rand des Rahmens" />
+          </div>
+          <Stack>
+            <Drop icon="alignmiddle" label="Vertikal" value={f.valign === 'middle' ? 'Mitte' : f.valign === 'bottom' ? 'unten' : 'oben'}>
+              <MI label="oben" on={!f.valign || f.valign === 'top'} onClick={() => ed.setFrames({ valign: undefined })} />
+              <MI label="Mitte" on={f.valign === 'middle'} onClick={() => ed.setFrames({ valign: 'middle' })} />
+              <MI label="unten" on={f.valign === 'bottom'} onClick={() => ed.setFrames({ valign: 'bottom' })} />
+            </Drop>
+            <RB icon="formatcolumns" label="Linie dazwischen" on={!!f.rule} onClick={() => ed.setFrames({ rule: !f.rule || undefined })} />
+          </Stack>
+        </Group>
+      )}
+      {f.type === 'text' && (
+        <Group label="Verkettung">
+          <RB big icon="chainframes" label="Verketten" onClick={ed.startLink} title="Text in einem weiteren Rahmen fortsetzen" />
+          <RB big icon="unhainframes" label="Trennen" onClick={ed.unlink} disabled={!s || s.frames.indexOf(f.id) <= 0} title="Kette vor diesem Rahmen trennen; der Text bleibt im vorderen Teil" />
+          <span className="muted" style={{ fontSize: 11.5, alignSelf: 'center', padding: '0 4px' }}>
+            {s ? `Rahmen ${s.frames.indexOf(f.id) + 1} von ${s.frames.length}${ed.flow?.over[s.id] ? ' · Übersatz' : ''}` : ''}
+          </span>
+        </Group>
+      )}
+      <Group label="Umfluss">
+        <RB big icon={f.wrap ? 'wrapleft' : 'wrapoff'} label={f.wrap ? 'Text weicht aus' : 'Kein Umfluss'} on={!!f.wrap} onClick={() => ed.setFrames({ wrap: !f.wrap || undefined })} title="Text anderer Rahmen weicht diesem Rahmen aus" />
+        {f.wrap && <Num label="Abstand" unit="mm" value={f.wrapGap ?? 2} step={0.5} min={0} onChange={(v) => ed.setFrames({ wrapGap: v })} />}
+      </Group>
+      <Group label="Aussehen">
+        <Stack>
+          <ColorDrop icon="backgroundcolor" label="Füllung" value={f.fill} scheme={scheme} allowNone onChange={(c) => ed.setFrames({ fill: c })} />
+          <ColorDrop icon="formatline" label="Kontur" value={f.stroke} scheme={scheme} allowNone onChange={(c) => ed.setFrames({ stroke: c })} />
+          <Drop icon="linewidth" label="Stärke" value={`${de(f.sw ?? 1)} pt`}>
+            {SW.map((n) => (
+              <MI key={n} label={`${de(n)} pt`} on={(f.sw ?? 1) === n} onClick={() => ed.setFrames({ sw: n })} />
+            ))}
+          </Drop>
+        </Stack>
+        <Stack>
+          <Drop icon="graphicfiltersolarize" label="Deckkraft" value={`${f.opacity ?? 100} %`}>
+            {opac.map((n) => (
+              <MI key={n} label={`${n} %`} on={(f.opacity ?? 100) === n} onClick={() => ed.setFrames({ opacity: n === 100 ? undefined : n })} />
+            ))}
+          </Drop>
+          <Drop icon={MULT} label="Mischen" value={BLEND.find(([b]) => b === f.blend)?.[1] ?? 'normal'} wide>
+            {BLEND.map(([b, l, h]) => (
+              <MI key={l} label={l} hint={h} on={f.blend === b} onClick={() => ed.setFrames({ blend: b })} />
+            ))}
+          </Drop>
+          <RB icon="shadowed" label="Schatten" on={!!f.shadow} onClick={() => ed.setFrames({ shadow: !f.shadow || undefined })} />
+        </Stack>
+        {f.type !== 'shape' && <Num label="Ecken" unit="mm" value={f.radius ?? 0} min={0} onChange={(v) => ed.setFrames({ radius: v || undefined })} />}
+      </Group>
+    </>
+  );
+}
+
+function ArrangeTab({ ed }: { ed: Ed }) {
+  const has = ed.sel.length > 0;
+  const rel: 'sel' | 'margin' | 'page' = ed.sel.length > 1 ? 'sel' : 'margin';
+  return (
+    <>
+      <Group label={ed.sel.length > 1 ? 'Ausrichten aneinander' : 'Ausrichten am Satzspiegel'}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, auto)' }}>
+          <RB icon="objectalignleft" label="Links" hideLabel disabled={!has} onClick={() => ed.align('l', rel)} />
+          <RB icon="aligncenter" label="Mitte waagerecht" hideLabel disabled={!has} onClick={() => ed.align('c', rel)} />
+          <RB icon="objectalignright" label="Rechts" hideLabel disabled={!has} onClick={() => ed.align('r', rel)} />
+          <RB icon="aligntop" label="Oben" hideLabel disabled={!has} onClick={() => ed.align('t', rel)} />
+          <RB icon="alignmiddle" label="Mitte senkrecht" hideLabel disabled={!has} onClick={() => ed.align('m', rel)} />
+          <RB icon="alignbottom" label="Unten" hideLabel disabled={!has} onClick={() => ed.align('b', rel)} />
+        </div>
+        <Drop icon="attributepagesize" label="An der Seite" disabled={!has}>
+          <MH>An der ganzen Seite</MH>
+          <MI label="links" onClick={() => ed.align('l', 'page')} />
+          <MI label="Mitte waagerecht" onClick={() => ed.align('c', 'page')} />
+          <MI label="rechts" onClick={() => ed.align('r', 'page')} />
+          <MI label="oben" onClick={() => ed.align('t', 'page')} />
+          <MI label="Mitte senkrecht" onClick={() => ed.align('m', 'page')} />
+          <MI label="unten" onClick={() => ed.align('b', 'page')} />
+        </Drop>
+      </Group>
+      <Group label="Verteilen">
+        <Stack>
+          <RB icon="distributeselection" label="Waagerecht" disabled={ed.sel.length < 3} onClick={() => ed.distribute('h')} title="gleiche Abstände nebeneinander (ab drei Rahmen)" />
+          <RB icon="distributecolumns" label="Senkrecht" disabled={ed.sel.length < 3} onClick={() => ed.distribute('v')} title="gleiche Abstände untereinander" />
+        </Stack>
+      </Group>
+      <Group label="Ebene">
+        <RB big icon="bringtofront" label="Ganz nach vorn" disabled={!has} onClick={() => ed.order('front')} />
+        <Stack>
+          <RB icon="moveup" label="Eins nach vorn" disabled={!has} onClick={() => ed.order('fwd')} />
+          <RB icon="movedown" label="Eins nach hinten" disabled={!has} onClick={() => ed.order('back')} />
+        </Stack>
+        <RB big icon="sendtoback" label="Ganz nach hinten" disabled={!has} onClick={() => ed.order('bottom')} />
+      </Group>
+      <Group label="Drehen und Spiegeln">
+        <Stack>
+          <RB icon="rotateleft" label="90° links" disabled={!has} onClick={() => ed.setFrames((f) => ({ rot: (((f.rot ?? 0) - 90 + 540) % 360) - 180 || undefined }))} />
+          <RB icon="rotateright" label="90° rechts" disabled={!has} onClick={() => ed.setFrames((f) => ({ rot: (((f.rot ?? 0) + 90 + 540) % 360) - 180 || undefined }))} />
+        </Stack>
+        <Stack>
+          <RB icon={FLIPH} label="Waagerecht spiegeln" disabled={!has} onClick={() => ed.setFrames((f) => ({ flipX: !f.flipX || undefined }))} />
+          <RB icon={FLIPV} label="Senkrecht spiegeln" disabled={!has} onClick={() => ed.setFrames((f) => ({ flipY: !f.flipY || undefined }))} />
+        </Stack>
+      </Group>
+      <Group label="Rahmen">
+        <RB big icon="duplicatepage" label="Duplizieren" disabled={!has} onClick={ed.duplicate} />
+        <Drop big icon="showtwopages" label="Auf Seite" disabled={!has} title="Gewählte Rahmen auf eine andere Seite legen">
+          {ed.doc.pages.map((_, i) => (
+            <MI key={i} label={`Seite ${i + 1}`} on={i === ed.cur} onClick={() => ed.toPage(i)} />
+          ))}
+        </Drop>
+        <RB big icon="delete" label="Löschen" disabled={!has} onClick={ed.remove} />
+      </Group>
+    </>
+  );
+}
+
+function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Scheme }) {
+  if (!f)
+    return (
+      <Group label="Bild">
+        <RB big icon="insertgraphic" label="Bild einfügen" onClick={() => ed.addImage()} />
+        <span className="muted" style={{ fontSize: 12.5, padding: '0 10px', maxWidth: 460, alignSelf: 'center' }}>
+          Ein Bild wählen: dann stehen hier Freistellen, Ausschnitt und Filter (Tontrennung, Schwellwert, Dither, Rastern, Xerox, Vektorisieren).
+        </span>
+      </Group>
+    );
+  const fx: ImgFx = f.fx ?? { mode: 'none' };
+  const setFx = (p: Partial<ImgFx>) => ed.setFrames({ fx: { ...fx, ...p } });
+  const m = fx.mode;
+  const monoModes = ['threshold', 'fs', 'atkinson', 'bayer', 'halftone', 'lines', 'xerox', 'trace', 'poster', 'gray'];
+  return (
+    <>
+      <Group label="Bild">
+        <RB big icon="insertgraphic" label="Ersetzen" onClick={() => ed.addImage()} title="Neues Bild für diesen Rahmen" />
+        <RB big icon={CUTOUT} label="Freistellen" onClick={ed.openCutout} disabled={!f.src} title="Hintergrund und Teile durchsichtig machen: Zauberstab, Pinsel, Rechteck, Ellipse, weiche Kante" />
+        <Stack>
+          <RB icon="resetattributes" label="Original" disabled={!f.orig} onClick={() => ed.setFrames({ src: f.orig, orig: undefined })} title="Freistellen zurücknehmen" />
+          <RB icon="crop" label="Ausschnitt" on={ed.pan === f.id} onClick={() => ed.setPan(ed.pan === f.id ? null : f.id)} title="Bild im Rahmen verschieben (auch Doppelklick)" />
+        </Stack>
+      </Group>
+      <Group label="Einpassen">
+        <Stack>
+          <RB icon="zoomoptimal" label="Rahmen füllen" on={(f.fit ?? 'cover') === 'cover'} onClick={() => ed.setFrames({ fit: 'cover' })} />
+          <RB icon="zoompage" label="Ganz zeigen" on={f.fit === 'contain'} onClick={() => ed.setFrames({ fit: 'contain' })} />
+        </Stack>
+        <Num label="Zoom" unit="%" value={f.zoom ?? 100} step={5} min={20} max={800} onChange={(v) => ed.setFrames({ zoom: v === 100 ? undefined : v })} />
+      </Group>
+      <Group label="Filter">
+        <Drop big icon={FILTER} label="Filter" value={FX_LABEL[m][0]} wide>
+          {(Object.keys(FX_LABEL) as ImgFx['mode'][]).map((k) => (
+            <MI key={k} label={FX_LABEL[k][0]} hint={FX_LABEL[k][1]} on={m === k} onClick={() => setFx({ mode: k, ink: k === 'none' ? fx.ink : (fx.ink ?? (k === 'gray' ? undefined : '#111111')) })} />
+          ))}
+        </Drop>
+        <div className={rk.numRow} style={{ maxWidth: 300 }}>
+          {(m === 'poster' || m === 'trace') && <Num label="Stufen" value={fx.levels ?? (m === 'trace' ? 2 : 4)} min={2} max={m === 'trace' ? 16 : 12} onChange={(v) => setFx({ levels: Math.round(v) })} />}
+          {(m === 'threshold' || m === 'fs' || m === 'atkinson' || m === 'xerox' || (m === 'trace' && (fx.levels ?? 2) === 2)) && <Num label="Schwelle" value={fx.thresh ?? (m === 'xerox' ? 120 : 128)} min={1} max={254} step={4} onChange={(v) => setFx({ thresh: v })} />}
+          {(m === 'halftone' || m === 'lines' || m === 'bayer') && <Num label="Raster" unit="px" value={fx.cell ?? (m === 'bayer' ? 2 : 10)} min={m === 'bayer' ? 1 : 3} max={80} onChange={(v) => setFx({ cell: v })} title="Rasterweite in Bildpunkten" />}
+          {(m === 'halftone' || m === 'lines') && <Num label="Winkel" unit="°" value={fx.angle ?? 45} min={0} max={180} step={5} onChange={(v) => setFx({ angle: v })} />}
+          {m === 'xerox' && <Num label="Körnung" value={fx.noise ?? 35} min={0} max={100} step={5} onChange={(v) => setFx({ noise: v })} />}
+          <Num label="Helligkeit" unit="%" value={fx.bright ?? 0} min={-80} max={150} step={5} onChange={(v) => setFx({ bright: v || undefined })} />
+          <Num label="Kontrast" unit="%" value={fx.contrast ?? 0} min={-80} max={200} step={5} onChange={(v) => setFx({ contrast: v || undefined })} />
+        </div>
+        <Stack>
+          <RB icon="graphicfilterinvert" label="Invertieren" on={!!fx.invert} onClick={() => setFx({ invert: !fx.invert || undefined })} />
+          {m === 'poster' && <RB icon="colorsettings" label="Farbig" on={!!fx.color} onClick={() => setFx({ color: !fx.color || undefined })} title="Tontrennung je Farbkanal statt einfarbig" />}
+        </Stack>
+      </Group>
+      {monoModes.includes(m) && !(m === 'poster' && fx.color) && (
+        <Group label="Druckfarbe und Papier">
+          <ColorDrop big icon="backgroundcolor" label="Druckfarbe" value={fx.ink} scheme={scheme} allowNone={m === 'gray'} onChange={(c) => setFx({ ink: scheme.find((x) => x.key === c)?.css ?? c })} />
+          <Drop big icon="pagecolumntype" label="Papier" value={fx.paper ? 'deckend' : 'durchsichtig'}>
+            <MI label="durchsichtig" hint="nur die Druckfarbe, darunter die Seite" on={!fx.paper} onClick={() => setFx({ paper: undefined })} />
+            <MI label="weiß" on={fx.paper === '#ffffff'} onClick={() => setFx({ paper: '#ffffff' })} />
+            <MI label="Papier des Schemas" on={fx.paper === ed.doc.palette.paper} onClick={() => setFx({ paper: ed.doc.palette.paper })} />
+            <MI label="Zweitfarbe" hint="zweifarbig (Duplex)" on={fx.paper === ed.doc.palette.accent2} onClick={() => setFx({ paper: ed.doc.palette.accent2 })} />
+          </Drop>
+          <RB big icon={MULT} label="Multiplizieren" on={f.blend === 'multiply'} onClick={() => ed.setFrames({ blend: f.blend === 'multiply' ? undefined : 'multiply' })} title="Überlagert sich mit Farben darunter wie im Risodruck" />
+        </Group>
+      )}
+    </>
+  );
+}
+
+function PagesTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
+  const d = ed.doc;
+  const land = d.w > d.h;
+  const setSize = (k: PageSize | 'custom', w?: number, h?: number) => {
+    ed.change((x) => {
+      if (k === 'custom') return { ...x, size: 'custom', w: w ?? x.w, h: h ?? x.h };
+      const g = sizeOfKey(k, land);
+      return { ...x, size: k, ...g };
+    });
+    setTimeout(() => ed.fit('page'), 30);
+  };
+  return (
+    <>
+      <Group label="Format">
+        <Drop big icon="attributepagesize" label="Format" value={d.size === 'custom' ? 'eigenes' : d.size.toUpperCase()}>
+          {(Object.keys(SIZES) as PageSize[]).map((k) => (
+            <MI key={k} label={k.toUpperCase()} hint={`${SIZES[k][0]} × ${SIZES[k][1]} mm`} on={d.size === k} onClick={() => setSize(k)} />
+          ))}
+          <MI label="eigenes" hint="Breite und Höhe frei" on={d.size === 'custom'} onClick={() => setSize('custom')} />
+        </Drop>
+        <Stack>
+          <RB icon="orientation" label={land ? 'Querformat' : 'Hochformat'} onClick={() => (ed.change((x) => ({ ...x, w: x.h, h: x.w })), setTimeout(() => ed.fit('page'), 30))} title="Hoch- und Querformat tauschen" />
+          <RB icon="showtwopages" label="Doppelseiten" on={d.facing} onClick={() => ed.change((x) => ({ ...x, facing: !x.facing }))} title="Linke und rechte Seite nebeneinander, Ränder innen und außen" />
+        </Stack>
+        <div className={rk.numRow} style={{ maxWidth: 140 }}>
+          <Num label="B" unit="mm" value={d.w} min={20} max={3000} onChange={(v) => setSize('custom', v)} />
+          <Num label="H" unit="mm" value={d.h} min={20} max={3000} onChange={(v) => setSize('custom', undefined, v)} />
+        </div>
+      </Group>
+      <Group label="Seiten">
+        <RB big icon="insertpage" label="Einfügen" onClick={() => ed.addPage(ed.cur)} title="Leere Seite nach der aktuellen" />
+        <Stack>
+          <RB icon="duplicatepage" label="Duplizieren" onClick={() => ed.addPage(ed.cur, true)} />
+          <RB icon="moveup" label="Nach vorn" disabled={ed.cur === 0} onClick={() => ed.movePage(ed.cur, -1)} />
+          <RB icon="movedown" label="Nach hinten" disabled={ed.cur >= d.pages.length - 1} onClick={() => ed.movePage(ed.cur, 1)} />
+        </Stack>
+        <RB big icon="deletepage" label="Löschen" disabled={d.pages.length <= 1} onClick={() => ed.delPage(ed.cur)} title="Aktuelle Seite mit ihren Rahmen löschen" />
+        <span className="muted" style={{ fontSize: 11.5, alignSelf: 'center', padding: '0 6px' }}>
+          Seite {ed.cur + 1} von {d.pages.length}
+        </span>
+      </Group>
+      <Group label="Farben">
+        <Drop big icon="colorsettings" label="Farbschema" value={PALETTES.find((p) => p.id === d.paletteId)?.label ?? 'eigenes'} wide>
+          {PALETTES.map((p) => (
+            <MI key={p.id} label={p.label} on={d.paletteId === p.id} onClick={() => ed.change((x) => ({ ...x, palette: p.p, paletteId: p.id }))} />
+          ))}
+        </Drop>
+        <div className={rk.numRow} style={{ maxWidth: 210 }}>
+          {PAL_KEYS.map((k) => (
+            <label key={k} className={rk.num} title={PAL_LABEL[k]}>
+              {PAL_LABEL[k]}
+              <input type="color" value={d.palette[k]} onChange={(e) => ed.change((x) => ({ ...x, palette: { ...x.palette, [k]: e.target.value }, paletteId: undefined }))} />
+            </label>
+          ))}
+        </div>
+        <ColorDrop big icon="backgroundcolor" label="Hintergrund" value={d.pages[ed.cur]?.bg} scheme={scheme} allowNone onChange={(c) => ed.change((x) => ({ ...x, pages: x.pages.map((p, i) => (i === ed.cur ? { ...p, bg: c } : p)) }))} />
+      </Group>
+    </>
+  );
+}
+
+function GridTab({ ed }: { ed: Ed }) {
+  const d = ed.doc;
+  const g = d.grid;
+  const set = (p: Partial<typeof g>) => ed.change((x) => ({ ...x, grid: { ...x.grid, ...p } }));
+  const presets: [string, Partial<typeof g>][] = [
+    ['1 Spalte', { cols: 1, rows: 1 }],
+    ['2 Spalten', { cols: 2, rows: 4 }],
+    ['3 Spalten', { cols: 3, rows: 6 }],
+    ['4 Spalten (Poster)', { cols: 4, rows: 8 }],
+    ['6 Spalten', { cols: 6, rows: 8 }],
+    ['12 Spalten', { cols: 12, rows: 12 }],
+  ];
+  const addGuides = (kind: 'center' | 'thirds' | 'golden') =>
+    ed.change((x) => {
+      const v = kind === 'center' ? [x.w / 2] : kind === 'thirds' ? [x.w / 3, (2 * x.w) / 3] : [x.w * 0.382, x.w * 0.618];
+      const h = kind === 'center' ? [x.h / 2] : kind === 'thirds' ? [x.h / 3, (2 * x.h) / 3] : [x.h * 0.382, x.h * 0.618];
+      return { ...x, guides: { v: [...x.guides.v, ...v.map((n) => Math.round(n * 10) / 10)], h: [...x.guides.h, ...h.map((n) => Math.round(n * 10) / 10)] } };
+    });
+  const gl = gridLines(d, ed.cur);
+  return (
+    <>
+      <Group label="Gestaltungsraster">
+        <Drop big icon="gridvisible" label="Vorlage" value={`${g.cols} × ${g.rows}`}>
+          {presets.map(([l, p]) => (
+            <MI key={l} label={l} on={g.cols === p.cols && g.rows === p.rows} onClick={() => set(p)} />
+          ))}
+        </Drop>
+        <div className={rk.numRow} style={{ maxWidth: 260 }}>
+          <Num label="Spalten" value={g.cols} min={1} max={24} onChange={(v) => set({ cols: Math.round(v) })} />
+          <Num label="Zeilen" value={g.rows} min={1} max={24} onChange={(v) => set({ rows: Math.round(v) })} />
+          <Num label="Steg" unit="mm" value={g.gutter} step={0.5} min={0} onChange={(v) => set({ gutter: v })} title="Abstand zwischen Spalten und Zeilen" />
+          <span className="muted" style={{ fontSize: 11, alignSelf: 'center' }}>Spalte {de(gl.cols[0][1] - gl.cols[0][0])} mm</span>
+        </div>
+      </Group>
+      <Group label={d.facing ? 'Ränder (Satzspiegel, innen/außen)' : 'Ränder (Satzspiegel)'}>
+        <div className={rk.numRow} style={{ maxWidth: 250 }}>
+          <Num label="oben" unit="mm" value={g.top} step={0.5} min={0} onChange={(v) => set({ top: v })} />
+          <Num label="unten" unit="mm" value={g.bottom} step={0.5} min={0} onChange={(v) => set({ bottom: v })} />
+          <Num label={d.facing ? 'innen' : 'links'} unit="mm" value={g.inner} step={0.5} min={0} onChange={(v) => set({ inner: v })} />
+          <Num label={d.facing ? 'außen' : 'rechts'} unit="mm" value={g.outer} step={0.5} min={0} onChange={(v) => set({ outer: v })} />
+        </div>
+      </Group>
+      <Group label="Grundlinien">
+        <Num label="Abstand" unit="mm" value={g.base} step={0.1} min={0} max={50} onChange={(v) => set({ base: v })} title="Grundlinienraster; 0 = aus. Texte mit „Grundlinienraster“ (Typografie) setzen ihre Zeilen darauf." />
+      </Group>
+      <Group label="Anzeigen">
+        <Stack>
+          <RB icon="gridvisible" label="Raster zeigen" on={g.show} onClick={() => set({ show: !g.show })} />
+          <RB icon="helplinesvisible" label="Einrasten" on={g.snap} onClick={() => set({ snap: !g.snap })} title="Rahmen rasten an Spalten, Zeilen und Grundlinien ein (Hilfslinien und andere Rahmen immer; Strg beim Ziehen schaltet es aus)" />
+        </Stack>
+      </Group>
+      <Group label="Hilfslinien">
+        <Drop big icon="helplinesvisible" label="Hinzufügen">
+          <MI label="Mittellinien" onClick={() => addGuides('center')} />
+          <MI label="Drittel" onClick={() => addGuides('thirds')} />
+          <MI label="Goldener Schnitt" onClick={() => addGuides('golden')} />
+        </Drop>
+        <RB big icon="delete" label="Alle löschen" disabled={!d.guides.v.length && !d.guides.h.length} onClick={() => ed.change((x) => ({ ...x, guides: { v: [], h: [] } }))} />
+        <span className="muted" style={{ fontSize: 11.5, alignSelf: 'center', maxWidth: 160, padding: '0 6px' }}>Aus den Linealen ziehen; zurück ins Lineal löscht</span>
+      </Group>
+    </>
+  );
+}
+
+function ViewTab({ ed }: { ed: Ed }) {
+  const v = ed.view;
+  return (
+    <>
+      <Group label="Zoom">
+        <RB big icon="zoompage" label="Ganze Seite" onClick={() => ed.fit('page')} />
+        <RB big icon="zoomoptimal" label="Seitenbreite" onClick={() => ed.fit('width')} />
+        <Stack>
+          <RB icon="zoom100percent" label="Originalgröße" onClick={() => ed.setZoom(1)} />
+          <RB icon="zoomin" label="Größer" onClick={() => ed.setZoom(ed.zoom * 1.25)} />
+          <RB icon="zoomout" label="Kleiner" onClick={() => ed.setZoom(ed.zoom / 1.25)} />
+        </Stack>
+        <span className="muted" style={{ fontSize: 12, alignSelf: 'center', padding: '0 6px' }}>{Math.round(ed.zoom * 100)} %</span>
+      </Group>
+      <Group label="Anzeigen">
+        <RB big icon="navigator" label="Navigator" on={v.nav} onClick={() => ed.setView({ nav: !v.nav })} title="Übersicht mit dem sichtbaren Ausschnitt (für Poster)" />
+        <Stack>
+          <RB icon="linenumberingdialog" label="Lineale" on={v.rulers} onClick={() => ed.setView({ rulers: !v.rulers })} />
+          <RB icon="insertframe" label="Rahmenkanten" on={v.edges} onClick={() => ed.setView({ edges: !v.edges })} />
+          <RB icon="sidebar" label="Seitenleiste" on={v.side} onClick={() => ed.setView({ side: !v.side })} />
+        </Stack>
+        <RB big icon="printpreview" label="Vorschau" on={v.preview} onClick={() => ed.setView({ preview: !v.preview })} title="Nur das Ergebnis: ohne Raster, Kanten und Griffe" />
+      </Group>
+    </>
+  );
+}
+
+function PrintTab({ ed }: { ed: Ed }) {
+  const d = ed.doc;
+  const pr = d.print;
+  const set = (p: Partial<typeof pr>) => ed.change((x) => ({ ...x, print: { ...x.print, ...p } }));
+  const n = d.pages.length;
+  const warn = pr.order === 'zine' && (Math.abs(d.w - 74) > 2 || Math.abs(d.h - 105) > 2) ? 'Seiten werden auf A7 verkleinert' : pr.order === 'zine' && n % 8 ? `${8 - (n % 8)} Seiten bleiben leer` : pr.order === 'booklet' && n % 4 ? `${4 - (n % 4)} Seiten bleiben leer` : '';
+  return (
+    <>
+      <Group label="Seitenfolge">
+        {(Object.keys(PRINT_LABEL) as PrintOrder[]).map((k) => (
+          <RB key={k} big icon={PRINT_ICON[k]} label={PRINT_LABEL[k][0]} on={pr.order === k} onClick={() => set({ order: k })} title={PRINT_LABEL[k][1]} />
+        ))}
+      </Group>
+      {pr.order === 'tiles' && (
+        <Group label="Kacheln">
+          <Stack>
+            <RB icon="attributepagesize" label="A4" on={pr.paper === 'a4'} onClick={() => set({ paper: 'a4' })} />
+            <RB icon="attributepagesize" label="A3" on={pr.paper === 'a3'} onClick={() => set({ paper: 'a3' })} />
+          </Stack>
+          <Num label="Überlappung" unit="mm" value={pr.overlap} min={0} max={40} onChange={(v) => set({ overlap: v })} title="Streifen, der auf der nächsten Kachel wiederholt wird (zum Kleben)" />
+        </Group>
+      )}
+      <Group label="Marken">
+        <RB big icon="pagemargin" label="Schnittlinien" on={pr.marks} onClick={() => set({ marks: !pr.marks })} title="Schnitt- und Klebelinien (Mini-Zine, Kacheln, Broschüre)" />
+      </Group>
+      <Group label="Drucken">
+        <RB big icon="print" label="Drucken" onClick={ed.print} />
+        <span className="muted" style={{ fontSize: 12, alignSelf: 'center', maxWidth: 280, padding: '0 6px' }}>
+          {PRINT_LABEL[pr.order][1]}
+          {warn ? ` · ${warn}` : ''}. Im Druckfenster Ränder „Keine“ und Skalierung 100 % wählen.
+        </span>
+      </Group>
+    </>
+  );
+}

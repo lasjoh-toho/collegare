@@ -1562,6 +1562,23 @@ Nächste Stufen: Bereiche markieren, die die Mittelfalte stört; verbundene Text
 Reproduktion (8i.4, teils schon im Bild-Reiter); Farben und Schriften im Word- und Typst-Export; die Ausarbeitung als
 Broschüre über denselben Satz (8j.5).
 
+**Zweite Fassung (23. Dezember 2026, Jo):** Die erste Fassung im Arbeitsblatt-Editor reicht nicht. Der
+Arbeitsblatt-Editor bleibt reduziert; Fanzine, Broschüre, Flyer und Poster bekommen einen **eigenen Layout-Editor**
+(Materialart `layout`, Format `ag-layout/1`, `client/app/projekt/material/layout/`), der ähnliche Strukturen nutzt:
+
+- Seiten mit frei platzierten Rahmen (Text, Bild, Form) statt Textfluss in Blöcken; Rastersystem mit Grundlinie und
+  Hilfslinien; Geschichten (`stories`), die durch verkettete Textrahmen fließen (Messung im Browser, `lib/layoutFlow.ts`).
+- Zwölf Reiter plus Kontextreiter; das gemeinsame Bauset `components/RibbonKit.tsx` kann später auch der
+  Arbeitsblatt-Editor nutzen.
+- Bildfilter für die Reproduktion (`lib/layoutFx.ts`: Tontrennung, Dither, Rastern, Xerox, Vektorisieren), Freistellen
+  als eigenes Fenster (`components/Freisteller.tsx`), auch im Arbeitsblatt-Editor.
+- Doppelseiten mit Rahmen über den Bund, Bundverlust je Druckbogen (3 mm + 0,1 mm je umschließendem Bogen), goldene
+  Mittelfalte; Navigator für Poster; Druck als Mini-Zine, Druckbögen oder Kacheln.
+- Alte Dokumente mit `page.kind` bleiben im Arbeitsblatt-Editor und lassen sich übernehmen (`fromBlatt`).
+
+Offen: Export nach PDF/Typst mit echten Druckbögen statt Browserdruck, gemeinsames Bearbeiten, die Ausarbeitung als
+Broschüre über diesen Editor (8j.5).
+
 ## 9. Umsetzungsplan
 
 | Meilenstein | Inhalt | Ergebnis / Abnahme |
