@@ -22,7 +22,7 @@ import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import { boardToFrames, type PinBoard } from '@/lib/pinImport';
 import { PinImport } from './PinImport';
-import { LyRibbon } from './LyRibbon';
+import { GridPanel, LyRibbon } from './LyRibbon';
 import { Navigator } from './Navigator';
 import { BrushPanel, ToolPanel } from './Brushes';
 import { ColorPanel } from '@/components/ColorEditor';
@@ -30,19 +30,24 @@ import { ChartPanel } from '@/components/infografik/Chart';
 import { ImageFxPanel } from './ImageFx';
 import { InfoEditor, type InfoResult } from '@/components/infografik/InfoEditor';
 import { traceShapes } from '@/lib/layoutFx';
+import { getStroke } from 'perfect-freehand';
 import { cuttable, keepOnly, punch, type Region } from '@/lib/layoutCut';
 import { fillRegion } from '@/lib/layoutFill';
 import { newChart } from '@/lib/infographic';
 import { SHAPE_PRESETS, presetFrames } from '@/lib/layoutShapes';
 import { TemplatePicker } from './Templates';
 import { DocSetup } from './DocSetup';
+import { BentoImport } from '@/components/BentoImport';
+import { PwOverlay, type PwKind, type PwResult } from '@/components/PwOverlay';
+import { slideToFrames, type BentoDeck } from '@/lib/bentoImport';
+import { formulaSvg, svgSrc } from '@/lib/blatt';
 import { TEMPLATES, tocHtml, templateFrames, type Template } from '@/lib/layoutTemplates';
 const TEMPLATES_TOC = () => TEMPLATES.find((t) => t.id === 'toc');
 import { LayersPanel } from './Layers';
 import { FrameView, GridOverlay, GuidesOverlay, MiniPage, PlainPage, type FrameEdit } from './PageView';
 import type { DrawStyle, Ed, Tab, Tool, ViewOpts } from './types';
 
-type SideTab = 'brush' | 'tool' | 'color' | 'layers' | 'chart' | 'fx';
+type SideTab = 'brush' | 'tool' | 'color' | 'layers' | 'chart' | 'fx' | 'grid';
 type ColorTarget = 'draw' | 'fill' | 'stroke';
 import './fonts';
 import st from './layout.module.css';
@@ -54,10 +59,10 @@ const INFO = `## Der Layout-Editor
 Für Fanzines, Broschüren, Poster und Flyer. Alles steht in **Rahmen**, die du frei auf die Seiten setzt: Textrahmen, Bildrahmen, Formen und Zeichnungen. Rahmen ziehen, an den Griffen in der Größe ändern, am runden Griff oben drehen. Mit Umschalt mehrere wählen oder ein Feld um mehrere aufziehen. Pfeiltasten schieben um 1 mm (mit Umschalt 10 mm, mit Alt 0,1 mm). Genaue Werte stehen unter **Rahmen**.
 
 ## Das Menüband
-Die Reiter folgen dem Arbeitsablauf: **Entwurf** und **Raster** zum Konzipieren (Format, Seiten, Farben, Satzspiegel; ein Klick auf das Format öffnet **Dokument einrichten** mit Art, Format, Seitenzahl, Doppelseiten, Rändern und Druck samt Vorschau des Druckbogens; beim neuen Format wächst der Inhalt mit oder bleibt an seiner Stelle), **Start** und **Typografie** zum Schreiben, **Einfügen**, **Bild** und **Zeichnen** zum Bebildern, **Rahmen** und **Anordnen** zum Layouten, **Ansicht** und **Druck** zum Ausgeben. Was nur für einen gewählten Rahmen gilt, ist ausgegraut, bis einer gewählt ist. Ist das Fenster schmal, zeigt das Menüband zuerst nur noch Symbole (Name beim Darüberfahren) und klappt dann ganze Gruppen zu einem Knopf zusammen.
+Die Reiter folgen dem Arbeitsablauf: **Entwurf** zum Konzipieren (Format, Seiten, Farben, Satzspiegel; ein Klick auf das Format öffnet **Dokument einrichten** mit Art, Format, Seitenzahl, Doppelseiten, Rändern und Druck samt Vorschau des Druckbogens; beim neuen Format wächst der Inhalt mit oder bleibt an seiner Stelle), **Start** und **Typografie** zum Schreiben, **Einfügen**, **Bild** und **Zeichnen** zum Bebildern, **Rahmen** und **Anordnen** zum Layouten, **Ansicht** und **Druck** zum Ausgeben. Was nur für einen gewählten Rahmen gilt, ist ausgegraut, bis einer gewählt ist. Ist das Fenster schmal, zeigt das Menüband zuerst nur noch Symbole (Name beim Darüberfahren) und klappt dann ganze Gruppen zu einem Knopf zusammen.
 
 ## Raster und Hilfslinien
-Unter **Raster** stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite (Ansicht → Lineale); zurück ins Lineal gezogen verschwinden sie.
+**Entwurf → Raster** öffnet die Seitenleiste „Raster“: dort stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite (Ansicht → Lineale); zurück ins Lineal gezogen verschwinden sie.
 
 ## Text, der durch Rahmen läuft
 Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. Jeder Textfluss hat eine eigene Farbe: links oben am Rahmen steht seine Nummer, eine gestrichelte Linie führt vom Ausgang rechts unten zum nächsten Rahmen, der Pfeil daneben springt dorthin (auf anderen Seiten mit Seitenzahl), ein Klick auf die Nummer zurück. Unter **Elemente** stehen die Textflüsse oben als Einträge zum Auf- und Zuklappen. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild vom Gerät oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den farbigen Reiter **Form**: eine Galerie kleiner Formen (Name beim Darüberfahren) mit Pfeilen, geschwungenen Pfeilen, Sprech- und Denkblasen, Bändern und Symbolen, dazu **Alle Formen** nach Art geordnet, außerdem Kontur und Füllung. Jede Form ist ein Bézier-Pfad und lässt sich mit **Punkte bearbeiten** frei umformen; er erscheint auch, sobald eine Form gewählt ist. Im Reiter **Zeichnen** stehen die Zeichenwerkzeuge: **Stift** (gleichmäßig, bleibt als Pfad bearbeitbar), **Füller** (wird mit Tempo oder Druck dünner und dicker), **Pinsel** (breit und weich), **Textmarker** (durchscheinend) und **Radierer** (über Striche fahren entfernt sie). Mit einem Stift am Tablet zählt der Druck. Die **Spraydose** sprüht Farbtropfen. **Alle Pinsel** öffnet in der Seitenleiste die Vorlagen (Füller, Pinsel, Textmarker, Tusche, Filzstift, Aquarell, drei Sprühdosen) mit Vorschau und Reglern für Breite, Deckkraft, Druck, Glätten und spitze Enden, bei Sprühdosen Dichte, Tropfengröße und wie stark die Tropfen zur Mitte hin dichter liegen. **Als Vorlage sichern** legt das angepasste Werkzeug als eigene Vorlage auf diesem Gerät ab. Jeder Strich behält seine Einstellungen. Farbe und Stärke gelten für die nächsten Striche oder für gewählte. „Form“ und „Pfad“ gibt es dort auch. **Pfad**: Klicken setzt Ecken, Ziehen setzt Kurvenpunkte mit Bézier-Griffen. **Punkte bearbeiten** (im Reiter Form oder Doppelklick auf eine Form) zeigt die Punkte jeder Form, auch von Rechteck, Ellipse und Stern: Punkte und Griffe ziehen (die Griffe bleiben gegenüber, mit Alt getrennt, Alt am Punkt zieht neue Griffe heraus), Klick auf die Linie setzt einen Punkt ein, Doppelklick auf einen Punkt wechselt zwischen Ecke und Kurve, Entf löscht ihn. Esc oder Klick daneben beendet. Jedes Farbmenü hat ein **Farbrad** (Farbton und Sättigung im Kreis, darunter Helligkeit und Deckkraft), ein Feld für den Hex-Wert, die zuletzt benutzten Farben und eine **Pipette**, die Farben irgendwo auf dem Bildschirm aufnimmt (in Chrome und Edge). Füllungen und Seitenhintergrund können auch ein **Verlauf** sein, linear mit Winkel oder kreisförmig: Klick auf den Balken setzt einen Farbstopp, Ziehen verschiebt ihn, Doppelklick entfernt ihn. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
@@ -100,7 +105,7 @@ type Drag =
   | { k: 'marquee'; pi: number; p0: [number, number]; p1: [number, number]; add: boolean }
   | { k: 'create'; pi: number; tool: Tool; p0: [number, number]; p1: [number, number] }
   | { k: 'pencil'; pi: number; pts: [number, number][]; pr: number[]; pen: boolean; dots: number[] }
-  | { k: 'erase'; pi: number }
+  | { k: 'erase'; pi: number; pts?: [number, number][] }
   | { k: 'region'; pi: number; p0: [number, number]; pts: [number, number][]; lasso: boolean }
   | { k: 'penDrag'; pi: number; p0: [number, number] }
   | { k: 'node'; fid: string; idx: number; part: 'p' | 'i' | 'o'; alt: boolean; p0: [number, number]; n0: PNode[] }
@@ -144,7 +149,7 @@ export default function LayoutPage() {
     if (fxOpen) setSideTab('fx');
   }, [fxOpen]);
   /** Fenster Infografik: neuer Rahmen (fid null) oder vorhandener */
-  const [infoEd, setInfoEd] = useState<{ fid: string | null } | null>(null);
+  const [infoEd, setInfoEd] = useState<{ fid: string | null; kind?: 'mindmap' } | null>(null);
   const [tab, setTab] = useState<Tab>('insert');
   const [zoom, setZoom] = useState(0);
   const [flow, setFlow] = useState<FlowOut | null>(null);
@@ -168,8 +173,11 @@ export default function LayoutPage() {
   const [pan, setPan] = useState<string | null>(null);
   const [cutout, setCutout] = useState<string | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
+  const [bentoOpen, setBentoOpen] = useState(false);
+  const [pwEd, setPwEd] = useState<{ kind: PwKind; fid?: string; data: string } | null>(null);
   const [tplOpen, setTplOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [gridOpen, setGridOpen] = useState(false);
   const [openThreads, setOpenThreads] = useState<Set<string>>(() => new Set());
   const outlineRef = useRef<{ pi: number; fid: string; level: number; text: string }[]>([]);
   const [printing, setPrinting] = useState(false);
@@ -534,6 +542,18 @@ export default function LayoutPage() {
     if (!hit.length) return;
     const ids = new Set(hit.map((f) => f.id));
     change((dd) => ({ ...dd, pages: dd.pages.map((pg, k) => (k === pi ? { ...pg, frames: pg.frames.filter((f) => !ids.has(f.id)) } : pg)) }));
+  }
+  /** Radieren wie mit einem Pinsel: der Umriss des Strichs wird aus Formen, Strichen und Bildern ausgestanzt */
+  function eraseStroke(pi: number, pts: [number, number][]) {
+    const d = docRef.current;
+    if (!d) return;
+    const w = drawStyle.eraseW ?? 4;
+    const input = pts.length === 1 ? [pts[0], [pts[0][0] + 0.01, pts[0][1] + 0.01] as [number, number]] : pts;
+    const poly = getStroke(input, { size: w, thinning: 0, smoothing: 0.5, streamline: 0.4, simulatePressure: false, last: true }).map(([x, y]) => [x, y] as [number, number]);
+    if (poly.length < 3) return;
+    const hit = new Set(d.pages[pi].frames.filter((f) => cuttable(f, poly) && !isLocked(d, f) && !layerOf(d, f).hidden).map((f) => f.id));
+    if (!hit.size) return;
+    change((dd) => ({ ...dd, pages: dd.pages.map((pg, k) => (k === pi ? { ...pg, frames: pg.frames.map((f) => (hit.has(f.id) ? punch(f, poly) : f)) } : pg)) }));
   }
   function finishPen(close: boolean) {
     if (!penPts) return;
@@ -1025,6 +1045,59 @@ export default function LayoutPage() {
     setTimeout(() => goPage(pi), 60);
     if (skipped) setError(`${skipped} Objekt${skipped === 1 ? '' : 'e'} ließ${skipped === 1 ? '' : 'en'} sich nicht übernehmen.`);
   }
+  /** Folien aus Bento: jede auf eine eigene neue Seite nach der aktuellen oder (eine) auf diese */
+  function importSlides(deck: BentoDeck, idx: number[], newPages: boolean) {
+    const d0 = docRef.current!;
+    const asNew = newPages || idx.length > 1;
+    const made = idx.map((i, k) => {
+      const pi = asNew ? cur + 1 + k : cur;
+      const r = slideToFrames(d0, Math.min(pi, d0.pages.length - 1), deck, deck.slides[i]);
+      return { ...r, frames: r.frames.map(withLayer) };
+    });
+    const skipped = made.reduce((n, m) => n + m.skipped, 0);
+    change((d) => {
+      const pages = [...d.pages];
+      if (asNew) pages.splice(cur + 1, 0, ...made.map((m) => ({ id: uid(), frames: m.frames, bg: d.pages[cur]?.bg })));
+      else pages[cur] = { ...pages[cur], frames: [...pages[cur].frames, ...made[0].frames] };
+      return { ...d, pages, stories: { ...d.stories, ...Object.fromEntries(made.flatMap((m) => m.stories).map((x) => [x.id, x])) } };
+    });
+    setSel(made[0].frames.map((f) => f.id));
+    setBentoOpen(false);
+    setTimeout(() => goPage(asNew ? cur + 1 : cur), 60);
+    if (skipped) setError(`${skipped} Element${skipped === 1 ? '' : 'e'} (Tabellen, Videos) ließ${skipped === 1 ? '' : 'en'} sich nicht übernehmen.`);
+  }
+  /** Ergebnis aus WordArt, Formen-Editor oder Formel: Bildrahmen mit SVG, Doppelklick öffnet den Editor wieder */
+  function pwDone(r: PwResult) {
+    const ed = pwEd;
+    const d = docRef.current;
+    setPwEd(null);
+    if (!ed || !d) return;
+    let svg = '';
+    let data = '';
+    if (ed.kind === 'formula') {
+      data = typeof r.tex === 'string' ? r.tex.trim() : '';
+      if (!data) return;
+      svg = formulaSvg(data);
+    } else {
+      if (typeof r.svg !== 'string' || !r.svg.trimStart().startsWith('<svg')) return;
+      svg = r.svg;
+      data = r.data ?? '';
+    }
+    const vb = /viewBox="([^"]+)"/i.exec(svg)?.[1].trim().split(/[\s,]+/).map(Number);
+    const ar = vb && vb.length === 4 && vb[2] > 0 ? vb[3] / vb[2] : 0.4;
+    const src = svgSrc(svg);
+    if (ed.fid) {
+      const fid = ed.fid;
+      change((dd) => mapFrames(dd, (x) => (x.id === fid ? { ...x, src, pw: { kind: ed.kind, data }, h: x.w * ar } : x)));
+      return;
+    }
+    const g = gridLines(d, cur);
+    const tw = g.r - g.l;
+    const w = ed.kind === 'formula' ? Math.min(tw, (vb?.[2] ?? 200) * 0.2646) : tw * (ed.kind === 'wordart' ? 0.7 : 0.4);
+    const f: Frame = withLayer({ id: uid(), type: 'image', x: g.l + (tw - w) / 2, y: g.t + 10, w, h: w * ar, src, fit: 'contain', pw: { kind: ed.kind, data } });
+    change((dd) => ({ ...dd, pages: dd.pages.map((pg, k) => (k === cur ? { ...pg, frames: [...pg.frames, f] } : pg)) }));
+    setSel([f.id]);
+  }
   /** Vorlage einsetzen: auf eine neue Seite nach der aktuellen oder zusätzlich auf diese */
   function applyTemplate(t: Template, newPage: boolean) {
     const d = docRef.current;
@@ -1160,8 +1233,14 @@ export default function LayoutPage() {
       return;
     }
     if (tool === 'eraser') {
-      drag.current = { k: 'erase', pi };
-      eraseAt(pi, p);
+      // Radierer: ganze Striche entfernen oder wie ein Pinsel Teile ausradieren (Wunsch Jo, 23. Dezember 2026)
+      if (drawStyle.erase === 'brush') {
+        drag.current = { k: 'erase', pi, pts: [p] };
+        setGhost({ pi, kind: 'path', x: 0, y: 0, w: 0, h: 0, pts: [p, p] });
+      } else {
+        drag.current = { k: 'erase', pi };
+        eraseAt(pi, p);
+      }
       return;
     }
     if (tool === 'cutRect' || tool === 'lasso') {
@@ -1304,7 +1383,12 @@ export default function LayoutPage() {
         } else g.pts = [g.p0, [p[0], g.p0[1]], p, [g.p0[0], p[1]]];
         setRegion({ pi: g.pi, poly: [...g.pts] });
       } else if (g.k === 'erase') {
-        eraseAt(g.pi, toMM(e, g.pi));
+        const p = toMM(e, g.pi);
+        if (g.pts) {
+          const last = g.pts[g.pts.length - 1];
+          if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.5 / z) g.pts.push(p);
+          setGhost({ pi: g.pi, kind: 'path', x: 0, y: 0, w: 0, h: 0, pts: [...g.pts] });
+        } else eraseAt(g.pi, p);
       } else if (g.k === 'penDrag') {
         const p = toMM(e, g.pi);
         if (Math.hypot(p[0] - g.p0[0], p[1] - g.p0[1]) < 1.5 / (MM * z)) return;
@@ -1421,6 +1505,8 @@ export default function LayoutPage() {
           const fl = withLayer(f);
           change((d) => ({ ...d, pages: d.pages.map((pg, k) => (k === g.pi ? { ...pg, frames: [...pg.frames, fl] } : pg)) }));
         }
+      } else if (g.k === 'erase' && g.pts) {
+        eraseStroke(g.pi, g.pts);
       } else if (g.k === 'region') {
         const xs = g.pts.map((q) => q[0]), ys = g.pts.map((q) => q[1]);
         const big = g.pts.length >= 3 && Math.max(...xs) - Math.min(...xs) > 1 && Math.max(...ys) - Math.min(...ys) > 1;
@@ -1462,6 +1548,8 @@ export default function LayoutPage() {
     if (h.f.type === 'text') {
       const box = t.closest('.ly-box') as HTMLElement | null;
       startEdit(h.f.id, box ? Number(box.dataset.col) : 0);
+    } else if (h.f.type === 'image' && h.f.pw) {
+      setPwEd({ kind: h.f.pw.kind, fid: h.f.id, data: h.f.pw.data });
     } else if (h.f.type === 'image') {
       if (!h.f.src) {
         imgTarget.current = h.f.id;
@@ -1641,6 +1729,13 @@ export default function LayoutPage() {
         setPreset: (id) => (setPreset(id), setTool('preset'), setPenPts(null), setNodeEd(null)),
         openTemplates: () => setTplOpen(true),
         openSetup: () => setSetupOpen(true),
+        gridOpen: gridOpen && view.panel !== 'off',
+        openGrid: () => {
+          if (gridOpen && view.panel !== 'off' && sideTab === 'grid') return setGridOpen(false);
+          setGridOpen(true);
+          setSideTab('grid');
+          setViewRaw((v) => (v.panel === 'off' ? { ...v, panel: 'right' } : v));
+        },
         openInfo: (fid) => setInfoEd({ fid: fid ?? null }),
         fxOpen,
         openFx: (trace) => {
@@ -1708,6 +1803,9 @@ export default function LayoutPage() {
         linkAllPages,
         addImage,
         openPinImport: () => setPinOpen(true),
+        openSlides: () => setBentoOpen(true),
+        openMindmap: () => setInfoEd({ fid: null, kind: 'mindmap' }),
+        openPw: (kind) => setPwEd({ kind, data: '' }),
         insertShape: (k) => {
           const g = gridLines(doc, cur);
           if (k === 'folio') {
@@ -2014,6 +2112,7 @@ export default function LayoutPage() {
       {infoEd && (
         <InfoEditor
           projectId={id}
+          kind={infoEd.kind}
           init={infoEd.fid ? (find(infoEd.fid)?.f.info ?? null) : null}
           width={infoEd.fid ? find(infoEd.fid)?.f.w : doc ? Math.min(180, gridLines(doc, cur).r - gridLines(doc, cur).l) : undefined}
           embed={false}
@@ -2034,6 +2133,8 @@ export default function LayoutPage() {
         />
       )}
       {tplOpen && doc && <TemplatePicker d={doc} cur={cur} onCancel={() => setTplOpen(false)} onPick={applyTemplate} />}
+      {bentoOpen && doc && <BentoImport projectId={id} newPageLabel="Jede Folie auf eine neue Seite" onCancel={() => setBentoOpen(false)} onPick={importSlides} />}
+      {pwEd && <PwOverlay kind={pwEd.kind} data={pwEd.data} onDone={pwDone} onCancel={() => setPwEd(null)} />}
       {pinOpen && doc && <PinImport projectId={id} pageEmpty={!doc.pages[cur]?.frames.length} onCancel={() => setPinOpen(false)} onPick={importBoard} />}
       {printing && doc && <PrintSheets d={doc} flow={flow} />}
     </ProjectShell>
@@ -2088,6 +2189,7 @@ export default function LayoutPage() {
       ['layers', 'Ebenen'],
       ...(chartSel ? ([['chart', 'Diagramm', true]] as [SideTab, string, boolean][]) : []),
       ...(fxSel ? ([['fx', 'Bild', true]] as [SideTab, string, boolean][]) : []),
+      ...(gridOpen ? ([['grid', 'Raster', true]] as [SideTab, string, boolean][]) : []),
     ];
     const tab = tabs.some((t) => t[0] === sideTab) ? sideTab : 'layers';
     const drawColor = col(drawStyle.stroke, d.palette) ?? '#000';
@@ -2117,6 +2219,7 @@ export default function LayoutPage() {
           {tab === 'brush' && <BrushPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={drawColor} onPick={() => setTool('pencil')} />}
           {tab === 'tool' && <ToolPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={drawColor} />}
           {tab === 'color' && renderColorTab()}
+          {tab === 'grid' && <GridPanel doc={d} cur={cur} change={change} onClose={() => setGridOpen(false)} />}
           {tab === 'chart' && chartSel && (
             <ChartPanel c={chartSel.chart!} set={(q) => { const fid = chartSel.id; change((dd) => mapFrames(dd, (x) => (x.id === fid && x.chart ? { ...x, chart: { ...x.chart, ...q } } : x)), true); }} />
           )}
@@ -2487,7 +2590,9 @@ export default function LayoutPage() {
                 {ghost?.pi === i && ghost.kind === 'rect' && <div style={{ position: 'absolute', left: `${ghost.x}mm`, top: `${ghost.y}mm`, width: `${ghost.w}mm`, height: `${ghost.h}mm`, outline: `${lw * 1.5}mm dashed #077568`, background: 'rgba(7,117,104,0.06)' }} />}
                 {ghost?.pi === i && ghost.kind === 'path' && ghost.pts && (
                   <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }} viewBox={`0 0 ${d.w} ${d.h}`}>
-                    {tool === 'pencil' && ghost.dots ? (
+                    {tool === 'eraser' ? (
+                      <polyline points={ghost.pts.map((q) => q.join(',')).join(' ')} fill="none" stroke="rgba(225,29,72,0.35)" strokeWidth={drawStyle.eraseW ?? 4} strokeLinecap="round" strokeLinejoin="round" />
+                    ) : tool === 'pencil' && ghost.dots ? (
                       <g fill={col(drawStyle.stroke, d.palette) ?? '#077568'} opacity={paramsOf(drawStyle.brush, drawStyle.bp).opacity}>
                         {Array.from({ length: ghost.dots.length / 3 }, (_, k) => (
                           <circle key={k} cx={ghost.dots![3 * k]} cy={ghost.dots![3 * k + 1]} r={ghost.dots![3 * k + 2]} />

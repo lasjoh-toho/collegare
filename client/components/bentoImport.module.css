@@ -1,0 +1,18 @@
+.back { position: fixed; inset: 0; z-index: 200; background: rgba(0, 0, 0, 0.35); display: flex; align-items: center; justify-content: center; }
+.box { width: min(760px, calc(100vw - 32px)); max-height: 88vh; overflow: auto; background: var(--bg-elev); color: var(--fg); border-radius: 14px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+.box h2 { margin: 0 0 4px; font-size: 17px; }
+.row { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.row select { flex: 1; height: 30px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-elev); color: var(--fg); padding: 0 6px; }
+.err { color: var(--danger, #d92d20); font-size: 13px; margin: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.item { display: flex; flex-direction: column; gap: 4px; border: 2px solid transparent; border-radius: 9px; background: var(--bg-sunken); padding: 4px; cursor: pointer; color: var(--fg); font: inherit; font-size: 12px; text-align: left; }
+.item img { width: 100%; display: block; border-radius: 5px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+.item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item b { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; border-radius: 8px; background: var(--accent, #077568); color: #fff; font-size: 10.5px; }
+.item:hover { border-color: var(--line); }
+.on { border-color: var(--accent, #077568) !important; }
+.foot { display: flex; align-items: center; gap: 8px; font-size: 13px; position: sticky; bottom: -18px; background: var(--bg-elev); padding: 8px 0 0; }
+.check { display: inline-flex; align-items: center; gap: 6px; }
+.pwBox { width: min(1180px, calc(100vw - 32px)); height: min(860px, calc(100vh - 32px)); padding: 0; overflow: hidden; border-radius: 12px; }
+.pwFormula { width: min(720px, calc(100vw - 32px)); height: min(620px, calc(100vh - 32px)); }
+.pwFrame { width: 100%; height: 100%; border: 0; display: block; background: var(--ui-panel, var(--bg-elev)); }

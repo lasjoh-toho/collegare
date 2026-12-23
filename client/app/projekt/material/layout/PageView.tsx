@@ -4,7 +4,7 @@ import { memo, useEffect, useState } from 'react';
 import { col, fontCss, gridLines, pathD, stackFrames, STAR_PTS, type Frame, type LayoutDoc } from '@/lib/layout';
 import { boxesOf, storyStyle, type FlowOut } from '@/lib/layoutFlow';
 import { brushPath, paramsOf, softness } from '@/lib/brush';
-import { clipCss } from '@/lib/layoutCut';
+import { clipStyle } from '@/lib/layoutCut';
 import { ChartSvg } from '@/components/infografik/Chart';
 import { InfoSvg } from '@/components/infografik/InfoSvg';
 import { bezierD, holesD, nodesD, nodesOf } from '@/lib/layoutPath';
@@ -165,7 +165,7 @@ export const FrameView = memo(function FrameView({ f, d, flow, page, edit }: { f
     background: f.type !== 'shape' ? col(f.fill, d.palette) : undefined,
     border: f.type !== 'shape' && f.stroke ? `${(f.sw ?? 1) * PT}mm ${f.dash === 'dash' ? 'dashed' : f.dash === 'dot' ? 'dotted' : 'solid'} ${col(f.stroke, d.palette)}` : undefined,
     borderRadius: f.type !== 'shape' && f.radius ? `${f.radius}mm` : undefined,
-    clipPath: clipCss(f),
+    ...clipStyle(f),
   };
   let inner: React.ReactNode = null;
   if (isText && f.story && d.stories[f.story]) {

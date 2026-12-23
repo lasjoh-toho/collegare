@@ -282,3 +282,18 @@ input.layerName { border: 1px solid var(--line); border-radius: 4px; padding: 1p
 .threadItem { padding-left: 22px !important; }
 .threadNum { flex: none; min-width: 16px; height: 16px; border-radius: 8px; background: var(--sc, #077568); color: #fff; font-size: 10.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; box-sizing: border-box; }
 .threadItem small, .threadName small { white-space: nowrap; }
+/* Raster als Seitenleiste von „Entwurf“ */
+.gridPanel { display: flex; flex-direction: column; gap: 12px; font-size: 12.5px; }
+.gridPanel section { display: flex; flex-direction: column; gap: 6px; }
+.gridPanel h4 { margin: 0; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); }
+.gridPanel small { color: var(--fg-muted); font-size: 11.5px; line-height: 1.35; }
+.gridHead { display: flex; align-items: center; justify-content: space-between; }
+.gridHead button { border: 0; background: none; color: var(--fg-muted); font-size: 16px; cursor: pointer; }
+.gridChips { display: flex; flex-wrap: wrap; gap: 4px; }
+.gridChips button { border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--fg); padding: 3px 8px; font: inherit; font-size: 12px; cursor: pointer; }
+.gridChips button:hover:not(:disabled) { border-color: var(--rk, #077568); }
+.gridChips button:disabled { opacity: 0.45; cursor: default; }
+.gridChips .gridChipOn { background: var(--rk, #077568); border-color: var(--rk, #077568); color: #fff; }
+.gridNums { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; }
+.gridNums label { justify-content: space-between; }
+.gridCheck { display: flex; align-items: center; gap: 6px; }

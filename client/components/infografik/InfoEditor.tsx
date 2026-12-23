@@ -165,6 +165,20 @@ export function InfoEditor({ init, kind, width, embed = true, projectId, onDone,
     patchBlock(id, { sub: r.topic || r.title || undefined, items: r.items, ...(snap ? { snap } : {}) });
     return r;
   };
+  // Einfügen → Import → Mindmap: gleich die Mindmap des Projekts holen (Wunsch Jo, 23. Dezember 2026)
+  const autoMap = useRef(!init && kind === 'mindmap');
+  useEffect(() => {
+    if (!autoMap.current || projectId === undefined || !Number.isFinite(projectId)) return;
+    autoMap.current = false;
+    const b0 = doc.blocks[0];
+    if (!b0) return;
+    setMm({ busy: true });
+    void takeMap(undefined, b0.id, b0.variant).then(
+      (r) => setMm(r.scopes.length > 1 ? { scopes: r.scopes } : null),
+      (e: Error & { scopes?: { scope: string; title: string }[] }) => setMm({ error: e.message, scopes: e.scopes && e.scopes.length > 1 ? e.scopes : undefined }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const setVariant = (v: string) => {
     if (!b) return;
     setB({ variant: v });

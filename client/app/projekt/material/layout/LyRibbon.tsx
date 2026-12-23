@@ -5,11 +5,12 @@
  */
 import { useRef } from 'react';
 import { ColorDrop, Drop, Group, MH, MI, Num, RB, Stack, rk } from '@/components/RibbonKit';
-import { PALETTES, SIZES, type PageSize } from '@/lib/blatt';
-import { LY_FONTS, PAL_KEYS, PAL_LABEL, fontCss, gridLines, sizeOfKey, type Frame, type ImgFx, type PrintOrder, type Story } from '@/lib/layout';
+import { PALETTES } from '@/lib/blatt';
+import { LY_FONTS, PAL_KEYS, PAL_LABEL, fontCss, gridLines, type Frame, type LayoutDoc, type ImgFx, type PrintOrder, type Story } from '@/lib/layout';
 import { FX_LABEL } from '@/lib/layoutFx';
 import type { Ed, Tab, Tool } from './types';
 import { useRibbonFit } from '@/lib/ribbonFit';
+import { ImportDrop } from '@/components/ImportDrop';
 import { BRUSH_ICON } from '@/lib/brush';
 import { CHART_LABEL, chartLabel, isEcKind, type OwnKind, type ChartSpec } from '@/lib/infographic';
 import { SHAPE_CATS, SHAPE_INLINE, SHAPE_PRESETS, presetIcon } from '@/lib/layoutShapes';
@@ -61,7 +62,6 @@ export function LyRibbon({ ed }: { ed: Ed }) {
     ['start', 'Start'],
     ['insert', 'Einfügen'],
     ['pages', 'Entwurf'],
-    ['grid', 'Raster'],
     ['type', 'Typografie'],
     ['draw', 'Zeichnen'],
     ['frame', 'Rahmen'],
@@ -118,7 +118,6 @@ export function LyRibbon({ ed }: { ed: Ed }) {
         {tab === 'arrange' && <ArrangeTab ed={ed} />}
         {tab === 'image' && <ImageTab ed={ed} f={imgF} scheme={scheme} />}
         {tab === 'pages' && <PagesTab ed={ed} scheme={scheme} />}
-        {tab === 'grid' && <GridTab ed={ed} />}
         {tab === 'view' && <ViewTab ed={ed} />}
         {tab === 'print' && <PrintTab ed={ed} />}
       </div>
@@ -298,12 +297,16 @@ function InsertTab({ ed }: { ed: Ed }) {
       <Group label="Illustrationen">
         <RB big icon="insertgraphic" label="Bild" onClick={() => ed.setTab('image')} title="Zeigt den Reiter Bild: vom Gerät einfügen oder leeren Rahmen aufziehen, dazu die Bildoptionen" />
         <RB big icon={SHAPES_ICON} label="Formen" onClick={() => ed.setTab('shape')} title="Zeigt den Reiter Form: alle Formen, Kontur und Füllung" />
-        <RB big icon={INFO_ICON} label="Infografik" onClick={() => ed.openInfo()} title="Fenster Infografik: Schritte, Zeitachse, Kennzahlen, Piktogramm, Vergleich, Diagramm, einzeln oder als ganze Infografik mit Stilvorlage" />
         <RB big icon="insertobjectchart" label="Diagramm" onClick={ed.addChart} title="Diagramm aus einer Tabelle: Säulen, Balken, Linie, Kreis, Ring, Piktogramm, Kennzahlen. Zahlen in der Seitenleiste eintippen oder aus einer Tabellenkalkulation einfügen" />
         <RB big icon="freeline" label="Zeichnen" onClick={() => (ed.setTab('draw'), ed.setTool('pencil'))} title="Stift, Füller, Pinsel, Textmarker und Radierer" />
       </Group>
-      <Group label="Übernehmen">
-        <RB big icon="insertdoc" label="Aus Pinnwand" onClick={ed.openPinImport} title="Zettel, Bilder und WordArt eines Pinnwand-Boards als Rahmen auf die Seite setzen" />
+      <Group label="Text-Objekte">
+        <RB big icon="fontworkgalleryfloater" label="WordArt" onClick={() => ed.openPw('wordart')} title="Schmuckschrift für Titel und Plakate; Doppelklick auf das Bild öffnet sie wieder" />
+        <RB big icon="insertmath" label="Formel" onClick={() => ed.openPw('formula')} title="Formel-Editor (auch Chemie); Doppelklick öffnet die Formel wieder" />
+        <RB big icon={INFO_ICON} label="Infografik" onClick={() => ed.openInfo()} title="Fenster Infografik: Schritte, Zeitachse, Kennzahlen, Piktogramm, Vergleich, Diagramm, einzeln oder als ganze Infografik mit Stilvorlage" />
+      </Group>
+      <Group label="Import">
+        <ImportDrop onPin={ed.openPinImport} onMindmap={ed.openMindmap} onSlides={ed.openSlides} />
       </Group>
       <Group label="Seiten">
         <RB big icon="pagesetup" label="Vorlagen" onClick={ed.openTemplates} title="Titelseiten, Inhaltsverzeichnis, Text- und Bildseiten, Poster" />
@@ -341,7 +344,15 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
         <RB big icon={BRUSH_ICON.brush} label="Pinsel" on={on('brush')} onClick={tool('brush')} title="Breiter, weicher Strich" />
         <RB big icon={BRUSH_ICON.marker} label="Textmarker" on={on('marker')} onClick={tool('marker')} title="Breit und durchscheinend, zum Hervorheben" />
         <RB big icon={BRUSH_ICON.spray} label="Spraydose" on={ed.tool === 'pencil' && !!ds.brush?.startsWith('spray')} onClick={tool('spray')} title="Sprüht Farbtropfen, mit einem Stift am Tablet je nach Druck mehr" />
-        <ToolBtn ed={ed} big t="eraser" icon={BRUSH_ICON.eraser} label="Radierer" title="Über Striche fahren entfernt sie" />
+        <Drop big icon={BRUSH_ICON.eraser} label="Radierer" value={ed.tool === 'eraser' ? (ds.erase === 'brush' ? `Pinsel ${de(ds.eraseW ?? 4)} mm` : 'ganze Striche') : undefined} title="Ganze Striche entfernen oder wie mit einem Pinsel Teile ausradieren">
+          <MH>Radieren</MH>
+          <MI icon={BRUSH_ICON.eraser} label="Ganze Striche" on={ed.tool === 'eraser' && ds.erase !== 'brush'} hint="Über Striche fahren entfernt sie ganz" onClick={() => (ed.setDrawStyle({ erase: 'object' } as never), ed.setTool('eraser'))} />
+          <MI icon={BRUSH_ICON.brush} label="Wie ein Pinsel" on={ed.tool === 'eraser' && ds.erase === 'brush'} hint="Radiert Teile aus Strichen, Formen, Flächen und Bildern; nichts geht verloren, die Rahmen werden nur maskiert" onClick={() => (ed.setDrawStyle({ erase: 'brush' } as never), ed.setTool('eraser'))} />
+          <MH>Breite des Pinsels</MH>
+          {[1, 2, 4, 8, 16, 32].map((w) => (
+            <MI key={w} label={`${w} mm`} on={ds.erase === 'brush' && (ds.eraseW ?? 4) === w} onClick={() => (ed.setDrawStyle({ erase: 'brush', eraseW: w } as never), ed.setTool('eraser'))} stay />
+          ))}
+        </Drop>
         <RB
           big
           icon={BRUSH_ICON.brush}
@@ -722,6 +733,13 @@ function PagesTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
           <RB icon="showtwopages" label="Doppelseiten" on={d.facing} onClick={() => ed.change((x) => ({ ...x, facing: !x.facing }))} title="Linke und rechte Seite nebeneinander, Ränder innen und außen" />
         </Stack>
       </Group>
+      <Group label="Raster">
+        <RB big icon="gridvisible" label="Raster" on={ed.gridOpen} onClick={ed.openGrid} title="Gestaltungsraster, Satzspiegel, Grundlinien und Hilfslinien in der Seitenleiste" />
+        <Stack>
+          <RB icon="gridvisible" label="Zeigen" on={d.grid.show} onClick={() => ed.change((x) => ({ ...x, grid: { ...x.grid, show: !x.grid.show } }))} title="Raster zeigen" />
+          <RB icon="helplinesvisible" label="Einrasten" on={d.grid.snap} onClick={() => ed.change((x) => ({ ...x, grid: { ...x.grid, snap: !x.grid.snap } }))} title="Rahmen rasten an Spalten, Zeilen und Grundlinien ein" />
+        </Stack>
+      </Group>
       <Group label="Seiten">
         <RB big icon="insertpage" label="Einfügen" onClick={() => ed.addPage(ed.cur)} title="Leere Seite nach der aktuellen" />
         <Stack>
@@ -753,65 +771,89 @@ function PagesTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
   );
 }
 
-function GridTab({ ed }: { ed: Ed }) {
-  const d = ed.doc;
+/**
+ * Raster als Seitenleiste von „Entwurf“ (Wunsch Jo, 23. Dezember 2026: „Raster wird ein Seitenpanel von Entwurf“):
+ * Gestaltungsraster, Satzspiegel, Grundlinien, Anzeige und Hilfslinien untereinander.
+ */
+export function GridPanel({ doc: d, cur, change, onClose }: { doc: LayoutDoc; cur: number; change: Ed['change']; onClose: () => void }) {
   const g = d.grid;
-  const set = (p: Partial<typeof g>) => ed.change((x) => ({ ...x, grid: { ...x.grid, ...p } }));
+  const set = (p: Partial<typeof g>) => change((x) => ({ ...x, grid: { ...x.grid, ...p } }));
   const presets: [string, Partial<typeof g>][] = [
     ['1 Spalte', { cols: 1, rows: 1 }],
     ['2 Spalten', { cols: 2, rows: 4 }],
     ['3 Spalten', { cols: 3, rows: 6 }],
-    ['4 Spalten (Poster)', { cols: 4, rows: 8 }],
+    ['4 Spalten', { cols: 4, rows: 8 }],
     ['6 Spalten', { cols: 6, rows: 8 }],
     ['12 Spalten', { cols: 12, rows: 12 }],
   ];
   const addGuides = (kind: 'center' | 'thirds' | 'golden') =>
-    ed.change((x) => {
+    change((x) => {
       const v = kind === 'center' ? [x.w / 2] : kind === 'thirds' ? [x.w / 3, (2 * x.w) / 3] : [x.w * 0.382, x.w * 0.618];
       const h = kind === 'center' ? [x.h / 2] : kind === 'thirds' ? [x.h / 3, (2 * x.h) / 3] : [x.h * 0.382, x.h * 0.618];
       return { ...x, guides: { v: [...x.guides.v, ...v.map((n) => Math.round(n * 10) / 10)], h: [...x.guides.h, ...h.map((n) => Math.round(n * 10) / 10)] } };
     });
-  const gl = gridLines(d, ed.cur);
+  const gl = gridLines(d, cur);
   return (
-    <>
-      <Group label="Gestaltungsraster">
-        <Drop big icon="gridvisible" label="Vorlage" value={`${g.cols} × ${g.rows}`}>
+    <div className={lst.gridPanel}>
+      <div className={lst.gridHead}>
+        <b>Raster</b>
+        <button type="button" onClick={onClose} title="Raster schließen">
+          ×
+        </button>
+      </div>
+      <section>
+        <h4>Gestaltungsraster</h4>
+        <div className={lst.gridChips}>
           {presets.map(([l, p]) => (
-            <MI key={l} label={l} on={g.cols === p.cols && g.rows === p.rows} onClick={() => set(p)} />
+            <button key={l} type="button" className={g.cols === p.cols && g.rows === p.rows ? lst.gridChipOn : ''} onClick={() => set(p)}>
+              {l}
+            </button>
           ))}
-        </Drop>
-        <div className={rk.numRow} style={{ maxWidth: 260 }}>
+        </div>
+        <div className={lst.gridNums}>
           <Num label="Spalten" value={g.cols} min={1} max={24} onChange={(v) => set({ cols: Math.round(v) })} />
           <Num label="Zeilen" value={g.rows} min={1} max={24} onChange={(v) => set({ rows: Math.round(v) })} />
-          <Num label="Steg" unit="mm" value={g.gutter} step={0.5} min={0} onChange={(v) => set({ gutter: v })} title={`Abstand zwischen Spalten und Zeilen; eine Spalte ist ${de(gl.cols[0][1] - gl.cols[0][0])} mm breit`} />
+          <Num label="Steg" unit="mm" value={g.gutter} step={0.5} min={0} onChange={(v) => set({ gutter: v })} title="Abstand zwischen Spalten und Zeilen" />
         </div>
-      </Group>
-      <Group label={d.facing ? 'Ränder (Satzspiegel, innen/außen)' : 'Ränder (Satzspiegel)'}>
-        <div className={rk.numRow} style={{ maxWidth: 250 }}>
+        <small>Eine Spalte ist {de(gl.cols[0][1] - gl.cols[0][0])} mm breit.</small>
+      </section>
+      <section>
+        <h4>{d.facing ? 'Satzspiegel (innen/außen)' : 'Satzspiegel'}</h4>
+        <div className={lst.gridNums}>
           <Num label="oben" unit="mm" value={g.top} step={0.5} min={0} onChange={(v) => set({ top: v })} />
           <Num label="unten" unit="mm" value={g.bottom} step={0.5} min={0} onChange={(v) => set({ bottom: v })} />
           <Num label={d.facing ? 'innen' : 'links'} unit="mm" value={g.inner} step={0.5} min={0} onChange={(v) => set({ inner: v })} />
           <Num label={d.facing ? 'außen' : 'rechts'} unit="mm" value={g.outer} step={0.5} min={0} onChange={(v) => set({ outer: v })} />
         </div>
-      </Group>
-      <Group label="Grundlinien">
-        <Num label="Abstand" unit="mm" value={g.base} step={0.1} min={0} max={50} onChange={(v) => set({ base: v })} title="Grundlinienraster; 0 = aus. Texte mit „Grundlinienraster“ (Typografie) setzen ihre Zeilen darauf." />
-      </Group>
-      <Group label="Anzeigen">
-        <Stack>
-          <RB icon="gridvisible" label="Raster zeigen" on={g.show} onClick={() => set({ show: !g.show })} />
-          <RB icon="helplinesvisible" label="Einrasten" on={g.snap} onClick={() => set({ snap: !g.snap })} title="Rahmen rasten an Spalten, Zeilen und Grundlinien ein (Hilfslinien und andere Rahmen immer; Strg beim Ziehen schaltet es aus)" />
-        </Stack>
-      </Group>
-      <Group label="Hilfslinien">
-        <Drop big icon="helplinesvisible" label="Hinzufügen" title="Hilfslinien hinzufügen; einzelne Linien aus den Linealen ziehen, zurück ins Lineal löscht">
-          <MI label="Mittellinien" onClick={() => addGuides('center')} />
-          <MI label="Drittel" onClick={() => addGuides('thirds')} />
-          <MI label="Goldener Schnitt" onClick={() => addGuides('golden')} />
-        </Drop>
-        <RB big icon="delete" label="Alle löschen" disabled={!d.guides.v.length && !d.guides.h.length} onClick={() => ed.change((x) => ({ ...x, guides: { v: [], h: [] } }))} />
-      </Group>
-    </>
+      </section>
+      <section>
+        <h4>Grundlinien</h4>
+        <div className={lst.gridNums}>
+          <Num label="Abstand" unit="mm" value={g.base} step={0.1} min={0} max={50} onChange={(v) => set({ base: v })} title="Grundlinienraster; 0 = aus. Texte mit „Grundlinienraster“ (Typografie) setzen ihre Zeilen darauf." />
+        </div>
+      </section>
+      <section>
+        <h4>Anzeigen</h4>
+        <label className={lst.gridCheck}>
+          <input type="checkbox" checked={g.show} onChange={() => set({ show: !g.show })} /> Raster zeigen
+        </label>
+        <label className={lst.gridCheck} title="Rahmen rasten an Spalten, Zeilen und Grundlinien ein (Hilfslinien und andere Rahmen immer; Strg beim Ziehen schaltet es aus)">
+          <input type="checkbox" checked={g.snap} onChange={() => set({ snap: !g.snap })} /> Einrasten
+        </label>
+      </section>
+      <section>
+        <h4>Hilfslinien</h4>
+        <div className={lst.gridChips}>
+          <button type="button" onClick={() => addGuides('center')}>Mittellinien</button>
+          <button type="button" onClick={() => addGuides('thirds')}>Drittel</button>
+          <button type="button" onClick={() => addGuides('golden')}>Goldener Schnitt</button>
+          <button type="button" disabled={!d.guides.v.length && !d.guides.h.length} onClick={() => change((x) => ({ ...x, guides: { v: [], h: [] } }))}>
+            Alle löschen
+          </button>
+        </div>
+        <small>Einzelne Linien ziehst du aus den Linealen (Ansicht → Lineale); zurück ins Lineal löscht sie.</small>
+      </section>
+    </div>
   );
 }
 
@@ -924,7 +966,7 @@ function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
   );
 }
 
-const INFO_ICON = '<svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2" fill="#f7f5ee" stroke="#888"/><rect x="6.5" y="5" width="11" height="3" rx="1" fill="#5f9e8f"/><circle cx="8.5" cy="11.5" r="1.6" fill="#a993d6"/><path d="M11 11.5h6" stroke="#888" stroke-width="1.3"/><circle cx="8.5" cy="16" r="1.6" fill="#efb38c"/><path d="M11 16h6" stroke="#888" stroke-width="1.3"/></svg>';
+export const INFO_ICON = '<svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2" fill="#f7f5ee" stroke="#888"/><rect x="6.5" y="5" width="11" height="3" rx="1" fill="#5f9e8f"/><circle cx="8.5" cy="11.5" r="1.6" fill="#a993d6"/><path d="M11 11.5h6" stroke="#888" stroke-width="1.3"/><circle cx="8.5" cy="16" r="1.6" fill="#efb38c"/><path d="M11 16h6" stroke="#888" stroke-width="1.3"/></svg>';
 const CHART_ICON: Record<OwnKind, string> = {
   col: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="11" width="4" height="9" rx="1"/><rect x="10" y="5" width="4" height="15" rx="1"/><rect x="16" y="8" width="4" height="12" rx="1"/></g><path d="M3 20.5h18" stroke="#666"/></svg>',
   bar: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="4" width="12" height="4" rx="1"/><rect x="4" y="10" width="16" height="4" rx="1"/><rect x="4" y="16" width="8" height="4" rx="1"/></g><path d="M3.5 3v18" stroke="#666"/></svg>',

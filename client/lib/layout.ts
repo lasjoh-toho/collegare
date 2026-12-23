@@ -160,6 +160,8 @@ export type Frame = {
   chart?: import('./infographic').ChartSpec;
   /** Infografik aus dem Fenster Infografik (Bausteine); Breite = Rahmenbreite */
   info?: import('./infoDoc').InfoDoc;
+  /** Bild aus einem Editor der Pinnwand (WordArt, Formen) oder Formel; Doppelklick öffnet den Editor wieder */
+  pw?: { kind: 'wordart' | 'shape' | 'formula'; data: string };
   /** Druck je Punkt (Stift am Tablet) */
   pr?: number[];
   /** Seitenzahl: Vorsatz, z. B. „Seite “ */

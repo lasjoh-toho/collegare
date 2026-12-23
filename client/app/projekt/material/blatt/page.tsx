@@ -98,6 +98,7 @@ import {
   type FontKey,
   type PageSize,
   type Tint,
+  svgSrc,
 } from '@/lib/blatt';
 import './fonts';
 
@@ -115,6 +116,11 @@ import { fromBlatt } from '@/lib/layout';
 import { type BrushMode, type Crop, rotatedSrc, brushCanvas, brushDab, canvasImage, cropImage, imageFilter, kb, loadImage, removeBackground, shrinkImage, srcBytes } from '@/lib/blattImage';
 import { ScanDialog } from '@/components/ScanDialog';
 import { useKiHilfe } from '@/components/KiHilfe';
+import { MINDMAP_ICON } from '@/components/ImportDrop';
+import { BentoImport } from '@/components/BentoImport';
+import { PinImport } from '../layout/PinImport';
+import { boardToList, type PinBoard } from '@/lib/pinImport';
+import { slideSvg, type BentoDeck } from '@/lib/bentoImport';
 import st from './blatt.module.css';
 
 interface Page {
@@ -356,11 +362,28 @@ export default function BlattPage() {
   const [pw, setPw] = useState<PwEdit | null>(null);
   const pwFrame = useRef<HTMLIFrameElement>(null);
   // Fenster Infografik (Wunsch Jo, 23. Dezember 2026: übergreifendes Werkzeug wie WordArt)
-  const [infoEd, setInfoEd] = useState<{ bid?: string; init: InfoDoc | null } | null>(null);
+  const [infoEd, setInfoEd] = useState<{ bid?: string; init: InfoDoc | null; kind?: 'mindmap' } | null>(null);
+  const [importOpen, setImportOpen] = useState<'pin' | 'slides' | null>(null);
   const openPw = (kind: PwEdit['kind'], b?: Block) =>
     kind === 'info' || b?.info
       ? setInfoEd({ bid: b?.id, init: parseInfo(b?.info) })
       : setPw({ kind, bid: b?.id, data: b ? (kind === 'formula' ? (b.text ?? '') : (b.pdata ?? '')) : '', text: b?.type === 'wordart' && !b.pdata ? b.text : undefined });
+  /** Einfügen → Import: Pinnwand, Mindmap, Folien (wie im Layout-Editor) */
+  const openImport = (k: 'pin' | 'mindmap' | 'slides') => (k === 'mindmap' ? setInfoEd({ init: null, kind: 'mindmap' }) : setImportOpen(k));
+  async function importBoard(b: PinBoard) {
+    const { items, skipped } = await boardToList(b);
+    if (!items.length) throw new Error('Auf diesem Board ließ sich nichts übernehmen.');
+    for (const it of items) {
+      if ('text' in it) add('text', { md: it.text.length > 1 ? [`**${it.text[0]}**`, ...it.text.slice(1)].join('\n') : it.text[0] });
+      else add('image', { src: it.src, ar: it.ar });
+    }
+    setImportOpen(null);
+    if (skipped) setError(`${skipped} Objekt${skipped === 1 ? '' : 'e'} ließ${skipped === 1 ? '' : 'en'} sich nicht übernehmen.`);
+  }
+  function importSlides(deck: BentoDeck, idx: number[]) {
+    for (const i of idx) add('image', { src: svgSrc(slideSvg(deck, deck.slides[i])), ar: deck.size.height / deck.size.width });
+    setImportOpen(null);
+  }
   /** Baustein unter dem Zeiger im Editor öffnen; der erste Klick kann die Seite schon neu gezeichnet haben */
   const pwOpenAt = (x: number, y: number, t: HTMLElement): boolean => {
     const at = (t.isConnected ? t : document.elementFromPoint(x, y)) as HTMLElement | null;
@@ -1459,6 +1482,7 @@ export default function BlattPage() {
               openPoints={() => setPointsOpen(true)}
               openHeadData={() => setHeadOpen(true)}
               openPw={openPw}
+              openImport={openImport}
               problems={problems}
               spell={spell}
               setSpell={(v) => {
@@ -1763,6 +1787,7 @@ export default function BlattPage() {
       {infoEd && (
         <InfoEditor
           projectId={id}
+          kind={infoEd.kind}
           init={infoEd.init}
           onCancel={() => setInfoEd(null)}
           onDone={(r) => {
@@ -1780,6 +1805,8 @@ export default function BlattPage() {
           </div>
         </div>
       )}
+      {importOpen === 'pin' && <PinImport projectId={id} pageEmpty onCancel={() => setImportOpen(null)} onPick={(b) => importBoard(b)} />}
+      {importOpen === 'slides' && <BentoImport projectId={id} onCancel={() => setImportOpen(null)} onPick={(d, idx) => importSlides(d, idx)} />}
       {scan && <ScanDialog onClose={() => setScan(false)} onImage={(f) => void imageInto(f, scan === 'into' && selBlock?.type === 'image' ? selBlock.id : null)} />}
       {pointsOpen && doc && <PointsDialog doc={doc} title={title} setTask={(id, p) => setBlock(id, p)} onLinked={(aid, t) => change((d) => ({ ...d, ag: { ...d.ag, assessment: aid, title: t } }))} onClose={() => setPointsOpen(false)} />}
       {headOpen && doc && <HeadDataDialog doc={doc} title={title} head={{ title: title.trim(), subject: project.settings.subject ?? '', course: project.course.title, teacher: me.name }} setHeader={setHeader} renameSheet={(t) => (setTitle(t), setSaved('dirty'))} onClose={() => setHeadOpen(false)} />}
@@ -2553,6 +2580,7 @@ type RibbonProps = {
   setBrush: (v: { bid: string; mode: BrushMode } | null) => void;
   /** WordArt, Form oder Formel im Editor der Pinnwand anlegen oder (mit Baustein) bearbeiten */
   openPw: (kind: PwEdit['kind'], b?: Block) => void;
+  openImport: (k: 'pin' | 'mindmap' | 'slides') => void;
   problems: Problem[];
   spell: boolean;
   setSpell: (v: boolean) => void;
@@ -3494,6 +3522,14 @@ function Ribbon(props: RibbonProps) {
               <RB icon={BICON.wordart} label="WordArt" big onClick={() => props.openPw('wordart')} title="Schmuckschrift für Titel und Plakate" />
               <RB icon={BICON.formula} label="Formel" big onClick={() => props.openPw('formula')} title="Formel-Editor" />
               <RB icon={INFO_ICON} label="Infografik" big onClick={() => props.openPw('info')} title="Fenster Infografik: Schritte, Zeitachse, Kennzahlen, Piktogramm, Vergleich, Diagramm, einzeln oder als ganze Infografik" />
+            </Group>
+            <Group label="Import">
+              <Drop icon="insertdoc" label="Import" big title="Aus anderen Werkzeugen des Projekts übernehmen: Pinnwand, Mindmap, Folien">
+                <MH>Aus dem Projekt übernehmen</MH>
+                <MI icon="insertdoc" label="Aus Pinnwand" hint="Zettel als Text, Bilder und WordArt als Bilder" onClick={() => props.openImport('pin')} />
+                <MI icon={MINDMAP_ICON} label="Mindmap" hint="Mindmap des Projekts als Infografik, wahlweise im Aussehen von Collegare" onClick={() => props.openImport('mindmap')} />
+                <MI icon="showslide" label="Folien aus Bento" hint="Folien einer Präsentation als Bilder" onClick={() => props.openImport('slides')} />
+              </Drop>
             </Group>
             <Group label="Referenzen">
               <RefDrop rich={rich} exec={exec} after={() => setTab('refs')} />

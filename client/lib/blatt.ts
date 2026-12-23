@@ -1583,6 +1583,26 @@ export function formulaHtml(tex: string): string {
   }
 }
 
+/**
+ * Formel als eigenständiges SVG-Bild (Layout-Editor): MathML in foreignObject, Größe am DOM gemessen (12 pt).
+ * Nur im Browser; ohne DOM eine grobe Schätzung.
+ */
+export function formulaSvg(tex: string): string {
+  const html = formulaHtml(tex).replace(/<br>/g, '<br/>');
+  let w = Math.max(40, tex.length * 9), h = 40;
+  if (typeof document !== 'undefined') {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:-9999px;top:0;font-size:16px;display:inline-block;color:#111;line-height:1.2';
+    box.innerHTML = html;
+    document.body.appendChild(box);
+    const r = box.getBoundingClientRect();
+    w = Math.ceil(r.width) + 8;
+    h = Math.ceil(r.height) + 8;
+    box.remove();
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><foreignObject x="0" y="0" width="${w}" height="${h}"><div xmlns="http://www.w3.org/1999/xhtml" style="font-size:16px;color:#111;line-height:1.2;padding:4px;margin:0">${html}</div></foreignObject></svg>`;
+}
+
 /** SVG aus dem Pinnwand-Editor als Bild (data-URL: kein Skript, Schriften sind eingebettet) */
 export function svgSrc(svg: string): string {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.includes('xmlns=') ? svg : svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'));

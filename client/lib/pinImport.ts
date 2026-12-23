@@ -166,3 +166,29 @@ export async function boardToFrames(d: LayoutDoc, pi: number, board: PinBoard, o
   }
   return { frames, stories, skipped };
 }
+
+/**
+ * Board als Liste für das Arbeitsblatt (Wunsch Jo, 23. Dezember 2026: Import in beiden Editoren): Zettel als Text,
+ * alles andere als Bild, von oben nach unten und links nach rechts.
+ */
+export async function boardToList(board: PinBoard): Promise<{ items: ({ text: string[] } | { src: string; ar: number })[]; skipped: number }> {
+  const list = [...board.photos].sort((a, b) => a.canvasy - b.canvasy || a.canvasx - b.canvasx);
+  const items: ({ text: string[] } | { src: string; ar: number })[] = [];
+  let skipped = 0;
+  for (const p of list) {
+    const tf = p.wordfielddata ? parse(p.wordfielddata) : null;
+    const wordart = !!tf && (!!tf.isWordArt || (tf.texts ?? []).some((t) => t.wordartStyle && t.wordartStyle !== 'none'));
+    try {
+      if (tf && tf.w && tf.h && !wordart && !tf.isSlide) {
+        const lines = (tf.texts ?? []).flatMap((t) => String(t.text ?? '').split('\n')).filter((l) => l.trim());
+        if (lines.length) items.push({ text: lines });
+        continue;
+      }
+      const img = await fetchImage(p.url);
+      items.push({ src: img.src, ar: img.ar });
+    } catch {
+      skipped++;
+    }
+  }
+  return { items, skipped };
+}

@@ -5,7 +5,7 @@ import type { FlowOut } from '@/lib/layoutFlow';
 export type Tool = 'select' | 'text' | 'image' | 'rect' | 'ellipse' | 'triangle' | 'star' | 'line' | 'arrow' | 'pen' | 'pencil' | 'eraser' | 'preset' | 'cutRect' | 'lasso' | 'bucket';
 export type Tab = 'file' | 'start' | 'insert' | 'draw' | 'type' | 'frame' | 'arrange' | 'image' | 'pages' | 'grid' | 'view' | 'print' | 'textframe' | 'shape' | 'chart';
 export type ViewOpts = { nav: boolean; rulers: boolean; edges: boolean; preview: boolean; side: boolean; /** Seitenleiste Navigator und Ebenen */ panel: 'left' | 'right' | 'off' };
-export type DrawStyle = { stroke?: string; sw: number; fill?: string; dash?: 'dash' | 'dot'; smooth: boolean; brush?: string; /** Einstellungen des gewählten Pinsels (Vorlage oder angepasst) */ bp?: BrushParams };
+export type DrawStyle = { stroke?: string; sw: number; fill?: string; dash?: 'dash' | 'dot'; smooth: boolean; brush?: string; /** Einstellungen des gewählten Pinsels (Vorlage oder angepasst) */ bp?: BrushParams; /** Radierer: ganze Striche oder wie ein Pinsel */ erase?: 'object' | 'brush'; /** Breite des Radierers in mm */ eraseW?: number };
 
 /** Schnittstelle zwischen Editor und Menüband */
 export type Ed = {
@@ -25,6 +25,9 @@ export type Ed = {
   openTemplates: () => void;
   /** Fenster „Dokument einrichten“ (Art, Format, Seiten, Druck) */
   openSetup: () => void;
+  /** Raster als Seitenleiste von „Entwurf“ */
+  openGrid: () => void;
+  gridOpen: boolean;
   /** Fenster Infografik (Bausteine); ohne fid neuer Rahmen */
   openInfo: (fid?: string) => void;
   /** Seitenleiste Bildbearbeitung; mit true gleich Vektorisieren einschalten */
@@ -80,6 +83,11 @@ export type Ed = {
   addPage: (after: number, dup?: boolean) => void;
   /** Fenster „Aus Pinnwand übernehmen“ */
   openPinImport: () => void;
+  /** Import: Folien aus Bento, Mindmap als Infografik */
+  openSlides: () => void;
+  openMindmap: () => void;
+  /** Editoren der Pinnwand: WordArt, Formen, Formel */
+  openPw: (kind: 'wordart' | 'shape' | 'formula') => void;
   delPage: (i: number) => void;
   movePage: (i: number, dir: -1 | 1) => void;
   toPage: (pi: number) => void;

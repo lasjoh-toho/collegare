@@ -28,21 +28,24 @@ export function keepOnly(f: Frame, poly: [number, number][]): Frame {
   return { ...f, clip: { ...f.clip, in: rel(f, poly) } };
 }
 
-/** CSS clip-path für die Darstellung auf der Seite; Rand großzügig, damit weiche Pinsel nicht abgeschnitten werden */
-export function clipCss(f: Frame): string | undefined {
+/**
+ * Maske für die Darstellung auf der Seite (SVG als Bild): weiß bleibt, schwarz ist ausgeschnitten. Anders als ein
+ * clip-path mit evenodd heben sich überlappende Löcher (mehrere Radierstriche) nicht gegenseitig auf. Die Maske reicht
+ * von -50 % bis 150 %, damit weiche Pinsel über den Rahmen hinaus sichtbar bleiben.
+ */
+export function clipStyle(f: Frame): Record<string, string> | undefined {
   const c = f.clip;
   if (!c || (!c.in && !c.out?.length)) return undefined;
-  const pt = (x: number, y: number) => `${round(x * 100)}% ${round(y * 100)}%`;
-  const ring = (r: number[]) => Array.from({ length: r.length / 2 }, (_, k) => pt(r[2 * k], r[2 * k + 1]));
-  const outer = c.in ? ring(c.in) : [pt(-0.5, -0.5), pt(1.5, -0.5), pt(1.5, 1.5), pt(-0.5, 1.5)];
-  // Löcher über eine Brücke an den ersten Punkt hängen; mit evenodd bleiben sie frei
-  const parts = [...outer, outer[0]];
-  for (const h of c.out ?? []) {
-    const r = ring(h);
-    if (r.length < 3) continue;
-    parts.push(...r, r[0], outer[0]);
-  }
-  return `polygon(evenodd, ${parts.join(', ')})`;
+  const pts = (r: number[]) => Array.from({ length: r.length / 2 }, (_, k) => `${round(r[2 * k])},${round(r[2 * k + 1])}`).join(' ');
+  const keep = c.in ? `<polygon points="${pts(c.in)}" fill="#fff"/>` : '<rect x="-0.5" y="-0.5" width="2" height="2" fill="#fff"/>';
+  const holes = (c.out ?? []).filter((h) => h.length >= 6).map((h) => `<polygon points="${pts(h)}" fill="#000"/>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.5 -0.5 2 2" preserveAspectRatio="none">${keep}${holes}</svg>`;
+  const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  const m = { image: url, size: '200% 200%', position: 'center', repeat: 'no-repeat', clip: 'no-clip', mode: 'luminance' };
+  return {
+    maskImage: m.image, maskSize: m.size, maskPosition: m.position, maskRepeat: m.repeat, maskClip: m.clip, maskMode: m.mode,
+    WebkitMaskImage: m.image, WebkitMaskSize: m.size, WebkitMaskPosition: m.position, WebkitMaskRepeat: m.repeat, WebkitMaskClip: m.clip,
+  };
 }
 
 /** Punkt im Polygon (Füllen, Treffer) */
