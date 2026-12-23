@@ -4,6 +4,7 @@ import { memo, useEffect, useState } from 'react';
 import { col, fontCss, gridLines, pathD, stackFrames, STAR_PTS, type Frame, type LayoutDoc } from '@/lib/layout';
 import { boxesOf, storyStyle, type FlowOut } from '@/lib/layoutFlow';
 import { brushPath, paramsOf } from '@/lib/brush';
+import { ChartSvg } from './Chart';
 import { bezierD, nodesD, nodesOf } from '@/lib/layoutPath';
 import { gradSvg, parseGrad } from '@/lib/gradient';
 import { applyFx, fxActive } from '@/lib/layoutFx';
@@ -199,6 +200,12 @@ export const FrameView = memo(function FrameView({ f, d, flow, page, edit }: { f
     ) : (
       <div className="ly-img-empty">Bildrahmen{'\n'}Doppelklick: Bild wählen</div>
     );
+  } else if (f.type === 'chart' && f.chart) {
+    inner = (
+      <div style={{ position: 'absolute', inset: 0, transform: flip || undefined, background: col(f.fill, d.palette) }}>
+        <ChartSvg c={f.chart} w={f.w} h={f.h} pal={d.palette} font={fontCss(d.stories[Object.keys(d.stories)[0]]?.font ?? 'Inter')} res={(x) => col(x, d.palette)} />
+      </div>
+    );
   } else if (f.type === 'shape') {
     inner = (
       <div style={{ position: 'absolute', inset: 0, transform: flip || undefined }}>
@@ -304,6 +311,14 @@ export function MiniPage({ d, i, width }: { d: LayoutDoc; i: number; width: numb
             <image key={f.id} href={f.src} x={f.x} y={f.y} width={f.w} height={f.h} preserveAspectRatio={f.fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice'} transform={tr} />
           ) : (
             <rect key={f.id} x={f.x} y={f.y} width={f.w} height={f.h} fill="#e5e5e5" transform={tr} />
+          );
+        if (f.type === 'chart' && f.chart)
+          return (
+            <g key={f.id} transform={tr}>
+              <svg x={f.x} y={f.y} width={f.w} height={f.h} viewBox={`0 0 ${f.w} ${f.h}`} overflow="visible">
+                <ChartSvg c={f.chart} w={f.w} h={f.h} pal={d.palette} font="Inter, sans-serif" res={(x) => col(x, d.palette)} />
+              </svg>
+            </g>
           );
         if (f.type === 'text') {
           const s = f.story ? d.stories[f.story] : null;

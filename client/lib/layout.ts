@@ -74,7 +74,7 @@ export type ImgFx = {
 
 export type Frame = {
   id: string;
-  type: 'text' | 'image' | 'shape';
+  type: 'text' | 'image' | 'shape' | 'chart';
   x: number;
   y: number;
   w: number;
@@ -132,6 +132,8 @@ export type Frame = {
   dots?: number[];
   /** Textrahmen mit Inhaltsverzeichnis (wird aus den Überschriften erzeugt) */
   toc?: boolean;
+  /** Infografik: Tabelle und Darstellung (lib/infographic.ts) */
+  chart?: import('./infographic').ChartSpec;
   /** Druck je Punkt (Stift am Tablet) */
   pr?: number[];
   /** Seitenzahl: Vorsatz, z. B. „Seite “ */

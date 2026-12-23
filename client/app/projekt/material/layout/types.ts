@@ -3,7 +3,7 @@ import type { Frame, LayoutDoc, Story } from '@/lib/layout';
 import type { FlowOut } from '@/lib/layoutFlow';
 
 export type Tool = 'select' | 'text' | 'image' | 'rect' | 'ellipse' | 'triangle' | 'star' | 'line' | 'arrow' | 'pen' | 'pencil' | 'eraser' | 'preset';
-export type Tab = 'file' | 'start' | 'insert' | 'draw' | 'type' | 'frame' | 'arrange' | 'image' | 'pages' | 'grid' | 'view' | 'print' | 'textframe' | 'shape';
+export type Tab = 'file' | 'start' | 'insert' | 'draw' | 'type' | 'frame' | 'arrange' | 'image' | 'pages' | 'grid' | 'view' | 'print' | 'textframe' | 'shape' | 'chart';
 export type ViewOpts = { nav: boolean; rulers: boolean; edges: boolean; preview: boolean; side: boolean; /** Seitenleiste Navigator und Ebenen */ panel: 'left' | 'right' | 'off' };
 export type DrawStyle = { stroke?: string; sw: number; fill?: string; dash?: 'dash' | 'dot'; smooth: boolean; brush?: string; /** Einstellungen des gewählten Pinsels (Vorlage oder angepasst) */ bp?: BrushParams };
 
@@ -23,6 +23,8 @@ export type Ed = {
   setPreset: (id: string) => void;
   /** Fenster Vorlagen, Inhaltsverzeichnis auf neuer Seite, Verzeichnisse aktualisieren */
   openTemplates: () => void;
+  /** Infografik einfügen (mit Beispieldaten) und Tabelle in der Seitenleiste zeigen */
+  addChart: () => void;
   insertToc: () => void;
   refreshToc: () => void;
   nodeCmd: (c: 'corner' | 'curve' | 'delete' | 'done') => void;

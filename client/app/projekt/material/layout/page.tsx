@@ -25,6 +25,8 @@ import { PinImport } from './PinImport';
 import { LyRibbon } from './LyRibbon';
 import { Navigator } from './Navigator';
 import { BrushPanel } from './Brushes';
+import { ChartPanel } from './Chart';
+import { newChart } from '@/lib/infographic';
 import { SHAPE_PRESETS, presetFrames } from '@/lib/layoutShapes';
 import { TemplatePicker } from './Templates';
 import { TEMPLATES, tocHtml, templateFrames, type Template } from '@/lib/layoutTemplates';
@@ -64,6 +66,8 @@ Bild einfügen, hineinziehen oder einsetzen (Strg+V). Doppelklick verschiebt den
 Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt), Linie, Pfeil, Rechteck, Ellipse, Dreieck, Stern. Kontur, Stärke, Strichart und Füllung unter **Zeichnen**; sie gelten für Neues und für das Gewählte.
 
 ## Aus der Pinnwand
+Einfügen → **Infografik** setzt ein Diagramm mit Beispielzahlen auf die Seite. Die Tabelle steht in der Seitenleiste: Zahlen eintippen oder aus einer Tabellenkalkulation kopieren und in eine Zelle einfügen (erste Zeile Reihen, erste Spalte Kategorien). Im farbigen Reiter **Infografik** wählst du die Art (Säulen, Balken, gestapelt, Linie, Fläche, Kreis, Ring, Piktogramm, Kennzahlen) und die Darstellung (Werte, Legende, Hilfslinien, runde Ecken, Einheit). Die Farben kommen aus dem Farbschema.
+
 Einfügen → **Vorlagen** zeigt Titelseiten, Inhaltsverzeichnisse, Text- und Bildseiten und Poster im Format des Dokuments; ein Klick setzt die Vorlage auf eine neue Seite oder zusätzlich auf diese. Die Vorlagen richten sich nach dem Satzspiegel. **Inhaltsverzeichnis** legt eine neue Seite mit einem Verzeichnis aus allen Überschriften 1 und 2 an, mit Seitenzahlen und Punktlinie. Ändern sich Überschriften oder Seiten: Verzeichnis wählen, im Reiter **Textrahmen** auf **Aktualisieren**.
 
 Einfügen → **Aus Pinnwand** setzt ein Board der Pinnwand auf die Seite (oder eine neue): Zettel werden Textrahmen, deren Text du weiter bearbeiten kannst, Bilder, WordArt und Folien werden Bildrahmen. Lage, Drehung und Größenverhältnisse bleiben, das Ganze passt in den Satzspiegel. So sammelt die Gruppe auf der Pinnwand und setzt danach hier.
@@ -1430,6 +1434,14 @@ export default function LayoutPage() {
         preset,
         setPreset: (id) => (setPreset(id), setTool('preset'), setPenPts(null), setNodeEd(null)),
         openTemplates: () => setTplOpen(true),
+        addChart: () => {
+          const g = gridLines(doc, cur);
+          const w = Math.round(g.r - g.l), h = Math.round(Math.min(w * 0.62, (g.b - g.t) * 0.6));
+          const f: Frame = { id: uid(), type: 'chart', x: g.l + (g.r - g.l - w) / 2, y: g.t + Math.max(0, (g.b - g.t - h) / 3), w, h, chart: newChart(), wrap: true, wrapGap: doc.grid.gutter / 2 };
+          addFrame(cur, f);
+          setTab('chart');
+          if (view.panel === 'off') setViewRaw((v) => ({ ...v, panel: 'right' }));
+        },
         insertToc: () => {
           const t = TEMPLATES_TOC();
           if (t) applyTemplate(t, true);
@@ -1551,6 +1563,7 @@ export default function LayoutPage() {
       const t = plain((flow?.frags[f.id] ?? []).join(' '));
       return ['text', t ? (t.length > 40 ? t.slice(0, 40) + ' …' : t) : 'Textrahmen (leer)'];
     }
+    if (f.type === 'chart') return ['insertobjectchart', f.chart?.title || 'Infografik'];
     if (f.type === 'image') return ['insertgraphic', f.alt || (f.src ? 'Bild' : 'Bildrahmen (leer)')];
     const names: Record<string, [string, string]> = { rect: ['rect', 'Rechteck'], ellipse: ['ellipse', 'Ellipse'], triangle: ['basicshapes_isosceles_triangle', 'Dreieck'], star: ['rect', 'Stern'], folio: ['insertpagenumberfield', 'Seitenzahl'] };
     if (f.shape === 'path') return f.pts && f.pts.length === 4 && !f.hin ? ['line', f.arrow ? 'Pfeil' : 'Linie'] : f.brush || (!f.hin && !f.closed && (f.pts?.length ?? 0) > 40) ? ['freeline', 'Zeichnung'] : ['polygon_unfilled', 'Pfad'];
@@ -1804,6 +1817,9 @@ export default function LayoutPage() {
           </button>
         </div>
         {view.nav && mode !== 'sheets' && <Navigator docked d={d} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit!.setZoom} fit={() => fit('page')} onClose={() => setViewRaw((v) => ({ ...v, nav: false }))} />}
+        {sel.length === 1 && sel[0].type === 'chart' && sel[0].chart && (
+          <ChartPanel c={sel[0].chart} set={(q) => { const fid = sel[0].id; change((dd) => mapFrames(dd, (x) => (x.id === fid && x.chart ? { ...x, chart: { ...x.chart, ...q } } : x)), true); }} />
+        )}
         {tool === 'pencil' && <BrushPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={col(drawStyle.stroke, d.palette) ?? '#000'} onPick={() => setTool('pencil')} />}
         <LayersPanel
           d={d}

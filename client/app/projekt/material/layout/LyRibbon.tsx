@@ -11,6 +11,7 @@ import { FX_LABEL } from '@/lib/layoutFx';
 import type { Ed, Tab, Tool } from './types';
 import { useRibbonFit } from '@/lib/ribbonFit';
 import { BRUSH_ICON } from '@/lib/brush';
+import { CHART_LABEL, type ChartKind, type ChartSpec } from '@/lib/infographic';
 import { SHAPE_CATS, SHAPE_INLINE, SHAPE_PRESETS, presetIcon } from '@/lib/layoutShapes';
 import lst from './layout.module.css';
 const PRESET_ICONS = Object.fromEntries(SHAPE_PRESETS.map((x) => [x.id, presetIcon(x)]));
@@ -51,6 +52,7 @@ export function LyRibbon({ ed }: { ed: Ed }) {
   const imgF = sel.find((f) => f.type === 'image');
   const textF = sel.find((f) => f.type === 'text');
   const shapeF = sel.find((f) => f.type === 'shape');
+  const chartF = sel.find((f) => f.type === 'chart');
   const scheme = PAL_KEYS.map((k) => ({ key: k, css: doc.palette[k], label: PAL_LABEL[k] }));
   const keep = (e: React.MouseEvent) => (e.target as Element).closest('button') && e.preventDefault();
   const tabs: [Tab, string][] = [
@@ -76,7 +78,7 @@ export function LyRibbon({ ed }: { ed: Ed }) {
             {l}
           </button>
         ))}
-        {(imgF || textF || shapeF || tab === 'image' || tab === 'shape') && (
+        {(imgF || textF || shapeF || chartF || tab === 'image' || tab === 'shape') && (
           <span className={rk.ctxWrap}>
             {textF && (
               <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'textframe' ? rk.tabOn : ''}`} onClick={() => setTab('textframe')} title="Spalten, Abstände und Verkettung des gewählten Textrahmens">
@@ -86,6 +88,11 @@ export function LyRibbon({ ed }: { ed: Ed }) {
             {(imgF || tab === 'image') && (
               <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'image' ? rk.tabOn : ''}`} onClick={() => setTab('image')} title="Bild, Filter und Freistellen">
                 Bild
+              </button>
+            )}
+            {chartF && (
+              <button className={`${rk.tab} ${rk.tabCtx} ${tab === 'chart' ? rk.tabOn : ''}`} onClick={() => setTab('chart')} title="Art und Darstellung der Infografik; die Tabelle steht in der Seitenleiste">
+                Infografik
               </button>
             )}
             {(shapeF || tab === 'shape') && (
@@ -102,6 +109,7 @@ export function LyRibbon({ ed }: { ed: Ed }) {
         {tab === 'insert' && <InsertTab ed={ed} />}
         {tab === 'draw' && <DrawTab ed={ed} scheme={scheme} />}
         {tab === 'shape' && <ShapeTab ed={ed} scheme={scheme} />}
+        {tab === 'chart' && <ChartTab ed={ed} f={chartF} />}
         {tab === 'type' && <TypeTab ed={ed} scheme={scheme} />}
         {tab === 'frame' && <FrameTab ed={ed} scheme={scheme} f={f0} />}
         {tab === 'textframe' && <TextFrameTab ed={ed} f={textF} />}
@@ -288,6 +296,7 @@ function InsertTab({ ed }: { ed: Ed }) {
       <Group label="Illustrationen">
         <RB big icon="insertgraphic" label="Bild" onClick={() => ed.setTab('image')} title="Zeigt den Reiter Bild: vom Gerät einfügen oder leeren Rahmen aufziehen, dazu die Bildoptionen" />
         <RB big icon={SHAPES_ICON} label="Formen" onClick={() => ed.setTab('shape')} title="Zeigt den Reiter Form: alle Formen, Kontur und Füllung" />
+        <RB big icon="insertobjectchart" label="Infografik" onClick={ed.addChart} title="Diagramm aus einer Tabelle: Säulen, Balken, Linie, Kreis, Ring, Piktogramm, Kennzahlen. Zahlen in der Seitenleiste eintippen oder aus einer Tabellenkalkulation einfügen" />
         <RB big icon="freeline" label="Zeichnen" onClick={() => (ed.setTab('draw'), ed.setTool('pencil'))} title="Stift, Füller, Pinsel, Textmarker und Radierer" />
       </Group>
       <Group label="Übernehmen">
@@ -919,6 +928,73 @@ function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
         </Group>
       <Group label="Textfluss">
         <FlowDrop ed={ed} f={f} />
+      </Group>
+    </>
+  );
+}
+
+const CHART_ICON: Record<ChartKind, string> = {
+  col: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="11" width="4" height="9" rx="1"/><rect x="10" y="5" width="4" height="15" rx="1"/><rect x="16" y="8" width="4" height="12" rx="1"/></g><path d="M3 20.5h18" stroke="#666"/></svg>',
+  bar: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="4" width="12" height="4" rx="1"/><rect x="4" y="10" width="16" height="4" rx="1"/><rect x="4" y="16" width="8" height="4" rx="1"/></g><path d="M3.5 3v18" stroke="#666"/></svg>',
+  stack: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="12" width="4" height="8"/><rect x="10" y="9" width="4" height="11"/><rect x="16" y="14" width="4" height="6"/></g><g fill="#f0a35e"><rect x="4" y="7" width="4" height="5"/><rect x="10" y="4" width="4" height="5"/><rect x="16" y="9" width="4" height="5"/></g></svg>',
+  line: '<svg viewBox="0 0 24 24"><path d="M3 17l5-6 5 3 8-9" fill="none" stroke="#1e8bcd" stroke-width="2" stroke-linejoin="round"/><g fill="#fff" stroke="#1e8bcd"><circle cx="8" cy="11" r="1.6"/><circle cx="13" cy="14" r="1.6"/></g><path d="M3 20.5h18" stroke="#666"/></svg>',
+  area: '<svg viewBox="0 0 24 24"><path d="M3 20V15l5-6 5 3 8-7v15z" fill="#9fcdee"/><path d="M3 15l5-6 5 3 8-7" fill="none" stroke="#1e8bcd" stroke-width="1.6"/></svg>',
+  pie: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#9fcdee"/><path d="M12 12V3a9 9 0 0 1 8.6 11.7z" fill="#1e8bcd"/><path d="M12 12l8.6 2.7A9 9 0 0 1 9 20.5z" fill="#f0a35e"/></svg>',
+  donut: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="#9fcdee" stroke-width="4"/><path d="M12 5a7 7 0 0 1 6.7 9" fill="none" stroke="#1e8bcd" stroke-width="4"/></svg>',
+  icons: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><circle cx="5" cy="6" r="2"/><path d="M2.5 9.5h5v5h-5z"/><circle cx="12" cy="6" r="2"/><path d="M9.5 9.5h5v5h-5z"/></g><g fill="#cfd8df"><circle cx="19" cy="6" r="2"/><path d="M16.5 9.5h5v5h-5z"/></g><path d="M3 19h18" stroke="#666"/></svg>',
+  number: '<svg viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3" fill="#e3f0fa"/><text x="12" y="15.5" font-size="9" font-weight="800" text-anchor="middle" fill="#1e8bcd" font-family="sans-serif">42</text></svg>',
+};
+
+/** Kontextreiter Infografik: Art, Darstellung; die Tabelle steht in der Seitenleiste */
+function ChartTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
+  const c = f?.chart;
+  if (!c) return null;
+  const set = (p: Partial<ChartSpec>) => ed.setFrames((x) => (x.chart ? { chart: { ...x.chart, ...p } } : {}));
+  const kinds = Object.keys(CHART_LABEL) as ChartKind[];
+  return (
+    <>
+      <Group label="Art">
+        {kinds.slice(0, 2).map((k) => (
+          <RB key={k} big icon={CHART_ICON[k]} label={CHART_LABEL[k]} on={c.kind === k} onClick={() => set({ kind: k })} />
+        ))}
+        <Stack>
+          {kinds.slice(2, 5).map((k) => (
+            <RB key={k} icon={CHART_ICON[k]} label={CHART_LABEL[k]} on={c.kind === k} onClick={() => set({ kind: k })} />
+          ))}
+        </Stack>
+        <Stack>
+          {kinds.slice(5, 7).map((k) => (
+            <RB key={k} icon={CHART_ICON[k]} label={CHART_LABEL[k]} on={c.kind === k} onClick={() => set({ kind: k })} />
+          ))}
+        </Stack>
+        {kinds.slice(7).map((k) => (
+          <RB key={k} big icon={CHART_ICON[k]} label={CHART_LABEL[k]} on={c.kind === k} onClick={() => set({ kind: k })} title={k === 'icons' ? 'Jede Figur steht für eine Menge (erste Reihe der Tabelle)' : 'Große Zahlen mit Beschriftung (erste Reihe der Tabelle)'} />
+        ))}
+      </Group>
+      <Group label="Darstellung">
+        <Stack>
+          <RB icon="insertfixedtext" label="Werte" on={c.values !== false} onClick={() => set({ values: c.values === false })} title="Zahlen an Säulen, Balken, Punkten und Stücken" />
+          <RB icon="tablenumberformatdialog" label="Legende" on={c.legend !== false} onClick={() => set({ legend: c.legend === false })} />
+          <RB icon="gridvisible" label="Hilfslinien" on={c.grid !== false} onClick={() => set({ grid: c.grid === false })} />
+        </Stack>
+        <Stack>
+          <RB icon="rect" label="Runde Ecken" on={c.round !== false} onClick={() => set({ round: c.round === false })} />
+          <Drop icon="insertfixedtext" label="Einheit" value={c.unit || 'keine'}>
+            {['', '%', '€', 'kg', 'km', 'h', 'Stimmen', 'Personen'].map((u) => (
+              <MI key={u} label={u || 'keine'} on={(c.unit ?? '') === u} onClick={() => set({ unit: u || undefined })} />
+            ))}
+          </Drop>
+          {c.kind === 'icons' && (
+            <Drop icon="insertgraphic" label="Figur" value={c.icon === 'dot' ? 'Kreis' : c.icon === 'square' ? 'Quadrat' : 'Person'}>
+              <MI label="Person" on={!c.icon || c.icon === 'person'} onClick={() => set({ icon: 'person' })} />
+              <MI label="Kreis" on={c.icon === 'dot'} onClick={() => set({ icon: 'dot' })} />
+              <MI label="Quadrat" on={c.icon === 'square'} onClick={() => set({ icon: 'square' })} />
+            </Drop>
+          )}
+        </Stack>
+      </Group>
+      <Group label="Daten">
+        <RB big icon="inserttable" label="Tabelle" on={ed.view.panel !== 'off'} onClick={() => ed.setView({ panel: ed.view.panel === 'off' ? 'right' : 'off' })} title="Tabelle in der Seitenleiste: eintippen oder aus einer Tabellenkalkulation einfügen (Strg+V in eine Zelle)" />
       </Group>
     </>
   );
