@@ -138,32 +138,39 @@ function steps(b: InfoBlock, c: Ctx): Out {
   if (v === 'pills' || v === 'bands') {
     it.forEach((s, k) => {
       if (v === 'pills') {
-        const cr = FS * 2.6;
-        const tw = w - cr * 2 - FS * 4;
-        const tt = txt(s.t, FS * 1.15, tw, th.head, true, 1.15);
+        const cr = Math.min(FS * 2.6, w * 0.075);
+        const right = !!b.alt && k % 2 === 1;
+        const iw = s.img ? FS * 7 : 0;
+        const tw = w - cr * 2 - FS * 4 - (iw ? iw + FS : 0);
+        const tt = txt(s.t, fit(s.t, FS * 1.15, tw, th.head), tw, th.head, true, 1.15);
         const dd = txt(s.d, FS, tw, th.body);
-        const h = Math.max(cr * 2 + FS * 1.2, FS * 1.6 + tt.h + (dd.h ? FS * 0.5 + dd.h : 0) + FS * 1.2);
+        const h = Math.max(cr * 2 + FS * 1.2, iw + FS * 1.2, FS * 1.6 + tt.h + (dd.h ? FS * 0.5 + dd.h : 0) + FS * 1.2);
+        const cx = right ? w - FS - cr : FS + cr;
+        const tx = right ? w - cr * 2 - FS * 2.4 : cr * 2 + FS * 2.4;
+        const an = right ? 'end' : 'start';
+        const ty = (h - tt.h - (dd.h ? FS * 0.5 + dd.h : 0)) / 2;
         els.push(
           <g key={k} transform={`translate(0 ${y})`}>
-            <rect width={w} height={h} rx={Math.min(h / 2, FS * 4)} fill={th.card} />
-            <circle cx={FS * 0.6 + cr + FS * 0.4} cy={h / 2} r={cr} fill={th.bg} stroke={tone(th, k)} strokeWidth={0.6} />
-            <text x={FS + cr} y={h / 2 + FS * 0.75} fontSize={FS * 2.1} textAnchor="middle" fill={tone(th, k)} fontFamily={`"${th.head}"`} fontWeight={700}>
+            {!b.plain && <rect width={w} height={h} rx={Math.min(h / 2, FS * 4)} fill={th.card} />}
+            <circle cx={cx} cy={h / 2} r={cr} fill={b.plain ? tone(th, k) : th.bg} stroke={tone(th, k)} strokeWidth={0.6} />
+            <text x={cx} y={h / 2 + cr * 0.29} fontSize={cr * 0.8} textAnchor="middle" fill={b.plain ? th.bg : tone(th, k)} fontFamily={`"${th.head}"`} fontWeight={700}>
               {k + 1}
             </text>
-            <T t={tt} x={cr * 2 + FS * 2.4} y={(h - tt.h - (dd.h ? FS * 0.5 + dd.h : 0)) / 2} fill={th.ink} font={th.head} bold upper={th.upper} />
-            <T t={dd} x={cr * 2 + FS * 2.4} y={(h - tt.h - (dd.h ? FS * 0.5 + dd.h : 0)) / 2 + tt.h + FS * 0.5} fill={th.soft} font={th.body} />
+            <T t={tt} x={tx} y={ty} fill={th.ink} font={th.head} bold upper={th.upper} anchor={an} />
+            <T t={dd} x={tx} y={ty + tt.h + FS * 0.5} fill={th.soft} font={th.body} anchor={an} />
+            {s.img && <image href={s.img} x={right ? FS * 1.5 : w - FS * 1.5 - iw} y={(h - iw) / 2} width={iw} height={iw} preserveAspectRatio="xMidYMid meet" />}
           </g>,
         );
         y += h + gap;
       } else {
-        const right = k % 2 === 1;
+        const right = b.alt !== false && k % 2 === 1;
         const nw = FS * 5;
         const tw = w - nw - FS * 4;
         const tt = txt(th.upper ? s.t.toUpperCase() : s.t, FS * 1.1, tw, th.head, true, 1.15);
         const dd = txt(s.d, FS * 0.95, tw, th.body);
         const h = FS * 2 + tt.h + (dd.h ? FS * 0.5 + dd.h : 0) + FS * 2;
-        const fill = k % 2 ? th.bg : th.card;
-        const ink = k % 2 ? th.ink : luminance(th.card) < 0.45 ? th.bg : th.ink;
+        const fill = b.plain ? 'none' : k % 2 ? th.bg : th.card;
+        const ink = b.plain || k % 2 ? th.ink : luminance(th.card) < 0.45 ? th.bg : th.ink;
         els.push(
           <g key={k} transform={`translate(0 ${y})`}>
             <rect width={w} height={h} rx={r} fill={fill} />
@@ -179,6 +186,53 @@ function steps(b: InfoBlock, c: Ctx): Out {
     });
     return { h: y - (v === 'pills' && it.length ? gap : 0), el: <g>{els}</g> };
   }
+  if (v === 'snake') {
+    // Roter Faden (nach Jos Vorlage): eine Linie schlängelt sich abwechselnd links und rechts um die Schritte,
+    // die Nummer sitzt als Kreis auf der Linie
+    const cr = Math.min(FS * 3.4, w * 0.075), lw = Math.max(0.5, cr * 0.09), R = cr * 0.9;
+    const col = b.tone ? tone(th, b.tone - 1) : th.accent;
+    const ys: number[] = [y];
+    const parts = it.map((s, k) => {
+      const right = k % 2 === 1;
+      const iw = s.img ? Math.min(FS * 9, w * 0.22) : 0;
+      const tw = w - cr * 3 - FS * 3.2 - (iw ? iw + FS : 0);
+      const tt = txt(s.t, fit(s.t, FS * 1.4, tw, th.head), tw, th.head, true, 1.1);
+      const dd = txt(s.d, FS * 0.95, tw, th.body);
+      const h = Math.max(cr * 2 + FS * 3, iw + FS * 3, FS * 2.2 + tt.h + (dd.h ? FS * 0.6 + dd.h : 0) + FS * 2.2);
+      return { s, k, right, tt, dd, h, iw };
+    });
+    parts.forEach((p) => ys.push(ys[ys.length - 1] + p.h));
+    const xl = cr, xr = w - cr;
+    let d = `M${xl} ${ys[0]}`;
+    parts.forEach((p, k) => {
+      const yb = ys[k + 1];
+      const last = k === parts.length - 1;
+      if (!p.right) {
+        d += last ? `V${yb}` : `V${yb - R}A${R} ${R} 0 0 0 ${xl + R} ${yb}H${xr - R}A${R} ${R} 0 0 1 ${xr} ${yb + R}`;
+      } else d += last ? `V${yb}` : `V${yb - R}A${R} ${R} 0 0 1 ${xr - R} ${yb}H${xl + R}A${R} ${R} 0 0 0 ${xl} ${yb + R}`;
+    });
+    els.push(<path key="line" d={d} fill="none" stroke={col} strokeWidth={lw} strokeLinecap="round" />);
+    parts.forEach((p, k) => {
+      const y0 = ys[k];
+      const cx = p.right ? xr : xl, cy = y0 + (k ? R + cr * 0.6 : cr + FS * 0.6);
+      const tx = p.right ? xr - cr - FS * 1.6 : xl + cr + FS * 1.6;
+      const an = p.right ? 'end' : 'start';
+      const bh = p.tt.h + (p.dd.h ? FS * 0.6 + p.dd.h : 0);
+      const ty = y0 + (p.h - bh) / 2;
+      els.push(
+        <g key={k}>
+          <circle cx={cx} cy={cy} r={cr} fill={col} />
+          <text x={cx} y={cy + cr * 0.25} fontSize={cr * 0.7} textAnchor="middle" fill={luminance(col) < 0.55 ? th.bg : th.ink} fontFamily={`"${th.head}"`} fontWeight={800}>
+            {k + 1}
+          </text>
+          <T t={p.tt} x={tx} y={ty} fill={col} font={th.head} bold anchor={an} />
+          <T t={p.dd} x={tx} y={ty + p.tt.h + FS * 0.6} fill={th.ink} font={th.body} anchor={an} />
+          {p.s.img && <image href={p.s.img} x={p.right ? xl + FS : xr - FS - p.iw} y={y0 + (p.h - p.iw) / 2} width={p.iw} height={p.iw} preserveAspectRatio="xMidYMid meet" />}
+        </g>,
+      );
+    });
+    return { h: ys[ys.length - 1], el: <g>{els}</g> };
+  }
   if (v === 'arrows') {
     const notch = FS * 2.2;
     it.forEach((s, k) => {
@@ -191,7 +245,7 @@ function steps(b: InfoBlock, c: Ctx): Out {
       const d = last ? `M0 0H${w}V${h}H0Z` : `M0 0H${w}V${h}H${w / 2 + notch * 1.4}L${w / 2} ${h + notch}L${w / 2 - notch * 1.4} ${h}H0Z`;
       els.push(
         <g key={k} transform={`translate(0 ${y})`}>
-          <path d={d} fill={col} />
+          <path d={d} fill={b.plain ? 'none' : col} stroke={b.plain ? tone(th, k) : 'none'} strokeWidth={0.6} />
           <T t={tt} x={FS * 2} y={FS * 2} fill={th.ink} font={th.head} bold />
           <T t={dd} x={FS * 2} y={FS * 2 + tt.h + FS * 0.6} fill={th.ink} font={th.body} />
           <circle cx={w - FS * 6} cy={h / 2} r={FS * 3} fill={th.bg} opacity={0.7} />
@@ -805,18 +859,29 @@ export function renderBlock(b: InfoBlock, th: InfoTheme, w: number, id: string):
 }
 
 /** ganze Infografik: Breite d.w, Höhe aus dem Inhalt */
-export function layoutInfo(d: InfoDoc, uid = 'ig'): { w: number; h: number; parts: { b: InfoBlock; y: number; h: number; el: React.ReactNode }[]; th: InfoTheme; pad: number } {
+export function layoutInfo(d: InfoDoc, uid = 'ig'): { w: number; h: number; parts: { b: InfoBlock; y: number; h: number; el: React.ReactNode }[]; th: InfoTheme; pad: number; k: number; ox: number } {
   const th = themeOf(d);
-  const pad = d.bg ? Math.max(6, d.w * 0.06) : 0;
+  const pad = d.bg || d.ratio ? Math.max(6, d.w * 0.06) : 0;
   const inner = d.w - 2 * pad;
-  let y = pad;
-  const parts = d.blocks.map((b, k) => {
-    const o = renderBlock(b, th, inner, `${uid}${k}`);
+  const gap = FS * 4;
+  const os = d.blocks.map((b, k) => ({ b, o: renderBlock(b, th, inner, `${uid}${k}`) }));
+  const nat = os.reduce((a, x) => a + x.o.h, 0) + gap * Math.max(0, os.length - 1);
+  let H = nat + 2 * pad, k = 1, extra = 0, top = pad;
+  if (d.ratio) {
+    // festes Seitenverhältnis: Inhalt verteilt sich, zu viel Inhalt wird kleiner
+    H = d.w * d.ratio;
+    const avail = H - 2 * pad;
+    if (nat > avail) k = avail / nat;
+    else if (os.length > 1) extra = Math.min(gap * 3, (avail - nat) / (os.length - 1));
+    top = pad + Math.max(0, (avail - nat * k - extra * Math.max(0, os.length - 1)) / 2);
+  }
+  let y = top;
+  const parts = os.map(({ b, o }) => {
     const p = { b, y, h: o.h, el: o.el };
-    y += o.h + FS * 4;
+    y += (o.h + gap) * k + extra;
     return p;
   });
-  return { w: d.w, h: Math.max(10, y - (parts.length ? FS * 4 : 0) + pad), parts, th, pad };
+  return { w: d.w, h: Math.max(10, H), parts, th, pad, k, ox: pad + (inner - inner * k) / 2 };
 }
 
 export function InfoSvg({ d, uid = 'ig', sel, onPick, className, fit }: { d: InfoDoc; uid?: string; sel?: string | null; onPick?: (id: string) => void; className?: string; fit?: boolean }) {
@@ -836,7 +901,7 @@ export function InfoSvg({ d, uid = 'ig', sel, onPick, className, fit }: { d: Inf
     <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox={`0 0 ${L.w} ${L.h}`} width={fit ? undefined : `${L.w}mm`} height={fit ? undefined : `${L.h}mm`} preserveAspectRatio="xMidYMin meet" style={{ overflow: 'visible' }}>
       {d.bg && <rect width={L.w} height={L.h} fill={L.th.bg} />}
       {L.parts.map((p) => (
-        <g key={p.b.id} transform={`translate(${L.pad} ${p.y})`} data-block={p.b.id} onPointerDown={onPick ? () => onPick(p.b.id) : undefined} style={onPick ? { cursor: 'pointer' } : undefined}>
+        <g key={p.b.id} transform={`translate(${L.ox} ${p.y})${L.k !== 1 ? ` scale(${L.k})` : ''}`} data-block={p.b.id} onPointerDown={onPick ? () => onPick(p.b.id) : undefined} style={onPick ? { cursor: 'pointer' } : undefined}>
           {onPick && <rect x={-2} y={-2} width={L.w - 2 * L.pad + 4} height={p.h + 4} fill="transparent" stroke={sel === p.b.id ? '#077568' : 'none'} strokeWidth={0.5} strokeDasharray="1.5 1" rx={1.5} />}
           {p.el}
         </g>

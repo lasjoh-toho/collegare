@@ -25,6 +25,9 @@ export type InfoBlock = {
   /** Karte: Ausschnitt auf die genannten Gebiete, Namen und Werte zeigen */
   zoom?: boolean;
   labels?: boolean;
+  /** Schritte abwechselnd links und rechts; ohne Rahmen und Flächen */
+  alt?: boolean;
+  plain?: boolean;
 };
 export type InfoTheme = {
   id: string;
@@ -50,6 +53,8 @@ export type InfoDoc = {
   blocks: InfoBlock[];
   /** Seitenhintergrund (ganze Infografik) oder durchsichtig (einzelner Baustein) */
   bg?: boolean;
+  /** festes Seitenverhältnis Höhe : Breite (ohne: Höhe aus dem Inhalt) */
+  ratio?: number;
   /** eigene Farben über der Vorlage */
   own?: Partial<InfoTheme>;
 };
@@ -85,6 +90,7 @@ export const VARIANTS: Record<InfoKind, [string, string][]> = {
     ['band', 'Farbband'],
   ],
   steps: [
+    ['snake', 'Roter Faden'],
     ['pills', 'Pillen mit Nummer'],
     ['bands', 'Nummerierte Bänder'],
     ['arrows', 'Pfeilkarten'],
@@ -231,3 +237,15 @@ export function parseInfo(s: string | undefined | null): InfoDoc | null {
     return null;
   }
 }
+
+/** Formate für Start → Format: Name, Höhe/Breite */
+export const RATIOS: [string, number | undefined][] = [
+  ['frei (Höhe aus dem Inhalt)', undefined],
+  ['A4 hoch', Math.SQRT2],
+  ['A4 quer', 1 / Math.SQRT2],
+  ['Quadrat', 1],
+  ['4 : 5 hoch', 1.25],
+  ['16 : 9 Folie', 9 / 16],
+  ['9 : 16 Story', 16 / 9],
+  ['Plakat 2 : 3', 1.5],
+];

@@ -5,11 +5,11 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Group, RB, Stack, Num, rk } from '@/components/RibbonKit';
+import { Drop, Group, MI, RB, Stack, Num, rk } from '@/components/RibbonKit';
 import { ChartPanel } from './Chart';
 import { parseTable } from '@/lib/infographic';
 import { InfoSvg, areaNames, layoutInfo, loadMaps } from './InfoSvg';
-import { KIND_LABEL, THEMES, VARIANTS, newBlock, newInfoDoc, themeOf, type InfoBlock, type InfoDoc, type InfoItem, type InfoKind } from '@/lib/infoDoc';
+import { KIND_LABEL, RATIOS, THEMES, VARIANTS, newBlock, newInfoDoc, themeOf, type InfoBlock, type InfoDoc, type InfoItem, type InfoKind } from '@/lib/infoDoc';
 import st from './infoeditor.module.css';
 
 export type InfoResult = { doc: InfoDoc; svg: string; w: number; h: number };
@@ -205,6 +205,11 @@ export function InfoEditor({ init, kind, width, embed = true, onDone, onCancel }
                 </Group>
                 <Group label="Seite">
                   <RB big icon="pagecolor" label="Hintergrund" on={!!doc.bg} onClick={() => set((d) => ({ ...d, bg: !d.bg || undefined }))} title="Mit Hintergrund als ganze Infografik, ohne als freies Element" />
+                  <Drop big icon="pagesetup" label="Format" value={RATIOS.find((r) => r[1] !== undefined && doc.ratio !== undefined && Math.abs(r[1] - doc.ratio) < 1e-3)?.[0] ?? 'frei'}>
+                    {RATIOS.map(([l, r]) => (
+                      <MI key={l} label={l} on={r === undefined ? !doc.ratio : !!doc.ratio && Math.abs(r - doc.ratio) < 1e-3} onClick={() => set((d) => ({ ...d, ratio: r }))} />
+                    ))}
+                  </Drop>
                   <Stack>
                     <Num label="Breite" unit="mm" value={doc.w} min={40} max={600} step={5} onChange={(v) => set((d) => ({ ...d, w: v }))} />
                   </Stack>
@@ -307,6 +312,27 @@ export function InfoEditor({ init, kind, width, embed = true, onDone, onCancel }
                     ))}
                   </div>
                 )}
+                {b.kind === 'steps' && ['pills', 'bands', 'arrows'].includes(b.variant ?? 'pills') && (
+                  <>
+                    {(b.variant ?? 'pills') !== 'arrows' && (
+                      <label className={st.check}>
+                        <input type="checkbox" checked={b.variant === 'bands' ? b.alt !== false : !!b.alt} onChange={(e) => setB({ alt: e.target.checked })} /> Abwechselnd links und rechts
+                      </label>
+                    )}
+                    <label className={st.check}>
+                      <input type="checkbox" checked={!!b.plain} onChange={(e) => setB({ plain: e.target.checked || undefined })} /> Ohne Rahmen
+                    </label>
+                  </>
+                )}
+                {b.kind === 'steps' && b.variant === 'snake' && (
+                  <div className={st.row}>
+                    {[0, 1, 2, 3].map((t) => (
+                      <button key={t} type="button" className={(b.tone ?? 0) === t ? st.variantOn : ''} onClick={() => setB({ tone: t || undefined })} style={{ background: t ? [th.accent, th.accent2, th.accent3][t - 1] : th.accent, color: '#fff' }} title={t ? `Farbe ${t}` : 'Stilfarbe'}>
+                        {t ? t : 'Stil'}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {b.kind === 'map' && (
                   <>
                     <label className={st.check}>
@@ -347,6 +373,18 @@ export function InfoEditor({ init, kind, width, embed = true, onDone, onCancel }
                             ×
                           </button>
                         </div>
+                        {b.kind === 'steps' && ['snake', 'pills'].includes(b.variant ?? 'pills') && (
+                          <div className={st.row}>
+                            <button type="button" onClick={() => img((u) => setItem(i, { img: u }))}>
+                              {it.img ? 'Bild ersetzen' : 'Bild dazu'}
+                            </button>
+                            {it.img && (
+                              <button type="button" onClick={() => setItem(i, { img: undefined })}>
+                                Bild weg
+                              </button>
+                            )}
+                          </div>
+                        )}
                         {fields.d && <textarea rows={b.kind === 'compare' ? 3 : 2} value={it.d ?? ''} onChange={(e) => setItem(i, { d: e.target.value || undefined })} placeholder={fields.d} />}
                       </div>
                     ))}
