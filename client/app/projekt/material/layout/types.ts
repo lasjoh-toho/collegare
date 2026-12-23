@@ -3,7 +3,7 @@ import type { Frame, LayoutDoc, Story } from '@/lib/layout';
 import type { FlowOut } from '@/lib/layoutFlow';
 
 export type Tool = 'select' | 'text' | 'image' | 'rect' | 'ellipse' | 'triangle' | 'star' | 'line' | 'arrow' | 'pen' | 'pencil' | 'eraser' | 'preset' | 'cutRect' | 'lasso' | 'bucket';
-export type Tab = 'file' | 'start' | 'insert' | 'draw' | 'type' | 'frame' | 'arrange' | 'image' | 'pages' | 'grid' | 'view' | 'print' | 'textframe' | 'shape' | 'chart';
+export type Tab = 'file' | 'start' | 'insert' | 'draw' | 'frame' | 'arrange' | 'image' | 'pages' | 'grid' | 'view' | 'print' | 'textframe' | 'shape' | 'chart';
 export type ViewOpts = { nav: boolean; rulers: boolean; edges: boolean; preview: boolean; side: boolean; /** Seitenleiste Navigator und Ebenen */ panel: 'left' | 'right' | 'off' };
 export type DrawStyle = { stroke?: string; sw: number; fill?: string; dash?: 'dash' | 'dot'; smooth: boolean; brush?: string; /** Einstellungen des gewählten Pinsels (Vorlage oder angepasst) */ bp?: BrushParams; /** Radierer: ganze Striche oder wie ein Pinsel */ erase?: 'object' | 'brush'; /** Breite des Radierers in mm */ eraseW?: number };
 
@@ -27,6 +27,11 @@ export type Ed = {
   openSetup: () => void;
   /** Raster als Seitenleiste von „Entwurf“ */
   openGrid: () => void;
+  /** Typografie-Seitenleiste ein/aus */
+  openType: () => void;
+  typeOpen: boolean;
+  /** Fenster „Schriften verwalten“ */
+  openFonts: () => void;
   gridOpen: boolean;
   /** Fenster Infografik (Bausteine); ohne fid neuer Rahmen */
   openInfo: (fid?: string) => void;

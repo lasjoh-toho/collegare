@@ -297,3 +297,32 @@ input.layerName { border: 1px solid var(--line); border-radius: 4px; padding: 1p
 .gridNums { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; }
 .gridNums label { justify-content: space-between; }
 .gridCheck { display: flex; align-items: center; gap: 6px; }
+
+/* Typografie-Seitenleiste und Schriften verwalten (Jo, 24. Dezember 2026) */
+.typeSet { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.typeSet:disabled { opacity: 0.5; }
+.fontList { display: flex; flex-direction: column; max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+.fontGroup { display: flex; gap: 6px; align-items: baseline; width: 100%; border: 0; background: none; color: var(--fg-muted); font: inherit; font-size: 11.5px; font-weight: 600; padding: 5px 6px; cursor: pointer; text-align: left; }
+.fontGroup small { margin-left: auto; font-weight: 400; }
+.fontItem { display: block; width: 100%; text-align: left; border: 0; border-radius: 6px; background: none; color: var(--fg); font-size: 15px; padding: 4px 8px 4px 18px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fontItem:hover { background: color-mix(in srgb, var(--rk, #077568) 9%, transparent); }
+.fontOn { background: color-mix(in srgb, var(--rk, #077568) 18%, transparent) !important; }
+.fontModal { width: min(760px, calc(100vw - 32px)); max-height: 88vh; }
+.fontTools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.fontTools input:not([type]) { flex: 1; min-width: 180px; height: 30px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-elev); color: var(--fg); padding: 0 8px; font: inherit; }
+.fontGroups { display: flex; flex-direction: column; gap: 12px; overflow: auto; min-height: 0; }
+.fontGroups header { display: flex; gap: 6px; align-items: baseline; position: sticky; top: 0; background: var(--bg-elev); padding: 3px 0; z-index: 1; }
+.fontGroups header small { color: var(--fg-muted); }
+.fontGroups header button, .fontRow button { border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--fg); font: inherit; font-size: 12px; padding: 2px 7px; cursor: pointer; }
+.fontGroups header button:disabled { opacity: 0.35; cursor: default; }
+.fontRow { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.fontRow select { height: 26px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-elev); color: var(--fg); font-size: 12px; max-width: 170px; }
+.fontSample { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fontSample small { color: var(--fg-muted); font-size: 11px; }
+.fontSample input { border: 0; border-bottom: 1px dashed var(--line); background: none; color: var(--fg-muted); font-size: 11px; padding: 0; width: 200px; }
+.fontSample span { font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fontHidden { opacity: 0.45; }
+.fmtUsed { display: grid; grid-template-columns: repeat(3, auto); gap: 2px; align-content: start; }
+.fmtChip { border: 1px solid var(--line); border-radius: 6px; background: none; color: var(--fg); font: inherit; font-size: 11.5px; padding: 1px 7px; height: 22px; cursor: pointer; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.fmtChip:hover:not(:disabled) { border-color: var(--rk, #077568); }
+.fmtChip:disabled { opacity: 0.5; cursor: default; }

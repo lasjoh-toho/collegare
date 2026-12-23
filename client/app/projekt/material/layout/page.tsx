@@ -22,7 +22,9 @@ import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import { boardToFrames, type PinBoard } from '@/lib/pinImport';
 import { PinImport } from './PinImport';
-import { GridPanel, LyRibbon } from './LyRibbon';
+import { GridPanel, LyRibbon, TypePanel } from './LyRibbon';
+import { FontManager } from './FontManager';
+import { missingDocFonts, registerFonts } from '@/lib/fontLibrary';
 import { Navigator } from './Navigator';
 import { BrushPanel, ToolPanel } from './Brushes';
 import { ColorPanel } from '@/components/ColorEditor';
@@ -47,7 +49,7 @@ import { LayersPanel } from './Layers';
 import { FrameView, GridOverlay, GuidesOverlay, MiniPage, PlainPage, type FrameEdit } from './PageView';
 import type { DrawStyle, Ed, Tab, Tool, ViewOpts } from './types';
 
-type SideTab = 'brush' | 'tool' | 'color' | 'layers' | 'chart' | 'fx' | 'grid';
+type SideTab = 'brush' | 'tool' | 'color' | 'layers' | 'chart' | 'fx' | 'grid' | 'type';
 type ColorTarget = 'draw' | 'fill' | 'stroke';
 import './fonts';
 import st from './layout.module.css';
@@ -59,7 +61,7 @@ const INFO = `## Der Layout-Editor
 Für Fanzines, Broschüren, Poster und Flyer. Alles steht in **Rahmen**, die du frei auf die Seiten setzt: Textrahmen, Bildrahmen, Formen und Zeichnungen. Rahmen ziehen, an den Griffen in der Größe ändern, am runden Griff oben drehen. Mit Umschalt mehrere wählen oder ein Feld um mehrere aufziehen. Pfeiltasten schieben um 1 mm (mit Umschalt 10 mm, mit Alt 0,1 mm). Genaue Werte stehen unter **Rahmen**.
 
 ## Das Menüband
-Die Reiter folgen dem Arbeitsablauf: **Entwurf** zum Konzipieren (Format, Seiten, Farben, Satzspiegel; ein Klick auf das Format öffnet **Dokument einrichten** mit Art, Format, Seitenzahl, Doppelseiten, Rändern und Druck samt Vorschau des Druckbogens; beim neuen Format wächst der Inhalt mit oder bleibt an seiner Stelle), **Start** und **Typografie** zum Schreiben, **Einfügen**, **Bild** und **Zeichnen** zum Bebildern, **Rahmen** und **Anordnen** zum Layouten, **Ansicht** und **Druck** zum Ausgeben. Was nur für einen gewählten Rahmen gilt, ist ausgegraut, bis einer gewählt ist. Ist das Fenster schmal, zeigt das Menüband zuerst nur noch Symbole (Name beim Darüberfahren) und klappt dann ganze Gruppen zu einem Knopf zusammen.
+Die Reiter folgen dem Arbeitsablauf: **Entwurf** zum Konzipieren (Format, Seiten, Farben, Satzspiegel; ein Klick auf das Format öffnet **Dokument einrichten** mit Art, Format, Seitenzahl, Doppelseiten, Rändern und Druck samt Vorschau des Druckbogens; beim neuen Format wächst der Inhalt mit oder bleibt an seiner Stelle), **Start** zum Schreiben (Start → Typografie öffnet die Seitenleiste mit allen Satzeinstellungen), **Einfügen**, **Bild** und **Zeichnen** zum Bebildern, **Rahmen** und **Anordnen** zum Layouten, **Ansicht** und **Druck** zum Ausgeben. Was nur für einen gewählten Rahmen gilt, ist ausgegraut, bis einer gewählt ist. Ist das Fenster schmal, zeigt das Menüband zuerst nur noch Symbole (Name beim Darüberfahren) und klappt dann ganze Gruppen zu einem Knopf zusammen.
 
 ## Raster und Hilfslinien
 **Entwurf → Raster** öffnet die Seitenleiste „Raster“: dort stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite (Ansicht → Lineale); zurück ins Lineal gezogen verschwinden sie.
@@ -72,7 +74,7 @@ Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spal
 Bei **Doppelseiten** (Broschüre) dürfen Rahmen über den Bund laufen, etwa eine Überschrift oder ein Bild über zwei Seiten: einfach über die Mitte ziehen. Im Druck kommt jeder Teil auf seine Seite. Der rot schraffierte Streifen am Bund zeigt, wo die Seiten auf verschiedenen Druckbögen liegen: dort verschwinden etwa 3 mm in der Heftung (innen etwas mehr), und was darüber läuft, wird getrennt. In der Heftmitte liegen beide Seiten auf einem Bogen; die goldene Falte zeigt, dass hier Bilder und Überschriften gefahrlos über die Mitte laufen.
 
 ## Typografie
-Schrift, Grad, Zeilenabstand, Laufweite, Wortabstand, Kerning, Ligaturen, Kapitälchen, Versalien, Silbentrennung, Initiale, Einzug, Absatzabstand und Grundlinienraster gelten für den ganzen Text einer Kette. Beim Schreiben wirken Fett, Kursiv, Farbe, Grad und Laufweite auf die Markierung. Absatzformate (Überschrift, Vorspann, Dachzeile, Zitat, Herausgestellt, Klein) unter **Start**. Ohne gewählten Textrahmen ist **Typografie** ausgegraut.
+Schrift, Grad, Zeilenabstand, Laufweite, Wortabstand, Kerning, Ligaturen, Kapitälchen, Versalien, Silbentrennung, Initiale, Einzug, Absatzabstand und Grundlinienraster gelten für den ganzen Text einer Kette. Beim Schreiben wirken Fett, Kursiv, Farbe, Grad und Laufweite auf die Markierung. Typografie steht in der Seitenleiste (Start → Typografie): Schriften nach Gruppen mit Schriftprobe, darunter Abstände, Satz, Absatz und Markierung. Absatzformate stehen unter **Start** ganz links: oben die Formate, die im Dokument schon vorkommen, darunter **Alle Formate**. **Schriften verwalten** (im Schriftmenü und in der Seitenleiste): Schriften in andere oder neue Gruppen einsortieren, Gruppen ordnen, Schriften ausblenden und eigene Schriftdateien (WOFF2, WOFF, TTF, OTF, bis 1,5 MB) hinzufügen. Das gilt für dich in diesem Browser; benutzt du eine eigene Schrift in einem Dokument, kommt die Datei ins Dokument, damit alle anderen sie auch sehen. Achte bei eigenen Schriften auf die Lizenz. Ohne gewählten Textrahmen ist **Typografie** ausgegraut.
 
 ## Bilder und Filter
 Bild einfügen, hineinziehen oder einsetzen (Strg+V). Doppelklick verschiebt den Ausschnitt. Unter **Bild**: Füllen oder ganz zeigen, Zoom, **Freistellen** (Zauberstab, Pinsel, Rechteck, Ellipse, weiche Kante) und Filter für den Fanzine-Look: Graustufen, Tontrennung, Schwellwert, Dithering, Rastern mit Punkten oder Linien, Xerox und Vektorisieren, jeweils in einer Druckfarbe auf durchsichtigem Papier. Mit dem Mischmodus „Multiplizieren“ überlagern sich Farben wie im Risodruck.
@@ -178,6 +180,8 @@ export default function LayoutPage() {
   const [tplOpen, setTplOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [gridOpen, setGridOpen] = useState(false);
+  const [typeOpen, setTypeOpen] = useState(false);
+  const [fontsOpen, setFontsOpen] = useState(false);
   const [openThreads, setOpenThreads] = useState<Set<string>>(() => new Set());
   const outlineRef = useRef<{ pi: number; fid: string; level: number; text: string }[]>([]);
   const [printing, setPrinting] = useState(false);
@@ -226,6 +230,15 @@ export default function LayoutPage() {
     });
     setSaved('dirty');
   }, []);
+  // eigene Schriften: die des Dokuments bekannt machen; benutzt jemand eine eigene, wandert die Datei ins Dokument
+  useEffect(() => {
+    if (!doc) return;
+    registerFonts(doc.fonts);
+    const miss = missingDocFonts(doc);
+    if (!miss.length) return;
+    setDocRaw((d) => (d ? { ...d, fonts: [...(d.fonts ?? []), ...miss.map((f) => ({ css: f.css, label: f.label, group: f.group, src: f.src! }))] } : d));
+    setSaved('dirty');
+  }, [doc]);
   /** Änderung während eines Zugs (ohne eigenen Rückgängig-Schritt) */
   const live = useCallback((f: (d: LayoutDoc) => LayoutDoc) => {
     setDocRaw((d) => (d ? f(d) : d));
@@ -778,7 +791,7 @@ export default function LayoutPage() {
     (css: Partial<CSSStyleDeclaration>) => {
       const el = editEl.current;
       const s = getSelection();
-      if (!el || !s?.rangeCount || s.isCollapsed || !el.contains(s.anchorNode)) return setError('Erst Text im Rahmen markieren. Für den ganzen Text gelten die Felder unter „Typografie“.');
+      if (!el || !s?.rangeCount || s.isCollapsed || !el.contains(s.anchorNode)) return setError('Erst Text im Rahmen markieren. Für den ganzen Text gelten die Felder in der Typografie-Seitenleiste.');
       setError('');
       document.execCommand('styleWithCSS', false, 'false');
       document.execCommand('fontName', false, 'lymark');
@@ -1736,6 +1749,14 @@ export default function LayoutPage() {
           setSideTab('grid');
           setViewRaw((v) => (v.panel === 'off' ? { ...v, panel: 'right' } : v));
         },
+        typeOpen: typeOpen && view.panel !== 'off' && sideTab === 'type',
+        openType: () => {
+          if (typeOpen && view.panel !== 'off' && sideTab === 'type') return setTypeOpen(false);
+          setTypeOpen(true);
+          setSideTab('type');
+          setViewRaw((v) => (v.panel === 'off' ? { ...v, panel: 'right' } : v));
+        },
+        openFonts: () => setFontsOpen(true),
         openInfo: (fid) => setInfoEd({ fid: fid ?? null }),
         fxOpen,
         openFx: (trace) => {
@@ -2120,6 +2141,7 @@ export default function LayoutPage() {
           onCancel={() => setInfoEd(null)}
         />
       )}
+      {fontsOpen && <FontManager onClose={() => setFontsOpen(false)} />}
       {setupOpen && doc && (
         <DocSetup
           d={doc}
@@ -2190,6 +2212,7 @@ export default function LayoutPage() {
       ...(chartSel ? ([['chart', 'Diagramm', true]] as [SideTab, string, boolean][]) : []),
       ...(fxSel ? ([['fx', 'Bild', true]] as [SideTab, string, boolean][]) : []),
       ...(gridOpen ? ([['grid', 'Raster', true]] as [SideTab, string, boolean][]) : []),
+      ...(typeOpen ? ([['type', 'Typografie', true]] as [SideTab, string, boolean][]) : []),
     ];
     const tab = tabs.some((t) => t[0] === sideTab) ? sideTab : 'layers';
     const drawColor = col(drawStyle.stroke, d.palette) ?? '#000';
@@ -2219,6 +2242,7 @@ export default function LayoutPage() {
           {tab === 'brush' && <BrushPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={drawColor} onPick={() => setTool('pencil')} />}
           {tab === 'tool' && <ToolPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={drawColor} />}
           {tab === 'color' && renderColorTab()}
+          {tab === 'type' && <TypePanel ed={edit!} onClose={() => setTypeOpen(false)} />}
           {tab === 'grid' && <GridPanel doc={d} cur={cur} change={change} onClose={() => setGridOpen(false)} />}
           {tab === 'chart' && chartSel && (
             <ChartPanel c={chartSel.chart!} set={(q) => { const fid = chartSel.id; change((dd) => mapFrames(dd, (x) => (x.id === fid && x.chart ? { ...x, chart: { ...x.chart, ...q } } : x)), true); }} />

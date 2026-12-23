@@ -3,7 +3,7 @@
  * Menüband des Layout-Editors (Jo: „dazu brauche ich unbedingt mehr Reiter“): Datei, Start, Einfügen, Zeichnen,
  * Typografie, Rahmen, Anordnen, Bild, Seiten, Raster, Ansicht, Druck. Bausteine aus components/RibbonKit.
  */
-import { useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ColorDrop, Drop, FoldBtn, Group, MH, MI, Num, RB, Stack, rk, useRibbonFold } from '@/components/RibbonKit';
 import { PALETTES } from '@/lib/blatt';
 import { LY_FONTS, PAL_KEYS, PAL_LABEL, fontCss, gridLines, type Frame, type LayoutDoc, type ImgFx, type PrintOrder, type Story } from '@/lib/layout';
@@ -15,6 +15,7 @@ import { BRUSH_ICON } from '@/lib/brush';
 import { CHART_LABEL, chartLabel, isEcKind, type OwnKind, type ChartSpec } from '@/lib/infographic';
 import { SHAPE_CATS, SHAPE_INLINE, SHAPE_PRESETS, presetIcon } from '@/lib/layoutShapes';
 import lst from './layout.module.css';
+import { useFontLibrary } from '@/lib/fontLibrary';
 const PRESET_ICONS = Object.fromEntries(SHAPE_PRESETS.map((x) => [x.id, presetIcon(x)]));
 const PRESET_NAME = Object.fromEntries(SHAPE_PRESETS.map((x) => [x.id, x.name]));
 /** kleiner Knopf einer Form aus der Galerie (ohne Beschriftung, Name beim Darüberfahren) */
@@ -64,7 +65,6 @@ export function LyRibbon({ ed }: { ed: Ed }) {
     ['start', 'Start'],
     ['insert', 'Einfügen'],
     ['pages', 'Entwurf'],
-    ['type', 'Typografie'],
     ['draw', 'Zeichnen'],
     ['frame', 'Rahmen'],
     ['arrange', 'Anordnen'],
@@ -115,7 +115,6 @@ export function LyRibbon({ ed }: { ed: Ed }) {
         {tab === 'draw' && <DrawTab ed={ed} scheme={scheme} />}
         {tab === 'shape' && <ShapeTab ed={ed} scheme={scheme} />}
         {tab === 'chart' && <ChartTab ed={ed} f={chartF} />}
-        {tab === 'type' && <TypeTab ed={ed} scheme={scheme} />}
         {tab === 'frame' && <FrameTab ed={ed} scheme={scheme} f={f0} />}
         {tab === 'textframe' && <TextFrameTab ed={ed} f={textF} />}
         {tab === 'arrange' && <ArrangeTab ed={ed} />}
@@ -153,18 +152,19 @@ function ToolBtn({ ed, t, icon, label, big, title }: { ed: Ed; t: Tool; icon: st
   return <RB big={big} icon={icon} label={label} on={ed.tool === t} onClick={() => ed.setTool(ed.tool === t ? 'select' : t)} title={title} />;
 }
 
-function FontDrop({ value, onPick, label = 'Schrift', big }: { value?: string; onPick: (css: string) => void; label?: string; big?: boolean }) {
-  const groups = [...new Set(LY_FONTS.map((f) => f.group))];
+function FontDrop({ ed, value, onPick, label = 'Schrift', big }: { ed: Ed; value?: string; onPick: (css: string) => void; label?: string; big?: boolean }) {
+  const lib = useFontLibrary(ed.doc);
   return (
-    <Drop big={big} icon="charfontname" label={label} value={LY_FONTS.find((f) => f.css === value)?.label ?? value ?? 'Inter'} wide>
-      {groups.map((g) => (
+    <Drop big={big} icon="charfontname" label={label} value={lib.all.find((f) => f.css === value)?.label ?? value ?? 'Inter'} wide>
+      {lib.groups.map((g) => (
         <div key={g}>
           <MH>{g}</MH>
-          {LY_FONTS.filter((f) => f.group === g).map((f) => (
+          {lib.list.filter((f) => f.group === g).map((f) => (
             <MI key={f.css} label={f.label} on={value === f.css} onClick={() => onPick(f.css)} style={{ fontFamily: fontCss(f.css), fontSize: 15 }} />
           ))}
         </div>
       ))}
+      <MI icon="fontdialog" label="Schriften verwalten …" hint="Eigene Schriften hinzufügen, in Gruppen einsortieren, ausblenden" onClick={ed.openFonts} />
     </Drop>
   );
 }
@@ -181,11 +181,41 @@ const PARA: [string, string, string | undefined, string][] = [
   ['Klein (Bildunterschrift)', 'p', 'ly-small', 'insertcaptiondialog'],
 ];
 
+/** Absatzformate, die im Dokument vorkommen (in der Reihenfolge von PARA); ohne Treffer die üblichen drei */
+function usedFormats(d: LayoutDoc) {
+  const html = Object.values(d.stories)
+    .map((x) => x.html)
+    .join('');
+  const found = PARA.filter(([, tag, cls]) => {
+    if (cls) return new RegExp(`<${tag}[^>]*class="[^"]*\\b${cls}\\b`).test(html);
+    if (tag === 'p') return /<p(?![^>]*class="[^"]*ly-)[\s>]/.test(html);
+    return new RegExp(`<${tag}[\\s>]`).test(html);
+  });
+  return found.length > 1 ? found : PARA.slice(0, 3);
+}
+
 function StartTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
   const s = ed.story;
   const has = ed.sel.length > 0;
+  const used = useMemo(() => usedFormats(ed.doc), [ed.doc]);
   return (
     <>
+      <Group label="Formate">
+        <Stack>
+          <div className={lst.fmtUsed} title={ed.editing ? 'Format für die markierten Absätze' : 'Erst in einen Textrahmen doppelklicken'}>
+            {used.slice(0, 6).map(([l, tag, cls]) => (
+              <button key={l} type="button" className={lst.fmtChip} disabled={!ed.editing} onClick={() => ed.blockClass(tag, cls)} title={`${l} (im Dokument benutzt)`}>
+                {l.replace(' (Bildunterschrift)', '')}
+              </button>
+            ))}
+          </div>
+          <Drop icon="editstyle" label="Alle Formate" value="" disabled={!ed.editing} title={ed.editing ? 'Alle Absatzformate' : 'Erst in einen Textrahmen doppelklicken'}>
+            {PARA.map(([l, tag, cls, i]) => (
+              <MI key={l} icon={i} label={l} on={used.some((u) => u[0] === l)} onClick={() => ed.blockClass(tag, cls)} />
+            ))}
+          </Drop>
+        </Stack>
+      </Group>
       <Group label="Rückgängig">
         <Stack>
           <RB icon="undo" label="Rückgängig" onClick={ed.undo} disabled={!ed.canUndo} title="Rückgängig (Strg+Z)" />
@@ -201,7 +231,7 @@ function StartTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
         </Stack>
       </Group>
       <Group label="Schrift">
-        <FontDrop value={s?.font} onPick={(c) => (ed.editing ? ed.styleSel({ fontFamily: fontCss(c) }) : ed.setStory({ font: c }))} big />
+        <FontDrop ed={ed} value={s?.font} onPick={(c) => (ed.editing ? ed.styleSel({ fontFamily: fontCss(c) }) : ed.setStory({ font: c }))} big />
         <Stack>
           <div style={{ display: 'flex' }}>
             <RB icon="bold" label="Fett" hideLabel onClick={() => (ed.editing ? ed.exec('bold') : ed.setStory({ weight: s?.weight === 700 ? 400 : 700 }))} on={!ed.editing && s?.weight === 700} disabled={!s} />
@@ -212,6 +242,7 @@ function StartTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
           <SizeDrop ed={ed} />
           <ColorDrop icon="backgroundcolor" label="Farbe" value={s?.color} scheme={scheme} onChange={(c) => (ed.editing ? ed.exec('foreColor', scheme.find((x) => x.key === c)?.css ?? c ?? '#000') : ed.setStory({ color: c }))} disabled={!s} />
         </Stack>
+        <RB big icon="fontdialog" label="Typografie" on={ed.typeOpen} onClick={ed.openType} title="Schriften, Abstände, Satz und Absatz in der Seitenleiste" />
       </Group>
       <Group label="Absatz">
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, auto)' }}>
@@ -229,13 +260,6 @@ function StartTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
           <RB icon="defaultnumbering" label="Nummerierung" hideLabel onClick={() => ed.exec('insertOrderedList')} disabled={!ed.editing} />
           <RB icon="resetattributes" label="Format löschen" hideLabel onClick={() => ed.exec('removeFormat')} disabled={!ed.editing} />
         </div>
-      </Group>
-      <Group label="Formatvorlagen">
-        <Drop big icon="editstyle" label="Absatzformat" value="wählen" disabled={!ed.editing} title={ed.editing ? 'Format für die markierten Absätze' : 'Erst in einen Textrahmen doppelklicken'}>
-          {PARA.map(([l, tag, cls, i]) => (
-            <MI key={l} icon={i} label={l} onClick={() => ed.blockClass(tag, cls)} />
-          ))}
-        </Drop>
       </Group>
       <Group label="Werkzeug">
         <ToolBtn ed={ed} big t="select" icon="selectobject" label="Auswahl" />
@@ -478,69 +502,127 @@ function ShapeTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
   );
 }
 
-function TypeTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
-  // ohne Textrahmen ausgegraut statt Erklärtext, damit das Band nicht springt (Erklärung im ⓘ)
-  if (!ed.story)
-    return (
-      <Off>
-        <TypeTab ed={{ ...ed, story: EMPTY_STORY, setStory: () => {} }} scheme={scheme} />
-      </Off>
-    );
+
+/**
+ * Typografie als Seitenleiste (Wunsch Jo, 24. Dezember 2026: „Typographie scheint mir auch in einem seitenpanel besser
+ * aufgehoben“): Schrift als Liste mit Schriftproben, Abstände, Satz, Absatz und Markierung untereinander.
+ */
+export function TypePanel({ ed, onClose }: { ed: Ed; onClose: () => void }) {
+  const [target, setTarget] = useState<'text' | 'head'>('text');
+  const [open, setOpen] = useState<string | null>(null);
   const s = ed.story;
-  const tracks = [-60, -40, -20, -10, 0, 10, 25, 50, 100, 150, 200, 300];
+  const tracks = [-40, -20, 0, 25, 50, 100, 200];
+  const fonts = useFontLibrary(ed.doc);
+  const cur = s ? (target === 'head' ? (s.headFont ?? s.font) : s.font) : undefined;
+  const pickFont = (c: string) => (ed.editing && target === 'text' ? ed.styleSel({ fontFamily: fontCss(c) }) : ed.setStory(target === 'head' ? { headFont: c } : { font: c }));
+  const groups = fonts.groups;
+  const curGroup = fonts.list.find((f) => f.css === cur)?.group;
   return (
-    <>
-      <Group label="Schrift">
-        <FontDrop big value={s.font} onPick={(c) => ed.setStory({ font: c })} />
-        <Stack>
-          <FontDrop label="Überschriften" value={s.headFont ?? s.font} onPick={(c) => ed.setStory({ headFont: c })} />
-          <SizeDrop ed={ed} />
-          <ColorDrop icon="backgroundcolor" label="Farbe" value={s.color} scheme={scheme} onChange={(c) => ed.setStory({ color: c })} />
-        </Stack>
-      </Group>
-      <Group label="Abstände (ganzer Text)">
-        <div className={rk.numRow}>
-          <Num label="Grad" unit="pt" value={s.size} step={0.5} min={4} max={400} onChange={(v) => ed.setStory({ size: v })} />
-          <Num label="Zeilenabstand" value={s.lead} step={0.05} min={0.7} max={3} onChange={(v) => ed.setStory({ lead: v })} title="Zeilenabstand als Vielfaches des Grads" />
-          <Num label="Laufweite" unit="‰" value={s.track ?? 0} step={5} min={-200} max={1000} onChange={(v) => ed.setStory({ track: v || undefined })} title="Sperren (+) oder enger setzen (−), Tausendstel Geviert" />
-          <Num label="Wortabstand" unit="%" value={s.word ?? 0} step={2} min={-30} max={200} onChange={(v) => ed.setStory({ word: v || undefined })} title="zusätzlicher Wortabstand in Prozent eines Gevierts" />
-        </div>
-      </Group>
-      <Group label="Markierung">
-        <Stack>
-          <Drop icon="spacing" label="Laufweite" value="sperren" disabled={!ed.editing} title={ed.editing ? 'Laufweite der Markierung' : 'Erst Text im Rahmen markieren'}>
-            {tracks.map((n) => (
-              <MI key={n} label={`${n > 0 ? '+' : ''}${n} ‰`} onClick={() => ed.styleSel({ letterSpacing: n ? `${n / 1000}em` : 'normal' })} />
+    <div className={lst.gridPanel}>
+      <div className={lst.gridHead}>
+        <b>Typografie</b>
+        <button type="button" onClick={onClose} title="Typografie schließen">
+          ×
+        </button>
+      </div>
+      {!s && <small>Erst einen Textrahmen wählen; doppelklicken, um einzelne Wörter zu gestalten.</small>}
+      <fieldset disabled={!s} className={lst.typeSet}>
+        <section>
+          <h4>Schrift</h4>
+          <div className={lst.gridChips}>
+            <button type="button" className={target === 'text' ? lst.gridChipOn : ''} onClick={() => setTarget('text')}>
+              {ed.editing ? 'Markierung' : 'Text'}
+            </button>
+            <button type="button" className={target === 'head' ? lst.gridChipOn : ''} onClick={() => setTarget('head')}>
+              Überschriften
+            </button>
+          </div>
+          <div className={lst.fontList}>
+            {groups.map((g) => {
+              const isOpen = open === g || (open === null && g === curGroup);
+              const items = fonts.list.filter((f) => f.group === g);
+              if (!items.length) return null;
+              return (
+                <div key={g}>
+                  <button type="button" className={lst.fontGroup} onClick={() => setOpen(isOpen ? '' : g)} aria-expanded={isOpen}>
+                    {isOpen ? '▾' : '▸'} {g} <small>{items.length}</small>
+                  </button>
+                  {isOpen &&
+                    items.map((f) => (
+                      <button key={f.css} type="button" className={`${lst.fontItem} ${cur === f.css ? lst.fontOn : ''}`} style={{ fontFamily: fontCss(f.css) }} onClick={() => pickFont(f.css)} title={f.label}>
+                        {f.label}
+                      </button>
+                    ))}
+                </div>
+              );
+            })}
+          </div>
+          <button type="button" className="btn" onClick={ed.openFonts}>
+            Schriften verwalten …
+          </button>
+        </section>
+        <section>
+          <h4>Größe und Abstände (ganzer Text)</h4>
+          <div className={lst.gridNums}>
+            <Num width={44} label="Grad" unit="pt" value={s?.size} step={0.5} min={4} max={400} onChange={(v) => ed.setStory({ size: v })} />
+            <Num width={44} label="Zeilen" value={s?.lead} step={0.05} min={0.7} max={3} onChange={(v) => ed.setStory({ lead: v })} title="Zeilenabstand als Vielfaches des Grads" />
+            <Num width={44} label="Laufweite" unit="‰" value={s?.track ?? 0} step={5} min={-200} max={1000} onChange={(v) => ed.setStory({ track: v || undefined })} title="Sperren (+) oder enger setzen (−), Tausendstel Geviert" />
+            <Num width={44} label="Wörter" unit="%" value={s?.word ?? 0} step={2} min={-30} max={200} onChange={(v) => ed.setStory({ word: v || undefined })} title="zusätzlicher Wortabstand in Prozent eines Gevierts" />
+          </div>
+        </section>
+        <section>
+          <h4>Satz</h4>
+          <label className={lst.gridCheck}>
+            <input type="checkbox" checked={!!s?.hyph} onChange={() => ed.setStory({ hyph: !s?.hyph })} /> Silbentrennung
+          </label>
+          <label className={lst.gridCheck} title="Unterschneidung der Schrift (Paare wie „Te“, „AV“)">
+            <input type="checkbox" checked={!s?.noKern} onChange={() => ed.setStory({ noKern: !s?.noKern || undefined })} /> Kerning
+          </label>
+          <label className={lst.gridCheck} title="fi, fl, ff als Ligatur">
+            <input type="checkbox" checked={!s?.noLig} onChange={() => ed.setStory({ noLig: !s?.noLig || undefined })} /> Ligaturen
+          </label>
+          <label className={lst.gridCheck} title={ed.doc.grid.base ? 'Zeilen auf das Grundlinienraster' : 'Erst unter Entwurf → Raster eine Grundlinie einstellen'}>
+            <input type="checkbox" disabled={!ed.doc.grid.base} checked={!!s?.baseline} onChange={() => ed.setStory({ baseline: !s?.baseline || undefined })} /> Grundlinienraster
+          </label>
+          <div className={lst.gridChips}>
+            <button type="button" className={!s?.caps ? lst.gridChipOn : ''} onClick={() => ed.setStory({ caps: undefined })}>normal</button>
+            <button type="button" className={s?.caps === 'small' ? lst.gridChipOn : ''} onClick={() => ed.setStory({ caps: 'small' })}>Kapitälchen</button>
+            <button type="button" className={s?.caps === 'upper' ? lst.gridChipOn : ''} onClick={() => ed.setStory({ caps: 'upper' })}>Versalien</button>
+          </div>
+        </section>
+        <section>
+          <h4>Absatz</h4>
+          <div className={lst.gridNums}>
+            <Num width={44} label="Einzug" unit="mm" value={s?.indent ?? 0} step={0.5} min={0} onChange={(v) => ed.setStory({ indent: v || undefined })} title="Erstzeileneinzug (nicht nach Überschriften)" />
+            <Num width={44} label="Abstand" unit="mm" value={s?.space ?? 0} step={0.5} min={0} onChange={(v) => ed.setStory({ space: v || undefined })} title="Abstand nach jedem Absatz" />
+          </div>
+          <div className={lst.gridChips} title="Großer Anfangsbuchstabe im ersten Absatz">
+            Initiale
+            {[0, 2, 3, 4].map((n) => (
+              <button key={n} type="button" className={(s?.cap ?? 0) === n ? lst.gridChipOn : ''} onClick={() => ed.setStory({ cap: n || undefined })}>
+                {n ? `${n} Zeilen` : 'aus'}
+              </button>
             ))}
-          </Drop>
-          <RB icon="smallcaps" label="Kapitälchen" disabled={!ed.editing} onClick={() => ed.styleSel({ fontVariantCaps: 'small-caps' })} />
-          <RB icon="changecasetoupper" label="Versalien" disabled={!ed.editing} onClick={() => ed.styleSel({ textTransform: 'uppercase', letterSpacing: '0.06em' })} />
-        </Stack>
-      </Group>
-      <Group label="Satz">
-        <Stack>
-          <RB icon="hyphenate" label="Silbentrennung" on={!!s.hyph} onClick={() => ed.setStory({ hyph: !s.hyph })} />
-          <RB icon="spacing" label="Kerning" on={!s.noKern} onClick={() => ed.setStory({ noKern: !s.noKern || undefined })} title="Unterschneidung der Schrift (Paare wie „Te“, „AV“)" />
-          <RB icon="fontdialog" label="Ligaturen" on={!s.noLig} onClick={() => ed.setStory({ noLig: !s.noLig || undefined })} title="fi, fl, ff als Ligatur" />
-        </Stack>
-        <Stack>
-          <RB icon="smallcaps" label="Kapitälchen" on={s.caps === 'small'} onClick={() => ed.setStory({ caps: s.caps === 'small' ? undefined : 'small' })} title="ganzer Text in Kapitälchen" />
-          <RB icon="changecasetoupper" label="Versalien" on={s.caps === 'upper'} onClick={() => ed.setStory({ caps: s.caps === 'upper' ? undefined : 'upper' })} title="ganzer Text in Großbuchstaben" />
-          <RB icon="togglegridhorizontal" label="Grundlinienraster" on={!!s.baseline} disabled={!ed.doc.grid.base} onClick={() => ed.setStory({ baseline: !s.baseline || undefined })} title={ed.doc.grid.base ? 'Zeilen auf das Grundlinienraster (Raster → Grundlinie)' : 'Erst unter „Raster“ eine Grundlinie einstellen'} />
-        </Stack>
-      </Group>
-      <Group label="Absatz">
-        <Drop big icon="fontworkgalleryfloater" label="Initiale" value={s.cap ? `${s.cap} Zeilen` : 'aus'} title="Großer Anfangsbuchstabe im ersten Absatz">
-          {[0, 2, 3, 4, 5].map((n) => (
-            <MI key={n} label={n ? `über ${n} Zeilen` : 'aus'} on={(s.cap ?? 0) === n} onClick={() => ed.setStory({ cap: n || undefined })} />
-          ))}
-        </Drop>
-        <div className={rk.numRow} style={{ maxWidth: 170 }}>
-          <Num label="Einzug" unit="mm" value={s.indent ?? 0} step={0.5} min={0} onChange={(v) => ed.setStory({ indent: v || undefined })} title="Erstzeileneinzug (nicht nach Überschriften)" />
-          <Num label="Abstand" unit="mm" value={s.space ?? 0} step={0.5} min={0} onChange={(v) => ed.setStory({ space: v || undefined })} title="Abstand nach jedem Absatz" />
-        </div>
-      </Group>
-    </>
+          </div>
+        </section>
+        <section>
+          <h4>Markierung</h4>
+          {!ed.editing && <small>Doppelklick in den Text und Wörter markieren.</small>}
+          <div className={lst.gridChips}>
+            {tracks.map((n) => (
+              <button key={n} type="button" disabled={!ed.editing} onClick={() => ed.styleSel({ letterSpacing: n ? `${n / 1000}em` : 'normal' })} title="Laufweite der Markierung">
+                {n > 0 ? '+' : ''}
+                {n} ‰
+              </button>
+            ))}
+          </div>
+          <div className={lst.gridChips}>
+            <button type="button" disabled={!ed.editing} onClick={() => ed.styleSel({ fontVariantCaps: 'small-caps' })}>Kapitälchen</button>
+            <button type="button" disabled={!ed.editing} onClick={() => ed.styleSel({ textTransform: 'uppercase', letterSpacing: '0.06em' })}>Versalien</button>
+          </div>
+        </section>
+      </fieldset>
+    </div>
   );
 }
 

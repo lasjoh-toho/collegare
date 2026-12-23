@@ -197,6 +197,8 @@ export type LayoutDoc = {
   print: { order: PrintOrder; paper: 'a4' | 'a3'; overlap: number; marks: boolean };
   /** Ebenen; fehlt das Feld, gibt es eine einzige */
   layers?: Layer[];
+  /** eigene Schriften, die im Dokument benutzt werden (Datei als data-URL), damit alle sie sehen */
+  fonts?: { css: string; label: string; group: string; src: string }[];
 };
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -254,8 +256,11 @@ export const LY_FONTS: { css: string; label: string; group: 'Ohne Serifen' | 'Mi
 ];
 const FALLBACK: Record<string, string> = { 'Ohne Serifen': 'sans-serif', 'Mit Serifen': 'serif', Plakat: 'sans-serif', Schreibmaschine: 'monospace', 'Handschrift und Besonderes': 'cursive' };
 export const fontCss = (f?: string) => {
-  const x = LY_FONTS.find((y) => y.css === f) ?? LY_FONTS[0];
-  return `'${x.css}', ${FALLBACK[x.group]}`;
+  const x = LY_FONTS.find((y) => y.css === f);
+  // eigene Schriften (Schriftensammlung) kennt LY_FONTS nicht
+  if (!x && f) return `'${f.replace(/'/g, '')}', sans-serif`;
+  const y = x ?? LY_FONTS[0];
+  return `'${y.css}', ${FALLBACK[y.group]}`;
 };
 
 /** Farbe: Schlüssel des Schemas (ink, accent, accent2, paper) oder CSS-Farbe */
