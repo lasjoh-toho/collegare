@@ -60,7 +60,7 @@ Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beend
 Einfügen → **Aus Pinnwand** setzt ein Board der Pinnwand auf die Seite (oder eine neue): Zettel werden Textrahmen, deren Text du weiter bearbeiten kannst, Bilder, WordArt und Folien werden Bildrahmen. Lage, Drehung und Größenverhältnisse bleiben, das Ganze passt in den Satzspiegel. So sammelt die Gruppe auf der Pinnwand und setzt danach hier.
 
 ## Poster
-Links wählst du die Ansicht wie im Arbeitsblatt: **Seiten** untereinander, **Doppelseiten** wie im aufgeschlagenen Heft (auch hier setzt du; bei Broschüren voreingestellt) und **Druckbögen**, so wie die Seiten auf dem Papier liegen (nur zum Ansehen, die blaue Zahl ist die Seitennummer). Darunter wechselst du zwischen Seitenminiaturen, **Gliederung** (alle Überschriften) und **Elemente** (alle Rahmen je Seite, oben liegt vorn); ein Klick wählt den Rahmen und zeigt ihn.\n\nDer **Navigator** unten rechts zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
+Links wählst du die Ansicht wie im Arbeitsblatt: **Seiten** untereinander, **Doppelseiten** wie im aufgeschlagenen Heft (auch hier setzt du; bei Broschüren voreingestellt) und **Druckbögen**, so wie die Seiten auf dem Papier liegen (nur zum Ansehen, die blaue Zahl ist die Seitennummer). Darunter wechselst du zwischen Seitenminiaturen, **Gliederung** (alle Überschriften) und **Elemente** (alle Rahmen je Seite, oben liegt vorn); ein Klick wählt den Rahmen und zeigt ihn.\n\nDer **Navigator** links oben in der Leiste zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
 
 ## Drucken
 Unter **Druck** (Hinweise zum Druckfenster beim Darüberfahren über „Drucken“): Einzelseiten, Mini-Zine (acht A7-Seiten auf einem A4-Blatt, oben kopfüber, Schnitt in der Mitte), Broschüre (Bögen in Heftreihenfolge, beidseitig an der kurzen Kante drucken) oder Poster in Kacheln auf A4/A3 mit Überlappung zum Kleben. Als PDF: im Druckfenster „Als PDF speichern“.`;
@@ -1375,7 +1375,9 @@ export default function LayoutPage() {
                     </button>
                   ))}
                 </div>
+                {leftTab === 'thumbs' && view.nav && mode !== 'sheets' && <Navigator docked d={doc} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit.setZoom} fit={() => fit('page')} onClose={() => edit.setView({ nav: false })} />}
                 {leftTab === 'thumbs' &&
+                  !(view.nav && doc.pages.length === 1 && mode !== 'sheets') &&
                   rows.map((r) => (
                     <div key={r.join('-')} className={st.thumbPair}>
                       {r.map((i) => (
@@ -1467,7 +1469,7 @@ export default function LayoutPage() {
                 ))}
               </div>
             </div>
-            {view.nav && <Navigator d={doc} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit.setZoom} fit={() => fit('page')} onClose={() => edit.setView({ nav: false })} />}
+            {view.nav && !view.side && <Navigator d={doc} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit.setZoom} fit={() => fit('page')} onClose={() => edit.setView({ nav: false })} />}
           </div>
         </div>
       )}

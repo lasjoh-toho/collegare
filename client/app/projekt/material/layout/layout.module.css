@@ -132,3 +132,4 @@
 .tabDef { position: absolute; bottom: 0; width: 1px; height: 3px; background: currentColor; opacity: 0.35; }
 .tabStop { position: absolute; bottom: 0; width: 11px; height: 11px; margin-left: -5px; cursor: ew-resize; color: var(--accent, #3f5f8a); }
 .tabStop svg { display: block; }
+.navDocked { user-select: none; padding: 2px 1px 8px; border-bottom: 1px solid var(--line); }

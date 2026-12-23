@@ -9,7 +9,7 @@ import type { FlowOut } from '@/lib/layoutFlow';
 import { MiniPage } from './PageView';
 import st from './layout.module.css';
 
-export function Navigator({ d, canvas, pageEls, cur, zoom, setZoom, fit, onClose }: { d: LayoutDoc; flow: FlowOut | null; canvas: React.RefObject<HTMLDivElement | null>; pageEls: React.RefObject<Map<number, HTMLDivElement>>; cur: number; zoom: number; setZoom: (z: number) => void; fit: () => void; onClose: () => void }) {
+export function Navigator({ d, canvas, pageEls, cur, zoom, setZoom, fit, onClose, docked }: { d: LayoutDoc; flow: FlowOut | null; canvas: React.RefObject<HTMLDivElement | null>; pageEls: React.RefObject<Map<number, HTMLDivElement>>; cur: number; zoom: number; setZoom: (z: number) => void; fit: () => void; onClose: () => void; /** in der linken Leiste statt schwebend (Wunsch Jo) */ docked?: boolean }) {
   const [, tick] = useState(0);
   const [page, setPage] = useState(cur);
   useEffect(() => setPage(cur), [cur]);
@@ -38,7 +38,7 @@ export function Navigator({ d, canvas, pageEls, cur, zoom, setZoom, fit, onClose
       clearTimeout(t);
     };
   }, [canvas, pageEls, page, zoom]);
-  const W = 204;
+  const W = docked ? 190 : 204;
   const H = (W * d.h) / d.w;
   const el = pageEls.current?.get(page);
   const c = canvas.current;
@@ -74,7 +74,7 @@ export function Navigator({ d, canvas, pageEls, cur, zoom, setZoom, fit, onClose
   }
   const pct = Math.round(zoom * 100);
   return (
-    <div className={st.nav} aria-label="Navigator">
+    <div className={docked ? st.navDocked : st.nav} aria-label="Navigator">
       <div className={st.navHead}>
         Navigator <span className="muted" style={{ fontWeight: 400 }}>Seite {page + 1}</span>
         <span className="grow" style={{ flex: 1 }} />
