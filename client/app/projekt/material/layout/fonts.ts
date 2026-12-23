@@ -1,7 +1,8 @@
 /**
  * Schriften des Layout-Editors (Wunsch Jo, 22. Dezember 2026: „noch mehr Schriften“): die des Arbeitsblatts und
  * weitere aus @fontsource, nur lateinische Zeichen (mit Umlauten). Lizenzen OFL-1.1, Rock Salt Apache-2.0
- * (siehe LIZENZEN.md).
+ * (siehe LIZENZEN.md). Seriöse Lese- und Sachschriften dazu (Wunsch Jo, 24. Dezember 2026), alle OFL-1.1, zusammen
+ * rund 920 KB auf dem Server; der Browser lädt eine Datei erst, wenn die Schrift benutzt wird.
  */
 import '../blatt/fonts';
 import '@fontsource/eb-garamond/latin-400.css';
@@ -53,3 +54,39 @@ import '@fontsource/barlow-condensed/latin-400-italic.css';
 import '@fontsource/barlow-condensed/latin-700.css';
 import '@fontsource/rock-salt/latin-400.css';
 import '@fontsource/alfa-slab-one/latin-400.css';
+import '@fontsource/merriweather/latin-400.css';
+import '@fontsource/merriweather/latin-400-italic.css';
+import '@fontsource/merriweather/latin-700.css';
+import '@fontsource/crimson-pro/latin-400.css';
+import '@fontsource/crimson-pro/latin-400-italic.css';
+import '@fontsource/crimson-pro/latin-700.css';
+import '@fontsource/libre-baskerville/latin-400.css';
+import '@fontsource/libre-baskerville/latin-400-italic.css';
+import '@fontsource/libre-baskerville/latin-700.css';
+import '@fontsource/literata/latin-400.css';
+import '@fontsource/literata/latin-400-italic.css';
+import '@fontsource/literata/latin-700.css';
+import '@fontsource/pt-serif/latin-400.css';
+import '@fontsource/pt-serif/latin-400-italic.css';
+import '@fontsource/pt-serif/latin-700.css';
+import '@fontsource/spectral/latin-400.css';
+import '@fontsource/spectral/latin-400-italic.css';
+import '@fontsource/spectral/latin-700.css';
+import '@fontsource/bitter/latin-400.css';
+import '@fontsource/bitter/latin-400-italic.css';
+import '@fontsource/bitter/latin-700.css';
+import '@fontsource/source-sans-3/latin-400.css';
+import '@fontsource/source-sans-3/latin-400-italic.css';
+import '@fontsource/source-sans-3/latin-700.css';
+import '@fontsource/fira-sans/latin-400.css';
+import '@fontsource/fira-sans/latin-400-italic.css';
+import '@fontsource/fira-sans/latin-700.css';
+import '@fontsource/pt-sans/latin-400.css';
+import '@fontsource/pt-sans/latin-400-italic.css';
+import '@fontsource/pt-sans/latin-700.css';
+import '@fontsource/lato/latin-400.css';
+import '@fontsource/lato/latin-400-italic.css';
+import '@fontsource/lato/latin-700.css';
+import '@fontsource/noto-sans/latin-400.css';
+import '@fontsource/noto-sans/latin-400-italic.css';
+import '@fontsource/noto-sans/latin-700.css';

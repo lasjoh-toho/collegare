@@ -29,6 +29,9 @@ importers:
       '@fontsource/bebas-neue':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/bitter':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/bungee':
         specifier: ^5.3.1
         version: 5.3.1
@@ -41,11 +44,17 @@ importers:
       '@fontsource/courier-prime':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/crimson-pro':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/dm-serif-display':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/eb-garamond':
         specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/fira-sans':
+        specifier: 5.3.1
         version: 5.3.1
       '@fontsource/fraunces':
         specifier: ^5.3.2
@@ -62,11 +71,26 @@ importers:
       '@fontsource/inter':
         specifier: ^5.3.2
         version: 5.3.2
+      '@fontsource/lato':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/libre-baskerville':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/libre-franklin':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/literata':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/lora':
         specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/merriweather':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/noto-sans':
+        specifier: 5.3.1
         version: 5.3.1
       '@fontsource/oswald':
         specifier: ^5.3.1
@@ -77,12 +101,21 @@ importers:
       '@fontsource/playfair-display':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/pt-sans':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/pt-serif':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/rock-salt':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/rubik-mono-one':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/source-sans-3':
+        specifier: 5.3.2
+        version: 5.3.2
       '@fontsource/source-serif-4':
         specifier: ^5.3.2
         version: 5.3.2
@@ -94,6 +127,9 @@ importers:
         version: 5.3.1
       '@fontsource/special-elite':
         specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/spectral':
+        specifier: 5.3.1
         version: 5.3.1
       '@fontsource/staatliches':
         specifier: ^5.3.1
@@ -345,6 +381,9 @@ packages:
   '@fontsource/bebas-neue@5.3.1':
     resolution: {integrity: sha512-HGNIidfZwrosUnhuajVMR76AsXsvCXqIAs4/dHcNri/kWXmKBKu08304SgqAIx3FVhLAimwpioSsBgNQGEFC8w==}
 
+  '@fontsource/bitter@5.3.1':
+    resolution: {integrity: sha512-1W3jWjjZ/fELGhwpdgWOfjqe58svSqs+H8uLsXplknoYbJgEsixlgLgQ0d7kcBnBJtZhEYKoiuzboTs4tcMn8w==}
+
   '@fontsource/bungee@5.3.1':
     resolution: {integrity: sha512-F7CyyMN6ubuoWDWUMfwJlVYU1fDuCBzXGXAJ9f5G0mwNZX/J/sIbgKkQOvTIGoOIg7urE5mr2QUyu9gvVhXTvQ==}
 
@@ -357,11 +396,17 @@ packages:
   '@fontsource/courier-prime@5.3.1':
     resolution: {integrity: sha512-IsBDcWOzJV5BeOjIN/kv0/DMTLWgRNidVXoR6lceeKNnUzQxQQ3vPgituqXqCAjts3iicyE9KT/hWBV6+JwdAw==}
 
+  '@fontsource/crimson-pro@5.3.1':
+    resolution: {integrity: sha512-8BWpPLZ05un+zPJFj1x85TBY/3jfdZMOtjNCqItpIjOhQ11i4dT+pzvNm7G7eVA3TqtAxEbsQKxiIWPiqmgvmg==}
+
   '@fontsource/dm-serif-display@5.3.1':
     resolution: {integrity: sha512-+Vq8Hb+npY4D/b2kgYMCBFuaMYHM0zfZy/rAdZ032qbt/RHCuvXfEYVbyF7OgK3oq2WaO5ZPf6lnxZUahZnG0w==}
 
   '@fontsource/eb-garamond@5.3.1':
     resolution: {integrity: sha512-rKimc2/mIGE1pYiEr9AlORAUh53rpw1xFcbE98BDNnFo8b8J6mofOwxO+fdtTxmCQEX2Kj6JI5vRCMAhLZjdog==}
+
+  '@fontsource/fira-sans@5.3.1':
+    resolution: {integrity: sha512-sBUso9lfQLENKKZXRPOesCtp7t/JmiivYGGI0lmK2s4eVneQxD1gkDcu8MoU39ovpJilcfU0VYraKLBMa2MHZA==}
 
   '@fontsource/fraunces@5.3.2':
     resolution: {integrity: sha512-l14CWHpshd4LpLBQKL9EqVq7i7MD3ku3VZHjmSuH5UVaGSA6jl1zEWoNroEuRslzJHOcoP8CIz8zOru+5oWReQ==}
@@ -378,11 +423,26 @@ packages:
   '@fontsource/inter@5.3.2':
     resolution: {integrity: sha512-I+pXQo1WKffhFiryhbijhnUhoTYAy5WXaAXrRWe7VzMFEKUyQEnSrbNB3IogsYpw1rD0RUNm5SzrV5CCuBMQ7w==}
 
+  '@fontsource/lato@5.3.1':
+    resolution: {integrity: sha512-3fCexcl0jgsXaKforqhq4OW8R+Fumi0hJMwQGFfbr6yOBWpKhv8HF5DeLnNMB2LKGbTnh8Mv2jvXIXSsEeZHGg==}
+
+  '@fontsource/libre-baskerville@5.3.1':
+    resolution: {integrity: sha512-U+fZ5mF52rvVFLKxrijvwPV6PBgZ2h5eD1ULvzc16RXnv0d6zX935qkTx0b684VuF04dN/t20WQXGHdr4F4Onw==}
+
   '@fontsource/libre-franklin@5.3.1':
     resolution: {integrity: sha512-xLKwMuE5vshuav1QVumzBAUIBkwozkZSVLk7H76y3fAre6xVlgQ4h2Ol8+8wI0MQ92IuOERCmmI8P8KLNM/5Tg==}
 
+  '@fontsource/literata@5.3.1':
+    resolution: {integrity: sha512-qcxAcxa/JMLbPHHGTV759HD3peVXKTB4pnfxnegSz1BbJwFs448zv8ek46nb5xHE349Ms1W0/L2ZmB8dz4OFag==}
+
   '@fontsource/lora@5.3.1':
     resolution: {integrity: sha512-0hXt42iaD/kCVHxBi5Txxc09vHsaAvOAaaFkVNmEYRcrccfdbYyJjBts2A6HjTuD+2MkThQM3O7UVAoIBR3nXg==}
+
+  '@fontsource/merriweather@5.3.1':
+    resolution: {integrity: sha512-pdgsIA85WYDkEGRhnquVIo6xZ8VC0idOmvprCmy6mb1FTDEdsIxelaXG2jSf+EYrtiAr/Me6/Gz3fUFo6nYeTQ==}
+
+  '@fontsource/noto-sans@5.3.1':
+    resolution: {integrity: sha512-jCGTbYXOPiAZJXQdxQU9DXhjBxLyfd4htSC8rcy0S7KQg0jsHQ7XfCasA4Uoth4ehDe4r+dhSpFb+Jy7ZRoohA==}
 
   '@fontsource/oswald@5.3.1':
     resolution: {integrity: sha512-O361rZh0GFNCui7R9o8i2meojQS0u5INNqZdSk5hQ0lRRmoz5Ua4Q8qu2Bl2F97R7rz7oupTsQPeUW4rEwFPSw==}
@@ -393,11 +453,20 @@ packages:
   '@fontsource/playfair-display@5.3.1':
     resolution: {integrity: sha512-PiMKXAJBm2zIICOFnOMVF/RR4i3ebwyrS/YSMq6w1qLEkQchKAJjHuDG73ikB0VPQ5yZk/h2K6tUxX+oFrubiQ==}
 
+  '@fontsource/pt-sans@5.3.1':
+    resolution: {integrity: sha512-lP/x+zYRxN6xv1JmADS/XAJfRSPGnDa21MtUsE6/+x7PsHjZC1kk/4xL9xnvP93GG0bJffYoU5INJ+t4148AoA==}
+
+  '@fontsource/pt-serif@5.3.1':
+    resolution: {integrity: sha512-WHWFBg0mjGgXO/bhlkWl00CEhB+fCnbp7Jf9mWNiOW82uywFhhTtAkUH7S3lIyMPW+SUdvSp1BtFP3gsrZevpQ==}
+
   '@fontsource/rock-salt@5.3.1':
     resolution: {integrity: sha512-QF8IV8aC7pb9Osb75v7Yumhc9ol+CXnaQbOJ6rJ6k6Iq0yfpbdzRgUiaSjBK5cfjyR53UjWt4+KkHIE1n8TKyA==}
 
   '@fontsource/rubik-mono-one@5.3.1':
     resolution: {integrity: sha512-WZOBcqzddMRLHVBmXNI4+C/78445CsXRXmTy1MF+bK1nZMCxcRtxsCjGI4ECqY55mvVl52nPZGQ+IXazEMuTiQ==}
+
+  '@fontsource/source-sans-3@5.3.2':
+    resolution: {integrity: sha512-outzgu8IAX3zQ/YI5IxjDQ1Ibg7ksY/2lsqF2IoLWcy7awDHm6SuPVJCoqpLak8RIQbWvzqJqcx0b9tY8PSQKg==}
 
   '@fontsource/source-serif-4@5.3.2':
     resolution: {integrity: sha512-HA1ODuOAOy/gNDqPIqzFA9R6d0zmqtpHVBnhZzDBfvWVodYSy57CD0V5hHdduZ+67YV6w10tZqJ2ngrUAwuWKQ==}
@@ -410,6 +479,9 @@ packages:
 
   '@fontsource/special-elite@5.3.1':
     resolution: {integrity: sha512-FhXVJhNc+h6NCekbrLItM74x7maX1qg0PxCYVjJ9E20a5O6qqXJcH9BMvzoZlt3Cha9+y0Yio7rTsGerK5eTQA==}
+
+  '@fontsource/spectral@5.3.1':
+    resolution: {integrity: sha512-WPB3I9NPvcM3JtgF7n06qC5G1xjC7DzeWHjVNSiTLZcgiO40ukGPupVPAerTYYTEM6/lPpKSD+8ate4TKsJHNw==}
 
   '@fontsource/staatliches@5.3.1':
     resolution: {integrity: sha512-JzIObvtqjfNcdZYtCnkaGImJDo8m70ktstJPF7fdO7rxzSzKWHDf/TVhSC6+/zuLWtGW9Ebf2Vk5lk+DFzAlAw==}
@@ -1106,6 +1178,8 @@ snapshots:
 
   '@fontsource/bebas-neue@5.3.1': {}
 
+  '@fontsource/bitter@5.3.1': {}
+
   '@fontsource/bungee@5.3.1': {}
 
   '@fontsource/caveat@5.3.1': {}
@@ -1114,9 +1188,13 @@ snapshots:
 
   '@fontsource/courier-prime@5.3.1': {}
 
+  '@fontsource/crimson-pro@5.3.1': {}
+
   '@fontsource/dm-serif-display@5.3.1': {}
 
   '@fontsource/eb-garamond@5.3.1': {}
+
+  '@fontsource/fira-sans@5.3.1': {}
 
   '@fontsource/fraunces@5.3.2': {}
 
@@ -1128,9 +1206,19 @@ snapshots:
 
   '@fontsource/inter@5.3.2': {}
 
+  '@fontsource/lato@5.3.1': {}
+
+  '@fontsource/libre-baskerville@5.3.1': {}
+
   '@fontsource/libre-franklin@5.3.1': {}
 
+  '@fontsource/literata@5.3.1': {}
+
   '@fontsource/lora@5.3.1': {}
+
+  '@fontsource/merriweather@5.3.1': {}
+
+  '@fontsource/noto-sans@5.3.1': {}
 
   '@fontsource/oswald@5.3.1': {}
 
@@ -1138,9 +1226,15 @@ snapshots:
 
   '@fontsource/playfair-display@5.3.1': {}
 
+  '@fontsource/pt-sans@5.3.1': {}
+
+  '@fontsource/pt-serif@5.3.1': {}
+
   '@fontsource/rock-salt@5.3.1': {}
 
   '@fontsource/rubik-mono-one@5.3.1': {}
+
+  '@fontsource/source-sans-3@5.3.2': {}
 
   '@fontsource/source-serif-4@5.3.2': {}
 
@@ -1149,6 +1243,8 @@ snapshots:
   '@fontsource/space-mono@5.3.1': {}
 
   '@fontsource/special-elite@5.3.1': {}
+
+  '@fontsource/spectral@5.3.1': {}
 
   '@fontsource/staatliches@5.3.1': {}
 
