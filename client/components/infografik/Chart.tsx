@@ -397,7 +397,7 @@ function useThumbIndex() {
   const [, tick] = useState(0);
   useEffect(() => {
     if (thumbIndex) return;
-    thumbLoading ??= fetch(`${BASE_PATH}/diagramme/vorschau.json`)
+    thumbLoading ??= fetch(`${BASE_PATH}/diagramme/vorschau.json?v=${process.env.NEXT_PUBLIC_DATA_V ?? ''}`)
       .then((r) => (r.ok ? r.json() : {}))
       .then((d: Record<string, string>) => void (thumbIndex = d))
       .catch(() => void (thumbIndex = {}));

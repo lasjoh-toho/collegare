@@ -19,11 +19,22 @@ beforeAll(async () => {
   writeFileSync(join(office, 'x2t', 'x2t.wasm'), 'wasm');
   writeFileSync(join(client, 'index.html'), 'start');
   writeFileSync(join(client, 'projekt', 'index.html'), 'projekt');
+  mkdirSync(join(client, '_next', 'static', 'chunks'), { recursive: true });
+  mkdirSync(join(client, 'karten'), { recursive: true });
+  writeFileSync(join(client, '_next', 'static', 'chunks', 'abc123.js'), 'js');
+  writeFileSync(join(client, 'karten', 'europa.json'), '{}');
   app = await buildApp({ officeDir: office, clientDir: client });
 });
 afterAll(() => app.http.close());
 
 describe('statische Dateien', () => {
+  it('lässt Bausteine und Daten mit Stand ein Jahr im Browser, Seiten nicht', async () => {
+    const cc = async (url: string) => (await app.http.inject({ url })).headers['cache-control'];
+    expect(await cc('/_next/static/chunks/abc123.js')).toContain('immutable');
+    expect(await cc('/karten/europa.json?v=7168bdf8b874')).toContain('immutable');
+    expect(await cc('/karten/europa.json')).not.toContain('immutable');
+    expect(await cc('/projekt/')).not.toContain('immutable');
+  });
   it('liefert Seiten der Office-Editoren ohne .html', async () => {
     for (const url of ['/office/editor', '/office/editor/', '/office/editor?file=a.docx']) {
       const r = await app.http.inject({ url });

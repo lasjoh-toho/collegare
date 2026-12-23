@@ -8,7 +8,7 @@ export function loadMap(name: string): Promise<MapData | null> {
   if (maps.has(name)) return Promise.resolve(maps.get(name)!);
   let p = loading.get(name);
   if (!p) {
-    p = fetch(`${BASE_PATH}/karten/${name}.json`)
+    p = fetch(`${BASE_PATH}/karten/${name}.json?v=${process.env.NEXT_PUBLIC_DATA_V ?? ''}`)
       .then((r) => (r.ok ? (r.json() as Promise<MapData>) : null))
       .then((d) => (d && maps.set(name, d), d))
       .catch(() => null);
