@@ -834,6 +834,159 @@ const pctNum = (v?: string) => {
   return m ? parseFloat(m[0].replace(',', '.')) : null;
 };
 
+/** Mindmap: Thema in b.sub, Äste (lv 1) mit ihren Zweigen (lv 2) */
+function mindGroups(b: InfoBlock): { t: string; d?: string; kids: string[] }[] {
+  const g: { t: string; d?: string; kids: string[] }[] = [];
+  for (const it of b.items ?? []) {
+    if (!it.t.trim()) continue;
+    if ((it.lv ?? 1) >= 2 && g.length) g[g.length - 1].kids.push(it.t);
+    else g.push({ t: it.t, d: it.d, kids: [] });
+  }
+  return g;
+}
+function mindmap(b: InfoBlock, c: Ctx): Out {
+  const { th, w } = c;
+  const hd = heading(b, c);
+  const v = b.variant ?? 'branches';
+  const gs = mindGroups(b);
+  const topic = (b.sub ?? '').trim();
+  let y = hd.h;
+  const els: React.ReactNode[] = [];
+  if (v === 'cards' || v === 'tree') {
+    // Thema als Band, darunter die Äste als Karten (bzw. als eingerückte Gliederung)
+    if (topic) {
+      const t = txt(th.upper ? topic.toUpperCase() : topic, fit(topic, FS * 1.8, w - FS * 4, th.head), w - FS * 4, th.head, true, 1.1);
+      const h = t.h + FS * 2.4;
+      els.push(
+        <g key="topic" transform={`translate(0 ${y})`}>
+          <rect width={w} height={h} rx={th.radius} fill={th.accent} />
+          <T t={t} x={w / 2} y={FS * 1.2} fill={th.bg} font={th.head} bold anchor="middle" />
+        </g>,
+      );
+      y += h + FS * 1.5;
+    }
+    if (v === 'tree') {
+      gs.forEach((g, k) => {
+        const col = tone(th, k);
+        const tt = txt(g.t, FS * 1.25, w - FS * 4, th.head, true, 1.15);
+        const kids = g.kids.map((x) => txt(x, FS, w - FS * 7, th.body));
+        const kh = kids.reduce((a, x) => a + x.h + FS * 0.6, 0);
+        const y0 = y;
+        els.push(<circle key={'c' + k} cx={FS * 0.9} cy={y + tt.size * 0.6} r={FS * 0.7} fill={col} />);
+        els.push(<T key={'t' + k} t={tt} x={FS * 2.6} y={y} fill={th.ink} font={th.head} bold />);
+        y += tt.h + FS * 0.6;
+        if (kids.length) els.push(<path key={'l' + k} d={`M${FS * 0.9} ${y0 + tt.size}V${y + kh - FS * 0.9}`} stroke={col} strokeWidth={FS * 0.25} fill="none" strokeLinecap="round" />);
+        kids.forEach((x, i) => {
+          els.push(<path key={`k${k}-${i}`} d={`M${FS * 0.9} ${y + x.size * 0.5}H${FS * 3.6}`} stroke={col} strokeWidth={FS * 0.18} />);
+          els.push(<T key={`kt${k}-${i}`} t={x} x={FS * 4.4} y={y} fill={th.soft} font={th.body} />);
+          y += x.h + FS * 0.6;
+        });
+        y += FS * 0.8;
+      });
+      return { h: y, el: <g>{hd.el}{els}</g> };
+    }
+    const cols = w > 130 ? 3 : w > 75 ? 2 : 1;
+    const gap = FS * 1.2;
+    const cw = (w - gap * (cols - 1)) / cols;
+    for (let r = 0; r < gs.length; r += cols) {
+      const row = gs.slice(r, r + cols).map((g) => {
+        const tt = txt(g.t, fit(g.t, FS * 1.25, cw - FS * 2, th.head), cw - FS * 2, th.head, true, 1.15);
+        const dd = txt(g.d, FS * 0.9, cw - FS * 2, th.body);
+        const kids = g.kids.map((x) => txt(x, FS, cw - FS * 3.4, th.body));
+        const h = FS * 1.6 + tt.h + (dd.h ? FS * 0.4 + dd.h : 0) + (kids.length ? FS * 0.8 + kids.reduce((a, x) => a + x.h + FS * 0.45, 0) : 0) + FS;
+        return { tt, dd, kids, h };
+      });
+      const rh = Math.max(...row.map((x) => x.h));
+      row.forEach((o, i) => {
+        const k = r + i, col = tone(th, k), x0 = i * (cw + gap);
+        let yy = FS * 1.6;
+        const kids: React.ReactNode[] = [];
+        const ty = yy;
+        yy += o.tt.h + (o.dd.h ? FS * 0.4 + o.dd.h : 0) + (o.kids.length ? FS * 0.8 : 0);
+        o.kids.forEach((x, j) => {
+          kids.push(<circle key={'d' + j} cx={FS * 1.4} cy={yy + x.size * 0.45} r={FS * 0.3} fill={col} />);
+          kids.push(<T key={'t' + j} t={x} x={FS * 2.4} y={yy} fill={th.ink} font={th.body} />);
+          yy += x.h + FS * 0.45;
+        });
+        els.push(
+          <g key={'g' + k} transform={`translate(${x0} ${y})`}>
+            <rect width={cw} height={rh} rx={th.radius} fill={th.card} />
+            <rect width={cw} height={FS * 0.7} rx={Math.min(th.radius, FS * 0.35)} fill={col} />
+            <T t={o.tt} x={FS} y={ty} fill={col} font={th.head} bold />
+            <T t={o.dd} x={FS} y={ty + o.tt.h + FS * 0.4} fill={th.soft} font={th.body} />
+            {kids}
+          </g>,
+        );
+      });
+      y += rh + gap;
+    }
+    return { h: Math.max(hd.h, y - gap), el: <g>{hd.el}{els}</g> };
+  }
+  // Äste: Thema in der Mitte, Äste links und rechts als Pillen mit gleich dicken, geschwungenen Linien (wie die Ast-Ansicht)
+  const narrow = w < FS * 34;
+  const cwid = narrow ? Math.min(w * 0.7, FS * 22) : Math.min(w * 0.26, FS * 24);
+  const ct = txt(th.upper ? topic.toUpperCase() : topic, fit(topic, FS * 1.5, cwid - FS * 2, th.head), cwid - FS * 2, th.head, true, 1.1);
+  const ch = Math.max(FS * 4, ct.h + FS * 2.4);
+  const sideW = narrow ? w - FS * 3 - gs.length * FS * 0.77 : (w - cwid) / 2 - FS * 3.5;
+  const lw = FS * 0.55;
+  type Br = { k: number; tt: Txt; kids: Txt[]; pw: number; ph: number; h: number };
+  const brs: Br[] = gs.map((g, k) => {
+    const tt = txt(g.t, fit(g.t, FS * 1.1, sideW - FS * 2, th.head), sideW - FS * 2, th.head, true, 1.1);
+    const pw = Math.min(sideW, Math.max(...tt.lines.map((l) => measure(l, tt.size, th.head, true))) + FS * 2);
+    const ph = tt.h + FS * 1.2;
+    const kids = g.kids.map((x) => txt(x, FS * 0.95, sideW - FS * 2.6, th.body));
+    return { k, tt, kids, pw, ph, h: ph + kids.reduce((a, x) => a + x.h + FS * 0.45, kids.length ? FS * 0.5 : 0) };
+  });
+  const half = narrow ? brs.length : Math.ceil(brs.length / 2);
+  const sides = narrow ? [brs] : [brs.slice(half), brs.slice(0, half)]; // links, rechts (rechts beginnt oben)
+  const bgap = FS * 1.4;
+  const sh = sides.map((l) => l.reduce((a, x) => a + x.h, 0) + bgap * Math.max(0, l.length - 1));
+  const H = narrow ? ch + FS * 2.5 + sh[0] : Math.max(ch, ...sh);
+  const cx = narrow ? w / 2 : w / 2, cy = narrow ? ch / 2 : H / 2;
+  sides.forEach((list, si) => {
+    const right = narrow || si === 1;
+    let yy = narrow ? ch + FS * 2.5 : (H - sh[si]) / 2;
+    list.forEach((o) => {
+      const col = tone(th, o.k);
+      const gapL = lw * 1.4; // schmal: Äste laufen wie U-Bahn-Linien nebeneinander am linken Rand hinunter
+      const rk = brs.length - 1 - o.k; // der oberste Ast läuft innen
+      const tx = FS * 0.8 + rk * gapL;
+      const px = narrow ? FS * 0.8 + brs.length * gapL + FS : right ? w - sideW : sideW - o.pw;
+      const py = yy + o.ph / 2;
+      // Linie vom Thema zur Pille
+      const sx = narrow ? cx : right ? cx + cwid / 2 - FS : cx - cwid / 2 + FS;
+      const sy = narrow ? ch - FS * 0.5 : cy;
+      const ex = narrow ? px : right ? px + FS * 0.5 : px + o.pw - FS * 0.5;
+      const d = narrow ? `M${sx + ((brs.length - 1) / 2 - o.k) * gapL} ${sy}V${sy + FS * 0.8 + rk * gapL}H${tx + FS}Q${tx} ${sy + FS * 0.8 + rk * gapL},${tx} ${sy + FS * 1.8 + rk * gapL}V${py - FS}Q${tx} ${py},${tx + FS} ${py}H${ex}` : `M${sx} ${sy}C${(sx + ex) / 2} ${sy},${(sx + ex) / 2} ${py},${ex} ${py}`;
+      els.push(<path key={'l' + o.k} d={d} stroke={col} strokeWidth={lw} fill="none" strokeLinecap="round" />);
+      const kids: React.ReactNode[] = [];
+      let ky = yy + o.ph + FS * 0.5;
+      const kx = right ? px + FS * 1.2 : px + o.pw - FS * 1.2;
+      o.kids.forEach((x, j) => {
+        const my = ky + x.size * 0.5;
+        kids.push(<path key={'p' + j} d={`M${kx} ${yy + o.ph - FS * 0.2}V${my - FS * 0.6}Q${kx} ${my},${kx + (right ? FS * 0.6 : -FS * 0.6)} ${my}H${kx + (right ? FS * 1.1 : -FS * 1.1)}`} stroke={col} strokeWidth={lw * 0.45} fill="none" strokeLinecap="round" />);
+        kids.push(<T key={'t' + j} t={x} x={kx + (right ? FS * 1.5 : -FS * 1.5)} y={ky} fill={th.ink} font={th.body} anchor={right ? 'start' : 'end'} />);
+        ky += x.h + FS * 0.45;
+      });
+      els.push(
+        <g key={'b' + o.k}>
+          {kids}
+          <rect x={px} y={yy} width={o.pw} height={o.ph} rx={Math.min(o.ph / 2, th.radius + FS * 0.6)} fill={col} />
+          <T t={o.tt} x={px + o.pw / 2} y={yy + FS * 0.6} fill={th.bg} font={th.head} bold anchor="middle" />
+        </g>,
+      );
+      yy += o.h + bgap;
+    });
+  });
+  els.push(
+    <g key="topic">
+      <rect x={cx - cwid / 2} y={cy - ch / 2} width={cwid} height={ch} rx={Math.min(ch / 2, th.radius + FS)} fill={th.card} stroke={th.ink} strokeWidth={lw * 0.5} />
+      <T t={ct} x={cx} y={cy - ct.h / 2} fill={th.ink} font={th.head} bold anchor="middle" />
+    </g>,
+  );
+  return { h: hd.h + H, el: <g>{hd.el}<g transform={`translate(0 ${hd.h})`}>{els}</g></g> };
+}
+
 export function renderBlock(b: InfoBlock, th: InfoTheme, w: number, id: string): Out {
   const c = { th, w, id };
   switch (b.kind) {
@@ -855,6 +1008,8 @@ export function renderBlock(b: InfoBlock, th: InfoTheme, w: number, id: string):
       return chart(b, c);
     case 'map':
       return map(b, c);
+    case 'mindmap':
+      return mindmap(b, c);
   }
 }
 

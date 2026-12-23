@@ -1858,6 +1858,7 @@ export default function LayoutPage() {
       )}
       {infoEd && (
         <InfoEditor
+          projectId={id}
           init={infoEd.fid ? (find(infoEd.fid)?.f.info ?? null) : null}
           width={infoEd.fid ? find(infoEd.fid)?.f.w : doc ? Math.min(180, gridLines(doc, cur).r - gridLines(doc, cur).l) : undefined}
           embed={false}

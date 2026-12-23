@@ -1762,6 +1762,7 @@ export default function BlattPage() {
       )}
       {infoEd && (
         <InfoEditor
+          projectId={id}
           init={infoEd.init}
           onCancel={() => setInfoEd(null)}
           onDone={(r) => {

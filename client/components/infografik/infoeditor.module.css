@@ -33,3 +33,11 @@
 .ok, .cancel { font: inherit; font-size: 13px; padding: 4px 14px; margin: 0 0 4px 6px; border-radius: 7px; cursor: pointer; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
 .ok { background: #077568; border-color: #077568; color: #fff; font-weight: 600; }
 .check { display: flex; gap: 5px; align-items: center; font-size: 12px; }
+
+.indent {
+  width: 14px;
+  flex: none;
+  border-left: 2px solid var(--line, #ccc);
+  align-self: stretch;
+  margin-left: 4px;
+}

@@ -135,7 +135,7 @@ export function pointFromCard(m: MindMap, c: MapCard, withChildren: boolean, roo
   const sub = withChildren && room > 0 ? kidsOf(m, c).map((k) => pointFromCard(m, k, true, room - 1)) : [];
   return { id: rid(), key: c.id, card: c.id, title: c.title, owner: null, hidden: false, removed: false, items: [], sub };
 }
-function kidsOf(m: MindMap, k: MapCard): MapCard[] {
+export function kidsOf(m: MindMap, k: MapCard): MapCard[] {
   const list =
     k.kind === 'cluster'
       ? k.children.map((x) => m.cards[x]).filter((x) => x && !(x.under && m.cards[x.under]?.parent === k.id))

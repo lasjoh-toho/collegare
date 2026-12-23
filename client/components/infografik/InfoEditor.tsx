@@ -9,6 +9,7 @@ import { Drop, Group, MI, RB, Stack, Num, rk } from '@/components/RibbonKit';
 import { ChartPanel } from './Chart';
 import { parseTable } from '@/lib/infographic';
 import { InfoSvg, areaNames, layoutInfo, loadMaps } from './InfoSvg';
+import { mindmapItems } from './mindmapImport';
 import { KIND_LABEL, RATIOS, THEMES, VARIANTS, newBlock, newInfoDoc, themeOf, type InfoBlock, type InfoDoc, type InfoItem, type InfoKind } from '@/lib/infoDoc';
 import st from './infoeditor.module.css';
 
@@ -23,6 +24,7 @@ const KIND_ICON: Record<InfoKind, string> = {
   icons: '<svg viewBox="0 0 24 24"><g fill="#8a63d2"><circle cx="5" cy="7" r="2"/><path d="M2.5 10h5v6h-5z"/><circle cx="12" cy="7" r="2"/><path d="M9.5 10h5v6h-5z"/></g><g fill="#d9d2e9"><circle cx="19" cy="7" r="2"/><path d="M16.5 10h5v6h-5z"/></g></svg>',
   compare: '<svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="6.5" fill="#ea9a82" opacity=".7"/><circle cx="15" cy="12" r="6.5" fill="#8fb3a9" opacity=".7"/></svg>',
   map: '<svg viewBox="0 0 24 24"><path d="M8 2.5l4 1.5 3-1 2 3-1 3 2 3-2 3 1 4-4 2-3-1-3 1-1-4-2-2 1-3-1-3 2-2z" fill="#a8c3bb" stroke="#5a7d76" stroke-width=".8"/><path d="M10 9l3 1-1 3-3-1z" fill="#ea9a82"/></svg>',
+  mindmap: '<svg viewBox="0 0 24 24"><g fill="none" stroke-width="1.8" stroke-linecap="round"><path d="M12 12C8 12 8 6 4 6" stroke="#e07a3f"/><path d="M12 12C8 12 8 18 4 18" stroke="#2f7fd0"/><path d="M12 12C16 12 16 6 20 6" stroke="#18a058"/><path d="M12 12C16 12 16 18 20 18" stroke="#8a63d2"/></g><rect x="8.5" y="9.5" width="7" height="5" rx="2.5" fill="#fff" stroke="#333"/></svg>',
   text: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h16M4 18h10" stroke="#666" stroke-width="1.6"/></svg>',
 };
 const KINDS = Object.keys(KIND_LABEL) as InfoKind[];
@@ -35,6 +37,7 @@ const FIELDS: Partial<Record<InfoKind, { v?: string; t: string; d?: string }>> =
   icons: { v: 'Prozent', t: 'Bedeutung' },
   compare: { t: 'Seite', d: 'Punkte (je Zeile einer)' },
   map: { v: 'Wert', t: 'Gebiet', d: 'Beschriftung' },
+  mindmap: { t: 'Ast oder Zweig' },
 };
 
 /** Schriften als @font-face ins SVG legen: als Bild (img, Folien) lädt ein SVG keine Schriften der Seite */
@@ -85,8 +88,9 @@ export async function infoSvgString(doc: InfoDoc, embed = true): Promise<InfoRes
   return { doc, svg, w: L.w, h: L.h };
 }
 
-export function InfoEditor({ init, kind, width, embed = true, onDone, onCancel }: { init?: InfoDoc | null; kind?: InfoKind; width?: number; /** Schriften ins SVG legen (für Bilder; der Layout-Editor zeichnet selbst) */ embed?: boolean; onDone: (r: InfoResult) => void; onCancel: () => void }) {
+export function InfoEditor({ init, kind, width, embed = true, projectId, onDone, onCancel }: { init?: InfoDoc | null; kind?: InfoKind; width?: number; /** Projekt, aus dessen Mindmap ein Baustein „Mindmap“ übernehmen kann */ projectId?: number; /** Schriften ins SVG legen (für Bilder; der Layout-Editor zeichnet selbst) */ embed?: boolean; onDone: (r: InfoResult) => void; onCancel: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [mm, setMm] = useState<{ busy?: boolean; error?: string; scopes?: { scope: string; title: string }[] } | null>(null);
   const [doc, setDoc] = useState<InfoDoc>(() => init ?? newInfoDoc(kind, width ? Math.round(width) : kind ? 160 : 180));
   const [sel, setSel] = useState<string | null>(() => doc.blocks[0]?.id ?? null);
   const [tab, setTab] = useState<'start' | 'insert' | 'block'>('block');
@@ -284,6 +288,41 @@ export function InfoEditor({ init, kind, width, embed = true, onDone, onCancel }
                   <span>Überschrift</span>
                   <input value={b.title ?? ''} onChange={(e) => setB({ title: e.target.value || undefined })} placeholder="ohne" />
                 </label>
+                {b.kind === 'mindmap' && (
+                  <>
+                    <label className={st.field}>
+                      <span>Thema in der Mitte</span>
+                      <input value={b.sub ?? ''} onChange={(e) => setB({ sub: e.target.value || undefined })} />
+                    </label>
+                    {projectId !== undefined && Number.isFinite(projectId) && (
+                      <div className={st.row}>
+                        <button
+                          type="button"
+                          disabled={mm?.busy}
+                          onClick={() => {
+                            setMm({ busy: true });
+                            void mindmapItems(projectId).then(
+                              (r) => (setB({ sub: r.topic || b.sub, items: r.items }), setMm(r.scopes.length > 1 ? { scopes: r.scopes } : null)),
+                              (e: Error) => setMm({ error: e.message }),
+                            );
+                          }}
+                        >
+                          {mm?.busy ? 'Einen Moment …' : 'Aus der Mindmap übernehmen'}
+                        </button>
+                      </div>
+                    )}
+                    {mm?.scopes && (
+                      <div className={st.variants}>
+                        {mm.scopes.map((x) => (
+                          <button key={x.scope} type="button" className={st.variant} onClick={() => void mindmapItems(projectId!, x.scope).then((r) => setB({ sub: r.topic || b.sub, items: r.items }), (e: Error) => setMm({ error: e.message }))}>
+                            {x.title}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {mm?.error && <p className={st.hint}>{mm.error}</p>}
+                  </>
+                )}
                 {(b.kind === 'head' || b.kind === 'text') && (
                   <label className={st.field}>
                     <span>{b.kind === 'head' ? 'Untertitel' : b.variant === 'list' ? 'Punkte (je Zeile einer)' : 'Text'}</span>
@@ -365,7 +404,13 @@ export function InfoEditor({ init, kind, width, embed = true, onDone, onCancel }
                         <div className={st.itemHead}>
                           <em>{i + 1}</em>
                           {fields.v && <input className={st.v} value={it.v ?? ''} onChange={(e) => setItem(i, { v: e.target.value })} placeholder={fields.v} />}
-                          <input value={it.t} onChange={(e) => setItem(i, { t: e.target.value })} placeholder={fields.t} list={b.kind === 'map' ? 'ig-areas' : undefined} />
+                          {b.kind === 'mindmap' && (it.lv ?? 1) >= 2 && <span className={st.indent} aria-hidden />}
+                          <input value={it.t} onChange={(e) => setItem(i, { t: e.target.value })} placeholder={b.kind === 'mindmap' ? ((it.lv ?? 1) >= 2 ? 'Zweig' : 'Ast') : fields.t} list={b.kind === 'map' ? 'ig-areas' : undefined} />
+                          {b.kind === 'mindmap' && (
+                            <button type="button" title={(it.lv ?? 1) >= 2 ? 'Zum Ast machen' : 'Als Zweig an den Ast darüber'} disabled={!i && (it.lv ?? 1) < 2} onClick={() => setItem(i, { lv: (it.lv ?? 1) >= 2 ? 1 : 2 })}>
+                              {(it.lv ?? 1) >= 2 ? '←' : '→'}
+                            </button>
+                          )}
                           <button type="button" title="Nach oben" disabled={!i} onClick={() => setB({ items: items.map((x, j) => (j === i - 1 ? items[i] : j === i ? items[i - 1] : x)) })}>
                             ↑
                           </button>
@@ -385,11 +430,12 @@ export function InfoEditor({ init, kind, width, embed = true, onDone, onCancel }
                             )}
                           </div>
                         )}
+                        {b.kind === 'mindmap' && b.variant === 'cards' && (it.lv ?? 1) < 2 && <textarea rows={2} value={it.d ?? ''} onChange={(e) => setItem(i, { d: e.target.value || undefined })} placeholder="Kurzer Text auf der Karte" />}
                         {fields.d && <textarea rows={b.kind === 'compare' ? 3 : 2} value={it.d ?? ''} onChange={(e) => setItem(i, { d: e.target.value || undefined })} placeholder={fields.d} />}
                       </div>
                     ))}
                     <div className={st.row}>
-                      <button type="button" onClick={() => setB({ items: [...items, { t: '', v: fields.v ? '' : undefined }] })}>
+                      <button type="button" onClick={() => setB({ items: [...items, { t: '', v: fields.v ? '' : undefined, lv: b.kind === 'mindmap' ? 2 : undefined }] })}>
                         + Eintrag
                       </button>
                     </div>

@@ -7,8 +7,8 @@
  */
 import { newChart, type ChartSpec } from './infographic';
 
-export type InfoKind = 'head' | 'steps' | 'facts' | 'chart' | 'timeline' | 'icons' | 'compare' | 'map' | 'text';
-export type InfoItem = { t: string; d?: string; v?: string; img?: string };
+export type InfoKind = 'head' | 'steps' | 'facts' | 'chart' | 'timeline' | 'icons' | 'compare' | 'map' | 'mindmap' | 'text';
+export type InfoItem = { t: string; d?: string; v?: string; img?: string; /** Mindmap: 1 = Ast, 2 = Zweig daran */ lv?: number };
 export type InfoBlock = {
   id: string;
   kind: InfoKind;
@@ -79,6 +79,7 @@ export const KIND_LABEL: Record<InfoKind, string> = {
   icons: 'Piktogramm',
   compare: 'Vergleich',
   map: 'Karte',
+  mindmap: 'Mindmap',
   text: 'Text',
 };
 
@@ -126,6 +127,11 @@ export const VARIANTS: Record<InfoKind, [string, string][]> = {
     ['welt', 'Welt'],
     ['oesterreich', 'Österreich'],
     ['schweiz', 'Schweiz'],
+  ],
+  mindmap: [
+    ['branches', 'Äste'],
+    ['cards', 'Karten'],
+    ['tree', 'Gliederung'],
   ],
   text: [
     ['plain', 'Absatz'],
@@ -212,6 +218,26 @@ export function newBlock(kind: InfoKind): InfoBlock {
           { t: 'Bayern', v: '52' },
           { t: 'Nordrhein-Westfalen', v: '25' },
           { t: 'Berlin', v: '9' },
+        ],
+      };
+    case 'mindmap':
+      return {
+        id,
+        kind,
+        variant: 'branches',
+        sub: 'Wasser',
+        items: [
+          { t: 'Kreislauf', lv: 1 },
+          { t: 'Verdunsten', lv: 2 },
+          { t: 'Regen', lv: 2 },
+          { t: 'Nutzung', lv: 1 },
+          { t: 'Trinkwasser', lv: 2 },
+          { t: 'Landwirtschaft', lv: 2 },
+          { t: 'Probleme', lv: 1 },
+          { t: 'Dürre', lv: 2 },
+          { t: 'Verschmutzung', lv: 2 },
+          { t: 'Lösungen', lv: 1 },
+          { t: 'Sparen', lv: 2 },
         ],
       };
     case 'text':
