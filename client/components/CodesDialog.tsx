@@ -4,11 +4,13 @@
  * und 6-stelligem Code drucken. Die Codes stehen nur in diesem Dialog; der Server speichert Hashes.
  * Gültigkeit (Wunsch Jo, 21. November 2026, wie in Autogra.fi): feste Dauer, „bis zu einer Uhrzeit …“ oder
  * „solange das Projekt freigegeben ist“; dann folgt das Ende den Freigaben der Phasen in den Einstellungen.
+ * Nach Gruppen (Wunsch Jo, 23. Dezember 2026): Auswahl und Zettel stehen in Blöcken je Gruppe (Reihenfolge des
+ * Gruppen-Boards, zuletzt „Ohne Gruppe“), jeder Block mit eigener Zeile zum Drucken und Ankreuzen der ganzen Gruppe.
  */
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 import { post } from '@/lib/api';
-import type { BoardMember } from '@/lib/types';
+import type { BoardGroup, BoardMember } from '@/lib/types';
 import c from './codes.module.css';
 
 interface Issued {
@@ -50,10 +52,30 @@ const fmtShort = (ms: number) => {
   return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}, ${time}`;
 };
 
+/** Block einer Gruppe: id null = ohne Gruppe */
+interface Block<T> {
+  id: number | null;
+  title: string;
+  color: string | null;
+  items: T[];
+}
+const GROUPED_KEY = 'cg.codesByGroup';
+
+/** Ordnet Einträge nach den Gruppen des Boards; leere Gruppen fallen weg, „Ohne Gruppe“ steht zuletzt. */
+function byGroup<T>(items: T[], groupOf: (x: T) => number | null, groups: BoardGroup[]): Block<T>[] {
+  const known = new Set(groups.map((g) => g.id));
+  const blocks: Block<T>[] = [...groups]
+    .sort((a, b) => a.position - b.position)
+    .map((g) => ({ id: g.id, title: g.title, color: g.color, items: items.filter((x) => groupOf(x) === g.id) }));
+  blocks.push({ id: null, title: 'Ohne Gruppe', color: null, items: items.filter((x) => { const g = groupOf(x); return g == null || !known.has(g); }) });
+  return blocks.filter((b) => b.items.length);
+}
+
 export function CodesDialog({
   projectId,
   title,
   members,
+  groups = [],
   validUntil,
   followRelease,
   onClose,
@@ -61,6 +83,8 @@ export function CodesDialog({
   projectId: number;
   title: string;
   members: BoardMember[];
+  /** Gruppen des Boards; ohne Gruppen (oder im Einzelmodus leer) bleibt es eine einfache Liste */
+  groups?: BoardGroup[];
   validUntil?: Record<number, number>;
   followRelease?: number[];
   onClose: () => void;
@@ -69,12 +93,17 @@ export function CodesDialog({
   const [valid, setValid] = useState<Valid>('14');
   const [until, setUntil] = useState(defaultUntil);
   const following = new Set(followRelease ?? []);
+  const groupOf = new Map(members.map((m) => [m.userId, m.groupId]));
+  const hasGroups = groups.length > 0 && members.some((m) => m.groupId != null);
+  const [grouped, setGrouped] = useState(true);
+  const useGroups = hasGroups && grouped;
 
   // Zuletzt gewählte Gültigkeit merken (nur Bequemlichkeit, je Browser)
   useEffect(() => {
     try {
       const v = localStorage.getItem(VALID_KEY);
       if (v && (v === 'until' || v === 'release' || DAY_OPTIONS.some(([k]) => k === v))) setValid(v);
+      if (localStorage.getItem(GROUPED_KEY) === '0') setGrouped(false);
     } catch {
       /* ohne Speicher: Standard */
     }
@@ -83,6 +112,14 @@ export function CodesDialog({
     setValid(v);
     try {
       localStorage.setItem(VALID_KEY, v);
+    } catch {
+      /* egal */
+    }
+  }
+  function chooseGrouped(v: boolean) {
+    setGrouped(v);
+    try {
+      localStorage.setItem(GROUPED_KEY, v ? '1' : '0');
     } catch {
       /* egal */
     }
@@ -117,6 +154,37 @@ export function CodesDialog({
   }
 
   const toggle = (id: number) => setPicked((p) => (p.has(id) ? new Set([...p].filter((x) => x !== id)) : new Set([...p, id])));
+  /** ganze Gruppe an- oder abwählen */
+  const toggleAll = (ids: number[], on: boolean) => setPicked((p) => (on ? new Set([...p, ...ids]) : new Set([...p].filter((x) => !ids.includes(x)))));
+
+  const memberRow = (m: BoardMember) => (
+    <label key={m.userId} className={c.item}>
+      <input type="checkbox" checked={picked.has(m.userId)} onChange={() => toggle(m.userId)} />
+      <span className="grow">{m.name}</span>
+      {validUntil?.[m.userId] && (
+        <span className="chip">
+          bis {fmtShort(validUntil[m.userId])}
+          {following.has(m.userId) ? ' (Freigabe)' : ''}
+        </span>
+      )}
+    </label>
+  );
+  const slip = (x: Issued, group?: string) => (
+    <div key={x.userId} className={c.slip}>
+      {x.qr && <img src={x.qr} alt="" />}
+      <div>
+        <div className={c.slipName}>{x.name}</div>
+        <div className={c.slipProject}>
+          {title}
+          {group ? ` · ${group}` : ''}
+        </div>
+        <div className={c.slipCode}>{x.code}</div>
+        <div className={c.slipHint}>QR-Code scannen oder Code eingeben: {redeemUrl}</div>
+        <div className={c.slipHint}>{x.followRelease ? `gültig, solange freigegeben (zurzeit bis ${fmtUntil(x.expiresAt)})` : `gültig bis ${fmtUntil(x.expiresAt)}`}</div>
+      </div>
+    </div>
+  );
+  const sorted = [...members].sort((a, b) => (useGroups ? a.position - b.position : 0));
 
   return (
     <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -148,19 +216,28 @@ export function CodesDialog({
             {valid === 'release' && (
               <p className="muted">Das Ende folgt den Freigaben der Phasen in den Einstellungen und passt sich beim Speichern an. Ist eine Phase ohne Ende offen, gilt der Code bis zu 180 Tage.</p>
             )}
+            {hasGroups && (
+              <label className="row">
+                <input type="checkbox" checked={grouped} onChange={(e) => chooseGrouped(e.target.checked)} /> nach Gruppen ordnen
+              </label>
+            )}
             <div className={c.list}>
-              {members.map((m) => (
-                <label key={m.userId} className={c.item}>
-                  <input type="checkbox" checked={picked.has(m.userId)} onChange={() => toggle(m.userId)} />
-                  <span className="grow">{m.name}</span>
-                  {validUntil?.[m.userId] && (
-                    <span className="chip">
-                      bis {fmtShort(validUntil[m.userId])}
-                      {following.has(m.userId) ? ' (Freigabe)' : ''}
-                    </span>
-                  )}
-                </label>
-              ))}
+              {useGroups
+                ? byGroup(sorted, (m) => m.groupId, groups).map((b) => {
+                    const ids = b.items.map((m) => m.userId);
+                    const all = ids.every((i) => picked.has(i));
+                    return (
+                      <div key={b.id ?? 'none'} className={c.group}>
+                        <label className={c.groupHead} style={b.color ? { borderLeftColor: b.color } : undefined}>
+                          <input type="checkbox" checked={all} ref={(el) => { if (el) el.indeterminate = !all && ids.some((i) => picked.has(i)); }} onChange={() => toggleAll(ids, !all)} />
+                          <span className="grow">{b.title}</span>
+                          <span className="muted">{ids.filter((i) => picked.has(i)).length}/{ids.length}</span>
+                        </label>
+                        {b.items.map(memberRow)}
+                      </div>
+                    );
+                  })
+                : members.map(memberRow)}
               {!members.length && <p className="muted">Noch keine Lernenden im Projekt.</p>}
             </div>
             {error && <div className="error">{error}</div>}
@@ -188,20 +265,22 @@ export function CodesDialog({
                 Drucken
               </button>
             </div>
-            <div className={c.slips} data-print-root>
-              {issued.map((x) => (
-                <div key={x.userId} className={c.slip}>
-                  {x.qr && <img src={x.qr} alt="" />}
-                  <div>
-                    <div className={c.slipName}>{x.name}</div>
-                    <div className={c.slipProject}>{title}</div>
-                    <div className={c.slipCode}>{x.code}</div>
-                    <div className={c.slipHint}>QR-Code scannen oder Code eingeben unter {redeemUrl}</div>
-                    <div className={c.slipHint}>{x.followRelease ? `gültig, solange das Projekt freigegeben ist (zurzeit bis ${fmtUntil(x.expiresAt)})` : `gültig bis ${fmtUntil(x.expiresAt)}`}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
+            {useGroups ? (
+              <div className={c.slipGroups} data-print-root>
+                {byGroup(issued, (x) => groupOf.get(x.userId) ?? null, groups).map((b) => (
+                  <section key={b.id ?? 'none'} className={c.slipBlock}>
+                    <h3 className={c.slipGroupTitle} style={b.color ? { borderLeftColor: b.color } : undefined}>
+                      {b.title} <span>({b.items.length})</span>
+                    </h3>
+                    <div className={c.slips}>{b.items.map((x) => slip(x, b.id == null ? undefined : b.title))}</div>
+                  </section>
+                ))}
+              </div>
+            ) : (
+              <div className={c.slips} data-print-root>
+                {issued.map((x) => slip(x))}
+              </div>
+            )}
           </>
         )}
       </div>
