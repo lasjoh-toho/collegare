@@ -32,3 +32,4 @@
 .variantOn { border-color: #077568; box-shadow: 0 0 0 1px #077568; font-weight: 600; }
 .ok, .cancel { font: inherit; font-size: 13px; padding: 4px 14px; margin: 0 0 4px 6px; border-radius: 7px; cursor: pointer; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
 .ok { background: #077568; border-color: #077568; color: #fff; font-weight: 600; }
+.check { display: flex; gap: 5px; align-items: center; font-size: 12px; }

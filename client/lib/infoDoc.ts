@@ -7,7 +7,7 @@
  */
 import { newChart, type ChartSpec } from './infographic';
 
-export type InfoKind = 'head' | 'steps' | 'facts' | 'chart' | 'timeline' | 'icons' | 'text' | 'compare';
+export type InfoKind = 'head' | 'steps' | 'facts' | 'chart' | 'timeline' | 'icons' | 'compare' | 'map' | 'text';
 export type InfoItem = { t: string; d?: string; v?: string; img?: string };
 export type InfoBlock = {
   id: string;
@@ -22,6 +22,9 @@ export type InfoBlock = {
   img?: string;
   /** Farbe des Bausteins: 0 = Stil, 1–3 Akzentfarben */
   tone?: number;
+  /** Karte: Ausschnitt auf die genannten Gebiete, Namen und Werte zeigen */
+  zoom?: boolean;
+  labels?: boolean;
 };
 export type InfoTheme = {
   id: string;
@@ -70,6 +73,7 @@ export const KIND_LABEL: Record<InfoKind, string> = {
   timeline: 'Zeitachse',
   icons: 'Piktogramm',
   compare: 'Vergleich',
+  map: 'Karte',
   text: 'Text',
 };
 
@@ -109,6 +113,13 @@ export const VARIANTS: Record<InfoKind, [string, string][]> = {
   compare: [
     ['two', 'Zwei Spalten'],
     ['venn', 'Schnittmenge'],
+  ],
+  map: [
+    ['deutschland', 'Deutschland'],
+    ['europa', 'Europa'],
+    ['welt', 'Welt'],
+    ['oesterreich', 'Österreich'],
+    ['schweiz', 'Schweiz'],
   ],
   text: [
     ['plain', 'Absatz'],
@@ -178,6 +189,23 @@ export function newBlock(kind: InfoKind): InfoBlock {
           { t: 'Früher', d: 'Briefe\nFestnetz\nLexikon' },
           { t: 'Heute', d: 'Messenger\nSmartphone\nSuchmaschine' },
           { t: 'Gemeinsam', d: 'Menschen wollen sich austauschen' },
+        ],
+      };
+    case 'map':
+      return {
+        id,
+        kind,
+        variant: 'deutschland',
+        title: 'Anteil Ökostrom 2023',
+        labels: true,
+        items: [
+          { t: 'Schleswig-Holstein', v: '78' },
+          { t: 'Mecklenburg-Vorpommern', v: '71' },
+          { t: 'Niedersachsen', v: '62' },
+          { t: 'Brandenburg', v: '60' },
+          { t: 'Bayern', v: '52' },
+          { t: 'Nordrhein-Westfalen', v: '25' },
+          { t: 'Berlin', v: '9' },
         ],
       };
     case 'text':

@@ -4,7 +4,9 @@
  * seine Höhe zurück; die Bausteine stehen untereinander. Ohne Hintergrund ist ein einzelner Baustein ein
  * freies Element (z. B. nur eine Zeitachse).
  */
+import { useEffect, useState } from 'react';
 import { ChartSvg } from './Chart';
+import { BASE_PATH } from '@/lib/api';
 import { mix } from '@/lib/infographic';
 import { themeOf, type InfoBlock, type InfoDoc, type InfoItem, type InfoTheme } from '@/lib/infoDoc';
 
@@ -660,6 +662,124 @@ function chart(b: InfoBlock, c: Ctx): Out {
   };
 }
 
+// ---------- Karten (Natural Earth, gemeinfrei; scripts/karten.py) ----------
+export type MapData = { w: number; h: number; areas: { id: string; name: string; d: string; x: number; y: number }[] };
+const maps = new Map<string, MapData>();
+const loading = new Map<string, Promise<MapData | null>>();
+export function loadMap(name: string): Promise<MapData | null> {
+  if (maps.has(name)) return Promise.resolve(maps.get(name)!);
+  let p = loading.get(name);
+  if (!p) {
+    p = fetch(`${BASE_PATH}/karten/${name}.json`)
+      .then((r) => (r.ok ? (r.json() as Promise<MapData>) : null))
+      .then((d) => (d && maps.set(name, d), d))
+      .catch(() => null);
+    loading.set(name, p);
+  }
+  return p;
+}
+/** alle Karten einer Infografik laden (vor dem Umwandeln in ein Bild) */
+export const loadMaps = (d: InfoDoc) => Promise.all(d.blocks.filter((b) => b.kind === 'map').map((b) => loadMap(b.variant ?? 'deutschland')));
+const ALIAS: Record<string, string> = { grossbritannien: 'vereinigtes königreich', 'großbritannien': 'vereinigtes königreich', england: 'vereinigtes königreich', uk: 'vereinigtes königreich', usa: 'vereinigte staaten', zypern: 'republik zypern', moldau: 'republik moldau', moldawien: 'republik moldau', bremen: 'bremen', 'tschechische republik': 'tschechien', holland: 'niederlande' };
+const norm = (s: string) => s.trim().toLowerCase();
+export const areaNames = (name: string) => maps.get(name)?.areas.map((a) => a.name) ?? [];
+
+function map(b: InfoBlock, c: Ctx): Out {
+  const { th, w } = c;
+  const hd = heading(b, c, 'middle');
+  const m = maps.get(b.variant ?? 'deutschland');
+  if (!m) return { h: hd.h + w * 0.6, el: <g>{hd.el}<rect y={hd.h} width={w} height={w * 0.6} rx={th.radius} fill={th.card} /><text x={w / 2} y={hd.h + w * 0.3} fontSize={FS} textAnchor="middle" fill={th.soft}>Karte wird geladen …</text></g> };
+  const it = b.items ?? [];
+  const find = (t: string) => {
+    const n = ALIAS[norm(t)] ?? norm(t);
+    return m.areas.find((a) => norm(a.name) === n || norm(a.id) === n) ?? m.areas.find((a) => norm(a.name).startsWith(n));
+  };
+  const hits = it.map((x) => ({ x, a: find(x.t) })).filter((q) => q.a);
+  const nums = hits.map((q) => pctNum(q.x.v)).filter((v): v is number => v !== null);
+  const lo = Math.min(...nums), hi = Math.max(...nums);
+  const scale = nums.length >= 2 && hi > lo;
+  const colorOf = (v: string | undefined, k: number) => {
+    const n = pctNum(v);
+    if (n === null) return tone(th, k);
+    if (!scale) return th.accent;
+    return mix(mix(th.accent, th.bg, 0.8), th.accent, (n - lo) / (hi - lo));
+  };
+  const fill = new Map(hits.map((q, k) => [q.a!.id, colorOf(q.x.v, k)]));
+  // Ausschnitt: auf die genannten Gebiete
+  let vx = 0, vy = 0, vw = m.w, vh = m.h;
+  if (b.zoom && hits.length) {
+    const xs: number[] = [], ys: number[] = [];
+    hits.forEach((q) => {
+      const n = (q.a!.d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+      for (let i = 0; i + 1 < n.length; i += 2) xs.push(n[i]), ys.push(n[i + 1]);
+    });
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const pad = Math.max(x1 - x0, y1 - y0) * 0.08;
+    vx = x0 - pad;
+    vy = y0 - pad;
+    vw = x1 - x0 + 2 * pad;
+    vh = y1 - y0 + 2 * pad;
+  }
+  const mh = (w * vh) / vw;
+  const k = w / vw;
+  const base = mix(th.ink, th.bg, 0.88);
+  const els = m.areas.map((a) => <path key={a.id + a.name} d={a.d} fill={fill.get(a.id) ?? base} stroke={th.bg} strokeWidth={0.6 / k} strokeLinejoin="round" />);
+  const labels =
+    b.labels !== false &&
+    hits.map((q, i) => {
+      const lx = q.a!.x, ly = q.a!.y;
+      const fs = FS * 0.8 / k;
+      const dark = luminance(fill.get(q.a!.id) ?? base) < 0.5;
+      return (
+        <g key={'l' + i} fontFamily={`"${th.body}", sans-serif`} textAnchor="middle" fill={dark ? th.bg : th.ink}>
+          <text x={lx} y={ly} fontSize={fs} fontWeight={700}>
+            {q.x.d || q.a!.name}
+          </text>
+          {q.x.v && (
+            <text x={lx} y={ly + fs * 1.15} fontSize={fs}>
+              {q.x.v}
+            </text>
+          )}
+        </g>
+      );
+    });
+  // Legende: Verlauf von niedrig bis hoch
+  const legH = scale ? FS * 3 : 0;
+  return {
+    h: hd.h + mh + legH,
+    el: (
+      <g>
+        {hd.el}
+        <svg x={0} y={hd.h} width={w} height={mh} viewBox={`${vx} ${vy} ${vw} ${vh}`}>
+          {els}
+          {labels}
+        </svg>
+        {scale && (
+          <g transform={`translate(${w / 2 - FS * 12} ${hd.h + mh + FS * 0.8})`}>
+            <defs>
+              <linearGradient id={c.id + 'lg'}>
+                <stop offset="0" stopColor={mix(th.accent, th.bg, 0.8)} />
+                <stop offset="1" stopColor={th.accent} />
+              </linearGradient>
+            </defs>
+            <text x={-FS * 0.6} y={FS * 0.85} fontSize={FS * 0.85} textAnchor="end" fill={th.soft}>
+              {lo.toLocaleString('de-DE')}
+            </text>
+            <rect width={FS * 24} height={FS} rx={FS / 2} fill={`url(#${c.id}lg)`} />
+            <text x={FS * 24.6} y={FS * 0.85} fontSize={FS * 0.85} fill={th.soft}>
+              {hi.toLocaleString('de-DE')}
+            </text>
+          </g>
+        )}
+      </g>
+    ),
+  };
+}
+const pctNum = (v?: string) => {
+  const m = /-?\d+([.,]\d+)?/.exec((v ?? '').replace(/\.(?=\d{3})/g, ''));
+  return m ? parseFloat(m[0].replace(',', '.')) : null;
+};
+
 export function renderBlock(b: InfoBlock, th: InfoTheme, w: number, id: string): Out {
   const c = { th, w, id };
   switch (b.kind) {
@@ -679,6 +799,8 @@ export function renderBlock(b: InfoBlock, th: InfoTheme, w: number, id: string):
       return text(b, c);
     case 'chart':
       return chart(b, c);
+    case 'map':
+      return map(b, c);
   }
 }
 
@@ -698,6 +820,17 @@ export function layoutInfo(d: InfoDoc, uid = 'ig'): { w: number; h: number; part
 }
 
 export function InfoSvg({ d, uid = 'ig', sel, onPick, className, fit }: { d: InfoDoc; uid?: string; sel?: string | null; onPick?: (id: string) => void; className?: string; fit?: boolean }) {
+  // Karten laden, dann neu zeichnen
+  const [, tick] = useState(0);
+  const need = d.blocks.filter((b) => b.kind === 'map' && !maps.has(b.variant ?? 'deutschland')).map((b) => b.variant ?? 'deutschland').join(',');
+  useEffect(() => {
+    if (!need) return;
+    let off = false;
+    void Promise.all(need.split(',').map(loadMap)).then(() => !off && tick((x) => x + 1));
+    return () => {
+      off = true;
+    };
+  }, [need]);
   const L = layoutInfo(d, uid);
   return (
     <svg xmlns="http://www.w3.org/2000/svg" className={className} viewBox={`0 0 ${L.w} ${L.h}`} width={fit ? undefined : `${L.w}mm`} height={fit ? undefined : `${L.h}mm`} preserveAspectRatio="xMidYMin meet" style={{ overflow: 'visible' }}>

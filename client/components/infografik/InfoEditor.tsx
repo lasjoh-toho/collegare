@@ -7,7 +7,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Group, RB, Stack, Num, rk } from '@/components/RibbonKit';
 import { ChartPanel } from './Chart';
-import { InfoSvg, layoutInfo } from './InfoSvg';
+import { parseTable } from '@/lib/infographic';
+import { InfoSvg, areaNames, layoutInfo, loadMaps } from './InfoSvg';
 import { KIND_LABEL, THEMES, VARIANTS, newBlock, newInfoDoc, themeOf, type InfoBlock, type InfoDoc, type InfoItem, type InfoKind } from '@/lib/infoDoc';
 import st from './infoeditor.module.css';
 
@@ -21,6 +22,7 @@ const KIND_ICON: Record<InfoKind, string> = {
   timeline: '<svg viewBox="0 0 24 24"><path d="M2 12h20" stroke="#555" stroke-width="1.4"/><g fill="#e0245e"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2" fill="#2f7fd0"/><circle cx="19" cy="12" r="2" fill="#18a058"/></g><path d="M5 9V5M12 15v4M19 9V5" stroke="#999"/></svg>',
   icons: '<svg viewBox="0 0 24 24"><g fill="#8a63d2"><circle cx="5" cy="7" r="2"/><path d="M2.5 10h5v6h-5z"/><circle cx="12" cy="7" r="2"/><path d="M9.5 10h5v6h-5z"/></g><g fill="#d9d2e9"><circle cx="19" cy="7" r="2"/><path d="M16.5 10h5v6h-5z"/></g></svg>',
   compare: '<svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="6.5" fill="#ea9a82" opacity=".7"/><circle cx="15" cy="12" r="6.5" fill="#8fb3a9" opacity=".7"/></svg>',
+  map: '<svg viewBox="0 0 24 24"><path d="M8 2.5l4 1.5 3-1 2 3-1 3 2 3-2 3 1 4-4 2-3-1-3 1-1-4-2-2 1-3-1-3 2-2z" fill="#a8c3bb" stroke="#5a7d76" stroke-width=".8"/><path d="M10 9l3 1-1 3-3-1z" fill="#ea9a82"/></svg>',
   text: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h16M4 18h10" stroke="#666" stroke-width="1.6"/></svg>',
 };
 const KINDS = Object.keys(KIND_LABEL) as InfoKind[];
@@ -32,6 +34,7 @@ const FIELDS: Partial<Record<InfoKind, { v?: string; t: string; d?: string }>> =
   timeline: { v: 'Wann', t: 'Was', d: 'Erläuterung' },
   icons: { v: 'Prozent', t: 'Bedeutung' },
   compare: { t: 'Seite', d: 'Punkte (je Zeile einer)' },
+  map: { v: 'Wert', t: 'Gebiet', d: 'Beschriftung' },
 };
 
 /** Schriften als @font-face ins SVG legen: als Bild (img, Folien) lädt ein SVG keine Schriften der Seite */
@@ -71,6 +74,7 @@ async function fontCss(families: string[]): Promise<string> {
 }
 
 export async function infoSvgString(doc: InfoDoc, embed = true): Promise<InfoResult> {
+  await loadMaps(doc);
   const L = layoutInfo(doc, 'x');
   let svg = renderToStaticMarkup(<InfoSvg d={doc} uid={'i' + Math.random().toString(36).slice(2, 7)} />);
   if (embed) {
@@ -118,6 +122,12 @@ export function InfoEditor({ init, kind, width, embed = true, onDone, onCancel }
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onCancel]);
+  // gewählten Baustein in der Vorschau zeigen
+  useEffect(() => {
+    if (!sel) return;
+    const t = setTimeout(() => document.querySelector(`[data-block="${sel}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
+    return () => clearTimeout(t);
+  }, [sel]);
   const add = (k: InfoKind) => {
     const nb = newBlock(k);
     set((d) => {
@@ -297,14 +307,39 @@ export function InfoEditor({ init, kind, width, embed = true, onDone, onCancel }
                     ))}
                   </div>
                 )}
+                {b.kind === 'map' && (
+                  <>
+                    <label className={st.check}>
+                      <input type="checkbox" checked={!!b.zoom} onChange={(e) => setB({ zoom: e.target.checked || undefined })} /> Ausschnitt: nur die genannten Gebiete
+                    </label>
+                    <label className={st.check}>
+                      <input type="checkbox" checked={b.labels !== false} onChange={(e) => setB({ labels: e.target.checked ? undefined : false })} /> Namen und Werte auf der Karte
+                    </label>
+                    <p className={st.hint}>Gebiete mit Zahlen werden nach Wert abgestuft, Gebiete ohne Zahl in den Stilfarben markiert. Eine Tabelle (Gebiet, Wert) lässt sich in ein Feld einfügen.</p>
+                    <datalist id="ig-areas">
+                      {areaNames(b.variant ?? 'deutschland').map((n) => (
+                        <option key={n} value={n} />
+                      ))}
+                    </datalist>
+                  </>
+                )}
                 {fields && (
-                  <div className={st.items}>
+                  <div
+                    className={st.items}
+                    onPaste={(e) => {
+                      const t = e.clipboardData.getData('text/plain');
+                      if (!/[\t\n]/.test(t.trim())) return;
+                      e.preventDefault();
+                      const rows = parseTable(t);
+                      setB({ items: rows.map((r) => (b.kind === 'map' ? { t: r[0] ?? '', v: r[1], d: r[2] } : fields.v ? { v: r[0], t: r[1] ?? '', d: r[2] } : { t: r[0] ?? '', d: r[1] })) });
+                    }}
+                  >
                     {items.map((it, i) => (
                       <div key={i} className={st.item}>
                         <div className={st.itemHead}>
                           <em>{i + 1}</em>
                           {fields.v && <input className={st.v} value={it.v ?? ''} onChange={(e) => setItem(i, { v: e.target.value })} placeholder={fields.v} />}
-                          <input value={it.t} onChange={(e) => setItem(i, { t: e.target.value })} placeholder={fields.t} />
+                          <input value={it.t} onChange={(e) => setItem(i, { t: e.target.value })} placeholder={fields.t} list={b.kind === 'map' ? 'ig-areas' : undefined} />
                           <button type="button" title="Nach oben" disabled={!i} onClick={() => setB({ items: items.map((x, j) => (j === i - 1 ? items[i] : j === i ? items[i - 1] : x)) })}>
                             ↑
                           </button>

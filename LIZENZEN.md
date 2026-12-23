@@ -41,3 +41,8 @@ Wer zum Kern beiträgt, erklärt sich damit einverstanden, dass der Beitrag unte
 Ältere Stände dieses Repositorys bis einschließlich Commit `36910cb` wurden unter AGPL-3.0 veröffentlicht; für diese Stände gilt die AGPL weiter.
 
 Dies ist keine Rechtsberatung.
+
+## Kartendaten (Fenster Infografik)
+
+`client/public/karten/*.json` sind aus Natural Earth (https://www.naturalearthdata.com) erzeugt, gemeinfrei
+(public domain). Das Skript `scripts/karten.py` projiziert und vereinfacht sie.
