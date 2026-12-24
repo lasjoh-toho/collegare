@@ -3,7 +3,7 @@ import type { Frame, LayoutDoc, Story } from '@/lib/layout';
 import type { FlowOut } from '@/lib/layoutFlow';
 
 export type Tool = 'select' | 'text' | 'image' | 'rect' | 'ellipse' | 'triangle' | 'star' | 'line' | 'arrow' | 'pen' | 'pencil' | 'eraser' | 'preset' | 'cutRect' | 'lasso' | 'bucket';
-export type Tab = 'file' | 'start' | 'insert' | 'draw' | 'frame' | 'arrange' | 'image' | 'pages' | 'grid' | 'view' | 'print' | 'textframe' | 'shape' | 'chart';
+export type Tab = 'file' | 'start' | 'insert' | 'draw' | 'frame' | 'arrange' | 'image' | 'pages' | 'grid' | 'view' | 'print' | 'textframe' | 'shape' | 'chart' | 'red';
 export type ViewOpts = { nav: boolean; rulers: boolean; edges: boolean; preview: boolean; side: boolean; /** Seitenleiste Navigator und Ebenen */ panel: 'left' | 'right' | 'off' };
 export type DrawStyle = { stroke?: string; sw: number; fill?: string; dash?: 'dash' | 'dot'; smooth: boolean; brush?: string; /** Einstellungen des gewählten Pinsels (Vorlage oder angepasst) */ bp?: BrushParams; /** Radierer: ganze Striche oder wie ein Pinsel */ erase?: 'object' | 'brush'; /** Breite des Radierers in mm */ eraseW?: number };
 
@@ -41,6 +41,8 @@ export type Ed = {
   /** Notiz setzen: nächster Klick auf eine Seite heftet eine Notiz an (auch auf fremden Seiten) */
   noteMode: boolean;
   toggleNote: (() => void) | null;
+  /** Reiter Redaktion (gemeinsame Broschüre, Wunsch Jo, 24. Dezember 2026); null: kein Reiter */
+  red: RedInfo | null;
   /** Fenster „Schriften verwalten“ */
   openFonts: () => void;
   gridOpen: boolean;
@@ -116,4 +118,21 @@ export type Ed = {
   importJson: (f: File) => void;
   onError: (m: string) => void;
   saved: 'ok' | 'dirty' | 'saving';
+};
+
+export type NoteFilter = 'all' | 'open' | 'mine';
+export type RedInfo = {
+  role: 'redaktion' | 'group';
+  teacher: boolean;
+  /** Layout ist schon gemeinsam (Einteilung vorhanden) */
+  team: boolean;
+  sections: { id: string; title: string; color: string; first: number; last: number; done: boolean; over: boolean; mine: boolean }[];
+  notesOpen: number;
+  notesDone: number;
+  noteFilter: NoteFilter;
+  setNoteFilter: (f: NoteFilter) => void;
+  gotoNote: (dir: 1 | -1) => void;
+  setDone: (sec: string, done: boolean) => void;
+  gotoPage: (pi: number) => void;
+  locks: { pi: number; name: string }[];
 };

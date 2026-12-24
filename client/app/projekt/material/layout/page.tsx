@@ -51,7 +51,7 @@ import { TEMPLATES, tocHtml, templateFrames, type Template } from '@/lib/layoutT
 const TEMPLATES_TOC = () => TEMPLATES.find((t) => t.id === 'toc');
 import { LayersPanel } from './Layers';
 import { FrameView, GridOverlay, GuidesOverlay, MiniPage, PlainPage, type FrameEdit } from './PageView';
-import type { DrawStyle, Ed, Tab, Tool, ViewOpts } from './types';
+import type { DrawStyle, Ed, NoteFilter, RedInfo, Tab, Tool, ViewOpts } from './types';
 
 type SideTab = 'brush' | 'tool' | 'color' | 'layers' | 'chart' | 'fx' | 'grid' | 'type';
 type ColorTarget = 'draw' | 'fill' | 'stroke';
@@ -78,7 +78,7 @@ Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spal
 Bei **Doppelseiten** (Broschüre) dürfen Rahmen über den Bund laufen, etwa eine Überschrift oder ein Bild über zwei Seiten: einfach über die Mitte ziehen. Im Druck kommt jeder Teil auf seine Seite. Der rot schraffierte Streifen am Bund zeigt, wo die Seiten auf verschiedenen Druckbögen liegen: dort verschwinden etwa 3 mm in der Heftung (innen etwas mehr), und was darüber läuft, wird getrennt. In der Heftmitte liegen beide Seiten auf einem Bogen; die goldene Falte zeigt, dass hier Bilder und Überschriften gefahrlos über die Mitte laufen.
 
 ## Gemeinsame Broschüre
-**Entwurf → Gemeinsam** (nur Lehrkräfte): mehrere Gruppen arbeiten an einem Layout. Du legst die **Redaktion** fest (Lehrkräfte gehören immer dazu; dazu Lernende nach Wahl) und gibst jeder Gruppe einen **Abschnitt mit fester Seitenzahl** und eigener Farbe; vorne bleiben Seiten für Titel und Inhalt bei der Redaktion. Jede Gruppe bearbeitet nur ihre Seiten, fremde Seiten sieht sie schraffiert und kann sie nicht ändern; Format, Seitenzahl, Reihenfolge und Gemeinsames (Schriften, Farben, Raster) bleiben bei der Redaktion. Wächst ein Text über die eigenen Seiten hinaus, zeigt die Leiste über der Seite einen Hinweis: kürzen oder die Redaktion um mehr Platz bitten. Die Seitenzahl einer Gruppe änderst nur du, am besten nach Rücksprache, weil sich alle folgenden Seiten verschieben (bei einer Broschüre zählt ein Vielfaches von 4). **Abschnitt fertig melden** sperrt ihn; wieder öffnen kann die Redaktion unter **Gruppen und Seiten**. Beim Speichern übernimmt der Server von allen nur die Seiten, die sie geändert haben; was andere gleichzeitig ändern, kommt alle 20 Sekunden dazu. Arbeitet jemand gerade auf einer Seite, steht über ihr „… bearbeitet diese Seite“; sie ist für alle anderen gesperrt, bis die Person 45 Sekunden lang nichts mehr daran ändert.
+**Redaktion → Gemeinsam** (nur Lehrkräfte; der Reiter Redaktion bündelt Einteilung, Notizen, Fertigmelden und wer gerade wo arbeitet): mehrere Gruppen arbeiten an einem Layout. Du legst die **Redaktion** fest (Lehrkräfte gehören immer dazu; dazu Lernende nach Wahl) und gibst jeder Gruppe einen **Abschnitt mit fester Seitenzahl** und eigener Farbe; vorne bleiben Seiten für Titel und Inhalt bei der Redaktion. Jede Gruppe bearbeitet nur ihre Seiten, fremde Seiten sieht sie schraffiert und kann sie nicht ändern; Format, Seitenzahl, Reihenfolge und Gemeinsames (Schriften, Farben, Raster) bleiben bei der Redaktion. Wächst ein Text über die eigenen Seiten hinaus, zeigt die Leiste über der Seite einen Hinweis: kürzen oder die Redaktion um mehr Platz bitten. Die Seitenzahl einer Gruppe änderst nur du, am besten nach Rücksprache, weil sich alle folgenden Seiten verschieben (bei einer Broschüre zählt ein Vielfaches von 4). **Abschnitt fertig melden** sperrt ihn; wieder öffnen kann die Redaktion unter **Gruppen und Seiten**. Beim Speichern übernimmt der Server von allen nur die Seiten, die sie geändert haben; was andere gleichzeitig ändern, kommt alle 20 Sekunden dazu. Arbeitet jemand gerade auf einer Seite, steht über ihr „… bearbeitet diese Seite“; sie ist für alle anderen gesperrt, bis die Person 45 Sekunden lang nichts mehr daran ändert.
 
 ## Notizen auf den Seiten
 **Einfügen → Notiz**, dann auf die Stelle klicken: Die Notiz hängt als gelber Zettel mit dem Anfangsbuchstaben an der Seite, auch auf Seiten anderer Gruppen. Alle, die mitarbeiten, können antworten; erledigt setzen können die Verfasserin, die Redaktion und die Gruppe der Seite; ändern und löschen kann man nur eigene Notizen (die Redaktion alle). Notizen werden nicht gedruckt.
@@ -206,6 +206,7 @@ export default function LayoutPage() {
   const [noteMode, setNoteMode] = useState(false);
   const [noteOpen, setNoteOpen] = useState<{ id?: string; page: string; x: number; y: number } | null>(null);
   const [noteText, setNoteText] = useState('');
+  const [noteFilter, setNoteFilter] = useState<NoteFilter>('all');
   const [ausOpen, setAusOpen] = useState<DocList | null>(null);
   const [ancMenu, setAncMenu] = useState<{ sid: string; el: string; x: number; y: number } | null>(null);
   const [fontsOpen, setFontsOpen] = useState(false);
@@ -332,11 +333,59 @@ export default function LayoutPage() {
       return false;
     }
   }
+  /** Notizen der Reihe nach (Seite, dann von oben nach unten) */
+  function gotoNote(dir: 1 | -1) {
+    const d = docRef.current;
+    if (!d) return;
+    const pos = new Map(d.pages.map((p, k) => [p.id, k]));
+    const list = (d.notes ?? [])
+      .filter((n) => pos.has(n.page) && (noteFilter === 'all' || (noteFilter === 'open' ? !n.done : n.by === me?.id)))
+      .sort((a, b) => pos.get(a.page)! - pos.get(b.page)! || a.y - b.y || a.x - b.x);
+    if (!list.length) return;
+    const at = list.findIndex((n) => n.id === noteOpen?.id);
+    const n = list[at < 0 ? (dir > 0 ? 0 : list.length - 1) : (at + dir + list.length) % list.length];
+    showPage(pos.get(n.page)!);
+    setNoteText('');
+    setNoteOpen({ id: n.id, page: n.page, x: n.x, y: n.y });
+  }
+  function redInfo(): RedInfo | null {
+    const d = doc;
+    if (!d || !team?.role || !canEdit) return null;
+    const t = d.team;
+    const pos = new Map(d.pages.map((p, k) => [p.id, k]));
+    const notes = d.notes ?? [];
+    return {
+      role: team.role,
+      teacher: team.teacher,
+      team: !!t,
+      sections: (t?.sections ?? []).map((x, k) => {
+        const pis = d.pages.map((p, i) => (p.sec === x.id ? i : -1)).filter((i) => i >= 0);
+        return {
+          id: x.id,
+          title: x.title,
+          color: x.color ?? SEC_COLORS[k % SEC_COLORS.length],
+          first: pis[0] ?? 0,
+          last: pis[pis.length - 1] ?? 0,
+          done: !!x.done,
+          over: Object.values(d.stories).some((s) => flow?.over[s.id] && s.frames.some((f) => d.pages[pageOfFrame(d, f)]?.sec === x.id)),
+          mine: team.sections.includes(x.id),
+        };
+      }),
+      notesOpen: notes.filter((n) => !n.done).length,
+      notesDone: notes.filter((n) => n.done).length,
+      noteFilter,
+      setNoteFilter,
+      gotoNote,
+      setDone: (sec, done) => void setSectionDone(sec, done),
+      gotoPage: showPage,
+      locks: locks.filter((l) => pos.has(l.page)).map((l) => ({ pi: pos.get(l.page)!, name: l.name })),
+    };
+  }
   function renderNotes(i: number) {
     const d = doc!;
     const pg = d.pages[i];
-    const ns = (d.notes ?? []).filter((n) => n.page === pg.id);
     const myId = me?.id;
+    const ns = (d.notes ?? []).filter((n) => n.page === pg.id && (noteFilter === 'all' || (noteFilter === 'open' ? !n.done : n.by === myId) || n.id === noteOpen?.id));
     const draft = noteOpen && !noteOpen.id && noteOpen.page === pg.id ? noteOpen : null;
     const open = noteOpen?.id ? ns.find((n) => n.id === noteOpen.id) : null;
     const lock = locks.find((l) => l.page === pg.id);
@@ -2125,6 +2174,7 @@ export default function LayoutPage() {
         canTeam: !!team?.teacher,
         noteMode,
         toggleNote: team?.role ? () => setNoteMode((v) => !v) : null,
+        red: redInfo(),
         gridOpen: gridOpen && view.panel !== 'off',
         openGrid: () => {
           if (gridOpen && view.panel !== 'off' && sideTab === 'grid') return setGridOpen(false);
@@ -2712,13 +2762,7 @@ export default function LayoutPage() {
                   </span>
                   {over && <span className={st.teamWarn}>Euer Text passt nicht in eure Seiten: kürzen oder die Redaktion um mehr Platz bitten.</span>}
                   <span style={{ flex: 1 }} />
-                  {x.done ? (
-                    <span>fertig gemeldet ✓ (gesperrt; öffnen kann die Redaktion)</span>
-                  ) : (
-                    <button type="button" className="btn" onClick={() => void setSectionDone(x.id, true)}>
-                      Abschnitt fertig melden
-                    </button>
-                  )}
+                  <span>{x.done ? 'fertig gemeldet ✓ (gesperrt; öffnen kann die Redaktion)' : 'Fertig melden unter Redaktion'}</span>
                 </span>
               );
             })}
@@ -2731,10 +2775,9 @@ export default function LayoutPage() {
         <span>
           {t.sections.length} Abschnitte, {done} fertig
         </span>
+        {locks.length > 0 && <span>· gerade dabei: {[...new Set(locks.map((l) => l.name))].join(', ')}</span>}
         <span style={{ flex: 1 }} />
-        <button type="button" className="btn" onClick={() => setTeamOpen(true)}>
-          Gruppen und Seiten
-        </button>
+        <span>Einteilung, Notizen und Fertigmelden unter Redaktion</span>
       </div>
     );
   }

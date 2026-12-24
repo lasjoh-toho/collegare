@@ -70,6 +70,7 @@ export function LyRibbon({ ed }: { ed: Ed }) {
     ['arrange', 'Anordnen'],
     ['view', 'Ansicht'],
     ['print', 'Druck'],
+    ...(ed.red && (ed.red.team || ed.red.teacher) ? ([['red', 'Redaktion']] as [Tab, string][]) : []),
   ];
   return (
     <div className={`${rk.ribbon} ${fold.folded ? rk.folded : ''}`} onMouseDown={keep}>
@@ -122,6 +123,7 @@ export function LyRibbon({ ed }: { ed: Ed }) {
         {tab === 'pages' && <PagesTab ed={ed} scheme={scheme} />}
         {tab === 'view' && <ViewTab ed={ed} />}
         {tab === 'print' && <PrintTab ed={ed} />}
+        {tab === 'red' && ed.red && <RedTab ed={ed} r={ed.red} />}
       </div>
     </div>
   );
@@ -311,6 +313,84 @@ function FlowDrop({ ed, f }: { ed: Ed; f?: Frame }) {
       <MH>Ganzes Heft</MH>
       <MI icon="insertpage" label="Durch alle Seiten laufen lassen" hint="Ein Textrahmen je Seite im Satzspiegel, alle verbunden: ein Text füllt Seite für Seite" onClick={ed.linkAllPages} />
     </Drop>
+  );
+}
+
+/**
+ * Reiter Redaktion (Wunsch Jo, 24. Dezember 2026): alles Gemeinsame an einer Stelle wie „Überprüfen“ in Word.
+ * Gruppen sehen ihn ohne Einteilung und ohne „Wieder öffnen“.
+ */
+function RedTab({ ed, r }: { ed: Ed; r: import('./types').RedInfo }) {
+  const red = r.role === 'redaktion';
+  const mine = r.sections.filter((x) => x.mine);
+  const range = (x: { first: number; last: number }) => (x.first === x.last ? `S. ${x.first + 1}` : `S. ${x.first + 1}–${x.last + 1}`);
+  const state = (x: { done: boolean; over: boolean }) => (x.done ? 'fertig ✓' : x.over ? 'Text passt nicht' : 'in Arbeit');
+  const FILTER: Record<import('./types').NoteFilter, string> = { all: 'Alle Notizen', open: 'Nur offene', mine: 'Nur meine' };
+  return (
+    <>
+      {red && (
+        <Group label="Einteilung">
+          {ed.canTeam && <RB big icon={TEAM_ICON} label="Gemeinsam" on={r.team} onClick={ed.openTeam} title="Redaktion festlegen und jeder Gruppe einen Abschnitt mit fester Seitenzahl geben" />}
+          {r.team && (
+            <Drop big icon="showsinglepage" label="Abschnitte" value={`${r.sections.filter((x) => x.done).length} von ${r.sections.length} fertig`} wide title="Alle Abschnitte mit Seiten und Stand; Klick springt hin">
+              <MH>Abschnitte</MH>
+              {r.sections.map((x) => (
+                <MI key={x.id} icon={x.done ? 'checkbox' : 'showsinglepage'} label={`${x.title} · ${range(x)}`} hint={state(x)} onClick={() => r.gotoPage(x.first)} />
+              ))}
+            </Drop>
+          )}
+        </Group>
+      )}
+      <Group label="Notizen">
+        {ed.toggleNote && <RB big icon={NOTE_ICON} label="Neue Notiz" on={ed.noteMode} onClick={ed.toggleNote} title="Danach auf die Stelle klicken. Geht auch auf Seiten anderer Gruppen; ändern und löschen kann man nur eigene Notizen" />}
+        <Stack>
+          <RB icon="moveup" label="Vorige" onClick={() => r.gotoNote(-1)} disabled={!r.notesOpen && !r.notesDone} title="Zur vorigen Notiz" />
+          <RB icon="movedown" label="Nächste" onClick={() => r.gotoNote(1)} disabled={!r.notesOpen && !r.notesDone} title="Zur nächsten Notiz" />
+        </Stack>
+        <Drop icon="insertannotation" label={FILTER[r.noteFilter]} value={`${r.notesOpen} offen, ${r.notesDone} erledigt`} title="Welche Notizen auf den Seiten zu sehen sind">
+          {(Object.keys(FILTER) as import('./types').NoteFilter[]).map((k) => (
+            <MI key={k} label={FILTER[k]} on={r.noteFilter === k} onClick={() => r.setNoteFilter(k)} />
+          ))}
+        </Drop>
+      </Group>
+      {r.team && (red ? r.sections.length > 0 : mine.length > 0) && (
+        <Group label="Abschnitt">
+          {(red ? [] : mine).map((x) =>
+            x.done ? (
+              <RB key={x.id} big icon="checkbox" label="Fertig gemeldet" on disabled onClick={() => {}} title={`${x.title} ist gesperrt; wieder öffnen kann die Redaktion`} />
+            ) : (
+              <RB key={x.id} big icon="checkbox" label={mine.length > 1 ? `${x.title} fertig` : 'Fertig melden'} onClick={() => r.setDone(x.id, true)} title={`${x.title} (${range(x)}) fertig melden; danach ist er gesperrt`} />
+            ),
+          )}
+          {red && (
+            <Drop big icon="protect" label="Wieder öffnen" value={`${r.sections.filter((x) => x.done).length} fertig`} title="Einen fertig gemeldeten Abschnitt wieder zur Bearbeitung freigeben">
+              <MH>Fertig gemeldet</MH>
+              {r.sections.filter((x) => x.done).length === 0 && <MI label="Noch kein Abschnitt fertig" disabled onClick={() => {}} />}
+              {r.sections
+                .filter((x) => x.done)
+                .map((x) => (
+                  <MI key={x.id} icon="protect" label={x.title} hint={range(x)} onClick={() => r.setDone(x.id, false)} />
+                ))}
+              <MH>Fertig melden</MH>
+              {r.sections
+                .filter((x) => !x.done)
+                .map((x) => (
+                  <MI key={x.id} icon="checkbox" label={x.title} hint={range(x)} onClick={() => r.setDone(x.id, true)} />
+                ))}
+            </Drop>
+          )}
+        </Group>
+      )}
+      <Group label="Wer arbeitet wo">
+        <Drop big icon="trackchanges" label="Gerade dabei" value={r.locks.length ? `${r.locks.length} ${r.locks.length === 1 ? 'Person' : 'Personen'}` : 'niemand sonst'} title="Wer gerade welche Seite bearbeitet; Klick springt hin">
+          <MH>Bearbeiten gerade</MH>
+          {r.locks.length === 0 && <MI label="Gerade bearbeitet niemand sonst eine Seite" disabled onClick={() => {}} />}
+          {r.locks.map((l, k) => (
+            <MI key={k} label={l.name} hint={`Seite ${l.pi + 1}`} onClick={() => r.gotoPage(l.pi)} />
+          ))}
+        </Drop>
+      </Group>
+    </>
   );
 }
 
@@ -838,7 +918,7 @@ function PagesTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
           <RB icon="movedown" label="Nach hinten" disabled={ed.cur >= d.pages.length - 1} onClick={() => ed.movePage(ed.cur, 1)} />
         </Stack>
         <RB big icon="deletepage" label="Löschen" disabled={d.pages.length <= 1} onClick={() => ed.delPage(ed.cur)} title="Aktuelle Seite mit ihren Rahmen löschen" />
-        {ed.canTeam && <RB big icon={TEAM_ICON} label="Gemeinsam" on={!!d.team} onClick={ed.openTeam} title="Gemeinsame Broschüre: Redaktion festlegen und jeder Gruppe Seiten geben" />}
+
         {Object.values(d.stories).some((x) => x.link) && (
           <RB big icon="pagemargin" label="Rand aufheben" on={ed.pageFree} onClick={ed.toggleFree} title="Randnotizen und andere Elemente auf dieser Seite nicht am Rand zeigen; im Text steht dann ein Kreis, an dem du wählst, was aus ihnen wird" />
         )}
