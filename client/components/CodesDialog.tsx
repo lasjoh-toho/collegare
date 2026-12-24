@@ -6,7 +6,8 @@
  * „solange das Projekt freigegeben ist“; dann folgt das Ende den Freigaben der Phasen in den Einstellungen.
  * Nach Gruppen (Wunsch Jo, 23. Dezember 2026): Auswahl und Zettel stehen in Blöcken je Gruppe (Reihenfolge des
  * Gruppen-Boards, zuletzt „Ohne Gruppe“), jeder Block mit eigener Zeile zum Drucken und Ankreuzen der ganzen Gruppe.
- * Der Code gilt nur mit Vor- oder Nachnamen; die Webadresse steht nicht auf dem Zettel, falls er verloren geht.
+ * Code und QR-Code gelten nur mit dem Nachnamen, auf dem Zettel steht nur „Max M.“ und keine Webadresse, falls er
+ * verloren geht (Jo, 24. Dezember 2026).
  */
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
@@ -52,6 +53,26 @@ const fmtShort = (ms: number) => {
   const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}, ${time}`;
 };
+
+/** „Max Mustermann“ → „Max M.“, „Mustermann, Max“ → „Max M.“; ein einzelner Name bleibt (wie surnameOf im Server) */
+function shortName(full: string): string {
+  const t = full.trim();
+  let first: string;
+  let last: string;
+  if (t.includes(',')) {
+    const [l, f] = t.split(',', 2).map((x) => x.trim());
+    first = f.split(/\s+/u)[0] ?? '';
+    last = l;
+  } else {
+    const w = t.split(/\s+/u).filter(Boolean);
+    if (w.length < 2) return t;
+    first = w[0];
+    last = w.slice(1).join(' ');
+  }
+  // bei „von Müller“ oder „Anna Maria Schmidt“ zählt das letzte groß geschriebene Wort
+  const initial = ([...last.split(/\s+/u)].reverse().find((x) => /^\p{Lu}/u.test(x)) ?? last).charAt(0).toUpperCase();
+  return first ? `${first} ${initial}.` : t;
+}
 
 /** Block einer Gruppe: id null = ohne Gruppe */
 interface Block<T> {
@@ -174,13 +195,13 @@ export function CodesDialog({
     <div key={x.userId} className={c.slip}>
       {x.qr && <img src={x.qr} alt="" />}
       <div>
-        <div className={c.slipName}>{x.name}</div>
+        <div className={c.slipName}>{shortName(x.name)}</div>
         <div className={c.slipProject}>
           {title}
           {group ? ` · ${group}` : ''}
         </div>
         <div className={c.slipCode}>{x.code}</div>
-        <div className={c.slipHint}>QR-Code scannen oder mit Vor- oder Nachnamen und diesem Code anmelden</div>
+        <div className={c.slipHint}>Gib zum Login deinen Nachnamen ein.</div>
         <div className={c.slipHint}>{x.followRelease ? `gültig, solange freigegeben (zurzeit bis ${fmtUntil(x.expiresAt)})` : `gültig bis ${fmtUntil(x.expiresAt)}`}</div>
       </div>
     </div>

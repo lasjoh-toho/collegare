@@ -46,3 +46,20 @@ export function nameMatches(full: string, typed: string): boolean {
   }
   return false;
 }
+
+/**
+ * Nachname einer Person für die Anmeldung mit Zettel (Jo, 24. Dezember 2026): Auf dem Zettel steht nur „Max M.“,
+ * zum Anmelden gibt man den Nachnamen ein. „Nachname, Vorname“ → Teil vor dem Komma, sonst alles nach dem ersten
+ * Wort; wer nur einen Namen hat, meldet sich mit diesem an.
+ */
+export function surnameOf(full: string): string {
+  const t = full.trim();
+  if (t.includes(',')) return t.split(',')[0].trim();
+  const words = t.split(/\s+/u).filter(Boolean);
+  return words.length > 1 ? words.slice(1).join(' ') : t;
+}
+
+/** Passt der eingetippte Nachname (fehlertolerant wie nameMatches)? */
+export function surnameMatches(full: string, typed: string): boolean {
+  return nameMatches(surnameOf(full), typed);
+}

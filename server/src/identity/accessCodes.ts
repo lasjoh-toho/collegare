@@ -1,7 +1,7 @@
 import type { Db } from '../db/index.js';
 import { parseSettings, releaseEnd } from '../projects/settings.js';
 import { randomToken, sha256, shortCode } from '../security/crypto.js';
-import { nameMatches } from './nameMatch.js';
+import { surnameMatches } from './nameMatch.js';
 
 export interface IssuedCode {
   userId: number;
@@ -48,24 +48,22 @@ export class AccessCodes {
   }
 
   /**
-   * Der 6-stellige Code gilt nur mit `name`: Vor- oder Nachname muss zur Person des Codes passen (Jo, 24. Dezember 2026,
-   * damit ein gefundener Zettel allein nicht reicht). Das QR-Geheimnis braucht keinen Namen.
+   * Code und QR-Geheimnis gelten nur mit `name`: der Nachname muss zur Person passen (Jo, 24. Dezember 2026, damit ein
+   * gefundener Zettel allein nicht reicht; auf dem Zettel steht nur „Max M.“).
    */
   async redeem(input: { secret?: string; code?: string; name?: string }): Promise<{ projectId: number; userId: number } | null> {
     let q = this.db.selectFrom('access_codes').selectAll().where('revoked_at', 'is', null).where('expires_at', '>', this.now());
+    if (!input.name?.trim()) return null;
     if (input.secret) q = q.where('secret_hash', '=', sha256(input.secret));
     else if (input.code) {
-      if (!input.name?.trim()) return null;
       q = q.where('code_hash', '=', sha256(input.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')));
     } else return null;
     const row = await q.orderBy('id', 'desc').executeTakeFirst();
     if (!row) return null;
     const member = await this.db.selectFrom('group_members').select('user_id').where('project_id', '=', row.project_id).where('user_id', '=', row.user_id).executeTakeFirst();
     if (!member) return null;
-    if (!input.secret) {
-      const user = await this.db.selectFrom('users').select('name').where('id', '=', row.user_id).executeTakeFirst();
-      if (!user || !nameMatches(user.name ?? '', input.name ?? '')) return null;
-    }
+    const user = await this.db.selectFrom('users').select('name').where('id', '=', row.user_id).executeTakeFirst();
+    if (!user || !surnameMatches(user.name ?? '', input.name)) return null;
     await this.db.updateTable('access_codes').set({ redeem_count: row.redeem_count + 1 }).where('id', '=', row.id).execute();
     return { projectId: row.project_id, userId: row.user_id };
   }

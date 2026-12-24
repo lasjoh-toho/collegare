@@ -421,7 +421,10 @@ describe('Projekte und Kanban', () => {
     expect((await call('POST', '/api/access/redeem', undefined, { code: codes.codes[0].code, name: 'Clara' })).status).toBe(404);
     const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes.codes[0].code.toLowerCase(), name: 'anna' })).json;
     expect(anna).toMatchObject({ ok: true, projectId: project, name: 'Anna' });
-    const ben = (await call('POST', '/api/access/redeem', undefined, { secret: codes.codes[1].secret })).json;
+    // auch der QR-Code braucht den Nachnamen
+    expect((await call('POST', '/api/access/redeem', undefined, { secret: codes.codes[1].secret })).json.needName).toBe(true);
+    expect((await call('POST', '/api/access/redeem', undefined, { secret: codes.codes[1].secret, name: 'Anna' })).status).toBe(404);
+    const ben = (await call('POST', '/api/access/redeem', undefined, { secret: codes.codes[1].secret, name: 'ben' })).json;
     expect(ben.name).toBe('Ben');
 
     // Anna sieht das Projekt als Lernende, aber keine Verwaltung

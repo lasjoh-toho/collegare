@@ -3,6 +3,7 @@
  * Startseite wie /anmelden in Autogra.fi (Vorbild welcome.php): Kopfbereich im Markenverlauf, darunter ein
  * Anmeldefenster für alle („Name oder Kürzel“, „Code oder Passwort“, Jo 22. Dezember 2026) und Erklärkarten. Collegare trägt den rot-orangen Verlauf
  * (docs/gestaltung.md, Abschnitt 2). Das QR-Geheimnis kommt im URL-Fragment (#k=…) und geht nie in Server-Logs.
+ * Code und QR-Code gelten nur mit dem Nachnamen (Jo, 24. Dezember 2026): nach dem Scannen fragt die Seite ihn ab.
  */
 import { useEffect, useState } from 'react';
 import { ApiError, BASE_PATH, get, href, post } from '@/lib/api';
@@ -19,12 +20,15 @@ export function Welcome({ onLogin, forApp = false }: { onLogin?: () => void; sho
   const [showPw, setShowPw] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [openOffice, setOpenOffice] = useState(false);
+  /** QR-Geheimnis aus dem Fragment, wartet auf den Nachnamen */
+  const [qrSecret, setQrSecret] = useState<string | null>(null);
+  const [surname, setSurname] = useState('');
 
   useEffect(() => {
     get<{ openOffice: boolean }>('/api/public').then((r) => setOpenOffice(r.openOffice), () => {});
   }, []);
 
-  async function redeem(body: { code?: string; secret?: string }) {
+  async function redeem(body: { secret: string; name: string }) {
     setBusy(true);
     setCodeError('');
     try {
@@ -41,7 +45,7 @@ export function Welcome({ onLogin, forApp = false }: { onLogin?: () => void; sho
     const k = new URLSearchParams(location.hash.slice(1)).get('k');
     if (k) {
       history.replaceState(null, '', location.pathname);
-      void redeem({ secret: k });
+      setQrSecret(k);
     }
   }, []);
 
@@ -91,21 +95,46 @@ export function Welcome({ onLogin, forApp = false }: { onLogin?: () => void; sho
             </span>
             Hallo {hello}!
           </div>
+        ) : qrSecret ? (
+          <>
+            <h2>
+              <Icon name="lock" size={18} /> QR-Code erkannt
+            </h2>
+            <form
+              className={w.login}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void redeem({ secret: qrSecret, name: surname });
+              }}
+            >
+              <div className="field">
+                <label htmlFor="surname">Gib zum Login deinen Nachnamen ein.</label>
+                <input id="surname" autoComplete="family-name" autoCapitalize="words" spellCheck={false} value={surname} onChange={(e) => setSurname(e.target.value)} autoFocus />
+              </div>
+              <button className={w.wide} disabled={busy || !surname.trim()}>
+                Anmelden
+              </button>
+              {codeError && <div className={w.err}>{codeError}</div>}
+              <button type="button" className="btn" onClick={() => (setQrSecret(null), setCodeError(''))}>
+                Stattdessen mit Code oder Passwort anmelden
+              </button>
+            </form>
+          </>
         ) : (
           <>
             <h2>
               <Icon name="lock" size={18} /> Anmelden
             </h2>
-            <p className={w.lead}>Mit deinem Namen und dem Code von deinem Zettel. Oder scanne den QR-Code auf dem Zettel einfach mit der Handykamera. Lehrkräfte melden sich hier mit Kürzel und Passwort an.</p>
+            <p className={w.lead}>Mit deinem Nachnamen und dem Code von deinem Zettel. Oder scanne den QR-Code auf dem Zettel einfach mit der Handykamera. Lehrkräfte melden sich hier mit Kürzel und Passwort an.</p>
             {codeError && <div className={w.err}>{codeError}</div>}
           </>
         )}
 
-        {!hello && (
+        {!hello && !qrSecret && (
           <form onSubmit={submitLogin} autoComplete="on" className={w.login}>
             <div className="field">
               <label htmlFor="login">Name oder Kürzel</label>
-              <input id="login" autoComplete="username" autoCapitalize="words" spellCheck={false} placeholder="Vor- oder Nachname, Kürzel" value={login} onChange={(e) => setLogin(e.target.value)} autoFocus />
+              <input id="login" autoComplete="username" autoCapitalize="words" spellCheck={false} placeholder="Nachname oder Kürzel" value={login} onChange={(e) => setLogin(e.target.value)} autoFocus />
             </div>
             <div className="field">
               <label htmlFor="pw">Code oder Passwort</label>
