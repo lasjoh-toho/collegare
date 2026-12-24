@@ -158,6 +158,9 @@ importers:
       next:
         specifier: 16.1.6
         version: 16.1.6(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+      opentype.js:
+        specifier: 2.0.2
+        version: 2.0.2
       perfect-freehand:
         specifier: 1.2.3
         version: 1.2.3
@@ -176,6 +179,9 @@ importers:
       temml:
         specifier: 0.14.0
         version: 0.14.0
+      woff2-encoder:
+        specifier: 2.0.0
+        version: 2.0.0
     devDependencies:
       '@types/node':
         specifier: ^22
@@ -882,6 +888,10 @@ packages:
       sass:
         optional: true
 
+  opentype.js@2.0.2:
+    resolution: {integrity: sha512-LliKRkSHBh8+muxnIv+d+C09WDH8KOJWttdsbRDpekgfSet0KkhbVVFPci+W8D+ijV52VhPvTipL+6FuYL0F+w==}
+    hasBin: true
+
   option@0.2.4:
     resolution: {integrity: sha512-pkEqbDyl8ou5cpq+VsnQbe/WlEy5qS7xPzMS1U55OCG9KPvwFD46zDbxQIj3egJSFc3D+XhYOPUzz49zQAVy7A==}
 
@@ -1040,6 +1050,10 @@ packages:
 
   which-module@2.0.1:
     resolution: {integrity: sha512-iBdZ57RDvnOR9AGBhML2vFZf7h8vmBjhoaZqODJBFWHVtKkDmKuHai3cx5PgVMrX5YDNp27AofYbAwctSS+vhQ==}
+
+  woff2-encoder@2.0.0:
+    resolution: {integrity: sha512-wH1rcskczCP5+BJABM88aM3hoEX1VUW6U+Ksx/7bmXvctWGqF+O/YQdC6vWQ7lJS7ny21a0MkAqcZyOP2O8CAg==}
+    engines: {node: '>= 18.x'}
 
   wrap-ansi@6.2.0:
     resolution: {integrity: sha512-r6lPcBGxZXlIcymEu7InxDMhdW0KDxpLgoFLcguasxCaJ/SOIZwINatK9KY/tf+ZrlywOKU0UDj3ATXUBfxJXA==}
@@ -1592,6 +1606,8 @@ snapshots:
       - '@babel/core'
       - babel-plugin-macros
 
+  opentype.js@2.0.2: {}
+
   option@0.2.4: {}
 
   p-limit@2.3.0:
@@ -1756,6 +1772,8 @@ snapshots:
   util-deprecate@1.0.2: {}
 
   which-module@2.0.1: {}
+
+  woff2-encoder@2.0.0: {}
 
   wrap-ansi@6.2.0:
     dependencies:

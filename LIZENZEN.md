@@ -47,6 +47,16 @@ Dies ist keine Rechtsberatung.
 `client/public/karten/*.json` sind aus Natural Earth (https://www.naturalearthdata.com) erzeugt, gemeinfrei
 (public domain). Das Skript `scripts/karten.py` projiziert und vereinfacht sie.
 
+## opentype.js und woff2-encoder (Schrift in Formen umwandeln)
+
+Für „In Formen umwandeln“ und den SVG-Export mit Text als Formen liest der Layout-Editor die Umrisse der Buchstaben aus
+der Schriftdatei: opentype.js 2.0.2 (https://github.com/opentypejs/opentype.js, MIT) und für WOFF2-Dateien
+`woff2-encoder/decompress` 2.0.0 (https://github.com/itskyedo/woff2-encoder, MIT, Googles WOFF2-Bibliothek als
+WebAssembly). Geprüft am 24. Dezember 2026: Lizenz MIT, keine Verbindungen nach außen (kein fetch, keine Adressen im
+Code; die Schriftdatei holt Collegare selbst vom eigenen Server oder aus der WordArt), Größe rund 250 KB und 290 KB
+(verkleinert), beide werden erst beim Umwandeln nachgeladen; Test im Browser (Textrahmen, SVG mit Text auf einem Pfad,
+eingebettete WOFF2-Schrift). Stand fest über `client/pnpm-lock.yaml`.
+
 ## Apache ECharts (Diagramme im Kern)
 
 Die zusätzlichen Diagrammformen im Fenster Infografik und im Layout-Editor zeichnet Apache ECharts
