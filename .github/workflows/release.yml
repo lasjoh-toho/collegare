@@ -55,4 +55,5 @@ jobs:
           gh release create "v$V" --target "$GITHUB_SHA" --title "Collegare $V" --notes-file "$NOTES" $PRE \
             "dist-release/collegare-$V-linux-x64.tar.gz" "dist-release/collegare-$V-linux-x64.tar.gz.sha256" \
             "dist-release/collegare-$V-app-linux-x64.tar.gz" "dist-release/collegare-$V-app-linux-x64.tar.gz.sha256" \
-            "dist-release/collegare-$V-base.txt"
+            "dist-release/collegare-$V-base.txt" \
+            dist-release/collegare-$V-kern-linux-x64.tar.gz* dist-release/collegare-$V-eingebettet-*

@@ -18,3 +18,7 @@ dist-release/
 client/public/pinnwand/mod/
 # Bento-Oberfläche und PowerPoint-Import werden mit scripts/bento-holen.sh geholt
 client/public/bento/
+# GeoGebra (Math Apps Bundle) wird mit scripts/geogebra-holen.sh geholt
+client/public/geogebra/app/
+# mmmusik wird mit scripts/mmmusik-holen.sh geholt
+client/public/mmmusik/

@@ -172,6 +172,7 @@ export const TILES: TileDef[] = [
   { key: 'sections', phase: 'drafting', title: 'Textabschnitte', icon: 'doc', office: 'word', docType: 'section', path: '/projekt/ausarbeitung/?id={id}', sub: 'Texteditor je Abschnitt' },
   { key: 'pastes', phase: 'research', title: 'Arbeitsprozess', icon: 'clip', path: '/projekt/einfuegen/?id={id}', sub: 'Herkunft von Texten: woher eingesetzte Texte von außen stammen' },
   { key: 'sheet', phase: 'research', title: 'Tabelle', icon: 'grid', office: 'cell', docType: 'sheet', sub: 'Daten auswerten' },
+  { key: 'geogebra', phase: 'research', title: 'GeoGebra', icon: 'geogebra', path: '/projekt/geogebra/?id={id}', sub: 'Konstruktionen und Funktionsgraphen der Gruppe' },
   { key: 'pinnwand', phase: 'presentation', title: 'Pinnwand-Präsentation', icon: 'present', path: '/projekt/pinnwand/?id={id}', sub: 'Bilder, Texte und Roter Faden, gezoomt wie Prezi' },
   { key: 'slides', phase: 'presentation', title: 'Folien-Präsentation', icon: 'slides', office: 'slide', docType: 'slides', path: '/projekt/folien/?id={id}', sub: 'Klassisch Folie für Folie, wie PowerPoint' },
   { key: 'brochure', phase: 'presentation', title: 'Broschüre', icon: 'doc', office: 'word', docType: 'brochure', sub: 'Gemeinsames Heft aller Gruppen' },
@@ -213,12 +214,19 @@ export type ToolLevel = 'edit' | 'view' | 'hidden';
 type LevelSettings = Pick<ProjectSettings, 'docTypes' | 'tools'> & Partial<Pick<ProjectSettings, 'phases' | 'toolOverride'>>;
 const RANK: Record<ToolLevel, number> = { hidden: 0, view: 1, edit: 2 };
 
+/**
+ * Oberflächen, die erst da sind, wenn die Lehrkraft sie einschaltet (fehlt der Schlüssel, ist die Ampel rot), damit
+ * neue Werkzeuge nicht plötzlich in laufenden Projekten erscheinen. Wie im Server (TOOLS_OFF_BY_DEFAULT).
+ */
+export const TOOLS_OFF_BY_DEFAULT = new Set(['geogebra']);
+
 /** die von der Lehrkraft gesetzte Farbe ohne Zeitplan */
 export function manualLevel(s: Pick<ProjectSettings, 'docTypes' | 'tools'>, tile: TileDef | string): ToolLevel {
   const t = typeof tile === 'string' ? TILES.find((x) => x.key === tile) : tile;
   const key = typeof tile === 'string' ? tile : tile.key;
   if (t?.docType && !s.docTypes?.[t.docType]) return 'hidden';
   const v = s.tools?.[key];
+  if (v === undefined && TOOLS_OFF_BY_DEFAULT.has(key)) return 'hidden';
   return v === false ? 'hidden' : v === 'view' ? 'view' : 'edit';
 }
 
@@ -299,8 +307,10 @@ export function toolPatch(s: LevelSettings, tile: TileDef, level: ToolLevel, now
     else if (level === 'view') tools[tile.key] = 'view';
     return { docTypes: { ...s.docTypes, [tile.docType]: level !== 'hidden' }, tools, toolOverride: over };
   }
-  if (level === 'edit') delete tools[tile.key];
-  else tools[tile.key] = level === 'view' ? 'view' : false;
+  if (level === 'edit') {
+    if (TOOLS_OFF_BY_DEFAULT.has(tile.key)) tools[tile.key] = true;
+    else delete tools[tile.key];
+  } else tools[tile.key] = level === 'view' ? 'view' : false;
   return { tools, toolOverride: over };
 }
 
