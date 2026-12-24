@@ -14,7 +14,7 @@ import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch, post, put } from '@/lib/api';
 import { PAL_KEYS, PAL_LABEL, col, gridLines, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, newTextFrame, baseSize, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
-import { editable, holesOf, holesRel, isCorner, nearest, nodesD, nodesOf, nodesToFrame, splitAt, toggleNode, worldNodes, type PNode } from '@/lib/layoutPath';
+import { contoursOf, contoursToFrame, editable, holesOf, holesRel, isCorner, nearest, nodeKey, nodesD, nodesOf, nodesToFrame, parseKey, splitAt, toggleNode, worldContours, worldNodes, type P as PathPt, type PNode } from '@/lib/layoutPath';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
 import { blockOf, formatTabs, layoutTabs, parseTabs, tabSpan, TAB_DEFAULT, type TabStop } from '@/lib/layoutTabs';
 import { deferToSource } from '@/lib/sourcePaste';
@@ -28,6 +28,7 @@ import { SEC_COLORS, TeamSetup, type TeamInfo } from './TeamSetup';
 import { diffOf, mergeTeam, type LyNote } from '@/lib/layoutTeam';
 import { glyphShapes, htmlGlyphs } from '@/lib/textOutline';
 import { mountSvg, svgItems, type SvgItem } from '@/lib/svgImport';
+import { boolean as boolOp, breakApart, extractRuns, joinOpen, openAt, splitOpenAt, strokeToFill } from '@/lib/pathOps';
 import { missingDocFonts, registerFonts } from '@/lib/fontLibrary';
 import { asideBox, buildLinked, chainIcon, EL_LABEL, elsByFrame, firstKey, MODE_LABEL, type LinkElMode } from '@/lib/layoutLink';
 import type { DocList } from '@/components/AusarbeitungCards';
@@ -53,7 +54,7 @@ import { TEMPLATES, tocHtml, templateFrames, type Template } from '@/lib/layoutT
 const TEMPLATES_TOC = () => TEMPLATES.find((t) => t.id === 'toc');
 import { LayersPanel } from './Layers';
 import { FrameView, GridOverlay, GuidesOverlay, MiniPage, PlainPage, type FrameEdit } from './PageView';
-import type { DrawStyle, Ed, NoteFilter, RedInfo, Tab, Tool, ViewOpts } from './types';
+import type { DrawStyle, Ed, NoteFilter, PathOp, RedInfo, Tab, Tool, ViewOpts } from './types';
 
 type SideTab = 'brush' | 'tool' | 'color' | 'layers' | 'chart' | 'fx' | 'grid' | 'type';
 type ColorTarget = 'draw' | 'fill' | 'stroke';
@@ -100,6 +101,10 @@ Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beend
 ## Aus der Pinnwand
 Im Reiter **Bild** öffnet **Bearbeiten** die Seitenleiste Bildbearbeitung: oben die Vorschau, darunter Tonwerte (Helligkeit, Kontrast, Gradation), Helligkeitsverlauf (Schatten weg wie im Scanner, Verlauf mit Richtung), Abwedeln und Nachbelichten (mit dem Pinsel auf der Vorschau malen), Schärfe und alle Filter mit ihren Reglern. **Vektorisieren** schaltet dort die Optionen ein (Farben, Glätten, kleinste Fläche, Entrauschen, Ecken betonen). **In Formen umwandeln** macht aus jeder Fläche eine Form mit Bézier-Punkten auf einer neuen Ebene; das Bild bleibt auf Wunsch ausgeblendet darunter. Teile, die beim Einpassen abgeschnitten waren, ragen danach über den Rahmen hinaus.
 
+## Punkte auswählen und Pfade verknüpfen
+Im Reiter **Form**. **Punkte bearbeiten** zeigt alle Punkte einer Form, auch die der Löcher (etwa im „o“, gestrichelt). Einen **Rahmen aufziehen** wählt alle Punkte darin, **Umschalt-Klick** nimmt einzelne dazu oder weg, **Alle Punkte** (Strg+A) wählt alle. Gewählte Punkte zieht man gemeinsam, die Pfeiltasten schieben sie um 0,5 mm (mit Umschalt 5 mm), Entf löscht sie. **Als neue Form** legt die gewählten Punkte samt den Linien dazwischen als eigene Form auf eine Ebene, auch auf eine neue: **Kopieren** lässt das Original, wie es ist, **Herauslösen** nimmt die Punkte heraus. **Auftrennen** öffnet einen geschlossenen Pfad am gewählten Punkt; ein offener zerfällt dort in zwei.
+In der Gruppe **Pfad** wirken die Knöpfe auf gewählte Formen: **Verknüpfen → Vereinigen** (alles zusammen), **Abziehen** (die unterste Form minus alle darüber; die Reihenfolge steht unter Anordnen), **Schnittmenge** (nur, wo sich alle überdecken) und **Aussparen** (alles außer den Überlappungen). **Verbinden** hängt offene Pfade an den nächstliegenden Enden aneinander, **Schließen** schließt einen offenen Pfad. **Strich in Fläche** macht aus der Kontur eine Fläche mit eigenen Punkten, so breit wie der Strich. **Kombinieren** macht aus mehreren Formen eine, wo Teile übereinanderliegen, entsteht ein Loch; **Trennen** macht aus jeder eigenständigen Fläche wieder eine eigene Form, Löcher bleiben bei ihrer Fläche. Alles lässt sich mit Strg+Z zurücknehmen.
+
 ## Text und WordArt in Formen, SVG
 **Textrahmen → In Formen** macht aus jedem Buchstaben eine Form mit Bézier-Punkten auf einer neuen Ebene: umfärben, mit **Punkte bearbeiten** verformen, für Schneideplotter und Laser. Bei einer WordArt oder einem SVG-Bild steht **In Formen** im Reiter **Bild**; dort werden auch Flächen und Linien zu Formen. Die Umrisse kommen aus der Schriftdatei selbst, deshalb sehen sie genau aus wie der Text; das Original bleibt ausgeblendet darunter (in den Ebenen wieder einblenden). Zeichen, die eine Schrift nicht enthält, fehlen danach. **Datei → SVG** speichert die aktuelle Seite als SVG-Datei, mit Text als Text (weiter bearbeitbar, die Schrift muss auf dem anderen Gerät vorhanden sein) oder als Formen (sieht überall gleich aus). **Datei → SVG öffnen** oder **Einfügen → SVG** holt eine SVG-Datei als bearbeitbare Formen auf die Seite.
 
@@ -128,7 +133,8 @@ type Drag =
   | { k: 'erase'; pi: number; pts?: [number, number][] }
   | { k: 'region'; pi: number; p0: [number, number]; pts: [number, number][]; lasso: boolean }
   | { k: 'penDrag'; pi: number; p0: [number, number] }
-  | { k: 'node'; fid: string; idx: number; part: 'p' | 'i' | 'o'; alt: boolean; p0: [number, number]; n0: PNode[] }
+  | { k: 'node'; fid: string; key: string; part: 'p' | 'i' | 'o'; alt: boolean; p0: [number, number]; c0: PNode[][]; keys: string[] }
+  | { k: 'nodebox'; fid: string; pi: number; p0: [number, number]; p1: [number, number]; add: boolean }
   | { k: 'pan'; fid: string; p0: [number, number]; px0: number; py0: number }
   | { k: 'guide'; axis: 'v' | 'h'; idx: number; pi: number; at: number | null };
 type Cands = { xs: number[]; ys: number[] };
@@ -188,7 +194,8 @@ export default function LayoutPage() {
   const [ghost, setGhost] = useState<{ pi: number; kind: 'rect' | 'path'; x: number; y: number; w: number; h: number; pts?: [number, number][]; dots?: number[] } | null>(null);
   const [penPts, setPenPts] = useState<{ pi: number; nodes: PNode[]; hover?: [number, number] } | null>(null);
   /** Punkte eines Pfads bearbeiten (Wunsch Jo, 23. Dezember 2026) */
-  const [nodeEd, setNodeEd] = useState<{ fid: string; idx: number | null } | null>(null);
+  /** Punktmodus: Form und gewählte Punkte („Kontur:Nummer“, 0 = Hauptkontur, ab 1 Löcher und weitere Teile) */
+  const [nodeEd, setNodeEd] = useState<{ fid: string; sel: string[] } | null>(null);
   const [drawStyle, setDrawStyleRaw] = useState<DrawStyle>({ stroke: 'ink', sw: 1.5, smooth: true });
   const [pan, setPan] = useState<string | null>(null);
   const [cutout, setCutout] = useState<string | null>(null);
@@ -856,28 +863,29 @@ export default function LayoutPage() {
     const f = h.f;
     if (f.shape !== 'path' || f.rot || f.flipX || f.flipY || (f.smooth && !f.hin)) {
       const closed = f.shape === 'path' ? !!f.closed : true;
-      const nf = { ...f, ...nodesToFrame(worldNodes(f), closed), flipX: undefined, flipY: undefined, radius: undefined };
+      const nf = { ...f, ...contoursToFrame(worldContours(f), closed), radius: undefined };
       change((dd) => mapFrames(dd, (x) => (x.id === fid ? nf : x)));
     }
     setTool('select');
     setSel([fid]);
-    setNodeEd({ fid, idx: null });
+    setNodeEd({ fid, sel: [] });
   }
-  function setNodes(fid: string, fn: (n: PNode[], closed: boolean) => PNode[] | null, hist = true) {
+  /** Konturen einer Form ändern (Hauptkontur und Löcher, Seitenkoordinaten); null: nichts ändern */
+  function setContours(fid: string, fn: (cs: PNode[][], closed: boolean) => PNode[][] | null, hist = true) {
     const d = docRef.current;
     const h = find(fid);
     if (!d || !h) return;
-    const n = fn(nodesOf(h.f), !!h.f.closed);
-    if (!n) return;
-    const upd = (dd: LayoutDoc) =>
-      mapFrames(dd, (x) => {
-        if (x.id !== fid) return x;
-        const nf = nodesToFrame(n, !!x.closed) as Frame;
-        // Löcher wandern mit: in Seitenkoordinaten bleiben sie stehen
-        return { ...x, ...nf, holes: x.holes ? holesRel(holesOf(x), nf) : undefined };
-      });
+    const cs = fn(contoursOf(h.f), !!h.f.closed);
+    if (!cs || !cs.length || !cs[0].length) return;
+    const upd = (dd: LayoutDoc) => mapFrames(dd, (x) => (x.id !== fid ? x : { ...x, holes: undefined, ...contoursToFrame(cs, !!x.closed) }));
     if (hist) change(upd);
     else live(upd);
+  }
+  function setNodes(fid: string, fn: (n: PNode[], closed: boolean) => PNode[] | null, hist = true) {
+    setContours(fid, (cs, closed) => {
+      const n = fn(cs[0], closed);
+      return n ? [n, ...cs.slice(1)] : null;
+    }, hist);
   }
   /** Vektorisieren: jede Fläche wird eine Form mit Bézier-Punkten (Löcher gerade-ungerade) auf einer neuen Ebene */
   async function vectorize(fid: string, keep: boolean): Promise<string | null> {
@@ -1160,15 +1168,181 @@ export default function LayoutPage() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
-  function nodeCmd(c: 'corner' | 'curve' | 'delete' | 'done') {
+  function nodeCmd(c: 'corner' | 'curve' | 'delete' | 'done' | 'all') {
     if (!nodeEd) return;
     if (c === 'done') return setNodeEd(null);
-    const k = nodeEd.idx;
-    if (k === null) return;
+    const h = find(nodeEd.fid);
+    if (!h) return;
+    if (c === 'all') return setNodeEd({ ...nodeEd, sel: contoursOf(h.f).flatMap((n, ci) => n.map((_, k) => nodeKey(ci, k))) });
+    const keys = nodeEd.sel.map(parseKey);
+    if (!keys.length) return;
     if (c === 'delete') {
-      setNodes(nodeEd.fid, (n, closed) => (n.length > (closed ? 3 : 2) ? n.filter((_, j) => j !== k) : null));
-      setNodeEd({ ...nodeEd, idx: null });
-    } else setNodes(nodeEd.fid, (n, closed) => (isCorner(n[k]) === (c === 'corner') ? null : toggleNode(n, k, closed)));
+      setContours(nodeEd.fid, (cs, closed) => {
+        const out = cs.map((n, ci) => n.filter((_, k) => !keys.some(([a, b]) => a === ci && b === k)));
+        // Löcher mit weniger als drei Punkten fallen weg; die Hauptkontur muss bleiben
+        if (out[0].length < (closed ? 3 : 2)) {
+          setError('So viele Punkte lassen sich nicht löschen: die Form braucht mindestens drei (offen zwei). Zum Entfernen die ganze Form löschen.');
+          return null;
+        }
+        return [out[0], ...out.slice(1).filter((n) => n.length >= 3)];
+      });
+      setNodeEd({ ...nodeEd, sel: [] });
+    } else
+      setContours(nodeEd.fid, (cs, closed) =>
+        cs.map((n, ci) => {
+          let m = n;
+          for (const [a, b] of keys) if (a === ci && m[b] && isCorner(m[b]) !== (c === 'corner')) m = toggleNode(m, b, ci === 0 ? closed : true);
+          return m;
+        }),
+      );
+  }
+
+  // ---------- Pfade verknüpfen (Wunsch Jo, 25. Dezember 2026: Punkte auswählen, Pfade verbinden, boolesche Operationen) ----------
+  function pathInfo() {
+    const sh = sel.filter((f) => editable(f));
+    const open = sh.filter((f) => f.shape === 'path' && !f.closed).length;
+    return { shapes: sh.length, open, closed: sh.length - open, parts: sh.some((f) => !!f.holes?.length), stroked: sh.filter((f) => f.stroke && f.stroke !== 'none' && (f.sw ?? 1) > 0).length };
+  }
+  /** neue Form mit dem Aussehen von `base` (Füllung, Kontur, Ebene …) und neuen Konturen */
+  function shapeLike(base: Frame, cs: PNode[][], closed: boolean, keepId = false): Frame {
+    return { ...base, id: keepId ? base.id : uid(), type: 'shape', shape: 'path', radius: undefined, smooth: undefined, holes: undefined, ...contoursToFrame(cs, closed), fill: closed ? base.fill : undefined, arrow: closed ? undefined : base.arrow } as Frame;
+  }
+  /** Rahmen auf einer Seite ersetzen: `drop` fällt weg, `put` kommt an die Stelle des ersten weggefallenen (sonst ans Ende) */
+  function replaceFrames(pi: number, drop: Set<string>, put: Frame[]) {
+    change((dd) => ({
+      ...dd,
+      pages: dd.pages.map((p, k) => {
+        if (k !== pi) return p;
+        const at = p.frames.findIndex((x) => drop.has(x.id));
+        const rest = p.frames.filter((x) => !drop.has(x.id));
+        const pos = at < 0 ? rest.length : p.frames.slice(0, at).filter((x) => !drop.has(x.id)).length;
+        return { ...p, frames: [...rest.slice(0, pos), ...put, ...rest.slice(pos)] };
+      }),
+    }));
+    setSel(put.map((x) => x.id));
+  }
+  async function pathOp(op: PathOp) {
+    const d = docRef.current;
+    if (!d) return;
+    setError('');
+    // im Punktmodus: Schließen, Verbinden der Enden und Auftrennen an den gewählten Punkten
+    if (nodeEd && (op === 'cut' || op === 'join' || op === 'close')) {
+      const h = find(nodeEd.fid);
+      if (!h) return;
+      const f = h.f;
+      const cs = contoursOf(f);
+      if (op === 'join' || op === 'close') {
+        if (f.closed) return setError('Der Pfad ist schon geschlossen.');
+        setNodeEd(null);
+        return replaceFrames(h.pi, new Set([f.id]), [shapeLike({ ...f, fill: f.fill ?? drawStyle.fill }, cs, true, true)]);
+      }
+      const k = nodeEd.sel.map(parseKey).find(([c]) => c === 0)?.[1];
+      if (k === undefined) return setError('Wähle einen Punkt auf dem Pfad, an dem er aufgetrennt werden soll (nicht in einem Loch).');
+      setNodeEd(null);
+      if (f.closed) return replaceFrames(h.pi, new Set([f.id]), [shapeLike(f, [openAt(cs[0], k)], false, true)]);
+      if (k === 0 || k === cs[0].length - 1) return setError('Am Anfang oder Ende lässt sich ein offener Pfad nicht auftrennen.');
+      const [a, b] = splitOpenAt(cs[0], k);
+      return replaceFrames(h.pi, new Set([f.id]), [shapeLike(f, [a], false, true), shapeLike(f, [b], false)]);
+    }
+    const pi = sel.length ? (find(sel[0].id)?.pi ?? cur) : cur;
+    const frames = stackFrames(d, d.pages[pi].frames).filter((f) => sel.some((x) => x.id === f.id) && editable(f) && !isLocked(d, f));
+    if (!frames.length) return setError('Wähle zuerst eine oder mehrere Formen.');
+    const base = frames[0];
+    const ids = new Set(frames.map((f) => f.id));
+    try {
+      if (op === 'union' || op === 'subtract' || op === 'intersect' || op === 'exclude') {
+        if (frames.length < 2) return setError('Wähle mindestens zwei Formen (mit Umschalt oder einem Rahmen).');
+        const res = await boolOp(op, frames.map((f) => worldContours(f)));
+        if (!res.length) return setError(op === 'intersect' ? 'Die Formen überschneiden sich nicht.' : 'Vom Ergebnis bleibt nichts übrig.');
+        replaceFrames(pi, ids, [shapeLike({ ...base, fill: base.fill ?? drawStyle.fill ?? 'accent' }, res, true, true)]);
+        setStatus(op === 'subtract' ? 'Von der untersten Form abgezogen; Reihenfolge unter Anordnen.' : 'Formen verknüpft. Rückgängig mit Strg+Z.');
+      } else if (op === 'combine') {
+        if (frames.length < 2) return setError('Wähle mindestens zwei Formen zum Kombinieren.');
+        replaceFrames(pi, ids, [shapeLike(base, frames.flatMap((f) => worldContours(f)), true, true)]);
+        setStatus('Kombiniert: eine Form; wo Teile übereinanderliegen, entsteht ein Loch. „Trennen“ löst sie wieder auf.');
+      } else if (op === 'split') {
+        const out: Frame[] = [];
+        for (const f of frames) {
+          // eigenständige Flächen trennen, Löcher bleiben bei ihrer Fläche (ein „o“ bleibt ein „o“); gibt es nur eine
+          // Fläche, wird jede Kontur eine Form (so lässt sich „Kombinieren“ wieder auflösen)
+          const wc = worldContours(f);
+          let groups = wc.length > 1 ? breakApart(wc) : [wc];
+          if (groups.length === 1 && wc.length > 1) groups = wc.map((n) => [n]);
+          groups.forEach((g, k) => out.push(shapeLike(f, g, f.shape === 'path' ? !!f.closed || g.length > 1 : true, k === 0)));
+        }
+        replaceFrames(pi, ids, out);
+        setStatus(out.length > frames.length ? `Getrennt: ${out.length} Formen.` : 'Hier gibt es nichts zu trennen.');
+      } else if (op === 'join' || op === 'close') {
+        const open = frames.filter((f) => f.shape === 'path' && !f.closed);
+        if (op === 'close' || open.length === 1) {
+          if (!open.length) return setError('Wähle einen offenen Pfad.');
+          replaceFrames(pi, new Set(open.map((f) => f.id)), open.map((f) => shapeLike({ ...f, fill: f.fill ?? drawStyle.fill }, worldContours(f), true, true)));
+          return;
+        }
+        if (open.length < 2) return setError('Zum Verbinden zwei oder mehr offene Pfade wählen (Linien, gezeichnete Pfade).');
+        const r = joinOpen(open.map((f) => worldContours(f)[0]));
+        const b0 = stackFrames(d, d.pages[pi].frames).find((f) => open.some((o) => o.id === f.id))!;
+        replaceFrames(pi, new Set(open.map((f) => f.id)), [shapeLike(r.closed ? { ...b0, fill: b0.fill ?? drawStyle.fill } : b0, [r.nodes], r.closed, true)]);
+        setStatus(r.closed ? 'Verbunden und geschlossen.' : 'Verbunden: ein Pfad.');
+      } else if (op === 'stroke') {
+        const out: Frame[] = [];
+        for (const f of frames) {
+          const has = f.stroke && f.stroke !== 'none' && (f.sw ?? 1) > 0;
+          if (!has) {
+            out.push(f);
+            continue;
+          }
+          const closed = f.shape === 'path' ? !!f.closed : true;
+          const res = await strokeToFill(worldContours(f), closed, (f.sw ?? 1) * 0.3528, true);
+          if (!res.length) {
+            out.push(f);
+            continue;
+          }
+          // Füllung bleibt als eigene Form darunter, der Strich wird eine Fläche in seiner Farbe
+          if (closed && f.fill && f.fill !== 'none') out.push({ ...f, stroke: undefined, sw: 0 });
+          out.push({ ...shapeLike(f, res, true, !(closed && f.fill && f.fill !== 'none')), fill: f.stroke, stroke: undefined, sw: 0, dash: undefined, arrow: undefined });
+        }
+        replaceFrames(pi, ids, out);
+        setStatus('Strich in Fläche umgewandelt: Punkte bearbeiten, Füllung ändern.');
+      }
+    } catch (e) {
+      setError('Das ließ sich nicht berechnen: ' + String((e as Error)?.message ?? e));
+    }
+  }
+  /** gewählte Punkte (samt Linien dazwischen) als neue Form auf eine Ebene: kopieren oder aus der Form herauslösen */
+  function extractNodes(copy: boolean, layer: string) {
+    if (!nodeEd) return;
+    const h = find(nodeEd.fid);
+    if (!h) return;
+    const f = h.f;
+    const runs = extractRuns(contoursOf(f), !!f.closed, new Set(nodeEd.sel));
+    if (!runs.length) return setError('Wähle mindestens zwei benachbarte Punkte (Umschalt-Klick oder Rahmen ziehen).');
+    const made = runs.map((r) => ({ ...shapeLike(f, [r.nodes], r.closed), layer, fill: r.closed ? f.fill : undefined, stroke: !r.closed && (!f.stroke || f.stroke === 'none') ? (f.fill ?? 'ink') : f.stroke, sw: !r.closed && !(f.sw ?? 0) ? 1 : f.sw }));
+    const keys = nodeEd.sel.map(parseKey);
+    let keep: Frame | null = f;
+    if (!copy) {
+      const cs = contoursOf(f).map((n, ci) => n.filter((_, k) => !keys.some(([a, b]) => a === ci && b === k)));
+      keep = cs[0].length >= (f.closed ? 3 : 2) ? shapeLike(f, [cs[0], ...cs.slice(1).filter((n) => n.length >= 3)], !!f.closed, true) : null;
+    }
+    // „neu“: eigene Ebene direkt über der Ebene der Form
+    const ls0 = layersOf(docRef.current!);
+    const fresh = layer === 'new' ? { id: uid(), name: `Punkte aus ${frameName(f)[1].slice(0, 24)}`, color: LAYER_COLORS[ls0.length % LAYER_COLORS.length] } : null;
+    const lid = fresh?.id ?? layer;
+    made.forEach((m) => (m.layer = lid));
+    setNodeEd(null);
+    change((dd) => {
+      const base = layersOf(dd);
+      const idx = base.findIndex((l) => l.id === (f.layer ?? base[0].id));
+      return {
+        ...dd,
+        layers: fresh ? [...base.slice(0, idx + 1), fresh, ...base.slice(idx + 1)] : dd.layers,
+        pages: dd.pages.map((p, k) => (k !== h.pi ? p : { ...p, frames: [...p.frames.flatMap((x) => (x.id !== f.id ? [x] : keep ? [keep] : [])), ...made] })),
+      };
+    });
+    setActiveLayer(lid);
+    setSel(made.map((x) => x.id));
+    const ln = fresh?.name ?? ls0.find((l) => l.id === layer)?.name ?? 'Ebene';
+    setStatus(`${made.length} ${made.length === 1 ? 'neue Form' : 'neue Formen'} auf „${ln}“${copy ? '' : ', aus der Form herausgelöst'}.`);
   }
 
   // ---------- Schreiben im Rahmen ----------
@@ -1825,28 +1999,40 @@ export default function LayoutPage() {
       const h = find(nodeEd.fid);
       if (h && nEl) {
         e.preventDefault();
-        const idx = Number(nEl.dataset.node);
+        const key = nEl.dataset.node!;
+        const part = nEl.dataset.part as 'p' | 'i' | 'o';
+        // Umschalt: Punkt dazu oder weg; sonst bleibt eine Mehrfachauswahl beim Ziehen erhalten
+        let keys = nodeEd.sel;
+        if (e.shiftKey && part === 'p') keys = keys.includes(key) ? keys.filter((x) => x !== key) : [...keys, key];
+        else if (!keys.includes(key)) keys = [key];
         snapshot();
-        setNodeEd({ fid: nodeEd.fid, idx });
-        drag.current = { k: 'node', fid: nodeEd.fid, idx, part: nEl.dataset.part as 'p' | 'i' | 'o', alt: e.altKey, p0: p, n0: nodesOf(h.f) };
+        setNodeEd({ fid: nodeEd.fid, sel: keys });
+        drag.current = { k: 'node', fid: nodeEd.fid, key, part, alt: e.altKey, p0: p, c0: contoursOf(h.f), keys: part === 'p' && !e.altKey ? keys : [key] };
         return;
       }
-      if (h && t.closest('[data-seg]')) {
+      const segEl = t.closest('[data-seg]') as HTMLElement | null;
+      if (h && segEl) {
         // Klick auf die Linie: neuer Punkt, die Form bleibt gleich
         e.preventDefault();
-        const n0 = nodesOf(h.f);
-        const at = nearest(n0, !!h.f.closed, p);
+        const ci = Number(segEl.dataset.seg);
+        const c0 = contoursOf(h.f);
+        const at = nearest(c0[ci], ci === 0 ? !!h.f.closed : true, p);
         if (at.seg >= 0) {
-          const n = splitAt(n0, at.seg, at.t);
+          const cs = c0.map((n, k) => (k === ci ? splitAt(n, at.seg, at.t) : n));
           snapshot();
-          live((dd) => mapFrames(dd, (x) => (x.id === h.f.id ? { ...x, ...nodesToFrame(n, !!x.closed) } : x)));
-          setNodeEd({ fid: h.f.id, idx: at.seg + 1 });
-          drag.current = { k: 'node', fid: h.f.id, idx: at.seg + 1, part: 'p', alt: false, p0: p, n0: n };
+          live((dd) => mapFrames(dd, (x) => (x.id === h.f.id ? { ...x, ...contoursToFrame(cs, !!x.closed) } : x)));
+          const key = nodeKey(ci, at.seg + 1);
+          setNodeEd({ fid: h.f.id, sel: [key] });
+          drag.current = { k: 'node', fid: h.f.id, key, part: 'p', alt: false, p0: p, c0: cs, keys: [key] };
         }
         return;
       }
-      const fe = t.closest('[data-fid]') as HTMLElement | null;
-      if (fe?.dataset.fid === nodeEd.fid) return;
+      // sonst: Rahmen aufziehen und Punkte darin wählen (ohne Bewegung außerhalb der Form: Punktmodus beenden)
+      if (h) {
+        e.preventDefault();
+        drag.current = { k: 'nodebox', fid: h.f.id, pi, p0: p, p1: p, add: e.shiftKey };
+        return;
+      }
       setNodeEd(null);
     }
     const anc = (t.closest('.ly-anc[data-st="circle"]') ?? t.closest('[data-aside]')) as HTMLElement | null;
@@ -2082,12 +2268,19 @@ export default function LayoutPage() {
       } else if (g.k === 'node') {
         const p = toMM(e, toPi(g.fid));
         const dx = p[0] - g.p0[0], dy = p[1] - g.p0[1];
-        const n = g.n0.map((q) => ({ ...q }));
-        const q = n[g.idx];
+        const cs = g.c0.map((n) => n.map((q) => ({ ...q })));
+        const [gc, gk] = parseKey(g.key);
+        const q = cs[gc]?.[gk];
         if (!q) return;
         const add = (v: [number, number]): [number, number] => [v[0] + dx, v[1] + dy];
-        if (g.part === 'p' && !g.alt) n[g.idx] = { p: add(q.p), i: add(q.i), o: add(q.o) };
-        else {
+        if (g.part === 'p' && !g.alt) {
+          // alle gewählten Punkte samt Griffen verschieben
+          for (const key of g.keys) {
+            const [c, k] = parseKey(key);
+            const r = cs[c]?.[k];
+            if (r) cs[c][k] = { p: add(r.p), i: add(r.i), o: add(r.o) };
+          }
+        } else {
           // Griff ziehen; der Gegengriff folgt in gleicher Richtung (Alt: Griffe getrennt). Alt am Punkt zieht Griffe heraus.
           const part = g.part === 'p' ? 'o' : g.part;
           const h: [number, number] = g.part === 'p' ? p : add(q[part]);
@@ -2097,9 +2290,13 @@ export default function LayoutPage() {
           const hl = Math.hypot(h[0] - q.p[0], h[1] - q.p[1]) || 1;
           if (g.part === 'p') r[other] = [2 * q.p[0] - h[0], 2 * q.p[1] - h[1]];
           else if (!g.alt && ol > 1e-6) r[other] = [q.p[0] - ((h[0] - q.p[0]) / hl) * ol, q.p[1] - ((h[1] - q.p[1]) / hl) * ol];
-          n[g.idx] = r;
+          cs[gc][gk] = r;
         }
-        setNodes(g.fid, () => n, false);
+        setContours(g.fid, () => cs, false);
+      } else if (g.k === 'nodebox') {
+        const p = toMM(e, g.pi);
+        g.p1 = p;
+        setGhost({ pi: g.pi, kind: 'rect', x: Math.min(g.p0[0], p[0]), y: Math.min(g.p0[1], p[1]), w: Math.abs(p[0] - g.p0[0]), h: Math.abs(p[1] - g.p0[1]) });
       } else if (g.k === 'pan') {
         const h = find(g.fid);
         if (!h) return;
@@ -2123,6 +2320,21 @@ export default function LayoutPage() {
       setGhost(null);
       if (!g) return;
       const d = docRef.current!;
+      if (g.k === 'nodebox') {
+        const x0 = Math.min(g.p0[0], g.p1[0]), x1 = Math.max(g.p0[0], g.p1[0]), y0 = Math.min(g.p0[1], g.p1[1]), y1 = Math.max(g.p0[1], g.p1[1]);
+        const h = find(g.fid);
+        if (!h) return;
+        if (x1 - x0 < 0.8 && y1 - y0 < 0.8) {
+          // nur geklickt: in der Form Auswahl leeren, daneben Punktmodus beenden
+          const inside = g.p0[0] >= h.f.x && g.p0[0] <= h.f.x + h.f.w && g.p0[1] >= h.f.y && g.p0[1] <= h.f.y + h.f.h;
+          if (inside) setNodeEd((ne) => (ne ? { ...ne, sel: [] } : ne));
+          else setNodeEd(null);
+          return;
+        }
+        const hits = contoursOf(h.f).flatMap((n, ci) => n.map((q, k) => (q.p[0] >= x0 && q.p[0] <= x1 && q.p[1] >= y0 && q.p[1] <= y1 ? nodeKey(ci, k) : null)).filter((x): x is string => !!x));
+        setNodeEd((ne) => (ne ? { ...ne, sel: g.add ? [...new Set([...ne.sel, ...hits])] : hits } : ne));
+        return;
+      }
       if (g.k === 'marquee') {
         const x0 = Math.min(g.p0[0], g.p1[0]), x1 = Math.max(g.p0[0], g.p1[0]), y0 = Math.min(g.p0[1], g.p1[1]), y1 = Math.max(g.p0[1], g.p1[1]);
         if (x1 - x0 < 1 && y1 - y0 < 1) return;
@@ -2221,8 +2433,8 @@ export default function LayoutPage() {
     if (nodeEd) {
       const nEl = t.closest('[data-node]') as HTMLElement | null;
       if (nEl) {
-        const k = Number(nEl.dataset.node);
-        setNodes(nodeEd.fid, (n, closed) => toggleNode(n, k, closed));
+        const [ci, k] = parseKey(nEl.dataset.node!);
+        setContours(nodeEd.fid, (cs, closed) => cs.map((n, c) => (c === ci ? toggleNode(n, k, c === 0 ? closed : true) : n)));
         return;
       }
       if (t.closest('[data-seg]')) return;
@@ -2262,32 +2474,42 @@ export default function LayoutPage() {
     addFrame(cur, f);
     setTab('chart');
   }
-  /** Punkte, Griffe und Linie des bearbeiteten Pfads */
+  /** Punkte, Griffe und Linien des bearbeiteten Pfads (alle Konturen, auch Löcher) */
   function renderNodes(f: Frame, d: LayoutDoc, lw: number, hs: number) {
-    const n = nodesOf(f);
+    const cs = contoursOf(f);
     const r = hs / 2.2;
+    const selSet = new Set(nodeEd?.sel ?? []);
     return (
       <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }} viewBox={`0 0 ${d.w} ${d.h}`}>
-        <path data-seg="1" d={nodesD(n, !!f.closed)} fill="none" stroke="transparent" strokeWidth={hs * 1.2} style={{ pointerEvents: 'stroke', cursor: 'copy' }} />
-        <path d={nodesD(n, !!f.closed)} fill="none" stroke="#077568" strokeWidth={lw * 1.2} />
-        {n.map((q, k) =>
-          isCorner(q) ? null : (
-            <g key={'h' + k}>
-              <path d={`M${q.i[0]} ${q.i[1]} L${q.p[0]} ${q.p[1]} L${q.o[0]} ${q.o[1]}`} stroke="#077568" strokeWidth={lw} fill="none" />
-              {(['i', 'o'] as const).map((part) => (
-                <circle key={part} data-node={k} data-part={part} cx={q[part][0]} cy={q[part][1]} r={r * 0.8} fill="#077568" style={{ pointerEvents: 'auto', cursor: 'move' }} />
-              ))}
-            </g>
+        {cs.map((n, ci) => (
+          <g key={'c' + ci}>
+            <path data-seg={ci} d={nodesD(n, ci === 0 ? !!f.closed : true)} fill="none" stroke="transparent" strokeWidth={hs * 1.2} style={{ pointerEvents: 'stroke', cursor: 'copy' }} />
+            <path d={nodesD(n, ci === 0 ? !!f.closed : true)} fill="none" stroke="#077568" strokeWidth={lw * 1.2} strokeDasharray={ci ? `${lw * 4} ${lw * 2}` : undefined} />
+          </g>
+        ))}
+        {cs.map((n, ci) =>
+          n.map((q, k) =>
+            isCorner(q) || !(selSet.has(nodeKey(ci, k)) || selSet.size === 0 || n.length < 40) ? null : (
+              <g key={'h' + ci + ':' + k}>
+                <path d={`M${q.i[0]} ${q.i[1]} L${q.p[0]} ${q.p[1]} L${q.o[0]} ${q.o[1]}`} stroke="#077568" strokeWidth={lw} fill="none" />
+                {(['i', 'o'] as const).map((part) => (
+                  <circle key={part} data-node={nodeKey(ci, k)} data-part={part} cx={q[part][0]} cy={q[part][1]} r={r * 0.8} fill="#077568" style={{ pointerEvents: 'auto', cursor: 'move' }} />
+                ))}
+              </g>
+            ),
           ),
         )}
-        {n.map((q, k) => {
-          const on = nodeEd?.idx === k;
-          return isCorner(q) ? (
-            <rect key={'p' + k} data-node={k} data-part="p" x={q.p[0] - r} y={q.p[1] - r} width={2 * r} height={2 * r} fill={on ? '#077568' : '#fff'} stroke="#077568" strokeWidth={lw * 1.5} style={{ pointerEvents: 'auto', cursor: 'move' }} />
-          ) : (
-            <circle key={'p' + k} data-node={k} data-part="p" cx={q.p[0]} cy={q.p[1]} r={r * 1.1} fill={on ? '#077568' : '#fff'} stroke="#077568" strokeWidth={lw * 1.5} style={{ pointerEvents: 'auto', cursor: 'move' }} />
-          );
-        })}
+        {cs.map((n, ci) =>
+          n.map((q, k) => {
+            const key = nodeKey(ci, k);
+            const on = selSet.has(key);
+            return isCorner(q) ? (
+              <rect key={'p' + key} data-node={key} data-part="p" x={q.p[0] - r} y={q.p[1] - r} width={2 * r} height={2 * r} fill={on ? '#077568' : '#fff'} stroke="#077568" strokeWidth={lw * 1.5} style={{ pointerEvents: 'auto', cursor: 'move' }} />
+            ) : (
+              <circle key={'p' + key} data-node={key} data-part="p" cx={q.p[0]} cy={q.p[1]} r={r * 1.1} fill={on ? '#077568' : '#fff'} stroke="#077568" strokeWidth={lw * 1.5} style={{ pointerEvents: 'auto', cursor: 'move' }} />
+            );
+          }),
+        )}
       </svg>
     );
   }
@@ -2331,6 +2553,16 @@ export default function LayoutPage() {
       if (e.key === 'Enter' && penPts) return finishPen(false);
       if (nodeEd && (e.key === 'Delete' || e.key === 'Backspace')) return (e.preventDefault(), nodeCmd('delete'));
       if (nodeEd && e.key === 'Enter') return setNodeEd(null);
+      if (nodeEd && mod && e.key.toLowerCase() === 'a') return (e.preventDefault(), nodeCmd('all'));
+      if (nodeEd && nodeEd.sel.length && e.key.startsWith('Arrow')) {
+        // gewählte Punkte schieben: 0,5 mm, mit Umschalt 5 mm
+        e.preventDefault();
+        const st = e.shiftKey ? 5 : 0.5;
+        const [dx, dy] = e.key === 'ArrowLeft' ? [-st, 0] : e.key === 'ArrowRight' ? [st, 0] : e.key === 'ArrowUp' ? [0, -st] : [0, st];
+        const keys = nodeEd.sel.map(parseKey);
+        const mv = (q: PathPt): PathPt => [q[0] + dx, q[1] + dy];
+        return setContours(nodeEd.fid, (cs) => cs.map((n, ci) => n.map((q, k) => (keys.some(([a, b]) => a === ci && b === k) ? { p: mv(q.p), i: mv(q.i), o: mv(q.o) } : q))));
+      }
       if (mod && e.key.toLowerCase() === 'z') return (e.preventDefault(), e.shiftKey ? redo() : undo());
       if (mod && e.key.toLowerCase() === 'y') return (e.preventDefault(), redo());
       if (mod && e.key.toLowerCase() === 'c' && sel.length) return (e.preventDefault(), copy());
@@ -2470,7 +2702,12 @@ export default function LayoutPage() {
         nodeCmd,
         region: !!region,
         regionCmd,
-        nodeCorner: nodeEd && nodeEd.idx !== null ? (() => { const h = find(nodeEd.fid); const n = h ? nodesOf(h.f)[nodeEd.idx] : null; return n ? isCorner(n) : null; })() : null,
+        nodeCorner: nodeEd && nodeEd.sel.length ? (() => { const h = find(nodeEd.fid); const [c, k] = parseKey(nodeEd.sel[0]); const n = h ? contoursOf(h.f)[c]?.[k] : null; return n ? isCorner(n) : null; })() : null,
+        nodeCount: nodeEd?.sel.length ?? 0,
+        pathInfo: pathInfo(),
+        pathOp: (op) => void pathOp(op),
+        extractNodes: (copy, layer) => extractNodes(copy, layer),
+        nodeLayer: activeLayer,
         tab,
         setTab,
         view,
@@ -2810,7 +3047,7 @@ export default function LayoutPage() {
               )}
               {nodeEd && (
                 <div className={st.status}>
-                  Punkte bearbeiten: Punkte und Griffe ziehen · Klick auf die Linie fügt einen Punkt ein · Doppelklick auf einen Punkt: Ecke oder Kurve · Entf löscht
+                  Punkte bearbeiten: ziehen verschiebt · Rahmen aufziehen oder Umschalt-Klick wählt mehrere · Klick auf die Linie fügt einen Punkt ein · Doppelklick: Ecke oder Kurve · Entf löscht
                   <button onClick={() => setNodeEd(null)}>Fertig</button>
                 </div>
               )}

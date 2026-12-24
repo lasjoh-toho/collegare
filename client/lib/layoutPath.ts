@@ -189,3 +189,53 @@ export function worldNodes(f: Frame): PNode[] {
 
 /** lässt sich der Rahmen als Pfad bearbeiten? (keine Zeichenstriche, keine Seitenzahl) */
 export const editable = (f: Frame) => f.type === 'shape' && f.shape !== 'folio' && !f.brush;
+
+// ---------- Mehrere Konturen (Wunsch Jo, 25. Dezember 2026: Punkte an Löchern, Verbinden, boolesche Operationen) ----------
+/** Alle Konturen eines Rahmens in Seitenkoordinaten (ohne Drehung): 0 = Hauptkontur, danach Löcher und weitere Teile */
+export function contoursOf(f: Frame): PNode[][] {
+  return [nodesOf(f), ...holesOf(f)];
+}
+/** wie contoursOf, aber so, wie der Rahmen auf der Seite erscheint (Drehung und Spiegelung eingerechnet) */
+export function worldContours(f: Frame): PNode[][] {
+  const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+  const a = ((f.rot ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const t = (q: P): P => {
+    let dx = q[0] - cx, dy = q[1] - cy;
+    if (f.flipX) dx = -dx;
+    if (f.flipY) dy = -dy;
+    return [cx + dx * c - dy * s, cy + dx * s + dy * c];
+  };
+  const tn = (n: PNode): PNode => ({ p: t(n.p), i: t(n.i), o: t(n.o) });
+  return [worldNodes(f), ...holesOf(f).map((h) => h.map(tn))];
+}
+/** Rahmenfelder aus mehreren Konturen: der Rahmen umschließt alle; die erste Kontur ist der Pfad, die übrigen Löcher */
+export function contoursToFrame(cs: PNode[][], closed: boolean): Partial<Frame> {
+  const all = cs.filter((n) => n.length > 0);
+  if (!all.length) return {};
+  const boxes = all.map((n, k) => nodesToFrame(n, k === 0 ? closed : true));
+  const x = Math.min(...boxes.map((b) => b.x!)), y = Math.min(...boxes.map((b) => b.y!));
+  const w = Math.max(0.5, Math.max(...boxes.map((b) => b.x! + b.w!)) - x), h = Math.max(0.5, Math.max(...boxes.map((b) => b.y! + b.h!)) - y);
+  const r = (v: number) => Math.round(v * 1e5) / 1e5;
+  const rel = (q: P) => [r((q[0] - x) / w), r((q[1] - y) / h)];
+  const main = all[0];
+  const corners = main.every(isCorner);
+  return {
+    shape: 'path',
+    x,
+    y,
+    w,
+    h,
+    closed: closed || undefined,
+    smooth: undefined,
+    rot: undefined,
+    flipX: undefined,
+    flipY: undefined,
+    pts: main.flatMap((n) => rel(n.p)),
+    hin: corners ? undefined : main.flatMap((n) => rel(n.i)),
+    hout: corners ? undefined : main.flatMap((n) => rel(n.o)),
+    holes: closed && all.length > 1 ? holesRel(all.slice(1), { x, y, w, h }) : undefined,
+  };
+}
+/** Schlüssel eines Punkts im Punktmodus: Kontur und Nummer */
+export const nodeKey = (c: number, k: number) => `${c}:${k}`;
+export const parseKey = (s: string): [number, number] => s.split(':').map(Number) as [number, number];

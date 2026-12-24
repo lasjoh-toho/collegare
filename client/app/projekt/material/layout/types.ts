@@ -16,7 +16,7 @@ export type Ed = {
   tool: Tool;
   setTool: (t: Tool) => void;
   /** Punkte eines Pfads bearbeiten: Rahmen und gewählter Punkt */
-  nodeEdit: { fid: string; idx: number | null } | null;
+  nodeEdit: { fid: string; sel: string[] } | null;
   editNodes: () => void;
   /** Form aus der Galerie (Pfeile, Blasen, Bänder …) */
   preset: string;
@@ -60,7 +60,16 @@ export type Ed = {
   addChart: () => void;
   insertToc: () => void;
   refreshToc: () => void;
-  nodeCmd: (c: 'corner' | 'curve' | 'delete' | 'done') => void;
+  nodeCmd: (c: 'corner' | 'curve' | 'delete' | 'done' | 'all') => void;
+  /** Anzahl gewählter Punkte im Punktmodus */
+  nodeCount: number;
+  /** gewählte Formen für Pfad-Werkzeuge: wie viele, offen oder geschlossen, mit Löchern/Teilen, mit Kontur */
+  pathInfo: { shapes: number; open: number; closed: number; parts: boolean; stroked: number };
+  pathOp: (op: PathOp) => void;
+  /** gewählte Punkte als neue Form auf eine Ebene: kopieren oder herauslösen */
+  extractNodes: (copy: boolean, layer: string) => void;
+  /** aktive Ebene (Vorgabe für „Auswahl als neue Form“) */
+  nodeLayer: string;
   /** Auswahl einer Fläche (Rechteck, Lasso) liegt vor; anwenden */
   region: boolean;
   regionCmd: (c: 'cut' | 'copy' | 'delete' | 'crop' | 'clear') => void;
@@ -141,3 +150,5 @@ export type RedInfo = {
   gotoPage: (pi: number) => void;
   locks: { pi: number; name: string }[];
 };
+
+export type PathOp = 'union' | 'subtract' | 'intersect' | 'exclude' | 'combine' | 'split' | 'join' | 'close' | 'cut' | 'stroke';

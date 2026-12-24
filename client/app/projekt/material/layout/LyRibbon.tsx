@@ -6,7 +6,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { ColorDrop, Drop, FoldBtn, Group, MH, MI, Num, RB, Stack, rk, useRibbonFold } from '@/components/RibbonKit';
 import { PALETTES } from '@/lib/blatt';
-import { LY_FONTS, PAL_KEYS, PAL_LABEL, fontCss, gridLines, type Frame, type LayoutDoc, type ImgFx, type PrintOrder, type Story } from '@/lib/layout';
+import { LY_FONTS, PAL_KEYS, PAL_LABEL, fontCss, gridLines, layersOf, type Frame, type LayoutDoc, type ImgFx, type PrintOrder, type Story } from '@/lib/layout';
 import { FX_LABEL } from '@/lib/layoutFx';
 import type { Ed, Tab, Tool } from './types';
 import { useRibbonFit } from '@/lib/ribbonFit';
@@ -30,6 +30,19 @@ const FLIPH = '<svg viewBox="0 0 24 24"><path d="M11 4v16H4z" fill="#1e8bcd"/><p
 const NODES_ICON = '<svg viewBox="0 0 24 24"><path d="M4 18C6 8 12 5 20 6" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><path d="M7 4l5 9" stroke="#666" stroke-width="1"/><circle cx="7" cy="4" r="1.6" fill="#666"/><rect x="2.5" y="16.5" width="3" height="3" fill="#fff" stroke="#333"/><rect x="8.5" y="7.5" width="3" height="3" fill="#333"/><rect x="18.5" y="4.5" width="3" height="3" fill="#fff" stroke="#333"/></svg>';
 const CORNER_ICON = '<svg viewBox="0 0 24 24"><path d="M3 20L12 5L21 20" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><rect x="10.5" y="3.5" width="3" height="3" fill="#333"/></svg>';
 const CURVE_ICON = '<svg viewBox="0 0 24 24"><path d="M3 20C5 6 19 6 21 20" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><path d="M5 9.5h14" stroke="#666"/><circle cx="12" cy="9.5" r="1.8" fill="#333"/><circle cx="5" cy="9.5" r="1.2" fill="#666"/><circle cx="19" cy="9.5" r="1.2" fill="#666"/></svg>';
+const BOOL_ICON = {
+  union: '<svg viewBox="0 0 24 24"><path d="M9 3a6 6 0 0 1 5.6 3.8A6 6 0 1 1 6.8 14.6 6 6 0 0 1 9 3z" fill="#1e8bcd" stroke="#0b5d8f"/></svg>',
+  subtract: '<svg viewBox="0 0 24 24"><path d="M9 3a6 6 0 0 1 5.6 3.8 6 6 0 0 0-7.8 7.8A6 6 0 0 1 9 3z" fill="#1e8bcd" stroke="#0b5d8f"/><circle cx="15" cy="15" r="6" fill="none" stroke="#888" stroke-dasharray="2 1.5"/></svg>',
+  intersect: '<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="6" fill="none" stroke="#888" stroke-dasharray="2 1.5"/><circle cx="15" cy="15" r="6" fill="none" stroke="#888" stroke-dasharray="2 1.5"/><path d="M14.6 6.8a6 6 0 0 1-7.8 7.8 6 6 0 0 1 7.8-7.8z" fill="#1e8bcd" stroke="#0b5d8f"/></svg>',
+  exclude: '<svg viewBox="0 0 24 24"><path d="M9 3a6 6 0 0 1 5.6 3.8 6 6 0 0 0-7.8 7.8A6 6 0 0 1 9 3zM14.6 6.8A6 6 0 1 1 6.8 14.6a6 6 0 0 0 7.8-7.8z" fill="#1e8bcd" stroke="#0b5d8f"/></svg>',
+};
+const ALLNODES_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18C6 6 18 6 21 18Z" fill="none" stroke="#1e8bcd" stroke-width="1.4" stroke-dasharray="2.5 1.5"/><g fill="#1e8bcd"><rect x="1.6" y="16.6" width="2.8" height="2.8"/><rect x="19.6" y="16.6" width="2.8" height="2.8"/><rect x="10.6" y="7.1" width="2.8" height="2.8"/></g></svg>';
+const JOIN_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18C5 10 8 10 12 12" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><path d="M12 12c4 2 7-2 9-8" fill="none" stroke="#e8a317" stroke-width="1.6"/><rect x="10.5" y="10.5" width="3" height="3" fill="#333"/></svg>';
+const CUT_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18C5 10 8 9 10.5 10.5M13.5 13c3 2 6-2 7.5-8" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><path d="M9 16l6-8" stroke="#e11d48" stroke-width="1.4" stroke-dasharray="2 1.4"/></svg>';
+const STROKE_ICON = '<svg viewBox="0 0 24 24"><path d="M4 18C7 6 17 6 20 18" fill="none" stroke="#bfdbfe" stroke-width="6" stroke-linecap="round"/><path d="M4 18C7 6 17 6 20 18" fill="none" stroke="#1e8bcd" stroke-width="1"/><g fill="#fff" stroke="#333"><rect x="2.5" y="17" width="2.6" height="2.6"/><rect x="18.9" y="17" width="2.6" height="2.6"/><rect x="10.7" y="5.5" width="2.6" height="2.6"/></g></svg>';
+const COMBINE_ICON = '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="#1e8bcd" stroke="#0b5d8f"/><circle cx="12" cy="12" r="4.5" fill="#fff" stroke="#0b5d8f"/></svg>';
+const SPLIT_ICON = '<svg viewBox="0 0 24 24"><rect x="2" y="5" width="9" height="14" rx="1.5" fill="#1e8bcd" stroke="#0b5d8f"/><rect x="13" y="5" width="9" height="14" rx="1.5" fill="#e8a317" stroke="#a16207"/></svg>';
+const EXTRACT_ICON = '<svg viewBox="0 0 24 24"><path d="M3 20C5 10 10 7 14 7" fill="none" stroke="#bbb" stroke-width="1.4"/><path d="M10 13C12 6 17 4 21 4" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><rect x="8.6" y="11.6" width="2.8" height="2.8" fill="#1e8bcd"/><rect x="19.6" y="2.6" width="2.8" height="2.8" fill="#1e8bcd"/><path d="M4 22h8M12 22l-2-2M12 22l-2 2" stroke="#333"/></svg>';
 const DELNODE_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18C7 8 15 8 21 18" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><rect x="10" y="8.5" width="4" height="4" fill="#fff" stroke="#333"/><path d="M15 2l6 6M21 2l-6 6" stroke="#e11d48" stroke-width="1.8"/></svg>';
 const FLIPV = '<svg viewBox="0 0 24 24"><path d="M4 11h16L20 4z" fill="#1e8bcd"/><path d="M4 13h16L20 20z" fill="none" stroke="#1e8bcd" stroke-width="1.2"/><path d="M2 12h20" stroke="#666" stroke-dasharray="2 2"/></svg>';
 const MULT = '<svg viewBox="0 0 24 24"><circle cx="9" cy="10" r="6" fill="#ff48b0" fill-opacity=".8"/><circle cx="15" cy="14" r="6" fill="#0078bf" fill-opacity=".8" style="mix-blend-mode:multiply"/></svg>';
@@ -520,6 +533,8 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
 }
 
 function ShapeTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
+  const pi = ed.pathInfo;
+  const layers = layersOf(ed.doc);
   const ds = ed.drawStyle;
   const shapes = ed.sel.filter((f) => f.type === 'shape');
   const s0 = shapes[0];
@@ -559,7 +574,40 @@ function ShapeTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
         <Stack>
           <RB icon={CORNER_ICON} label="Ecke" on={ed.nodeCorner === true} disabled={ed.nodeCorner === null} onClick={() => ed.nodeCmd('corner')} title="Gewählten Punkt zur Ecke machen (ohne Griffe)" />
           <RB icon={CURVE_ICON} label="Kurve" on={ed.nodeCorner === false} disabled={ed.nodeCorner === null} onClick={() => ed.nodeCmd('curve')} title="Gewählten Punkt zum weichen Kurvenpunkt mit Griffen machen" />
-          <RB icon={DELNODE_ICON} label="Punkt löschen" disabled={ed.nodeCorner === null} onClick={() => ed.nodeCmd('delete')} title="Gewählten Punkt entfernen (Entf)" />
+          <RB icon={DELNODE_ICON} label={ed.nodeCount > 1 ? `${ed.nodeCount} Punkte löschen` : 'Punkt löschen'} disabled={ed.nodeCorner === null} onClick={() => ed.nodeCmd('delete')} title="Gewählte Punkte entfernen (Entf)" />
+        </Stack>
+        <Stack>
+          <RB icon={ALLNODES_ICON} label="Alle Punkte" disabled={!ed.nodeEdit} onClick={() => ed.nodeCmd('all')} title="Alle Punkte der Form wählen, auch die der Löcher (Strg+A)" />
+          <Drop icon={EXTRACT_ICON} label="Als neue Form" disabled={!ed.nodeEdit || ed.nodeCount < 2} title="Gewählte Punkte samt den Linien dazwischen als eigene Form auf eine Ebene legen">
+            <MH>Kopieren auf …</MH>
+            {layers.map((l) => (
+              <MI key={'c' + l.id} label={l.name} on={l.id === ed.nodeLayer} onClick={() => ed.extractNodes(true, l.id)} />
+            ))}
+            <MI label="Neue Ebene" onClick={() => ed.extractNodes(true, 'new')} />
+            <MH>Herauslösen auf …</MH>
+            {layers.map((l) => (
+              <MI key={'x' + l.id} label={l.name} on={l.id === ed.nodeLayer} onClick={() => ed.extractNodes(false, l.id)} />
+            ))}
+            <MI label="Neue Ebene" onClick={() => ed.extractNodes(false, 'new')} />
+          </Drop>
+          <RB icon={CUT_ICON} label="Auftrennen" disabled={ed.nodeCorner === null} onClick={() => ed.pathOp('cut')} title="Pfad am gewählten Punkt öffnen; ein offener Pfad zerfällt dort in zwei" />
+        </Stack>
+      </Group>
+      <Group label="Pfad">
+        <Drop big icon={BOOL_ICON.union} label="Verknüpfen" disabled={pi.shapes < 2} title="Zwei oder mehr gewählte Formen zu einer verrechnen">
+          <MI icon={BOOL_ICON.union} label="Vereinigen" hint="Alles zusammen, Überlappungen verschmelzen" onClick={() => ed.pathOp('union')} />
+          <MI icon={BOOL_ICON.subtract} label="Abziehen" hint="Die unterste Form minus alle darüber" onClick={() => ed.pathOp('subtract')} />
+          <MI icon={BOOL_ICON.intersect} label="Schnittmenge" hint="Nur, wo sich alle überdecken" onClick={() => ed.pathOp('intersect')} />
+          <MI icon={BOOL_ICON.exclude} label="Aussparen" hint="Alles außer den Überlappungen" onClick={() => ed.pathOp('exclude')} />
+        </Drop>
+        <Stack>
+          <RB icon={JOIN_ICON} label="Verbinden" disabled={!(pi.open >= 2 || (ed.nodeEdit && pi.open === 1))} onClick={() => ed.pathOp('join')} title="Offene Pfade an den nächstliegenden Enden zu einem Pfad verbinden" />
+          <RB icon="polygon_unfilled" label="Schließen" disabled={pi.open < 1} onClick={() => ed.pathOp('close')} title="Offenen Pfad schließen (erster und letzter Punkt werden verbunden)" />
+          <RB icon={STROKE_ICON} label="Strich in Fläche" disabled={!pi.stroked} onClick={() => ed.pathOp('stroke')} title="Die Kontur wird eine Fläche mit eigenen Punkten, so breit wie der Strich" />
+        </Stack>
+        <Stack>
+          <RB icon={COMBINE_ICON} label="Kombinieren" disabled={pi.shapes < 2} onClick={() => ed.pathOp('combine')} title="Mehrere Formen zu einer Form; wo Teile übereinanderliegen, entsteht ein Loch" />
+          <RB icon={SPLIT_ICON} label="Trennen" disabled={!pi.parts} onClick={() => ed.pathOp('split')} title="Jede eigenständige Fläche wird eine eigene Form; Löcher bleiben, wo sie hingehören" />
         </Stack>
       </Group>
       <Group label={shapes.length ? 'Kontur der Auswahl' : 'Kontur für Neues'}>
