@@ -6,6 +6,7 @@
  */
 import { col, fontCss, type Frame, type LayoutDoc, type Story } from './layout';
 import { layoutTabs, unwrapTabs, wrapTabs } from './layoutTabs';
+import { asideBox, elNumbers, endnotesHtml, EL_LABEL } from './layoutLink';
 
 export const MM = 96 / 25.4;
 export type Box = { fid: string; col: number; x: number; y: number; w: number; h: number };
@@ -16,7 +17,14 @@ export type FlowOut = {
   shift: Record<string, number[]>;
   /** Text passt nicht ganz (Übersatz) */
   over: Record<string, boolean>;
+  /** verbundene Geschichte: Elemente in der Randspalte je Rahmen (rahmenlokale mm) */
+  asides?: Record<string, AsideItem[]>;
+  /** Fußnoten je Rahmen (unter dem Rahmen) */
+  foots?: Record<string, AsideItem[]>;
+  /** Text vor einem festgelegten Anfang passte nicht in die Rahmen davor */
+  cutOff?: Record<string, boolean>;
 };
+export type AsideItem = { id: string; x: number; y: number; w: number; html: string };
 
 /** Spalten eines Textrahmens als Felder (rahmenlokale mm) */
 export function boxesOf(f: Frame): Box[] {
@@ -175,7 +183,7 @@ function obstacles(frames: Frame[], except: Set<string>): Rect[] {
 
 /** alle Geschichten setzen */
 export function flowAll(d: LayoutDoc, host: HTMLElement): FlowOut {
-  const out: FlowOut = { frags: {}, shift: {}, over: {} };
+  const out: FlowOut = { frags: {}, shift: {}, over: {}, asides: {}, foots: {}, cutOff: {} };
   const where = new Map<string, { f: Frame; pi: number }>();
   d.pages.forEach((p, pi) => p.frames.forEach((f) => where.set(f.id, { f, pi })));
   host.innerHTML = '';
@@ -183,13 +191,30 @@ export function flowAll(d: LayoutDoc, host: HTMLElement): FlowOut {
     const chain = s.frames.map((id) => where.get(id)).filter((x): x is { f: Frame; pi: number } => !!x);
     if (!chain.length) continue;
     const { cls, style } = storyStyle(s, d);
-    const queue = paragraphs(s.html);
+    const link = s.link;
+    const queue = paragraphs(link ? s.html + endnotesHtml(s) : s.html);
     let qi = 0;
     let carry: HTMLElement | null = null;
     const chainIds = new Set(s.frames);
-    for (const { f, pi } of chain) {
+    const nums = link ? elNumbers(s) : {};
+    // feste Anfänge: Index des Absatzes, mit dem ein Rahmen beginnt
+    const startAt = (fid: string) => {
+      const k = link?.starts?.[fid];
+      if (!k) return -1;
+      return queue.findIndex((q) => q.getAttribute('data-k') === k);
+    };
+    for (let ci = 0; ci < chain.length; ci++) {
+      const { f, pi } = chain[ci];
       const frags: string[] = [];
       const shifts: number[] = [];
+      const st0 = startAt(f.id);
+      if (st0 >= 0) {
+        if (carry || qi < st0) out.cutOff![chain[ci - 1]?.f.id ?? f.id] = true;
+        if (qi <= st0) ((carry = null), (qi = st0));
+      }
+      const nextStart = ci + 1 < chain.length ? startAt(chain[ci + 1].f.id) : -1;
+      const anchors: { id: string; y: number }[] = [];
+      const free = !!d.pages[pi].free;
       const obs = obstacles(d.pages[pi].frames, chainIds);
       for (const b of boxesOf(f)) {
         const el = document.createElement('div');
@@ -210,6 +235,7 @@ export function flowAll(d: LayoutDoc, host: HTMLElement): FlowOut {
         const fits = (n: HTMLElement) => n.getBoundingClientRect().bottom - top <= limit;
         let placed = 0;
         while (true) {
+          if (!carry && nextStart >= 0 && qi >= nextStart) break;
           const next: HTMLElement | undefined = carry ?? queue[qi];
           if (!next) break;
           c.appendChild(next);
@@ -256,6 +282,18 @@ export function flowAll(d: LayoutDoc, host: HTMLElement): FlowOut {
           }
           break;
         }
+        if (link)
+          c.querySelectorAll<HTMLElement>('.ly-anc').forEach((a) => {
+            const el = link.els[a.dataset.el ?? ''];
+            if (!el) return a.remove();
+            const mode = el.mode ?? 'auto';
+            const shown = mode === 'auto' && !free;
+            a.dataset.st = mode === 'foot' || mode === 'end' || (shown && el.kind === 'side') ? 'num' : shown || mode === 'frame' ? 'none' : 'circle';
+            a.textContent = a.dataset.st === 'num' ? String(nums[el.id] ?? '') : '';
+            a.title = a.dataset.st === 'circle' ? `${EL_LABEL[el.kind]} (nicht dargestellt): klicken, um zu wählen` : '';
+            if (shown) anchors.push({ id: el.id, y: b.y + (a.getBoundingClientRect().top - top) / MM });
+            if (mode === 'foot') anchors.push({ id: '·' + el.id, y: 0 });
+          });
         frags.push(c.innerHTML);
         // vertikal ausrichten
         let sh = 0;
@@ -272,11 +310,65 @@ export function flowAll(d: LayoutDoc, host: HTMLElement): FlowOut {
       }
       out.frags[f.id] = frags;
       out.shift[f.id] = shifts;
+      if (link) {
+        const side = anchors.filter((a) => !a.id.startsWith('·'));
+        const foot = anchors.filter((a) => a.id.startsWith('·')).map((a) => a.id.slice(1));
+        if (side.length && f.aside) out.asides![f.id] = placeAsides(d, s, f, pi, side, nums, host, cls, style);
+        if (foot.length) {
+          let y = f.h + 1.5;
+          out.foots![f.id] = foot.map((id) => {
+            const el = link.els[id];
+            const html = `<sup>${nums[id] ?? ''}</sup> ${el.term ? `<b>${el.term}</b>: ` : ''}${el.html}`;
+            const h = measure(host, cls, style, f.w, html);
+            const it = { id, x: 0, y, w: f.w, html };
+            y += h + 0.8;
+            return it;
+          });
+        }
+      }
     }
     out.over[s.id] = !!carry || qi < queue.length;
   }
   host.innerHTML = '';
   return out;
+}
+
+/** Höhe eines Elements in mm, gesetzt wie die Geschichte, aber kleiner */
+function measure(host: HTMLElement, cls: string, style: Record<string, string>, w: number, html: string): number {
+  const el = document.createElement('div');
+  el.className = `${cls} ly-aside`;
+  applyStyle(el, style);
+  el.style.width = `${w}mm`;
+  el.style.position = 'absolute';
+  el.innerHTML = html;
+  host.appendChild(el);
+  const h = el.getBoundingClientRect().height / MM;
+  el.remove();
+  return h;
+}
+
+/** Elemente in der Randspalte auf Höhe ihres Ankers, ohne Überlappung; was unten nicht passt, rückt nach oben */
+function placeAsides(d: LayoutDoc, s: Story, f: Frame, pi: number, anchors: { id: string; y: number }[], nums: Record<string, number>, host: HTMLElement, cls: string, style: Record<string, string>) {
+  const box = asideBox(d, f, pi);
+  const link = s.link!;
+  const items = anchors.map((a) => {
+    const el = link.els[a.id];
+    const html = `${nums[a.id] ? `<sup>${nums[a.id]}</sup> ` : ''}${el.term ? `<b>${el.term}</b>: ` : ''}${el.html}`;
+    return { id: a.id, x: box.x, y: a.y, w: box.w, html, h: measure(host, cls, style, box.w, html) };
+  });
+  let bottom = -Infinity;
+  for (const it of items) {
+    it.y = Math.max(it.y, bottom + 1.2);
+    bottom = it.y + it.h;
+  }
+  // unten über den Rahmen hinaus: von unten nach oben zusammenschieben
+  let limit = f.h;
+  for (let k = items.length - 1; k >= 0; k--) {
+    const it = items[k];
+    if (it.y + it.h > limit) it.y = Math.max(0, limit - it.h);
+    limit = it.y - 1.2;
+  }
+  return items.map(({ id, x, y, w, html }) => ({ id, x, y, w, html }));
 }
 
 /**

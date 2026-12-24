@@ -195,6 +195,12 @@ export const FrameView = memo(function FrameView({ f, d, flow, page, edit }: { f
             />
           );
         })}
+        {(flow?.asides?.[f.id] ?? []).map((a) => (
+          <div key={'a' + a.id} className={`${cls} ly-aside`} data-aside={a.id} style={{ ...(st as React.CSSProperties), left: `${a.x}mm`, top: `${a.y}mm`, width: `${a.w}mm` }} dangerouslySetInnerHTML={{ __html: a.html }} />
+        ))}
+        {(flow?.foots?.[f.id] ?? []).map((a, k) => (
+          <div key={'f' + a.id} className={`${cls} ly-aside ly-foot ${k === 0 ? 'ly-foot1' : ''}`} data-aside={a.id} style={{ ...(st as React.CSSProperties), left: `${a.x}mm`, top: `${a.y}mm`, width: `${a.w}mm` }} dangerouslySetInnerHTML={{ __html: a.html }} />
+        ))}
         {f.rule &&
           boxes
             .slice(1)

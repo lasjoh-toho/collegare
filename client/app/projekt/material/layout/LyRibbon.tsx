@@ -333,7 +333,7 @@ function InsertTab({ ed }: { ed: Ed }) {
         <RB big icon={INFO_ICON} label="Infografik" onClick={() => ed.openInfo()} title="Fenster Infografik: Schritte, Zeitachse, Kennzahlen, Piktogramm, Vergleich, Diagramm, einzeln oder als ganze Infografik mit Stilvorlage" />
       </Group>
       <Group label="Import">
-        <ImportDrop onPin={ed.openPinImport} onMindmap={ed.openMindmap} onSlides={ed.openSlides} />
+        <ImportDrop onPin={ed.openPinImport} onMindmap={ed.openMindmap} onSlides={ed.openSlides} onText={ed.openAus} />
       </Group>
       <Group label="Seiten">
         <RB big icon="pagesetup" label="Vorlagen" onClick={ed.openTemplates} title="Titelseiten, Inhaltsverzeichnis, Text- und Bildseiten, Poster" />
@@ -833,6 +833,9 @@ function PagesTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
           <RB icon="movedown" label="Nach hinten" disabled={ed.cur >= d.pages.length - 1} onClick={() => ed.movePage(ed.cur, 1)} />
         </Stack>
         <RB big icon="deletepage" label="Löschen" disabled={d.pages.length <= 1} onClick={() => ed.delPage(ed.cur)} title="Aktuelle Seite mit ihren Rahmen löschen" />
+        {Object.values(d.stories).some((x) => x.link) && (
+          <RB big icon="pagemargin" label="Rand aufheben" on={ed.pageFree} onClick={ed.toggleFree} title="Randnotizen und andere Elemente auf dieser Seite nicht am Rand zeigen; im Text steht dann ein Kreis, an dem du wählst, was aus ihnen wird" />
+        )}
       </Group>
       <Group label="Farben">
         <Drop big icon="colorsettings" label="Farbschema" value={PALETTES.find((p) => p.id === d.paletteId)?.label ?? 'eigenes'} wide>

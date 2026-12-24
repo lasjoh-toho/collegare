@@ -30,6 +30,11 @@ export type Ed = {
   /** Typografie-Seitenleiste ein/aus */
   openType: () => void;
   typeOpen: boolean;
+  /** Text der Ausarbeitung verbunden einsetzen */
+  openAus: () => void;
+  /** Anordnung der Elemente auf der aktuellen Seite aufheben */
+  toggleFree: () => void;
+  pageFree: boolean;
   /** Fenster „Schriften verwalten“ */
   openFonts: () => void;
   gridOpen: boolean;

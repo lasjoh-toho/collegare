@@ -46,6 +46,8 @@ export type Story = {
   baseline?: boolean;
   weight?: 400 | 700;
   italic?: boolean;
+  /** verbunden mit der Ausarbeitung (lib/layoutLink.ts): Text kommt von dort, Elemente stehen am Rand */
+  link?: import('./layoutLink').StoryLink;
 };
 
 export type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'star' | 'path' | 'folio';
@@ -173,9 +175,12 @@ export type Frame = {
    * relativ zum Rahmen wie pts. Nichts wird gelöscht, der Rahmen wird nur maskiert. */
   clip?: { in?: number[]; out?: number[][] };
   layer?: string;
+  /** Randspalte für die Elemente einer verbundenen Geschichte: außen, innen, links oder rechts; Breite und Abstand mm */
+  aside?: { side: 'out' | 'in' | 'l' | 'r'; w: number; gap: number };
 };
 
-export type LyPage = { id: string; frames: Frame[]; bg?: string };
+/** free: Anordnung der Elemente auf dieser Seite aufgehoben (Wunsch Jo, 24. Dezember 2026) */
+export type LyPage = { id: string; frames: Frame[]; bg?: string; free?: boolean };
 /** Ebene (Wunsch Jo, 23. Dezember 2026): gilt für das ganze Dokument; erste Ebene liegt ganz unten */
 export type Layer = { id: string; name: string; hidden?: boolean; locked?: boolean; color?: string };
 export type Grid = { cols: number; rows: number; gutter: number; top: number; bottom: number; inner: number; outer: number; base: number; show: boolean; snap: boolean };

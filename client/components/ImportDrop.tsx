@@ -7,13 +7,14 @@ export const MINDMAP_ICON = '<svg viewBox="0 0 24 24"><g stroke="#5f9e8f" stroke
  * Import als ein Klappmenü, gleich im Arbeitsblatt und im Layout-Editor (Wunsch Jo, 23. Dezember 2026: „Aus Pinnwand“
  * wird eine Import-Dropdown, Mindmap, Folien aus Bento)
  */
-export function ImportDrop({ onPin, onMindmap, onSlides }: { onPin: () => void; onMindmap: () => void; onSlides: () => void }) {
+export function ImportDrop({ onPin, onMindmap, onSlides, onText }: { onPin: () => void; onMindmap: () => void; onSlides: () => void; onText?: () => void }) {
   return (
     <Drop big icon="insertdoc" label="Import" title="Aus anderen Werkzeugen des Projekts übernehmen: Pinnwand, Mindmap, Folien">
       <MH>Aus dem Projekt übernehmen</MH>
       <MI icon="insertdoc" label="Aus Pinnwand" hint="Zettel, Bilder und WordArt eines Boards" onClick={onPin} />
       <MI icon={MINDMAP_ICON} label="Mindmap" hint="Mindmap des Projekts als Infografik, wahlweise im Aussehen von Collegare" onClick={onMindmap} />
       <MI icon="showslide" label="Folien aus Bento" hint="Folien einer Präsentation; Text bleibt Text, Bilder bleiben Bilder" onClick={onSlides} />
+      {onText && <MI icon="textbodyparastyle" label="Text der Ausarbeitung" hint="Läuft verbunden durch die Rahmen, Randnotizen stehen am Rand wie in der Ausarbeitung" onClick={onText} />}
     </Drop>
   );
 }

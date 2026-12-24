@@ -12,7 +12,7 @@ import { Ico } from '@/components/RibbonKit';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch } from '@/lib/api';
-import { PAL_KEYS, PAL_LABEL, col, gridLines, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, newTextFrame, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { PAL_KEYS, PAL_LABEL, col, gridLines, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, newTextFrame, baseSize, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
 import { editable, holesOf, holesRel, isCorner, nearest, nodesD, nodesOf, nodesToFrame, splitAt, toggleNode, worldNodes, type PNode } from '@/lib/layoutPath';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
@@ -25,6 +25,8 @@ import { PinImport } from './PinImport';
 import { GridPanel, LyRibbon, TypePanel } from './LyRibbon';
 import { FontManager } from './FontManager';
 import { missingDocFonts, registerFonts } from '@/lib/fontLibrary';
+import { asideBox, buildLinked, chainIcon, EL_LABEL, elsByFrame, firstKey, MODE_LABEL, type LinkElMode } from '@/lib/layoutLink';
+import type { DocList } from '@/components/AusarbeitungCards';
 import { Navigator } from './Navigator';
 import { BrushPanel, ToolPanel } from './Brushes';
 import { ColorPanel } from '@/components/ColorEditor';
@@ -72,6 +74,9 @@ Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spal
 **Tabulatoren:** Beim Schreiben steht über dem Textrahmen ein schmales Lineal. Die Tab-Taste setzt einen Tabulator. Ein Klick ins Lineal setzt einen Tabstopp für den Absatz (oder alle markierten). Ein Klick auf den Stopp wechselt zwischen linksbündig, zentriert und rechtsbündig. Ziehen verschiebt ihn, nach unten ziehen entfernt ihn. Ohne eigene Stopps springt der Tabulator alle 12,5 mm weiter. Die Lineale am Seitenrand (zum Herausziehen von Hilfslinien) schaltest du unter **Ansicht → Lineale** ein.
 
 Bei **Doppelseiten** (Broschüre) dürfen Rahmen über den Bund laufen, etwa eine Überschrift oder ein Bild über zwei Seiten: einfach über die Mitte ziehen. Im Druck kommt jeder Teil auf seine Seite. Der rot schraffierte Streifen am Bund zeigt, wo die Seiten auf verschiedenen Druckbögen liegen: dort verschwinden etwa 3 mm in der Heftung (innen etwas mehr), und was darüber läuft, wird getrennt. In der Heftmitte liegen beide Seiten auf einem Bogen; die goldene Falte zeigt, dass hier Bilder und Überschriften gefahrlos über die Mitte laufen.
+
+## Text der Ausarbeitung
+**Einfügen → Import → Text der Ausarbeitung** setzt den Text der Ausarbeitung als verbundenen Textfluss ein, mit Seiten, bis alles passt. Jeder Rahmen hat außen eine Randspalte: Randnotizen (nummeriert), Randbemerkungen, Bildunterschriften und Worterklärungen stehen dort auf der Höhe ihrer Stelle im Text, so wie in der Ausarbeitung. Den Text änderst du in der Ausarbeitung; unter **Elemente** holt **Aktualisieren** den neuesten Stand (beim Öffnen geschieht das von selbst), deine Einstellungen bleiben. Unter **Elemente** steht der Textfluss mit seinen Rahmen, unter jedem Rahmen die Elemente, die in ihm verankert sind. Das Kettenglied am Rahmen legt seinen **Anfang fest**: der Rahmen beginnt dann immer mit seinem jetzigen ersten Absatz, der Rahmen davor endet fest (Kettenglied umgekehrt); passt der Text davor nicht hinein, zeigt ⚠ das an. **Entwurf → Rand aufheben** schaltet die Anordnung für die aktuelle Seite ab. Nicht dargestellte Elemente zeigen im Text einen kleinen Kreis; ein Klick darauf (oder auf das Element in der Liste oder am Rand) wählt: wie vorgesehen am Rand, unsichtbar lassen, als Fußnote (unter dem Rahmen), als Endnote (Abschnitt „Anmerkungen“ am Ende) oder als eigenes Element einsetzen (eigener Textrahmen, frei verschiebbar). Die Kreise werden nicht gedruckt.
 
 ## Typografie
 Schrift, Grad, Zeilenabstand, Laufweite, Wortabstand, Kerning, Ligaturen, Kapitälchen, Versalien, Silbentrennung, Initiale, Einzug, Absatzabstand und Grundlinienraster gelten für den ganzen Text einer Kette. Beim Schreiben wirken Fett, Kursiv, Farbe, Grad und Laufweite auf die Markierung. Typografie steht in der Seitenleiste (Start → Typografie): Schriften nach Gruppen mit Schriftprobe, darunter Abstände, Satz, Absatz und Markierung. Absatzformate stehen unter **Start** ganz links: oben die Formate, die im Dokument schon vorkommen, darunter **Alle Formate**. **Schriften verwalten** (im Schriftmenü und in der Seitenleiste): Schriften in andere oder neue Gruppen einsortieren, Gruppen ordnen, Schriften ausblenden und eigene Schriftdateien (WOFF2, WOFF, TTF, OTF, bis 1,5 MB) hinzufügen. Das gilt für dich in diesem Browser; benutzt du eine eigene Schrift in einem Dokument, kommt die Datei ins Dokument, damit alle anderen sie auch sehen. Achte bei eigenen Schriften auf die Lizenz. Ohne gewählten Textrahmen ist **Typografie** ausgegraut.
@@ -181,6 +186,8 @@ export default function LayoutPage() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [gridOpen, setGridOpen] = useState(false);
   const [typeOpen, setTypeOpen] = useState(false);
+  const [ausOpen, setAusOpen] = useState<DocList | null>(null);
+  const [ancMenu, setAncMenu] = useState<{ sid: string; el: string; x: number; y: number } | null>(null);
   const [fontsOpen, setFontsOpen] = useState(false);
   const [openThreads, setOpenThreads] = useState<Set<string>>(() => new Set());
   const outlineRef = useRef<{ pi: number; fid: string; level: number; text: string }[]>([]);
@@ -676,6 +683,7 @@ export default function LayoutPage() {
     const fl = measure.current ? flowAll(d, measure.current) : flow;
     if (!fl) return;
     const s = d.stories[h.f.story];
+    if (s.link) return setError('Dieser Text kommt aus der Ausarbeitung. Ändere ihn dort; hier gestaltest du Satz, Rahmen und Elemente. Unter Elemente holt „Aktualisieren“ den neuesten Stand.');
     const pieces: { fid: string; col: number; html: string }[] = [];
     for (const f of s.frames) (fl.frags[f] ?? []).forEach((html, k) => pieces.push({ fid: f, col: k, html }));
     let at = pieces.findIndex((p) => p.fid === fid && p.col === colIdx);
@@ -1079,6 +1087,145 @@ export default function LayoutPage() {
     setTimeout(() => goPage(asNew ? cur + 1 : cur), 60);
     if (skipped) setError(`${skipped} Element${skipped === 1 ? '' : 'e'} (Tabellen, Videos) ließ${skipped === 1 ? '' : 'en'} sich nicht übernehmen.`);
   }
+  // ---------- Ausarbeitung als Broschüre (Wunsch Jo, 24. Dezember 2026) ----------
+  /** Texte der Ausarbeitung eines Bereichs (Gruppe) holen */
+  async function fetchAus(scope: string | null) {
+    return get<DocList>(`/api/projects/${id}/documents?linie=ausarb${scope ? `&bereich=${encodeURIComponent(scope)}` : ''}`);
+  }
+  /** Textrahmen mit Randspalte im Satzspiegel: Randspalte außen, wie in der Ausarbeitung */
+  function linkedFrame(d: LayoutDoc, pi: number, sid: string): Frame {
+    const g = gridLines(d, pi);
+    const tw = g.r - g.l;
+    const gap = Math.max(4, d.grid.gutter);
+    const aw = Math.round(tw * 0.3);
+    const right = !d.facing || pi % 2 === 0;
+    return withLayer({ id: uid(), type: 'text', story: sid, x: right ? g.l : g.l + aw + gap, y: g.t, w: tw - aw - gap, h: g.b - g.t, cols: 1, gap: d.grid.gutter, pad: 0, aside: { side: 'out', w: aw, gap } });
+  }
+  async function importAus(scope: string | null) {
+    setAusOpen(null);
+    try {
+      const r = await fetchAus(scope);
+      const docs = r.docs.filter((x) => x.sectionId !== '__ohne');
+      if (!docs.some((x) => x.body?.trim())) return setError('In dieser Ausarbeitung steht noch kein Text.');
+      const b = buildLinked(docs);
+      const d0 = docRef.current!;
+      const sid = uid();
+      const base = newTextFrame(d0, 0, 0, 10, 10, { size: Math.max(8.5, baseSize(d0) * 0.95), hyph: true, align: 'justify' }).story;
+      // ab der aktuellen Seite: leere Seite nutzen, sonst eine neue dahinter
+      const pi = d0.pages[cur]?.frames.length ? cur + 1 : cur;
+      change((d) => {
+        const pages = [...d.pages];
+        if (pi >= pages.length || pages[pi].frames.length) pages.splice(pi, 0, { id: uid(), frames: [], bg: d.pages[cur]?.bg });
+        const f = linkedFrame(d, pi, sid);
+        pages[pi] = { ...pages[pi], frames: [...pages[pi].frames, f] };
+        const sc = r.scopes.find((x) => x.scope === (scope ?? r.scope));
+        const st: Story = { ...base, id: sid, html: b.html, frames: [f.id], link: { kind: 'ausarbeitung', scope: scope ?? r.scope, scopeTitle: sc?.title, at: b.at, els: b.els, grow: true } };
+        return { ...d, pages, stories: { ...d.stories, [sid]: st } };
+      });
+      setOpenThreads((o) => new Set(o).add(sid));
+      setLeftTab('frames');
+      setTimeout(() => goPage(pi), 60);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Die Ausarbeitung ließ sich nicht laden.');
+    }
+  }
+  /** verbundene Geschichte mit dem neuesten Stand der Ausarbeitung abgleichen; Einstellungen der Elemente bleiben */
+  async function refreshAus(sid: string, quiet = false) {
+    const s0 = docRef.current?.stories[sid];
+    if (!s0?.link) return;
+    try {
+      const r = await fetchAus(s0.link.scope);
+      const b = buildLinked(r.docs.filter((x) => x.sectionId !== '__ohne'), s0.link);
+      if (b.html === s0.html && b.at === s0.link.at) return quiet || setError('Der Text ist schon auf dem neuesten Stand.');
+      change((d) => {
+        const s = d.stories[sid];
+        if (!s?.link) return d;
+        return { ...d, stories: { ...d.stories, [sid]: { ...s, html: b.html, link: { ...s.link, at: b.at, els: b.els } } } };
+      });
+    } catch {
+      if (!quiet) setError('Die Ausarbeitung ließ sich nicht laden.');
+    }
+  }
+  // beim Öffnen: verbundene Texte abgleichen
+  const ausSynced = useRef(false);
+  useEffect(() => {
+    if (!doc || ausSynced.current) return;
+    ausSynced.current = true;
+    for (const s of Object.values(doc.stories)) if (s.link) void refreshAus(s.id, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc]);
+  // Seiten anfügen, bis der verbundene Text passt (höchstens 120 Seiten)
+  useEffect(() => {
+    if (!doc || !flow) return;
+    const s = Object.values(doc.stories).find((x) => x.link?.grow && flow.over[x.id]);
+    if (!s || doc.pages.length >= 120) return;
+    const t = setTimeout(() => {
+      live((d) => {
+        // neue Seite direkt hinter der Seite des letzten Rahmens
+        const last = d.stories[s.id].frames[d.stories[s.id].frames.length - 1];
+        const pi = Math.max(0, pageOfFrame(d, last)) + 1;
+        const f = linkedFrame(d, pi, s.id);
+        const pages = [...d.pages];
+        pages.splice(pi, 0, { id: uid(), frames: [f], bg: d.pages[pi - 1]?.bg });
+        return { ...d, pages, stories: { ...d.stories, [s.id]: { ...d.stories[s.id], frames: [...d.stories[s.id].frames, f.id] } } };
+      });
+    }, 30);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, flow]);
+  /** Modus eines Elements setzen; „Als Element einsetzen“ legt einen eigenen Rahmen neben dem Text an */
+  function setElMode(sid: string, eid: string, mode: LinkElMode) {
+    setAncMenu(null);
+    const d0 = docRef.current;
+    const s0 = d0?.stories[sid];
+    const el = s0?.link?.els[eid];
+    if (!d0 || !s0?.link || !el) return;
+    let add: { pi: number; frame: Frame; story: Story } | null = null;
+    if (mode === 'frame' && !(el.fid && find(el.fid))) {
+      // Rahmen auf der Seite des Ankers, in der Randspalte bzw. unter dem Text
+      const fid = Object.entries(elsByFrame(s0, flow?.frags ?? {})).find(([, ids]) => ids.includes(eid))?.[0] ?? s0.frames[0];
+      const h = find(fid);
+      if (h) {
+        const box = h.f.aside ? asideBox(d0, h.f, h.pi) : { x: 0, w: h.f.w * 0.5 };
+        const html = `<p class="ly-small">${el.term ? `<b>${el.term}</b>: ` : ''}${el.html}</p>`;
+        const nt = newTextFrame(d0, h.f.x + box.x, h.f.y + 10, box.w, 30, { size: Math.max(6, s0.size * 0.8), font: s0.font, lead: 1.3, html });
+        add = { pi: h.pi, frame: withLayer(nt.frame), story: nt.story };
+      }
+    }
+    change((d) => {
+      const s = d.stories[sid];
+      if (!s?.link) return d;
+      const e = s.link.els[eid];
+      const els = { ...s.link.els, [eid]: { ...e, mode: mode === 'auto' ? undefined : mode, fid: add ? add.frame.id : e.fid } };
+      let pages = d.pages;
+      let stories = { ...d.stories, [sid]: { ...s, link: { ...s.link, els } } };
+      if (add) {
+        const a = add;
+        pages = d.pages.map((p, i) => (i === a.pi ? { ...p, frames: [...p.frames, a.frame] } : p));
+        stories = { ...stories, [a.story.id]: a.story };
+      }
+      return { ...d, pages, stories };
+    });
+    if (add) setSel([add.frame.id]);
+  }
+  /** Anfang eines Rahmens festlegen oder lösen (fester Umbruch vor seinem ersten Absatz) */
+  function toggleStart(sid: string, fid: string) {
+    const s0 = docRef.current?.stories[sid];
+    if (!s0?.link) return;
+    const k = s0.link.starts?.[fid] ?? firstKey(flow?.frags[fid]);
+    if (!k) return setError('Dieser Rahmen ist leer; er hat keinen Anfang zum Festlegen.');
+    change((d) => {
+      const s = d.stories[sid];
+      if (!s?.link) return d;
+      const starts = { ...(s.link.starts ?? {}) };
+      if (starts[fid]) delete starts[fid];
+      else starts[fid] = k;
+      return { ...d, stories: { ...d.stories, [sid]: { ...s, link: { ...s.link, starts } } } };
+    });
+  }
+  function toggleFree(pi: number) {
+    change((d) => ({ ...d, pages: d.pages.map((p, i) => (i === pi ? { ...p, free: !p.free || undefined } : p)) }));
+  }
   /** Ergebnis aus WordArt, Formen-Editor oder Formel: Bildrahmen mit SVG, Doppelklick öffnet den Editor wieder */
   function pwDone(r: PwResult) {
     const ed = pwEd;
@@ -1188,6 +1335,18 @@ export default function LayoutPage() {
       const fe = t.closest('[data-fid]') as HTMLElement | null;
       if (fe?.dataset.fid === nodeEd.fid) return;
       setNodeEd(null);
+    }
+    const anc = (t.closest('.ly-anc[data-st="circle"]') ?? t.closest('[data-aside]')) as HTMLElement | null;
+    if (anc && !editing) {
+      const fe = anc.closest('[data-fid]') as HTMLElement | null;
+      const sid = fe ? find(fe.dataset.fid!)?.f.story : undefined;
+      const eid = anc.dataset.el ?? anc.dataset.aside;
+      if (sid && eid) {
+        e.preventDefault();
+        e.stopPropagation();
+        setAncMenu({ sid, el: eid, x: e.clientX, y: e.clientY });
+        return;
+      }
     }
     const jump = t.closest('[data-jump]') as HTMLElement | null;
     if (jump) {
@@ -1724,7 +1883,8 @@ export default function LayoutPage() {
       const s = doc.stories[id];
       const frames = s.frames.map((fid) => ({ fid, pi: pageOfFrame(doc, fid), text: plain((flow?.frags[fid] ?? []).join(' ')).slice(0, 40) })).filter((x) => x.pi >= 0);
       const t = plain(s.html).trim();
-      return { id, color: sideColors[id], frames, over: !!flow?.over[id], name: t ? (t.length > 36 ? t.slice(0, 36) + ' …' : t) : 'Textfluss (leer)' };
+      const byFrame = s.link ? elsByFrame(s, flow?.frags ?? {}) : {};
+      return { id, color: sideColors[id], frames, over: !!flow?.over[id], link: s.link, byFrame, cut: flow?.cutOff ?? {}, name: s.link ? `Ausarbeitung${s.link.scopeTitle ? ' · ' + s.link.scopeTitle : ''}` : t ? (t.length > 36 ? t.slice(0, 36) + ' …' : t) : 'Textfluss (leer)' };
     });
   }, [doc, flow, sideColors]);
   if (!me || !project) return <Topbar me={me ?? null} />;
@@ -1757,6 +1917,11 @@ export default function LayoutPage() {
           setViewRaw((v) => (v.panel === 'off' ? { ...v, panel: 'right' } : v));
         },
         openFonts: () => setFontsOpen(true),
+        openAus: () => {
+          fetchAus(null).then((r) => (r.scopes.length > 1 ? setAusOpen(r) : importAus(r.scope)), () => setError('Die Ausarbeitung ließ sich nicht laden.'));
+        },
+        toggleFree: () => toggleFree(cur),
+        pageFree: !!doc.pages[cur]?.free,
         openInfo: (fid) => setInfoEd({ fid: fid ?? null }),
         fxOpen,
         openFx: (trace) => {
@@ -2012,14 +2177,48 @@ export default function LayoutPage() {
                               <small>{t.over ? '⚠ ' : ''}{t.frames.length}</small>
                             </button>
                           </div>
-                          {open &&
-                            t.frames.map((x, k) => (
-                              <button key={x.fid} className={`${st.listItem} ${st.threadItem} ${selIds.includes(x.fid) ? st.listOn : ''}`} onClick={() => showFrame(x.pi, x.fid)} title={`Rahmen ${k + 1} auf Seite ${x.pi + 1}`}>
-                                <span className={st.threadNum}>{k + 1}</span>
-                                <span className={st.listText}>{x.text || 'leer'}</span>
-                                <small>S. {x.pi + 1}</small>
+                          {open && t.link && (
+                            <div className={st.linkBar}>
+                              <span>verbunden</span>
+                              <button type="button" onClick={() => void refreshAus(t.id)} title="Neuesten Stand der Ausarbeitung holen; Einstellungen der Elemente bleiben">
+                                Aktualisieren
                               </button>
-                            ))}
+                            </div>
+                          )}
+                          {open &&
+                            t.frames.map((x, k) => {
+                              const link = t.link;
+                              const startFixed = !!link?.starts?.[x.fid];
+                              const endFixed = !!(k + 1 < t.frames.length && link?.starts?.[t.frames[k + 1].fid]);
+                              const els = link ? (t.byFrame[x.fid] ?? []).map((eid) => link.els[eid]).filter(Boolean) : [];
+                              const free = !!doc.pages[x.pi]?.free;
+                              return (
+                                <div key={x.fid}>
+                                  <div className={`${st.listItem} ${st.threadItem} ${selIds.includes(x.fid) ? st.listOn : ''}`} style={{ cursor: 'pointer' }} onClick={() => showFrame(x.pi, x.fid)} title={`Rahmen ${k + 1} auf Seite ${x.pi + 1}`}>
+                                    <span className={st.threadNum}>{k + 1}</span>
+                                    <span className={st.listText}>{x.text || 'leer'}</span>
+                                    {link && k > 0 && (
+                                      <button type="button" className={st.chainBtn} aria-pressed={startFixed} onClick={(e) => (e.stopPropagation(), toggleStart(t.id, x.fid))} title={startFixed ? 'Anfang festgelegt: der Rahmen beginnt immer mit diesem Absatz. Klick löst ihn.' : 'Anfang festlegen: der Rahmen beginnt immer mit seinem jetzigen ersten Absatz'} dangerouslySetInnerHTML={{ __html: chainIcon('start') }} />
+                                    )}
+                                    {link && endFixed && <span className={st.chain} title="Ende festgelegt: der nächste Rahmen beginnt fest" dangerouslySetInnerHTML={{ __html: chainIcon('end') }} />}
+                                    {t.cut[x.fid] && <small title="Der Text passt nicht bis zum festgelegten Anfang des nächsten Rahmens">⚠</small>}
+                                    <small>S. {x.pi + 1}</small>
+                                  </div>
+                                  {free && els.length > 0 && <div className={st.linkFree}>Seite {x.pi + 1}: Anordnung aufgehoben</div>}
+                                  {els.map((el) => {
+                                    const mode = el.mode ?? 'auto';
+                                    const off = mode === 'hidden' || (mode === 'auto' && free);
+                                    return (
+                                      <button key={el.id} type="button" className={st.linkEl} onClick={(e) => setAncMenu({ sid: t.id, el: el.id, x: e.clientX, y: e.clientY })} title={`${EL_LABEL[el.kind]}: ${mode === 'auto' ? (free ? 'nicht dargestellt (Seite ohne Anordnung)' : 'am Rand') : MODE_LABEL[mode]}. Klick: wählen`}>
+                                        <span className={st.linkDot} data-off={off ? '' : undefined} />
+                                        <span className={st.listText}>{plain((el.term ? el.term + ': ' : '') + el.html)}</span>
+                                        <small>{mode === 'foot' ? 'Fuß' : mode === 'end' ? 'End' : mode === 'frame' ? 'Rahmen' : mode === 'hidden' ? 'aus' : free ? '○' : 'Rand'}</small>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              );
+                            })}
                         </div>
                       );
                     })}
@@ -2142,6 +2341,47 @@ export default function LayoutPage() {
         />
       )}
       {fontsOpen && <FontManager onClose={() => setFontsOpen(false)} />}
+      {ausOpen && (
+        <div className={st.modalBack} onMouseDown={(e) => e.target === e.currentTarget && setAusOpen(null)}>
+          <div className={st.modal} role="dialog" aria-label="Text der Ausarbeitung">
+            <h2>Text der Ausarbeitung</h2>
+            <small>Der Text läuft verbunden durch die Rahmen; Randnotizen, Randbemerkungen und Worterklärungen stehen am Rand. Welche Ausarbeitung?</small>
+            <div className={st.modalList}>
+              {ausOpen.scopes.map((x) => (
+                <button key={x.scope} type="button" className={st.modalItem} onClick={() => importAus(x.scope)}>
+                  <span>{x.title}</span>
+                  {x.test && <small>Testbereich</small>}
+                </button>
+              ))}
+            </div>
+            <div className={st.modalFoot}>
+              <button type="button" className="btn" onClick={() => setAusOpen(null)}>
+                Abbrechen
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {ancMenu && doc?.stories[ancMenu.sid]?.link?.els[ancMenu.el] && (() => {
+        const el = doc.stories[ancMenu.sid].link!.els[ancMenu.el];
+        const cur0 = el.mode ?? 'auto';
+        return (
+          <div className={st.modalBack} style={{ background: 'none' }} onMouseDown={(e) => e.target === e.currentTarget && setAncMenu(null)}>
+            <div className={st.ancMenu} style={{ left: Math.min(ancMenu.x, window.innerWidth - 260), top: Math.min(ancMenu.y + 8, window.innerHeight - 260) }} role="menu">
+              <header>
+                <b>{EL_LABEL[el.kind]}</b>
+                {plain((el.term ? el.term + ': ' : '') + el.html).slice(0, 90)}
+              </header>
+              {(Object.keys(MODE_LABEL) as LinkElMode[]).map((m) => (
+                <button key={m} type="button" role="menuitemradio" aria-checked={cur0 === m} className={cur0 === m ? st.ancOn : ''} onClick={() => setElMode(ancMenu.sid, ancMenu.el, m)}>
+                  {cur0 === m ? '● ' : '○ '}
+                  {MODE_LABEL[m]}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
       {setupOpen && doc && (
         <DocSetup
           d={doc}
