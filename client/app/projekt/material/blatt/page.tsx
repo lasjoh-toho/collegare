@@ -3282,9 +3282,8 @@ function Ribbon(props: RibbonProps) {
             ...(props.pro ? ([['typst', 'Code', 'basicideappear']] as const) : []),
           ] as const
         ).map(([k, l, i]) => (
-          <button key={k} className={`${st.tab} ${st.tabSide} ${props.panel === k ? st.tabOn : ''}`} onClick={() => props.setPanel(props.panel === k ? null : k)} title={k === 'typst' ? 'Das ganze Blatt als Typst-Code: lesen und ändern' : 'Seitenleiste rechts ein- und ausblenden'}>
+          <button key={k} className={`${st.tab} ${st.tabSide} ${props.panel === k ? st.tabOn : ''}`} onClick={() => props.setPanel(props.panel === k ? null : k)} title={k === 'typst' ? 'Code: das ganze Blatt als Typst-Code lesen und ändern' : `${l}: Seitenleiste rechts ein- und ausblenden`} aria-label={l} aria-pressed={props.panel === k}>
             <Ico n={i} size={16} />
-            {l}
           </button>
         ))}
         <FoldBtn folded={fold.folded} set={fold.set} />

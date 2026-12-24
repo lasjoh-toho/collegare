@@ -244,6 +244,34 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
     location.href = href('/verwaltung/lehrkraefte/');
   }
 
+  // Knöpfe der Seitenleisten: in der Kopfzeile, im Vollbild rechts oben unter der farbigen Linie (Wunsch Jo, 24. Dezember 2026)
+  const sideBtns = (
+    <>
+          {outlineOn && (
+            // Gliederung als Seitenleiste; „‖“ darin führt zur Parallelansicht (Jo, 22. November 2026)
+            <button
+              className={`btn icon ${(outline ? outline.on : showOutline) ? 'on' : ''}`}
+              onClick={() => (outline ? outline.toggle() : toggleSide(showOutline ? null : 'outline'))}
+              title={(outline ? outline.on : showOutline) ? 'Gliederung ausblenden' : 'Gliederung zeigen'}
+              aria-pressed={outline ? outline.on : showOutline}
+              aria-label="Gliederung"
+            >
+              <Icon name="outline" size={16} />
+            </button>
+          )}
+          {notesOn && where !== 'Notizen und Quellen' && (
+            <button className={`btn icon ${showNotes ? 'on' : ''}`} onClick={() => toggleSide(showNotes ? null : 'notes')} title={showNotes ? 'Notizen ausblenden' : 'Notizen zeigen'} aria-pressed={showNotes} aria-label="Notizen und Quellen">
+              <Icon name="notes" size={16} />
+            </button>
+          )}
+          {chatOn && where !== 'Chat' && (
+            <button className={`btn icon ${showChat ? 'on' : ''}`} onClick={() => toggleSide(showChat ? null : 'chat')} title={showChat ? 'Chat ausblenden' : 'Chat zeigen'} aria-pressed={showChat} aria-label="Chat">
+              <Icon name="chat" size={16} />
+            </button>
+          )}
+          {info && <InfoButton project={project} spec={info} open={showInfo} onOpen={() => toggleSide('info')} onClose={() => toggleSide(null)} />}
+    </>
+  );
   return (
     <div className={`${sh.shell} ${pinned ? sh.pinned : ''} ${pushed ? sh.pushed : ''} ${fill ? sh.fill : ''} ${showChat || showNotes || showHistory || showInfo ? sh.chatOpen : ''}`} style={{ '--side-w': `${sideW}px` } as React.CSSProperties}>
       <header className={sh.head}>
@@ -292,30 +320,8 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
               )}
             </span>
           )}
-          {outlineOn && (
-            // Gliederung als Seitenleiste; „‖“ darin führt zur Parallelansicht (Jo, 22. November 2026)
-            <button
-              className={`btn icon ${(outline ? outline.on : showOutline) ? 'on' : ''}`}
-              onClick={() => (outline ? outline.toggle() : toggleSide(showOutline ? null : 'outline'))}
-              title={(outline ? outline.on : showOutline) ? 'Gliederung ausblenden' : 'Gliederung zeigen'}
-              aria-pressed={outline ? outline.on : showOutline}
-              aria-label="Gliederung"
-            >
-              <Icon name="outline" size={16} />
-            </button>
-          )}
-          {notesOn && where !== 'Notizen und Quellen' && (
-            <button className={`btn icon ${showNotes ? 'on' : ''}`} onClick={() => toggleSide(showNotes ? null : 'notes')} title={showNotes ? 'Notizen ausblenden' : 'Notizen zeigen'} aria-pressed={showNotes} aria-label="Notizen und Quellen">
-              <Icon name="notes" size={16} />
-            </button>
-          )}
-          {chatOn && where !== 'Chat' && (
-            <button className={`btn icon ${showChat ? 'on' : ''}`} onClick={() => toggleSide(showChat ? null : 'chat')} title={showChat ? 'Chat ausblenden' : 'Chat zeigen'} aria-pressed={showChat} aria-label="Chat">
-              <Icon name="chat" size={16} />
-            </button>
-          )}
-          {info && <InfoButton project={project} spec={info} open={showInfo} onOpen={() => toggleSide('info')} onClose={() => toggleSide(null)} />}
-          <FullscreenButton />
+          {sideBtns}
+          <FullscreenButton extra={sideBtns} />
         </div>
       </header>
 
@@ -586,7 +592,7 @@ function WerkstattNav({ project, me, where }: { project: ProjectView; me: Me; wh
 }
 
 /** Vollbild für die ganze Seite (Wunsch Jo, 7. Dezember 2026); Esc beendet es wie gewohnt */
-function FullscreenButton() {
+function FullscreenButton({ extra }: { extra?: React.ReactNode }) {
   const [on, setOn] = useState(false);
   const [can, setCan] = useState(false);
   useEffect(() => {
@@ -607,9 +613,12 @@ function FullscreenButton() {
       </button>
       {on &&
         createPortal(
-          <button className={`btn icon ${sh.fsExit}`} onClick={toggle} title="Vollbild beenden (Esc)" aria-label="Vollbild beenden">
-            <Icon name="fullscreenExit" size={16} />
-          </button>,
+          <div className={sh.fsExit} ref={(el) => document.documentElement.style.setProperty('--fs-pad', `${(el?.offsetWidth ?? 34) + 16}px`)}>
+            {extra}
+            <button className="btn icon" onClick={toggle} title="Vollbild beenden (Esc)" aria-label="Vollbild beenden">
+              <Icon name="fullscreenExit" size={16} />
+            </button>
+          </div>,
           document.body,
         )}
     </>

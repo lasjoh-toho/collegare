@@ -147,4 +147,5 @@ div.phase { opacity: 0.75; }
 @media (max-width: 560px) and (pointer: coarse) { .fullscreen { display: none !important; } }
 /* Vollbild: Kopfzeile weg, Rückkehrknopf rechts unter der farbigen Linie des Menübands */
 :global(:root:fullscreen) .head { display: none !important; }
-.fsExit { position: fixed; top: 9px; right: 10px; z-index: 300; width: 28px; height: 28px; padding: 0; background: var(--bg-elev); border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.fsExit { position: fixed; top: 7px; right: 10px; z-index: 300; display: flex; gap: 2px; padding: 2px; background: var(--bg-elev); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.fsExit :global(.btn.icon) { width: 28px; height: 28px; padding: 0; }

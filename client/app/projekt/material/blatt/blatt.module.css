@@ -306,7 +306,7 @@
 .rows { display: flex; flex-direction: column; gap: 3px; justify-content: center; }
 .row { display: flex; align-items: center; gap: 2px; }
 .icoSel { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; }
-.tabSide { display: inline-flex; align-items: center; gap: 5px; }
+.tabSide { display: inline-flex; align-items: center; gap: 5px; padding-left: 8px !important; padding-right: 8px !important; }
 
 /* Linke Leiste: Seiten, Gliederung, Elemente */
 .leftTabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
@@ -767,7 +767,7 @@
 
 /* Große Knöpfe oben bündig, damit Beschriftungen auf einer Linie stehen, auch neben Klappmenüs mit ▾ darunter */
 .group:not([data-fit]) > .groupBody > .rbBig, .group:not([data-fit]) > .groupBody > .drop:has(> .rbBig), .group[data-fit="1"] > .groupBody > .rbBig, .group[data-fit="1"] > .groupBody > .drop:has(> .rbBig) { align-self: flex-start; }
-:global(:root:fullscreen) .tabs { padding-right: 48px; }
+:global(:root:fullscreen) .tabs { padding-right: var(--fs-pad, 48px); }
 /* Menüband flacher und einklappbar (Wunsch Jo, 24. Dezember 2026) */
 .groups { min-height: 54px; padding: 4px 8px 2px; }
 .groupLabel { font-size: 10px; padding-top: 1px; line-height: 1.2; }

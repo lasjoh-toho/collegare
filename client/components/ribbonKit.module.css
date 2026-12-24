@@ -86,7 +86,7 @@
   :root:not([data-theme='light']) .ico :global(svg.cb) [fill='#fafafa'] { fill: #2b2d31; }
 }
 /* Vollbild: Platz für den Rückkehrknopf rechts in der Reiterzeile */
-:global(:root:fullscreen) .tabs { padding-right: 48px; }
+:global(:root:fullscreen) .tabs { padding-right: var(--fs-pad, 48px); }
 /* flacher (Wunsch Jo, 24. Dezember 2026) und einklappbar */
 .groups { min-height: 54px; padding: 4px 8px 2px; }
 .groupBody { min-height: 30px; }
