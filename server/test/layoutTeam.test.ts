@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeTeam, TeamError, type TeamDoc } from '../src/shared/layoutTeam.js';
+import { diffOf, mergeTeam, TeamError, type TeamDoc } from '../src/shared/layoutTeam.js';
 
 const doc = (): TeamDoc => ({
   team: { editors: [9], sections: [{ id: 'a', groupId: 1, title: 'A', pages: 1 }, { id: 'b', groupId: 2, title: 'B', pages: 1 }] },
@@ -40,5 +40,37 @@ describe('gemeinsame Broschüre', () => {
     const out = mergeTeam(stored, next, { role: 'redaktion', sections: ['a', 'b'], teacher: false, touched: [] });
     expect(html(out, 's0')).toBe('Neuer Titel');
     expect(html(out, 'sb')).toBe('B inzwischen neu');
+  });
+});
+
+describe('Redaktion Seite für Seite (zwei Personen gleichzeitig)', () => {
+  const H = (d: TeamDoc, id: string, t: string) => ((d.stories[id] as unknown as { html: string }).html = t);
+  it('zwei aus der Redaktion ändern verschiedene Seiten: beide Änderungen bleiben', () => {
+    const base = doc();
+    const a = doc();
+    H(a, 's0', 'Titel von Frau A');
+    const b = doc();
+    H(b, 'sb', 'B von Herrn B');
+    const s1 = mergeTeam(base, a, { role: 'redaktion', sections: [], teacher: false, touched: [], diff: diffOf(a, doc()) });
+    const s2 = mergeTeam(s1, b, { role: 'redaktion', sections: [], teacher: false, touched: [], diff: diffOf(b, doc()) });
+    expect(html(s2, 's0')).toBe('Titel von Frau A');
+    expect(html(s2, 'sb')).toBe('B von Herrn B');
+  });
+  it('neue Seite der einen, Seite gelöscht von der anderen', () => {
+    const a = doc();
+    a.pages.splice(1, 0, { id: 'neu', frames: [] });
+    const b = doc();
+    b.pages = b.pages.filter((p) => p.id !== 'pb');
+    const s1 = mergeTeam(doc(), a, { role: 'redaktion', sections: [], teacher: true, touched: [], diff: diffOf(a, doc()) });
+    const s2 = mergeTeam(s1, b, { role: 'redaktion', sections: [], teacher: true, touched: [], diff: diffOf(b, doc()) });
+    expect(s2.pages.map((p) => p.id)).toEqual(['p0', 'neu', 'pa']);
+  });
+  it('Notizen kommen nie mit dem Speichern', () => {
+    const stored = { ...doc(), notes: [{ id: 'n1', page: 'p0', x: 1, y: 1, by: 2, name: 'Anna', text: 'Hallo', at: 1 }] };
+    const next = doc();
+    const out = mergeTeam(stored, next, { role: 'redaktion', sections: [], teacher: true, touched: [], diff: diffOf(next, doc()) });
+    expect(out.notes?.length).toBe(1);
+    const g = mergeTeam(stored, { ...doc(), notes: [] }, { role: 'group', sections: ['a'], teacher: false, touched: [] });
+    expect(g.notes?.length).toBe(1);
   });
 });

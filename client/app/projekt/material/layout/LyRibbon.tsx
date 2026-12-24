@@ -332,6 +332,11 @@ function InsertTab({ ed }: { ed: Ed }) {
         <RB big icon="insertmath" label="Formel" onClick={() => ed.openPw('formula')} title="Formel-Editor (auch Chemie); Doppelklick öffnet die Formel wieder" />
         <RB big icon={INFO_ICON} label="Infografik" onClick={() => ed.openInfo()} title="Fenster Infografik: Schritte, Zeitachse, Kennzahlen, Piktogramm, Vergleich, Diagramm, einzeln oder als ganze Infografik mit Stilvorlage" />
       </Group>
+      {ed.toggleNote && (
+        <Group label="Notiz">
+          <RB big icon={NOTE_ICON} label="Notiz" on={ed.noteMode} onClick={ed.toggleNote} title="Notiz anheften: danach auf die Stelle klicken. Geht auch auf Seiten anderer Gruppen; ändern und löschen kann man nur eigene Notizen" />
+        </Group>
+      )}
       <Group label="Import">
         <ImportDrop onPin={ed.openPinImport} onMindmap={ed.openMindmap} onSlides={ed.openSlides} onText={ed.openAus} />
       </Group>
@@ -1056,6 +1061,7 @@ function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
 }
 
 /** mehrere Gruppen an einer Broschüre */
+const NOTE_ICON = '<svg viewBox="0 0 24 24"><path d="M4 4h16v12l-4 4H4z" fill="#fde68a" stroke="#a16207"/><path d="M16 20v-4h4" fill="#fcd34d" stroke="#a16207"/><path d="M7 9h10M7 12h7" stroke="#a16207"/></svg>';
 const TEAM_ICON = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1" fill="#fafafa" stroke="#3a3a38"/><rect x="13" y="4" width="8" height="16" rx="1" fill="#fafafa" stroke="#3a3a38"/><circle cx="7" cy="10" r="2.2" fill="#2563eb"/><path d="M3.8 17a3.2 3.2 0 0 1 6.4 0" fill="#2563eb"/><circle cx="17" cy="10" r="2.2" fill="#db2777"/><path d="M13.8 17a3.2 3.2 0 0 1 6.4 0" fill="#db2777"/></svg>';
 export const INFO_ICON = '<svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2" fill="#f7f5ee" stroke="#888"/><rect x="6.5" y="5" width="11" height="3" rx="1" fill="#5f9e8f"/><circle cx="8.5" cy="11.5" r="1.6" fill="#a993d6"/><path d="M11 11.5h6" stroke="#888" stroke-width="1.3"/><circle cx="8.5" cy="16" r="1.6" fill="#efb38c"/><path d="M11 16h6" stroke="#888" stroke-width="1.3"/></svg>';
 const CHART_ICON: Record<OwnKind, string> = {

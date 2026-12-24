@@ -38,6 +38,9 @@ export type Ed = {
   /** Fenster „Gemeinsame Broschüre“ (Gruppen, Redaktion, Seiten) */
   openTeam: () => void;
   canTeam: boolean;
+  /** Notiz setzen: nächster Klick auf eine Seite heftet eine Notiz an (auch auf fremden Seiten) */
+  noteMode: boolean;
+  toggleNote: (() => void) | null;
   /** Fenster „Schriften verwalten“ */
   openFonts: () => void;
   gridOpen: boolean;

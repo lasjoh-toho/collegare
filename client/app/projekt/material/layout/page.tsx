@@ -25,7 +25,7 @@ import { PinImport } from './PinImport';
 import { GridPanel, LyRibbon, TypePanel } from './LyRibbon';
 import { FontManager } from './FontManager';
 import { SEC_COLORS, TeamSetup, type TeamInfo } from './TeamSetup';
-import { pagesOf, replaceSection, sectionSig } from '@/lib/layoutTeam';
+import { diffOf, mergeTeam, type LyNote } from '@/lib/layoutTeam';
 import { missingDocFonts, registerFonts } from '@/lib/fontLibrary';
 import { asideBox, buildLinked, chainIcon, EL_LABEL, elsByFrame, firstKey, MODE_LABEL, type LinkElMode } from '@/lib/layoutLink';
 import type { DocList } from '@/components/AusarbeitungCards';
@@ -78,7 +78,10 @@ Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spal
 Bei **Doppelseiten** (Broschüre) dürfen Rahmen über den Bund laufen, etwa eine Überschrift oder ein Bild über zwei Seiten: einfach über die Mitte ziehen. Im Druck kommt jeder Teil auf seine Seite. Der rot schraffierte Streifen am Bund zeigt, wo die Seiten auf verschiedenen Druckbögen liegen: dort verschwinden etwa 3 mm in der Heftung (innen etwas mehr), und was darüber läuft, wird getrennt. In der Heftmitte liegen beide Seiten auf einem Bogen; die goldene Falte zeigt, dass hier Bilder und Überschriften gefahrlos über die Mitte laufen.
 
 ## Gemeinsame Broschüre
-**Entwurf → Gemeinsam** (nur Lehrkräfte): mehrere Gruppen arbeiten an einem Layout. Du legst die **Redaktion** fest (Lehrkräfte gehören immer dazu; dazu Lernende nach Wahl) und gibst jeder Gruppe einen **Abschnitt mit fester Seitenzahl** und eigener Farbe; vorne bleiben Seiten für Titel und Inhalt bei der Redaktion. Jede Gruppe bearbeitet nur ihre Seiten, fremde Seiten sieht sie schraffiert und kann sie nicht ändern; Format, Seitenzahl, Reihenfolge und Gemeinsames (Schriften, Farben, Raster) bleiben bei der Redaktion. Wächst ein Text über die eigenen Seiten hinaus, zeigt die Leiste über der Seite einen Hinweis: kürzen oder die Redaktion um mehr Platz bitten. Die Seitenzahl einer Gruppe änderst nur du, am besten nach Rücksprache, weil sich alle folgenden Seiten verschieben (bei einer Broschüre zählt ein Vielfaches von 4). **Abschnitt fertig melden** sperrt ihn; wieder öffnen kann die Redaktion unter **Gruppen und Seiten**. Beim Speichern übernimmt der Server von jeder Gruppe nur ihren Abschnitt; was andere gleichzeitig ändern, kommt alle 20 Sekunden dazu.
+**Entwurf → Gemeinsam** (nur Lehrkräfte): mehrere Gruppen arbeiten an einem Layout. Du legst die **Redaktion** fest (Lehrkräfte gehören immer dazu; dazu Lernende nach Wahl) und gibst jeder Gruppe einen **Abschnitt mit fester Seitenzahl** und eigener Farbe; vorne bleiben Seiten für Titel und Inhalt bei der Redaktion. Jede Gruppe bearbeitet nur ihre Seiten, fremde Seiten sieht sie schraffiert und kann sie nicht ändern; Format, Seitenzahl, Reihenfolge und Gemeinsames (Schriften, Farben, Raster) bleiben bei der Redaktion. Wächst ein Text über die eigenen Seiten hinaus, zeigt die Leiste über der Seite einen Hinweis: kürzen oder die Redaktion um mehr Platz bitten. Die Seitenzahl einer Gruppe änderst nur du, am besten nach Rücksprache, weil sich alle folgenden Seiten verschieben (bei einer Broschüre zählt ein Vielfaches von 4). **Abschnitt fertig melden** sperrt ihn; wieder öffnen kann die Redaktion unter **Gruppen und Seiten**. Beim Speichern übernimmt der Server von allen nur die Seiten, die sie geändert haben; was andere gleichzeitig ändern, kommt alle 20 Sekunden dazu. Arbeitet jemand gerade auf einer Seite, steht über ihr „… bearbeitet diese Seite“; sie ist für alle anderen gesperrt, bis die Person 45 Sekunden lang nichts mehr daran ändert.
+
+## Notizen auf den Seiten
+**Einfügen → Notiz**, dann auf die Stelle klicken: Die Notiz hängt als gelber Zettel mit dem Anfangsbuchstaben an der Seite, auch auf Seiten anderer Gruppen. Alle, die mitarbeiten, können antworten; erledigt setzen können die Verfasserin, die Redaktion und die Gruppe der Seite; ändern und löschen kann man nur eigene Notizen (die Redaktion alle). Notizen werden nicht gedruckt.
 
 ## Text der Ausarbeitung
 **Einfügen → Import → Text der Ausarbeitung** setzt den Text der Ausarbeitung als verbundenen Textfluss ein, mit Seiten, bis alles passt. Jeder Rahmen hat außen eine Randspalte: Randnotizen (nummeriert), Randbemerkungen, Bildunterschriften und Worterklärungen stehen dort auf der Höhe ihrer Stelle im Text, so wie in der Ausarbeitung. Den Text änderst du in der Ausarbeitung; unter **Elemente** holt **Aktualisieren** den neuesten Stand (beim Öffnen geschieht das von selbst), deine Einstellungen bleiben. Unter **Elemente** steht der Textfluss mit seinen Rahmen, unter jedem Rahmen die Elemente, die in ihm verankert sind. Das Kettenglied am Rahmen legt seinen **Anfang fest**: der Rahmen beginnt dann immer mit seinem jetzigen ersten Absatz, der Rahmen davor endet fest (Kettenglied umgekehrt); passt der Text davor nicht hinein, zeigt ⚠ das an. **Entwurf → Rand aufheben** schaltet die Anordnung für die aktuelle Seite ab. Nicht dargestellte Elemente zeigen im Text einen kleinen Kreis; ein Klick darauf (oder auf das Element in der Liste oder am Rand) wählt: wie vorgesehen am Rand, unsichtbar lassen, als Fußnote (unter dem Rahmen), als Endnote (Abschnitt „Anmerkungen“ am Ende) oder als eigenes Element einsetzen (eigener Textrahmen, frei verschiebbar). Die Kreise werden nicht gedruckt.
@@ -193,8 +196,16 @@ export default function LayoutPage() {
   const [typeOpen, setTypeOpen] = useState(false);
   const [team, setTeam] = useState<TeamInfo | null>(null);
   const [teamOpen, setTeamOpen] = useState(false);
-  /** Stand der Abschnitte beim letzten Abgleich mit dem Server (gemeinsame Broschüre) */
-  const teamBase = useRef<Record<string, string>>({});
+  /** Stand beim letzten Abgleich mit dem Server (gemeinsames Arbeiten): daraus folgt, was ich seither geändert habe */
+  const teamBase = useRef<LayoutDoc | null>(null);
+  /** Seiten, die gerade andere bearbeiten (Wunsch Jo, 24. Dezember 2026) */
+  const [locks, setLocks] = useState<{ page: string; userId: number; name: string }[]>([]);
+  /** Seite, auf der ich zuletzt gearbeitet habe, und wann */
+  const active = useRef<{ page: string | null; at: number }>({ page: null, at: 0 });
+  const changed = useRef(0);
+  const [noteMode, setNoteMode] = useState(false);
+  const [noteOpen, setNoteOpen] = useState<{ id?: string; page: string; x: number; y: number } | null>(null);
+  const [noteText, setNoteText] = useState('');
   const [ausOpen, setAusOpen] = useState<DocList | null>(null);
   const [ancMenu, setAncMenu] = useState<{ sid: string; el: string; x: number; y: number } | null>(null);
   const [fontsOpen, setFontsOpen] = useState(false);
@@ -218,12 +229,13 @@ export default function LayoutPage() {
   useEffect(() => {
     if (!Number.isInteger(id) || !Number.isInteger(mid)) return;
     get<ProjectView>(`/api/projects/${id}`).then(setProject, (e) => setError(String(e.message ?? e)));
-    get<{ page: { title: string; body: string }; canEdit: boolean; team?: TeamInfo }>(`/api/projects/${id}/materials/${mid}`).then(
+    get<{ page: { title: string; body: string }; canEdit: boolean; team?: TeamInfo; locks?: typeof locks }>(`/api/projects/${id}/materials/${mid}`).then(
       (r) => {
         const d = parseLayout(r.page.body);
         setDocRaw(d);
         setTeam(r.team ?? null);
-        teamBase.current = sigsOf(d);
+        setLocks(r.locks ?? []);
+        teamBase.current = d;
         setTitle(r.page.title);
         setCanEdit(r.canEdit);
         setViewRaw((v) => ({ ...v, nav: d.kind === 'poster' }));
@@ -234,25 +246,25 @@ export default function LayoutPage() {
   }, [id, mid]);
 
   // ---------- Gemeinsame Broschüre (Wunsch Jo, 24. Dezember 2026) ----------
-  function sigsOf(d: LayoutDoc): Record<string, string> {
-    return Object.fromEntries((d.team?.sections ?? []).map((x) => [x.id, sectionSig(d, x.id)]));
-  }
   /** Stand vom Server übernehmen, ohne eigene, noch nicht gespeicherte Änderungen zu verlieren */
   function applyServer(srv: LayoutDoc, sent?: LayoutDoc) {
     const base = teamBase.current;
-    teamBase.current = sigsOf(srv);
-    const mine = team?.role === 'group' ? team.sections : null;
+    teamBase.current = srv;
+    const t = team;
     setDocRaw((local) => {
-      if (!local || (sent && local === sent) || !srv.team) return srv.team || !local ? srv : local;
-      if (mine) return mine.reduce((out, sec) => replaceSection(out, local, sec), srv);
-      let out: LayoutDoc = { ...local, team: srv.team };
-      for (const x of srv.team.sections) if (sectionSig(local, x.id) === base[x.id] && pagesOf(local, x.id) === pagesOf(srv, x.id)) out = replaceSection(out, srv, x.id);
-      return out;
+      if (!local || !base || (sent && local === sent) || !t?.role) return srv;
+      try {
+        // was ich seit dem letzten Abgleich geändert habe, auf den neuen Stand setzen (wie der Server beim Speichern)
+        return mergeTeam(srv, local, { role: t.role, sections: t.sections, teacher: t.teacher, touched: [], diff: diffOf(local, base) });
+      } catch {
+        return srv;
+      }
     });
   }
   /** Darf ich auf dieser Seite etwas ändern? Gruppen nur auf ihren Seiten, solange der Abschnitt nicht fertig ist */
   function mayEditPage(pi: number): boolean {
     const d = docRef.current;
+    if (d && locks.some((l) => l.page === d.pages[pi]?.id)) return false;
     if (!d?.team || !team || team.role === 'redaktion') return true;
     const x = d.team.sections.find((y) => y.id === d.pages[pi]?.sec);
     return !!x && team.sections.includes(x.id) && !x.done;
@@ -271,11 +283,139 @@ export default function LayoutPage() {
   useEffect(() => {
     if (!doc?.team || saved !== 'ok' || editing) return;
     const t = setInterval(() => {
-      get<{ page: { body: string } }>(`/api/projects/${id}/materials/${mid}`).then((r) => applyServer(parseLayout(r.page.body)), () => {});
+      get<{ page: { body: string }; locks?: typeof locks }>(`/api/projects/${id}/materials/${mid}`).then((r) => (applyServer(parseLayout(r.page.body)), setLocks(r.locks ?? [])), () => {});
     }, 20000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!doc?.team, saved, editing, id, mid]);
+  // Lebenszeichen: auf welcher Seite ich gerade arbeite (45 Sekunden nach der letzten Änderung gebe ich sie frei)
+  const collab = !!team?.role && canEdit;
+  const sendHold = useCallback(async () => {
+    const a = active.current;
+    const page = a.page && Date.now() - Math.max(a.at, changed.current) < 45000 ? a.page : null;
+    try {
+      const r = await post<{ ok: boolean; locks: typeof locks }>(`/api/projects/${id}/materials/${mid}/seite`, { page });
+      setLocks(r.locks);
+      if (!r.ok && page) {
+        const h = r.locks.find((l) => l.page === page);
+        active.current = { page: null, at: 0 };
+        setError(`${h?.name ?? 'Jemand'} bearbeitet diese Seite gerade. Sobald die Seite frei ist, kannst du weitermachen.`);
+      }
+    } catch {
+      /* nächster Versuch beim nächsten Lebenszeichen */
+    }
+  }, [id, mid]);
+  useEffect(() => {
+    if (!collab) return;
+    const t = setInterval(() => void sendHold(), 10000);
+    return () => clearInterval(t);
+  }, [collab, sendHold]);
+  /** ich arbeite auf Seite pi: anmelden, wenn sie neu ist */
+  function touchPage(pi: number) {
+    const pg = docRef.current?.pages[pi]?.id ?? null;
+    const isNew = active.current.page !== pg || Date.now() - active.current.at > 40000;
+    active.current = { page: pg, at: Date.now() };
+    if (collab && isNew) void sendHold();
+  }
+
+  // ---------- Notizen auf den Seiten (auch auf fremden Seiten; ändern nur die eigenen) ----------
+  async function noteOp(body: Record<string, unknown>) {
+    try {
+      const r = await post<{ notes: LyNote[] }>(`/api/projects/${id}/materials/${mid}/notiz`, body);
+      // ohne Verlauf und ohne Speichern: Notizen gehen eigene Wege
+      setDocRaw((d) => (d ? { ...d, notes: r.notes } : d));
+      if (teamBase.current) teamBase.current = { ...teamBase.current, notes: r.notes };
+      setNoteText('');
+      return true;
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
+      return false;
+    }
+  }
+  function renderNotes(i: number) {
+    const d = doc!;
+    const pg = d.pages[i];
+    const ns = (d.notes ?? []).filter((n) => n.page === pg.id);
+    const myId = me?.id;
+    const draft = noteOpen && !noteOpen.id && noteOpen.page === pg.id ? noteOpen : null;
+    const open = noteOpen?.id ? ns.find((n) => n.id === noteOpen.id) : null;
+    const lock = locks.find((l) => l.page === pg.id);
+    const inv = `scale(${1 / Math.max(z, 0.01)})`;
+    const stop = (e: React.PointerEvent | React.MouseEvent) => e.stopPropagation();
+    return (
+      <>
+        {lock && (
+          <>
+            <div className={st.secLock} style={{ '--sec': '#b45309' } as React.CSSProperties} />
+            <div className={st.holdTag} style={{ transform: inv, transformOrigin: '100% 100%' }}>
+              ✎ {lock.name} bearbeitet diese Seite
+            </div>
+          </>
+        )}
+        {ns.map((n) => (
+          <button
+            key={n.id}
+            type="button"
+            className={`${st.noteDot} ${n.done ? st.noteDone : ''}`}
+            style={{ left: `${n.x}mm`, top: `${n.y}mm`, transform: inv }}
+            onPointerDown={stop}
+            onClick={() => (setNoteOpen(noteOpen?.id === n.id ? null : { id: n.id, page: pg.id, x: n.x, y: n.y }), setNoteText(''))}
+            title={`${n.name}: ${n.text}${n.re?.length ? ` (${n.re.length} Antworten)` : ''}`}
+            aria-label={`Notiz von ${n.name}`}
+          >
+            {(n.name.trim()[0] ?? '?').toUpperCase()}
+            {n.re?.length ? <small>{n.re.length}</small> : null}
+          </button>
+        ))}
+        {(draft || open) && (
+          <div className={st.noteBox} style={{ left: `${(open ?? draft)!.x}mm`, top: `${(open ?? draft)!.y}mm`, transform: inv }} onPointerDown={stop} onKeyDown={(e) => e.stopPropagation()}>
+            {open && (
+              <>
+                <div className={st.noteHead}>
+                  <b>{open.name}</b>
+                  <small>{new Date(open.at).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>
+                  {open.done && <small> · erledigt</small>}
+                </div>
+                <p>{open.text}</p>
+                {(open.re ?? []).map((r, k) => (
+                  <p key={k} className={st.noteRe}>
+                    <b>{r.name}:</b> {r.text}
+                  </p>
+                ))}
+              </>
+            )}
+            <textarea autoFocus rows={draft ? 3 : 2} value={noteText} onChange={(e) => setNoteText(e.target.value)} placeholder={draft ? 'Notiz zu dieser Stelle …' : 'Antworten …'} maxLength={4000} />
+            <div className={st.noteBtns}>
+              {draft ? (
+                <button type="button" className="btn primary" disabled={!noteText.trim()} onClick={() => void noteOp({ op: 'add', page: pg.id, x: draft.x, y: draft.y, text: noteText }).then((ok) => ok && setNoteOpen(null))}>
+                  Anheften
+                </button>
+              ) : (
+                <>
+                  <button type="button" className="btn" disabled={!noteText.trim()} onClick={() => void noteOp({ op: 'reply', id: open!.id, text: noteText })}>
+                    Antworten
+                  </button>
+                  <button type="button" className="btn" onClick={() => void noteOp({ op: 'done', id: open!.id, done: !open!.done })} title="Erledigt setzen können die Verfasserin, die Redaktion und die Gruppe der Seite">
+                    {open!.done ? 'Wieder offen' : 'Erledigt'}
+                  </button>
+                  {(open!.by === myId || team?.role === 'redaktion') && (
+                    <button type="button" className="btn" onClick={() => void noteOp({ op: 'del', id: open!.id }).then((ok) => ok && setNoteOpen(null))}>
+                      Löschen
+                    </button>
+                  )}
+                </>
+              )}
+              <span style={{ flex: 1 }} />
+              <button type="button" className="btn" onClick={() => setNoteOpen(null)}>
+                Schließen
+              </button>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
 
   const change = useCallback((f: (d: LayoutDoc) => LayoutDoc, merge = false) => {
     setDocRaw((d) => {
@@ -291,6 +431,7 @@ export default function LayoutPage() {
       return f(d);
     });
     setSaved('dirty');
+    changed.current = Date.now();
   }, []);
   // eigene Schriften: die des Dokuments bekannt machen; benutzt jemand eine eigene, wandert die Datei ins Dokument
   useEffect(() => {
@@ -344,8 +485,8 @@ export default function LayoutPage() {
       if (doc.team || team) {
         // gemeinsame Broschüre: der Server führt zusammen und schickt den Stand aller zurück
         const sent = doc;
-        const touched = (doc.team?.sections ?? []).filter((x) => sectionSig(doc, x.id) !== teamBase.current[x.id]).map((x) => x.id);
-        const r = await put<{ body: string }>(`/api/projects/${id}/materials/${mid}/gemeinsam`, { body, touched, title: title.trim() || LY_KIND_LABEL[doc.kind] });
+        const diff = teamBase.current ? diffOf(doc, teamBase.current) : undefined;
+        const r = await put<{ body: string }>(`/api/projects/${id}/materials/${mid}/gemeinsam`, { body, diff, title: title.trim() || LY_KIND_LABEL[doc.kind] });
         applyServer(parseLayout(r.body), sent);
       } else await patch(`/api/projects/${id}/materials/${mid}`, { title: title.trim() || LY_KIND_LABEL[doc.kind], body });
       setSaved((s) => (s === 'saving' ? 'ok' : s));
@@ -1369,10 +1510,19 @@ export default function LayoutPage() {
     const t = e.target as HTMLElement;
     const p = toMM(e, pi);
     setCur(pi);
+    if (noteMode && team?.role) {
+      e.preventDefault();
+      setNoteMode(false);
+      setNoteText('');
+      setNoteOpen({ page: doc.pages[pi].id, x: Math.round(p[0]), y: Math.round(p[1]) });
+      return;
+    }
+    if (noteOpen) setNoteOpen(null);
     if (!mayEditPage(pi)) {
       setSel([]);
       return;
     }
+    touchPage(pi);
     // Schreiben: Klicks im bearbeiteten Feld gehören dem Text
     if (editing && t.closest('.ly-box[contenteditable="true"]')) return;
     if (editing) stopEdit();
@@ -1973,6 +2123,8 @@ export default function LayoutPage() {
         openSetup: () => (groupMode ? setError('Format und Seiten der Broschüre legt die Redaktion fest.') : setSetupOpen(true)),
         openTeam: () => setTeamOpen(true),
         canTeam: !!team?.teacher,
+        noteMode,
+        toggleNote: team?.role ? () => setNoteMode((v) => !v) : null,
         gridOpen: gridOpen && view.panel !== 'off',
         openGrid: () => {
           if (gridOpen && view.panel !== 'off' && sideTab === 'grid') return setGridOpen(false);
@@ -2859,6 +3011,7 @@ export default function LayoutPage() {
               ))}
             </div>
             {d.team && renderSecMark(i)}
+            {team?.role && renderNotes(i)}
             {showUi && d.grid.show && <GridOverlay d={d} i={i} />}
             {showUi && <GuidesOverlay d={d} snaps={snaps?.pi === i ? snaps : null} />}
             {showUi && (

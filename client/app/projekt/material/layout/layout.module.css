@@ -378,3 +378,17 @@ input.layerName { border: 1px solid var(--line); border-radius: 4px; padding: 1p
 .teamBar { display: flex; align-items: center; gap: 8px; padding: 5px 12px; font-size: 12.5px; background: color-mix(in srgb, var(--sec, #2563eb) 10%, var(--bg-elev)); border-bottom: 1px solid var(--line); }
 .teamBar b { color: var(--sec, #2563eb); }
 .teamBar .teamWarn { color: #b45309; }
+
+/* Notizen auf den Seiten und Seiten, die gerade jemand anderes bearbeitet */
+.holdTag { position: absolute; right: 0; top: -7mm; font: 600 11px/1 Inter, sans-serif; color: #b45309; white-space: nowrap; pointer-events: none; }
+.noteDot { position: absolute; z-index: 1100; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50% 50% 50% 2px; border: 1px solid #a16207; background: #fde68a; color: #713f12; font: 700 11px/20px Inter, sans-serif; text-align: center; padding: 0; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.25); transform-origin: 0 0; }
+.noteDot small { position: absolute; right: -7px; top: -7px; min-width: 13px; height: 13px; border-radius: 7px; background: #a16207; color: #fff; font: 600 9px/13px Inter, sans-serif; }
+.noteDone { opacity: .45; filter: grayscale(1); }
+.noteBox { position: absolute; z-index: 1110; margin: 14px 0 0 0; width: 260px; padding: 8px; border-radius: 6px; background: #fffbeb; color: #1f1f1e; border: 1px solid #d6b45a; box-shadow: 0 4px 16px rgba(0,0,0,.22); transform-origin: 0 0; font: 12.5px/1.4 Inter, sans-serif; }
+.noteBox p { margin: 4px 0; white-space: pre-wrap; }
+.noteBox textarea { width: 100%; box-sizing: border-box; font: inherit; margin-top: 4px; resize: vertical; }
+.noteHead { display: flex; gap: 6px; align-items: baseline; }
+.noteHead small { color: #6b6b68; }
+.noteRe { padding-left: 8px; border-left: 2px solid #e5c96b; }
+.noteBtns { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+@media print { .noteDot, .noteBox, .holdTag { display: none !important; } }

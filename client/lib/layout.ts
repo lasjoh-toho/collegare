@@ -207,6 +207,8 @@ export type LayoutDoc = {
   fonts?: { css: string; label: string; group: string; src: string }[];
   /** gemeinsame Broschüre mehrerer Gruppen: Redaktion und Abschnitte mit fester Seitenzahl */
   team?: import('./layoutTeam').Team;
+  /** Notizen auf den Seiten (gehen nie mit dem Speichern, sondern über …/notiz) */
+  notes?: import('./layoutTeam').LyNote[];
 };
 
 export const uid = () => Math.random().toString(36).slice(2, 10);

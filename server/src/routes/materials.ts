@@ -4,7 +4,7 @@ import { requireSession } from '../http/auth.js';
 import { MaterialError, reaches, type Audience, type Viewer } from '../projects/materials.js';
 import type { Services } from '../services.js';
 import { UebungError } from '../projects/uebungResults.js';
-import { mergeTeam, teamRole, TeamError, type Team, type TeamDoc } from '../shared/layoutTeam.js';
+import { mergeTeam, teamRole, TeamError, type LyNote, type Team, type TeamDoc } from '../shared/layoutTeam.js';
 
 /**
  * Einführendes Material (Wunsch Jo): alle Mitglieder lesen, Lehrkräfte pflegen. Läuft auch im Moodle-Start (LTI),
@@ -128,7 +128,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     if (team || (p.kind === 'layout' && a.role === 'teacher')) {
       const r = teamRole(team, { teacher: a.role === 'teacher', userId: a.userId, groupId: v.teacher ? null : v.groupId });
       const board = await s.projects.board(a.projectId);
-      return { page: p, canEdit: !!r.role, team: { role: r.role, sections: r.sections, teacher: a.role === 'teacher', groups: board.groups.map((g) => ({ id: g.id, title: g.title, color: g.color })), people: board.members.map((m) => ({ id: m.userId, name: m.name, groupId: m.groupId })) } };
+      return { page: p, canEdit: !!r.role, locks: locksOut(a.projectId, p.id, a.userId), team: { role: r.role, sections: r.sections, teacher: a.role === 'teacher', groups: board.groups.map((g) => ({ id: g.id, title: g.title, color: g.color })), people: board.members.map((m) => ({ id: m.userId, name: m.name, groupId: m.groupId })) } };
     }
     return { page: p, canEdit: a.role === 'teacher' };
   });
@@ -146,7 +146,13 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
    * Gemeinsame Broschüre speichern (Wunsch Jo, 24. Dezember 2026): Gruppen speichern nur ihren Abschnitt, die Redaktion
    * alles, was sie angefasst hat; die Antwort ist der zusammengeführte Stand.
    */
-  const TeamSave = z.object({ body: z.string().max(4_000_000), touched: z.array(z.string().max(40)).max(100).default([]), title: z.string().max(200).optional() });
+  const Ids = z.array(z.string().max(40)).max(2000);
+  const TeamSave = z.object({
+    body: z.string().max(4_000_000),
+    touched: z.array(z.string().max(40)).max(100).default([]),
+    diff: z.object({ pages: Ids, order: z.boolean(), meta: z.boolean(), gone: Ids.optional() }).optional(),
+    title: z.string().max(200).optional(),
+  });
   app.put<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/gemeinsam', async (req, reply) => {
     const a = await member(req, reply, 'member');
     if (!a) return;
@@ -169,7 +175,10 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     const r = teamRole(stored.team, { teacher, userId: a.userId, groupId: v.teacher ? null : v.groupId });
     if (!r.role) return reply.code(403).send({ error: 'Du gehörst weder zur Redaktion noch zu einer Gruppe dieser Broschüre' });
     try {
-      const merged = mergeTeam(stored, next, { role: r.role, sections: r.sections, teacher, touched: body.data.touched });
+      // Seiten, die gerade jemand anderes bearbeitet, nicht von mir übernehmen
+      const held = othersPages(a.projectId, mid, a.userId);
+      const diff = body.data.diff ? { ...body.data.diff, pages: body.data.diff.pages.filter((x) => !held.has(x)) } : undefined;
+      const merged = mergeTeam(stored, next, { role: r.role, sections: r.sections, teacher, touched: body.data.touched, diff });
       const out = JSON.stringify(merged);
       if (out.length > 4_000_000) return reply.code(400).send({ error: 'Das Layout ist zu groß (höchstens 4 MB samt Bildern).' });
       await s.materials.update(a.projectId, mid, { body: out, title: r.role === 'redaktion' ? body.data.title : undefined });
@@ -179,6 +188,103 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
       return fail(reply, e);
     }
   });
+  /**
+   * Wer gerade welche Seite bearbeitet (nur im Speicher, verfällt nach 30 Sekunden ohne Lebenszeichen). Solange jemand
+   * eine Seite bearbeitet, können andere dort nichts ändern (Wunsch Jo, 24. Dezember 2026).
+   */
+  const holds = new Map<string, Map<string, { userId: number; name: string; until: number }>>();
+  function holdsOf(projectId: number, mid: number) {
+    const k = projectId + ':' + mid;
+    let m = holds.get(k);
+    if (!m) holds.set(k, (m = new Map()));
+    const now = Date.now();
+    for (const [pg, h] of m) if (h.until < now) m.delete(pg);
+    return m;
+  }
+  function othersPages(projectId: number, mid: number, userId: number): Set<string> {
+    return new Set([...holdsOf(projectId, mid)].filter(([, h]) => h.userId !== userId).map(([pg]) => pg));
+  }
+  const locksOut = (projectId: number, mid: number, userId: number) =>
+    [...holdsOf(projectId, mid)].filter(([, h]) => h.userId !== userId).map(([page, h]) => ({ page, userId: h.userId, name: h.name }));
+  const Hold = z.object({ page: z.string().max(40).nullable() });
+  app.post<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/seite', async (req, reply) => {
+    const a = await member(req, reply, 'member');
+    if (!a) return;
+    const body = Hold.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Seite angeben' });
+    const mid = Number(req.params.mid);
+    const m = holdsOf(a.projectId, mid);
+    for (const [pg, h] of m) if (h.userId === a.userId) m.delete(pg);
+    let ok = true;
+    if (body.data.page) {
+      const h = m.get(body.data.page);
+      if (h && h.userId !== a.userId) ok = false;
+      else {
+        const board = await s.projects.board(a.projectId);
+        m.set(body.data.page, { userId: a.userId, name: board.members.find((x) => x.userId === a.userId)?.name ?? 'Jemand', until: Date.now() + 30_000 });
+      }
+    }
+    return { ok, locks: locksOut(a.projectId, mid, a.userId) };
+  });
+
+  /** Notizen auf den Seiten eines Layouts: jede Person, die mitarbeitet, auch auf fremden Seiten; ändern nur die eigenen */
+  const NoteOp = z.object({
+    op: z.enum(['add', 'reply', 'edit', 'del', 'done']),
+    id: z.string().max(40).optional(),
+    page: z.string().max(40).optional(),
+    x: z.number().min(-100).max(2000).optional(),
+    y: z.number().min(-100).max(2000).optional(),
+    text: z.string().max(4000).optional(),
+    done: z.boolean().optional(),
+  });
+  app.post<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/notiz', async (req, reply) => {
+    const a = await member(req, reply, 'member');
+    if (!a) return;
+    const body = NoteOp.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Notiz ungültig' });
+    const mid = Number(req.params.mid);
+    const p = await s.materials.page(a.projectId, mid);
+    const v = await viewer(a);
+    if (!p || p.kind !== 'layout' || !reaches(p, v)) return reply.code(404).send({ error: 'Layout nicht gefunden' });
+    const d = JSON.parse(p.body) as TeamDoc;
+    const teacher = a.role === 'teacher';
+    const r = teamRole(d.team, { teacher, userId: a.userId, groupId: v.teacher ? null : v.groupId });
+    if (!r.role) return reply.code(403).send({ error: 'Notizen schreiben können nur die, die an diesem Layout mitarbeiten' });
+    const notes: LyNote[] = Array.isArray(d.notes) ? d.notes : [];
+    const op = body.data;
+    const n = op.id ? notes.find((x) => x.id === op.id) : undefined;
+    const text = (op.text ?? '').trim();
+    const board = await s.projects.board(a.projectId);
+    const name = board.members.find((x) => x.userId === a.userId)?.name ?? 'Jemand';
+    if (op.op === 'add') {
+      if (!text || !op.page || !d.pages.some((x) => x.id === op.page)) return reply.code(400).send({ error: 'Text und Seite angeben' });
+      if (notes.length >= 500) return reply.code(400).send({ error: 'Zu viele Notizen' });
+      notes.push({ id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), page: op.page, x: op.x ?? 10, y: op.y ?? 10, by: a.userId, name, text, at: Date.now() });
+    } else {
+      if (!n) return reply.code(404).send({ error: 'Notiz nicht gefunden' });
+      const own = n.by === a.userId;
+      if (op.op === 'reply') {
+        if (!text) return reply.code(400).send({ error: 'Text angeben' });
+        n.re = [...(n.re ?? []), { by: a.userId, name, text, at: Date.now() }].slice(-50);
+      } else if (op.op === 'edit') {
+        if (!own) return reply.code(403).send({ error: 'Nur eigene Notizen ändern' });
+        if (text) n.text = text;
+        if (op.x !== undefined && op.y !== undefined) ((n.x = op.x), (n.y = op.y));
+      } else if (op.op === 'del') {
+        if (!own && r.role !== 'redaktion') return reply.code(403).send({ error: 'Nur eigene Notizen löschen' });
+        notes.splice(notes.indexOf(n), 1);
+      } else {
+        // erledigt: wer sie geschrieben hat, die Redaktion oder die Gruppe, der die Seite gehört
+        const sec = d.pages.find((x) => x.id === n.page)?.sec;
+        if (!own && r.role !== 'redaktion' && !(sec && r.sections.includes(sec))) return reply.code(403).send({ error: 'Erledigt setzen können die Verfasserin, die Redaktion oder die Gruppe der Seite' });
+        n.done = !!op.done;
+      }
+    }
+    d.notes = notes;
+    await s.materials.update(a.projectId, mid, { body: JSON.stringify(d) });
+    return { notes };
+  });
+
   /** Abschnitt fertig melden (Gruppe oder Redaktion) oder wieder öffnen (nur Redaktion) */
   const Done = z.object({ section: z.string().max(40), done: z.boolean() });
   app.post<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/abschnitt', async (req, reply) => {
