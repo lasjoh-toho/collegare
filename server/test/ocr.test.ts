@@ -67,7 +67,7 @@ describe('KI-Modellkarten und Texterkennung', () => {
     const g = (await call('POST', `/api/projects/${project}/groups`, t, { title: 'Inflation' })).json.id;
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[0], groupId: g, position: 0 });
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: ids })).json.codes as J[];
-    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code })).json.token as string;
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
     return { at, t, project, anna, scope: 'g' + g };
   }
 

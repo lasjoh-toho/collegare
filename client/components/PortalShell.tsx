@@ -1,7 +1,7 @@
 'use client';
 /**
  * Portal für Lehrkräfte und Administration, Aufbau wie das Aufgaben-Portal von Autogra.fi (/portal):
- * Seitenleiste mit „Administration“, „Projekte“ und „Klassen“, unten Konto, Tag/Nacht und Abmelden.
+ * Seitenleiste mit „Projekte“, „Unterrichtsmaterial“, „Klassen“ und darunter „Administration“, unten Konto, Tag/Nacht und Abmelden.
  * Begriffe und Reihenfolge wie dort, damit der spätere Umzug in die gemeinsame Verwaltung nur ein Umzug ist
  * (docs/gestaltung.md 3).
  */
@@ -92,16 +92,6 @@ export function PortalShell({ me, active, children }: { me: Me; active: PortalPa
               </button>
             </>
           )}
-          {me.admin && !me.impersonated && (
-            <>
-              <div className={ps.section}>Administration</div>
-              {item('teachers', '/verwaltung/lehrkraefte/', 'users', 'Lehrende')}
-              {item('frame', '/verwaltung/rahmen/', 'gear', 'Rahmen für Projekte')}
-              {item('moodle', '/verwaltung/moodle/', 'present', 'Moodle-Verbindung')}
-              {item('apps', '/verwaltung/apps/', 'key', 'Angebundene Apps')}
-              {item('ki', '/verwaltung/ki/', 'robot', 'KI-Konfiguration')}
-            </>
-          )}
           {teacher && (
             <>
               <div className={ps.section}>Projekte</div>
@@ -112,6 +102,17 @@ export function PortalShell({ me, active, children }: { me: Me; active: PortalPa
               {item('materials', '/materialien/', 'library', 'Materialien')}
               {courses.length > 0 && <div className={ps.section}>Klassen</div>}
               {courses.map((c) => item(`class-${c.id}`, `/?klasse=${c.id}`, 'users', c.title + (c.moodle ? ' (Moodle)' : ''), counts.get(c.id) ?? 0))}
+            </>
+          )}
+          {/* Administration unten, oben Projekte und Material (Jo, 24. Dezember 2026) */}
+          {me.admin && !me.impersonated && (
+            <>
+              <div className={ps.section}>Administration</div>
+              {item('teachers', '/verwaltung/lehrkraefte/', 'users', 'Lehrende')}
+              {item('frame', '/verwaltung/rahmen/', 'gear', 'Rahmen für Projekte')}
+              {item('moodle', '/verwaltung/moodle/', 'present', 'Moodle-Verbindung')}
+              {item('apps', '/verwaltung/apps/', 'key', 'Angebundene Apps')}
+              {item('ki', '/verwaltung/ki/', 'robot', 'KI-Konfiguration')}
             </>
           )}
         </nav>

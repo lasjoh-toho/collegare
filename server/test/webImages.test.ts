@@ -99,8 +99,8 @@ describe('Bilder aus dem Netz in Notizen und Quellen', () => {
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[0], groupId: g1, position: 0 });
     await call('POST', `/api/projects/${project}/moves`, t, { userId: ids[1], groupId: g2, position: 0 });
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: ids })).json.codes as J[];
-    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code })).json.token as string;
-    const clara = (await call('POST', '/api/access/redeem', undefined, { code: codes[1].code })).json.token as string;
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
+    const clara = (await call('POST', '/api/access/redeem', undefined, { code: codes[1].code, name: codes[1].name })).json.token as string;
     return { t, at, project, anna, clara, scope: 'g' + g1 };
   }
 

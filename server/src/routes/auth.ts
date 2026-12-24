@@ -6,7 +6,7 @@ import { clearSessionCookie, requireSession, setSessionCookie } from '../http/au
 
 const LoginBody = z.object({ login: z.string().min(1).max(100), password: z.string().min(1).max(200) });
 const SignInBody = z.object({ name: z.string().min(1).max(100), secret: z.string().min(1).max(200) });
-const RedeemBody = z.object({ secret: z.string().max(200).optional(), code: z.string().max(20).optional() });
+const RedeemBody = z.object({ secret: z.string().max(200).optional(), code: z.string().max(20).optional(), name: z.string().max(200).optional() });
 
 export function authRoutes(app: FastifyInstance, s: Services) {
   app.post('/api/auth/login', async (req, reply) => {
@@ -125,12 +125,14 @@ export function authRoutes(app: FastifyInstance, s: Services) {
   app.post('/api/access/redeem', async (req, reply) => {
     const body = RedeemBody.safeParse(req.body);
     if (!body.success || (!body.data.secret && !body.data.code)) return reply.code(400).send({ error: 'Code fehlt' });
+    // Code und QR-Code vom Zettel gelten nur zusammen mit dem Nachnamen (Jo, 24. Dezember 2026)
+    if (!body.data.name?.trim()) return reply.code(400).send({ error: 'Gib zum Login deinen Nachnamen ein.', needName: true });
     const key = 'ip:' + req.ip;
     if (s.codeLimiter.blocked(key)) return reply.code(429).send({ error: 'Zu viele Versuche. Bitte in 10 Minuten erneut versuchen.' });
     const res = await s.accessCodes.redeem(body.data);
     if (!res) {
       s.codeLimiter.fail(key);
-      return reply.code(404).send({ error: 'Der Code stimmt nicht oder ist abgelaufen. Bitte bei der Lehrkraft nachfragen.' });
+      return reply.code(404).send({ error: 'Nachname und Code passen nicht zusammen, oder der Code ist abgelaufen. Bitte prüfen oder bei der Lehrkraft nachfragen.' });
     }
     const { token, expiresAt } = await s.sessions.create(res.userId, { projectId: res.projectId, ttlMs: 12 * 3600_000 });
     setSessionCookie(reply, s, token, expiresAt);

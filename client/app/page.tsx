@@ -337,6 +337,7 @@ function ProjectCard({ p, course, courseTitle, onPhases }: { p: ProjectListItem;
           projectId={codes.id}
           title={codes.title}
           members={codes.board.members}
+          groups={codes.board.mode === 'group' ? codes.board.groups : []}
           validUntil={codes.codesValidUntil}
           followRelease={codes.codesFollowRelease}
           onClose={() => setCodes(null)}
