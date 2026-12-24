@@ -833,6 +833,7 @@ function PagesTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
           <RB icon="movedown" label="Nach hinten" disabled={ed.cur >= d.pages.length - 1} onClick={() => ed.movePage(ed.cur, 1)} />
         </Stack>
         <RB big icon="deletepage" label="Löschen" disabled={d.pages.length <= 1} onClick={() => ed.delPage(ed.cur)} title="Aktuelle Seite mit ihren Rahmen löschen" />
+        {ed.canTeam && <RB big icon={TEAM_ICON} label="Gemeinsam" on={!!d.team} onClick={ed.openTeam} title="Gemeinsame Broschüre: Redaktion festlegen und jeder Gruppe Seiten geben" />}
         {Object.values(d.stories).some((x) => x.link) && (
           <RB big icon="pagemargin" label="Rand aufheben" on={ed.pageFree} onClick={ed.toggleFree} title="Randnotizen und andere Elemente auf dieser Seite nicht am Rand zeigen; im Text steht dann ein Kreis, an dem du wählst, was aus ihnen wird" />
         )}
@@ -1054,6 +1055,8 @@ function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
   );
 }
 
+/** mehrere Gruppen an einer Broschüre */
+const TEAM_ICON = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1" fill="#fafafa" stroke="#3a3a38"/><rect x="13" y="4" width="8" height="16" rx="1" fill="#fafafa" stroke="#3a3a38"/><circle cx="7" cy="10" r="2.2" fill="#2563eb"/><path d="M3.8 17a3.2 3.2 0 0 1 6.4 0" fill="#2563eb"/><circle cx="17" cy="10" r="2.2" fill="#db2777"/><path d="M13.8 17a3.2 3.2 0 0 1 6.4 0" fill="#db2777"/></svg>';
 export const INFO_ICON = '<svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2" fill="#f7f5ee" stroke="#888"/><rect x="6.5" y="5" width="11" height="3" rx="1" fill="#5f9e8f"/><circle cx="8.5" cy="11.5" r="1.6" fill="#a993d6"/><path d="M11 11.5h6" stroke="#888" stroke-width="1.3"/><circle cx="8.5" cy="16" r="1.6" fill="#efb38c"/><path d="M11 16h6" stroke="#888" stroke-width="1.3"/></svg>';
 const CHART_ICON: Record<OwnKind, string> = {
   col: '<svg viewBox="0 0 24 24"><g fill="#1e8bcd"><rect x="4" y="11" width="4" height="9" rx="1"/><rect x="10" y="5" width="4" height="15" rx="1"/><rect x="16" y="8" width="4" height="12" rx="1"/></g><path d="M3 20.5h18" stroke="#666"/></svg>',

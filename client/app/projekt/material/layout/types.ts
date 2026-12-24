@@ -35,6 +35,9 @@ export type Ed = {
   /** Anordnung der Elemente auf der aktuellen Seite aufheben */
   toggleFree: () => void;
   pageFree: boolean;
+  /** Fenster „Gemeinsame Broschüre“ (Gruppen, Redaktion, Seiten) */
+  openTeam: () => void;
+  canTeam: boolean;
   /** Fenster „Schriften verwalten“ */
   openFonts: () => void;
   gridOpen: boolean;

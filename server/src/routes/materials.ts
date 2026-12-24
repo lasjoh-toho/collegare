@@ -4,6 +4,7 @@ import { requireSession } from '../http/auth.js';
 import { MaterialError, reaches, type Audience, type Viewer } from '../projects/materials.js';
 import type { Services } from '../services.js';
 import { UebungError } from '../projects/uebungResults.js';
+import { mergeTeam, teamRole, TeamError, type Team, type TeamDoc } from '../shared/layoutTeam.js';
 
 /**
  * Einführendes Material (Wunsch Jo): alle Mitglieder lesen, Lehrkräfte pflegen. Läuft auch im Moodle-Start (LTI),
@@ -121,8 +122,84 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     const a = await member(req, reply, 'member');
     if (!a) return;
     const p = await s.materials.page(a.projectId, Number(req.params.mid));
-    if (!p || !reaches(p, await viewer(a))) return reply.code(404).send({ error: 'Seite nicht gefunden' });
+    const v = await viewer(a);
+    if (!p || !reaches(p, v)) return reply.code(404).send({ error: 'Seite nicht gefunden' });
+    const team = p.kind === 'layout' ? teamOf(p.body) : undefined;
+    if (team || (p.kind === 'layout' && a.role === 'teacher')) {
+      const r = teamRole(team, { teacher: a.role === 'teacher', userId: a.userId, groupId: v.teacher ? null : v.groupId });
+      const board = await s.projects.board(a.projectId);
+      return { page: p, canEdit: !!r.role, team: { role: r.role, sections: r.sections, teacher: a.role === 'teacher', groups: board.groups.map((g) => ({ id: g.id, title: g.title, color: g.color })), people: board.members.map((m) => ({ id: m.userId, name: m.name, groupId: m.groupId })) } };
+    }
     return { page: p, canEdit: a.role === 'teacher' };
+  });
+
+  /** Einteilung einer gemeinsamen Broschüre aus dem gespeicherten Layout */
+  function teamOf(body: string): Team | undefined {
+    try {
+      const t = (JSON.parse(body) as { team?: Team }).team;
+      return t && Array.isArray(t.sections) && Array.isArray(t.editors) ? t : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  /**
+   * Gemeinsame Broschüre speichern (Wunsch Jo, 24. Dezember 2026): Gruppen speichern nur ihren Abschnitt, die Redaktion
+   * alles, was sie angefasst hat; die Antwort ist der zusammengeführte Stand.
+   */
+  const TeamSave = z.object({ body: z.string().max(4_000_000), touched: z.array(z.string().max(40)).max(100).default([]), title: z.string().max(200).optional() });
+  app.put<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/gemeinsam', async (req, reply) => {
+    const a = await member(req, reply, 'member');
+    if (!a) return;
+    const body = TeamSave.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Layout zu groß oder ungültig' });
+    const mid = Number(req.params.mid);
+    const p = await s.materials.page(a.projectId, mid);
+    const v = await viewer(a);
+    if (!p || p.kind !== 'layout' || !reaches(p, v)) return reply.code(404).send({ error: 'Layout nicht gefunden' });
+    let stored: TeamDoc;
+    let next: TeamDoc;
+    try {
+      stored = JSON.parse(p.body) as TeamDoc;
+      next = JSON.parse(body.data.body) as TeamDoc;
+    } catch {
+      return reply.code(400).send({ error: 'Layout ungültig' });
+    }
+    if (!Array.isArray(next.pages) || typeof next.stories !== 'object') return reply.code(400).send({ error: 'Layout ungültig' });
+    const teacher = a.role === 'teacher';
+    const r = teamRole(stored.team, { teacher, userId: a.userId, groupId: v.teacher ? null : v.groupId });
+    if (!r.role) return reply.code(403).send({ error: 'Du gehörst weder zur Redaktion noch zu einer Gruppe dieser Broschüre' });
+    try {
+      const merged = mergeTeam(stored, next, { role: r.role, sections: r.sections, teacher, touched: body.data.touched });
+      const out = JSON.stringify(merged);
+      if (out.length > 4_000_000) return reply.code(400).send({ error: 'Das Layout ist zu groß (höchstens 4 MB samt Bildern).' });
+      await s.materials.update(a.projectId, mid, { body: out, title: r.role === 'redaktion' ? body.data.title : undefined });
+      return { body: out };
+    } catch (e) {
+      if (e instanceof TeamError) return reply.code(e.status).send({ error: e.message });
+      return fail(reply, e);
+    }
+  });
+  /** Abschnitt fertig melden (Gruppe oder Redaktion) oder wieder öffnen (nur Redaktion) */
+  const Done = z.object({ section: z.string().max(40), done: z.boolean() });
+  app.post<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/abschnitt', async (req, reply) => {
+    const a = await member(req, reply, 'member');
+    if (!a) return;
+    const body = Done.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Abschnitt angeben' });
+    const mid = Number(req.params.mid);
+    const p = await s.materials.page(a.projectId, mid);
+    const v = await viewer(a);
+    if (!p || p.kind !== 'layout' || !reaches(p, v)) return reply.code(404).send({ error: 'Layout nicht gefunden' });
+    const d = JSON.parse(p.body) as TeamDoc;
+    const r = teamRole(d.team, { teacher: a.role === 'teacher', userId: a.userId, groupId: v.teacher ? null : v.groupId });
+    const sec = d.team?.sections.find((x) => x.id === body.data.section);
+    if (!sec || !r.sections.includes(sec.id)) return reply.code(403).send({ error: 'Nicht euer Abschnitt' });
+    if (!body.data.done && r.role !== 'redaktion') return reply.code(403).send({ error: 'Wieder öffnen kann nur die Redaktion' });
+    sec.done = body.data.done ? { at: Date.now(), by: a.userId } : undefined;
+    const out = JSON.stringify(d);
+    await s.materials.update(a.projectId, mid, { body: out });
+    await s.audit.append({ actorId: a.userId, action: body.data.done ? 'layout.section.done' : 'layout.section.reopened', projectId: a.projectId, data: { id: mid, section: sec.id } });
+    return { body: out };
   });
 
   const LinkBody = z.object({ visible: z.boolean().default(true), kind: z.enum(['link', 'video']), title: z.string().max(200).default(''), url: z.string().min(4).max(2000), note: z.string().max(5000).default('') });

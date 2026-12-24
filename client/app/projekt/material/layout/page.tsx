@@ -11,7 +11,7 @@ import { Freisteller } from '@/components/Freisteller';
 import { Ico } from '@/components/RibbonKit';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
-import { ApiError, get, href, patch } from '@/lib/api';
+import { ApiError, get, href, patch, post, put } from '@/lib/api';
 import { PAL_KEYS, PAL_LABEL, col, gridLines, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, newTextFrame, baseSize, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
 import { editable, holesOf, holesRel, isCorner, nearest, nodesD, nodesOf, nodesToFrame, splitAt, toggleNode, worldNodes, type PNode } from '@/lib/layoutPath';
@@ -24,6 +24,8 @@ import { boardToFrames, type PinBoard } from '@/lib/pinImport';
 import { PinImport } from './PinImport';
 import { GridPanel, LyRibbon, TypePanel } from './LyRibbon';
 import { FontManager } from './FontManager';
+import { SEC_COLORS, TeamSetup, type TeamInfo } from './TeamSetup';
+import { pagesOf, replaceSection, sectionSig } from '@/lib/layoutTeam';
 import { missingDocFonts, registerFonts } from '@/lib/fontLibrary';
 import { asideBox, buildLinked, chainIcon, EL_LABEL, elsByFrame, firstKey, MODE_LABEL, type LinkElMode } from '@/lib/layoutLink';
 import type { DocList } from '@/components/AusarbeitungCards';
@@ -74,6 +76,9 @@ Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spal
 **Tabulatoren:** Beim Schreiben steht über dem Textrahmen ein schmales Lineal. Die Tab-Taste setzt einen Tabulator. Ein Klick ins Lineal setzt einen Tabstopp für den Absatz (oder alle markierten). Ein Klick auf den Stopp wechselt zwischen linksbündig, zentriert und rechtsbündig. Ziehen verschiebt ihn, nach unten ziehen entfernt ihn. Ohne eigene Stopps springt der Tabulator alle 12,5 mm weiter. Die Lineale am Seitenrand (zum Herausziehen von Hilfslinien) schaltest du unter **Ansicht → Lineale** ein.
 
 Bei **Doppelseiten** (Broschüre) dürfen Rahmen über den Bund laufen, etwa eine Überschrift oder ein Bild über zwei Seiten: einfach über die Mitte ziehen. Im Druck kommt jeder Teil auf seine Seite. Der rot schraffierte Streifen am Bund zeigt, wo die Seiten auf verschiedenen Druckbögen liegen: dort verschwinden etwa 3 mm in der Heftung (innen etwas mehr), und was darüber läuft, wird getrennt. In der Heftmitte liegen beide Seiten auf einem Bogen; die goldene Falte zeigt, dass hier Bilder und Überschriften gefahrlos über die Mitte laufen.
+
+## Gemeinsame Broschüre
+**Entwurf → Gemeinsam** (nur Lehrkräfte): mehrere Gruppen arbeiten an einem Layout. Du legst die **Redaktion** fest (Lehrkräfte gehören immer dazu; dazu Lernende nach Wahl) und gibst jeder Gruppe einen **Abschnitt mit fester Seitenzahl** und eigener Farbe; vorne bleiben Seiten für Titel und Inhalt bei der Redaktion. Jede Gruppe bearbeitet nur ihre Seiten, fremde Seiten sieht sie schraffiert und kann sie nicht ändern; Format, Seitenzahl, Reihenfolge und Gemeinsames (Schriften, Farben, Raster) bleiben bei der Redaktion. Wächst ein Text über die eigenen Seiten hinaus, zeigt die Leiste über der Seite einen Hinweis: kürzen oder die Redaktion um mehr Platz bitten. Die Seitenzahl einer Gruppe änderst nur du, am besten nach Rücksprache, weil sich alle folgenden Seiten verschieben (bei einer Broschüre zählt ein Vielfaches von 4). **Abschnitt fertig melden** sperrt ihn; wieder öffnen kann die Redaktion unter **Gruppen und Seiten**. Beim Speichern übernimmt der Server von jeder Gruppe nur ihren Abschnitt; was andere gleichzeitig ändern, kommt alle 20 Sekunden dazu.
 
 ## Text der Ausarbeitung
 **Einfügen → Import → Text der Ausarbeitung** setzt den Text der Ausarbeitung als verbundenen Textfluss ein, mit Seiten, bis alles passt. Jeder Rahmen hat außen eine Randspalte: Randnotizen (nummeriert), Randbemerkungen, Bildunterschriften und Worterklärungen stehen dort auf der Höhe ihrer Stelle im Text, so wie in der Ausarbeitung. Den Text änderst du in der Ausarbeitung; unter **Elemente** holt **Aktualisieren** den neuesten Stand (beim Öffnen geschieht das von selbst), deine Einstellungen bleiben. Unter **Elemente** steht der Textfluss mit seinen Rahmen, unter jedem Rahmen die Elemente, die in ihm verankert sind. Das Kettenglied am Rahmen legt seinen **Anfang fest**: der Rahmen beginnt dann immer mit seinem jetzigen ersten Absatz, der Rahmen davor endet fest (Kettenglied umgekehrt); passt der Text davor nicht hinein, zeigt ⚠ das an. **Entwurf → Rand aufheben** schaltet die Anordnung für die aktuelle Seite ab. Nicht dargestellte Elemente zeigen im Text einen kleinen Kreis; ein Klick darauf (oder auf das Element in der Liste oder am Rand) wählt: wie vorgesehen am Rand, unsichtbar lassen, als Fußnote (unter dem Rahmen), als Endnote (Abschnitt „Anmerkungen“ am Ende) oder als eigenes Element einsetzen (eigener Textrahmen, frei verschiebbar). Die Kreise werden nicht gedruckt.
@@ -186,6 +191,10 @@ export default function LayoutPage() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [gridOpen, setGridOpen] = useState(false);
   const [typeOpen, setTypeOpen] = useState(false);
+  const [team, setTeam] = useState<TeamInfo | null>(null);
+  const [teamOpen, setTeamOpen] = useState(false);
+  /** Stand der Abschnitte beim letzten Abgleich mit dem Server (gemeinsame Broschüre) */
+  const teamBase = useRef<Record<string, string>>({});
   const [ausOpen, setAusOpen] = useState<DocList | null>(null);
   const [ancMenu, setAncMenu] = useState<{ sid: string; el: string; x: number; y: number } | null>(null);
   const [fontsOpen, setFontsOpen] = useState(false);
@@ -209,10 +218,12 @@ export default function LayoutPage() {
   useEffect(() => {
     if (!Number.isInteger(id) || !Number.isInteger(mid)) return;
     get<ProjectView>(`/api/projects/${id}`).then(setProject, (e) => setError(String(e.message ?? e)));
-    get<{ page: { title: string; body: string }; canEdit: boolean }>(`/api/projects/${id}/materials/${mid}`).then(
+    get<{ page: { title: string; body: string }; canEdit: boolean; team?: TeamInfo }>(`/api/projects/${id}/materials/${mid}`).then(
       (r) => {
         const d = parseLayout(r.page.body);
         setDocRaw(d);
+        setTeam(r.team ?? null);
+        teamBase.current = sigsOf(d);
         setTitle(r.page.title);
         setCanEdit(r.canEdit);
         setViewRaw((v) => ({ ...v, nav: d.kind === 'poster' }));
@@ -221,6 +232,50 @@ export default function LayoutPage() {
       (e) => setError(e instanceof ApiError ? e.message : String(e)),
     );
   }, [id, mid]);
+
+  // ---------- Gemeinsame Broschüre (Wunsch Jo, 24. Dezember 2026) ----------
+  function sigsOf(d: LayoutDoc): Record<string, string> {
+    return Object.fromEntries((d.team?.sections ?? []).map((x) => [x.id, sectionSig(d, x.id)]));
+  }
+  /** Stand vom Server übernehmen, ohne eigene, noch nicht gespeicherte Änderungen zu verlieren */
+  function applyServer(srv: LayoutDoc, sent?: LayoutDoc) {
+    const base = teamBase.current;
+    teamBase.current = sigsOf(srv);
+    const mine = team?.role === 'group' ? team.sections : null;
+    setDocRaw((local) => {
+      if (!local || (sent && local === sent) || !srv.team) return srv.team || !local ? srv : local;
+      if (mine) return mine.reduce((out, sec) => replaceSection(out, local, sec), srv);
+      let out: LayoutDoc = { ...local, team: srv.team };
+      for (const x of srv.team.sections) if (sectionSig(local, x.id) === base[x.id] && pagesOf(local, x.id) === pagesOf(srv, x.id)) out = replaceSection(out, srv, x.id);
+      return out;
+    });
+  }
+  /** Darf ich auf dieser Seite etwas ändern? Gruppen nur auf ihren Seiten, solange der Abschnitt nicht fertig ist */
+  function mayEditPage(pi: number): boolean {
+    const d = docRef.current;
+    if (!d?.team || !team || team.role === 'redaktion') return true;
+    const x = d.team.sections.find((y) => y.id === d.pages[pi]?.sec);
+    return !!x && team.sections.includes(x.id) && !x.done;
+  }
+  const groupMode = !!doc?.team && team?.role === 'group';
+  async function setSectionDone(sec: string, done: boolean) {
+    try {
+      if (saved !== 'ok') await save();
+      const r = await post<{ body: string }>(`/api/projects/${id}/materials/${mid}/abschnitt`, { section: sec, done });
+      applyServer(parseLayout(r.body));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
+    }
+  }
+  // Stand der anderen regelmäßig holen
+  useEffect(() => {
+    if (!doc?.team || saved !== 'ok' || editing) return;
+    const t = setInterval(() => {
+      get<{ page: { body: string } }>(`/api/projects/${id}/materials/${mid}`).then((r) => applyServer(parseLayout(r.page.body)), () => {});
+    }, 20000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!doc?.team, saved, editing, id, mid]);
 
   const change = useCallback((f: (d: LayoutDoc) => LayoutDoc, merge = false) => {
     setDocRaw((d) => {
@@ -286,14 +341,21 @@ export default function LayoutPage() {
     if (body.length > MAX) return setError('Das Layout ist zu groß (höchstens 4 MB samt Bildern). Bitte Bilder unter „Bild“ verkleinern oder entfernen.');
     setSaved('saving');
     try {
-      await patch(`/api/projects/${id}/materials/${mid}`, { title: title.trim() || LY_KIND_LABEL[doc.kind], body });
+      if (doc.team || team) {
+        // gemeinsame Broschüre: der Server führt zusammen und schickt den Stand aller zurück
+        const sent = doc;
+        const touched = (doc.team?.sections ?? []).filter((x) => sectionSig(doc, x.id) !== teamBase.current[x.id]).map((x) => x.id);
+        const r = await put<{ body: string }>(`/api/projects/${id}/materials/${mid}/gemeinsam`, { body, touched, title: title.trim() || LY_KIND_LABEL[doc.kind] });
+        applyServer(parseLayout(r.body), sent);
+      } else await patch(`/api/projects/${id}/materials/${mid}`, { title: title.trim() || LY_KIND_LABEL[doc.kind], body });
       setSaved((s) => (s === 'saving' ? 'ok' : s));
       setError('');
     } catch (e) {
       setSaved('dirty');
       setError(e instanceof ApiError ? e.message : String(e));
     }
-  }, [doc, canEdit, body, id, mid, title]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, canEdit, body, id, mid, title, team]);
   useEffect(() => {
     if (saved !== 'dirty') return;
     const t = setTimeout(() => void save(), 1500);
@@ -922,6 +984,7 @@ export default function LayoutPage() {
     }));
   }
   function addPage(after: number, dup = false) {
+    if (groupMode) return setError('Die Seitenzahl eurer Gruppe legt die Redaktion fest. Für mehr Platz bitte bei ihr nachfragen.');
     change((d) => {
       const pages = [...d.pages];
       let p = { id: uid(), frames: [] as Frame[], bg: d.pages[after]?.bg };
@@ -946,6 +1009,7 @@ export default function LayoutPage() {
   }
   function delPage(i: number) {
     if (!doc || doc.pages.length <= 1) return;
+    if (groupMode) return setError('Die Seitenzahl eurer Gruppe legt die Redaktion fest.');
     const ids = new Set(doc.pages[i].frames.map((f) => f.id));
     change((d) => {
       const stories: Record<string, Story> = {};
@@ -961,6 +1025,7 @@ export default function LayoutPage() {
   function movePage(i: number, dir: -1 | 1) {
     const j = i + dir;
     if (!doc || j < 0 || j >= doc.pages.length) return;
+    if (groupMode) return setError('Die Reihenfolge der Seiten legt die Redaktion fest.');
     change((d) => {
       const pages = [...d.pages];
       [pages[i], pages[j]] = [pages[j], pages[i]];
@@ -1157,7 +1222,7 @@ export default function LayoutPage() {
   // Seiten anfügen, bis der verbundene Text passt (höchstens 120 Seiten)
   useEffect(() => {
     if (!doc || !flow) return;
-    const s = Object.values(doc.stories).find((x) => x.link?.grow && flow.over[x.id]);
+    const s = Object.values(doc.stories).find((x) => x.link?.grow && flow.over[x.id] && (!doc.team || !doc.pages[pageOfFrame(doc, x.frames[x.frames.length - 1])]?.sec));
     if (!s || doc.pages.length >= 120) return;
     const t = setTimeout(() => {
       live((d) => {
@@ -1304,6 +1369,10 @@ export default function LayoutPage() {
     const t = e.target as HTMLElement;
     const p = toMM(e, pi);
     setCur(pi);
+    if (!mayEditPage(pi)) {
+      setSel([]);
+      return;
+    }
     // Schreiben: Klicks im bearbeiteten Feld gehören dem Text
     if (editing && t.closest('.ly-box[contenteditable="true"]')) return;
     if (editing) stopEdit();
@@ -1901,7 +1970,9 @@ export default function LayoutPage() {
         preset,
         setPreset: (id) => (setPreset(id), setTool('preset'), setPenPts(null), setNodeEd(null)),
         openTemplates: () => setTplOpen(true),
-        openSetup: () => setSetupOpen(true),
+        openSetup: () => (groupMode ? setError('Format und Seiten der Broschüre legt die Redaktion fest.') : setSetupOpen(true)),
+        openTeam: () => setTeamOpen(true),
+        canTeam: !!team?.teacher,
         gridOpen: gridOpen && view.panel !== 'off',
         openGrid: () => {
           if (gridOpen && view.panel !== 'off' && sideTab === 'grid') return setGridOpen(false);
@@ -2107,6 +2178,7 @@ export default function LayoutPage() {
       {doc && edit && (
         <div className={`${st.shell} ${st.host}`}>
           {canEdit && <LyRibbon ed={edit} />}
+          {doc?.team && team && renderTeamBar()}
           <div className={st.body}>
             {view.side && (
               <aside className={st.side} aria-label="Ansicht und Seiten">
@@ -2341,6 +2413,20 @@ export default function LayoutPage() {
         />
       )}
       {fontsOpen && <FontManager onClose={() => setFontsOpen(false)} />}
+      {teamOpen && doc && team && (
+        <TeamSetup
+          d={doc}
+          info={team}
+          onCancel={() => setTeamOpen(false)}
+          onReopen={(sec) => void setSectionDone(sec, false)}
+          onApply={(nd) => {
+            change(() => nd);
+            setTeamOpen(false);
+            // Rollen neu laden, sobald gespeichert ist
+            setTimeout(() => get<{ team?: TeamInfo }>(`/api/projects/${id}/materials/${mid}`).then((r) => setTeam(r.team ?? null), () => {}), 2500);
+          }}
+        />
+      )}
       {ausOpen && (
         <div className={st.modalBack} onMouseDown={(e) => e.target === e.currentTarget && setAusOpen(null)}>
           <div className={st.modal} role="dialog" aria-label="Text der Ausarbeitung">
@@ -2438,6 +2524,68 @@ export default function LayoutPage() {
    * „Werkzeugeinstellungen könnte ein extra tab sein“). Diagramm und Bild bearbeiten kommen als Kontextreiter dazu.
    * Links oder rechts, der Navigator bleibt oben.
    */
+  function renderSecMark(i: number) {
+    const d = doc!;
+    const x = d.team?.sections.find((y) => y.id === d.pages[i].sec);
+    const k = x ? d.team!.sections.indexOf(x) : -1;
+    const color = x ? (x.color ?? SEC_COLORS[k % SEC_COLORS.length]) : 'var(--fg-muted)';
+    const locked = !mayEditPage(i) || !!x?.done;
+    return (
+      <>
+        <div className={st.secTag} style={{ '--sec': color, transform: `scale(${1 / Math.max(z, 0.01)})`, transformOrigin: '0 100%' } as React.CSSProperties}>
+          {x ? x.title : 'Redaktion'}
+          {x?.done ? ' · fertig ✓' : ''}
+        </div>
+        {locked && <div className={st.secLock} style={{ '--sec': color } as React.CSSProperties} title={x?.done ? 'Abschnitt fertig gemeldet' : 'Seite einer anderen Gruppe: nur ansehen'} />}
+      </>
+    );
+  }
+  function renderTeamBar() {
+    const d = doc!;
+    const t = d.team!;
+    const done = t.sections.filter((x) => x.done).length;
+    if (team?.role === 'group') {
+      return (
+        <div className={st.teamBar}>
+          {t.sections
+            .filter((x) => team.sections.includes(x.id))
+            .map((x) => {
+              const pis = d.pages.map((p, k) => (p.sec === x.id ? k + 1 : 0)).filter(Boolean);
+              const over = Object.values(d.stories).some((s) => flow?.over[s.id] && s.frames.some((f) => d.pages[pageOfFrame(d, f)]?.sec === x.id));
+              return (
+                <span key={x.id} style={{ display: 'contents', ['--sec' as string]: x.color }}>
+                  <b>{x.title}</b>
+                  <span>
+                    {pis.length} Seiten ({pis.length > 1 ? `S. ${pis[0]}–${pis[pis.length - 1]}` : `S. ${pis[0] ?? '–'}`})
+                  </span>
+                  {over && <span className={st.teamWarn}>Euer Text passt nicht in eure Seiten: kürzen oder die Redaktion um mehr Platz bitten.</span>}
+                  <span style={{ flex: 1 }} />
+                  {x.done ? (
+                    <span>fertig gemeldet ✓ (gesperrt; öffnen kann die Redaktion)</span>
+                  ) : (
+                    <button type="button" className="btn" onClick={() => void setSectionDone(x.id, true)}>
+                      Abschnitt fertig melden
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+        </div>
+      );
+    }
+    return (
+      <div className={st.teamBar}>
+        <b>Redaktion</b>
+        <span>
+          {t.sections.length} Abschnitte, {done} fertig
+        </span>
+        <span style={{ flex: 1 }} />
+        <button type="button" className="btn" onClick={() => setTeamOpen(true)}>
+          Gruppen und Seiten
+        </button>
+      </div>
+    );
+  }
   function renderPanel() {
     const d = doc!;
     const ls = layersOf(d);
@@ -2710,6 +2858,7 @@ export default function LayoutPage() {
                 <FrameView key={f.id} f={f} d={d} flow={flow} page={i} edit={editing?.fid === f.id ? frameEdit : null} />
               ))}
             </div>
+            {d.team && renderSecMark(i)}
             {showUi && d.grid.show && <GridOverlay d={d} i={i} />}
             {showUi && <GuidesOverlay d={d} snaps={snaps?.pi === i ? snaps : null} />}
             {showUi && (

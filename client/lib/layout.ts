@@ -180,7 +180,8 @@ export type Frame = {
 };
 
 /** free: Anordnung der Elemente auf dieser Seite aufgehoben (Wunsch Jo, 24. Dezember 2026) */
-export type LyPage = { id: string; frames: Frame[]; bg?: string; free?: boolean };
+/** sec: Abschnitt einer Gruppe in einer gemeinsamen Broschüre (lib/layoutTeam.ts); ohne sec gehört die Seite der Redaktion */
+export type LyPage = { id: string; frames: Frame[]; bg?: string; free?: boolean; sec?: string };
 /** Ebene (Wunsch Jo, 23. Dezember 2026): gilt für das ganze Dokument; erste Ebene liegt ganz unten */
 export type Layer = { id: string; name: string; hidden?: boolean; locked?: boolean; color?: string };
 export type Grid = { cols: number; rows: number; gutter: number; top: number; bottom: number; inner: number; outer: number; base: number; show: boolean; snap: boolean };
@@ -204,6 +205,8 @@ export type LayoutDoc = {
   layers?: Layer[];
   /** eigene Schriften, die im Dokument benutzt werden (Datei als data-URL), damit alle sie sehen */
   fonts?: { css: string; label: string; group: string; src: string }[];
+  /** gemeinsame Broschüre mehrerer Gruppen: Redaktion und Abschnitte mit fester Seitenzahl */
+  team?: import('./layoutTeam').Team;
 };
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
