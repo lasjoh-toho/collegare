@@ -140,6 +140,14 @@ function FileTab({ ed }: { ed: Ed }) {
       </Group>
       <Group label="Exportieren">
         <RB big icon="exportdirecttopdf" label="PDF" onClick={ed.print} title="Im Druckfenster „Als PDF speichern“ wählen" />
+        <Drop big icon={SVG_ICON} label="SVG" title="Aktuelle Seite als SVG-Datei, z. B. für Inkscape oder den Schneideplotter">
+          <MH>Aktuelle Seite als SVG</MH>
+          <MI icon="text" label="Text bleibt Text" hint="Lässt sich weiter bearbeiten; die Schriften müssen auf dem anderen Gerät vorhanden sein" onClick={() => ed.exportSvg(false)} />
+          <MI icon={OUTLINE_ICON} label="Text als Formen" hint="Sieht überall gleich aus (Plotter, Laser, Druckerei); Text ist dann nicht mehr als Text bearbeitbar" onClick={() => ed.exportSvg(true)} />
+        </Drop>
+      </Group>
+      <Group label="Importieren">
+        <RB big icon={SVG_ICON} label="SVG öffnen" onClick={ed.importSvg} title="SVG-Datei als bearbeitbare Formen auf die aktuelle Seite; Text wird zu Buchstabenformen, wenn die Schrift bekannt ist" />
       </Group>
       <Group label="Weitergeben">
         <RB big icon="exportto" label="Layout-Datei" onClick={ed.exportJson} title="Layout als Datei speichern (z. B. für einen anderen Server)" />
@@ -419,6 +427,7 @@ function InsertTab({ ed }: { ed: Ed }) {
       )}
       <Group label="Import">
         <ImportDrop onPin={ed.openPinImport} onMindmap={ed.openMindmap} onSlides={ed.openSlides} onText={ed.openAus} />
+        <RB big icon={SVG_ICON} label="SVG" onClick={ed.importSvg} title="SVG-Datei als bearbeitbare Formen einsetzen" />
       </Group>
       <Group label="Seiten">
         <RB big icon="pagesetup" label="Vorlagen" onClick={ed.openTemplates} title="Titelseiten, Inhaltsverzeichnis, Text- und Bildseiten, Poster" />
@@ -858,6 +867,9 @@ function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Sch
           <RB icon="resetattributes" label="Original" disabled={!f.orig} onClick={() => ed.setFrames({ src: f.orig, orig: undefined })} title="Freistellen zurücknehmen" />
           <RB icon="crop" label="Ausschnitt" on={ed.pan === f.id} onClick={() => ed.setPan(ed.pan === f.id ? null : f.id)} title="Bild im Rahmen verschieben (auch Doppelklick)" />
         </Stack>
+        {ed.outline && f.src?.startsWith('data:image/svg') && (
+          <RB big icon={OUTLINE_ICON} label="In Formen" onClick={ed.outline} title="WordArt oder SVG-Bild in bearbeitbare Formen umwandeln: Buchstaben aus der Schriftdatei, Flächen und Linien als Formen mit Bézier-Punkten auf einer neuen Ebene. Das Bild bleibt ausgeblendet darunter" />
+        )}
       </Group>
       <Group label="Einpassen">
         <Stack>
@@ -1118,6 +1130,9 @@ function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
             <RB big icon="insertmultiindex" label="Aktualisieren" onClick={ed.refreshToc} title="Inhaltsverzeichnis neu aus den Überschriften 1 und 2 schreiben, mit Seitenzahlen" />
           </Group>
         )}
+        <Group label="Umwandeln">
+          <RB big icon={OUTLINE_ICON} label="In Formen" disabled={!ed.outline} onClick={() => ed.outline?.()} title="Jeder Buchstabe wird eine Form mit Bézier-Punkten auf einer neuen Ebene (Punkte bearbeiten, umfärben, für Plotter und Laser). Der Text bleibt ausgeblendet darunter" />
+        </Group>
         <Group label="Text im Rahmen">
           <div className={rk.numRow} style={{ maxWidth: 240 }}>
             <Num label="Spalten" value={f.cols ?? 1} min={1} max={12} onChange={(v) => ed.setFrames({ cols: Math.round(v) })} />
@@ -1141,6 +1156,8 @@ function TextFrameTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
 }
 
 /** mehrere Gruppen an einer Broschüre */
+const OUTLINE_ICON = '<svg viewBox="0 0 24 24"><path d="M5 19 10.2 5h1.6L17 19h-2.6l-1.3-3.6H8.9L7.6 19zm4.6-5.8h2.8L11 9z" fill="none" stroke="#2563eb" stroke-width="1.2" stroke-linejoin="round"/><g fill="#fff" stroke="#2563eb"><rect x="3.5" y="17.5" width="3" height="3"/><rect x="13.6" y="17.5" width="3" height="3"/><rect x="9.5" y="3.5" width="3" height="3"/></g></svg>';
+const SVG_ICON = '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="#fafafa" stroke="#3a3a38"/><path d="M6 16c3-9 9-9 12 0" fill="none" stroke="#e8a317" stroke-width="1.6"/><circle cx="6" cy="16" r="1.6" fill="#fff" stroke="#2563eb"/><circle cx="18" cy="16" r="1.6" fill="#fff" stroke="#2563eb"/><circle cx="12" cy="9.3" r="1.6" fill="#fff" stroke="#2563eb"/></svg>';
 const NOTE_ICON = '<svg viewBox="0 0 24 24"><path d="M4 4h16v12l-4 4H4z" fill="#fde68a" stroke="#a16207"/><path d="M16 20v-4h4" fill="#fcd34d" stroke="#a16207"/><path d="M7 9h10M7 12h7" stroke="#a16207"/></svg>';
 const TEAM_ICON = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1" fill="#fafafa" stroke="#3a3a38"/><rect x="13" y="4" width="8" height="16" rx="1" fill="#fafafa" stroke="#3a3a38"/><circle cx="7" cy="10" r="2.2" fill="#2563eb"/><path d="M3.8 17a3.2 3.2 0 0 1 6.4 0" fill="#2563eb"/><circle cx="17" cy="10" r="2.2" fill="#db2777"/><path d="M13.8 17a3.2 3.2 0 0 1 6.4 0" fill="#db2777"/></svg>';
 export const INFO_ICON = '<svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="2" fill="#f7f5ee" stroke="#888"/><rect x="6.5" y="5" width="11" height="3" rx="1" fill="#5f9e8f"/><circle cx="8.5" cy="11.5" r="1.6" fill="#a993d6"/><path d="M11 11.5h6" stroke="#888" stroke-width="1.3"/><circle cx="8.5" cy="16" r="1.6" fill="#efb38c"/><path d="M11 16h6" stroke="#888" stroke-width="1.3"/></svg>';

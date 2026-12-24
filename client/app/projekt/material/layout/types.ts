@@ -41,6 +41,11 @@ export type Ed = {
   /** Notiz setzen: nächster Klick auf eine Seite heftet eine Notiz an (auch auf fremden Seiten) */
   noteMode: boolean;
   toggleNote: (() => void) | null;
+  /** Text, WordArt oder SVG-Bild der Auswahl in Formen umwandeln (null: nichts Passendes gewählt) */
+  outline: (() => void) | null;
+  /** SVG-Datei als Formen einsetzen / aktuelle Seite als SVG speichern */
+  importSvg: () => void;
+  exportSvg: (textAsShapes: boolean) => void;
   /** Reiter Redaktion (gemeinsame Broschüre, Wunsch Jo, 24. Dezember 2026); null: kein Reiter */
   red: RedInfo | null;
   /** Fenster „Schriften verwalten“ */

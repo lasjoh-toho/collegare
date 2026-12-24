@@ -26,6 +26,8 @@ import { GridPanel, LyRibbon, TypePanel } from './LyRibbon';
 import { FontManager } from './FontManager';
 import { SEC_COLORS, TeamSetup, type TeamInfo } from './TeamSetup';
 import { diffOf, mergeTeam, type LyNote } from '@/lib/layoutTeam';
+import { glyphShapes, htmlGlyphs } from '@/lib/textOutline';
+import { mountSvg, svgItems, type SvgItem } from '@/lib/svgImport';
 import { missingDocFonts, registerFonts } from '@/lib/fontLibrary';
 import { asideBox, buildLinked, chainIcon, EL_LABEL, elsByFrame, firstKey, MODE_LABEL, type LinkElMode } from '@/lib/layoutLink';
 import type { DocList } from '@/components/AusarbeitungCards';
@@ -97,6 +99,9 @@ Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beend
 
 ## Aus der Pinnwand
 Im Reiter **Bild** öffnet **Bearbeiten** die Seitenleiste Bildbearbeitung: oben die Vorschau, darunter Tonwerte (Helligkeit, Kontrast, Gradation), Helligkeitsverlauf (Schatten weg wie im Scanner, Verlauf mit Richtung), Abwedeln und Nachbelichten (mit dem Pinsel auf der Vorschau malen), Schärfe und alle Filter mit ihren Reglern. **Vektorisieren** schaltet dort die Optionen ein (Farben, Glätten, kleinste Fläche, Entrauschen, Ecken betonen). **In Formen umwandeln** macht aus jeder Fläche eine Form mit Bézier-Punkten auf einer neuen Ebene; das Bild bleibt auf Wunsch ausgeblendet darunter. Teile, die beim Einpassen abgeschnitten waren, ragen danach über den Rahmen hinaus.
+
+## Text und WordArt in Formen, SVG
+**Textrahmen → In Formen** macht aus jedem Buchstaben eine Form mit Bézier-Punkten auf einer neuen Ebene: umfärben, mit **Punkte bearbeiten** verformen, für Schneideplotter und Laser. Bei einer WordArt oder einem SVG-Bild steht **In Formen** im Reiter **Bild**; dort werden auch Flächen und Linien zu Formen. Die Umrisse kommen aus der Schriftdatei selbst, deshalb sehen sie genau aus wie der Text; das Original bleibt ausgeblendet darunter (in den Ebenen wieder einblenden). Zeichen, die eine Schrift nicht enthält, fehlen danach. **Datei → SVG** speichert die aktuelle Seite als SVG-Datei, mit Text als Text (weiter bearbeitbar, die Schrift muss auf dem anderen Gerät vorhanden sein) oder als Formen (sieht überall gleich aus). **Datei → SVG öffnen** oder **Einfügen → SVG** holt eine SVG-Datei als bearbeitbare Formen auf die Seite.
 
 Einfügen → **Infografik** öffnet das Fenster Infografik (dasselbe im Arbeitsblatt): Bausteine wie Kopf, Schritte (Pillen, Bänder, Pfeilkarten, Zickzack-Weg, Reihe, Kreislauf, Pyramide, Trichter), Kennzahlen, Diagramm, Zeitachse, Piktogramm, Vergleich und Text, einzeln ohne Hintergrund oder untereinander als ganze Infografik mit Stilvorlage. Ein Klick in der Vorschau wählt den Baustein, rechts steht sein Inhalt; Doppelklick auf der Seite öffnet das Fenster wieder.
 
@@ -203,6 +208,13 @@ export default function LayoutPage() {
   /** Seite, auf der ich zuletzt gearbeitet habe, und wann */
   const active = useRef<{ page: string | null; at: number }>({ page: null, at: 0 });
   const changed = useRef(0);
+  /** kurze Rückmeldung oben auf der Fläche (z. B. nach dem Umwandeln) */
+  const [notice, setStatus] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setStatus(null), 9000);
+    return () => clearTimeout(t);
+  }, [notice]);
   const [noteMode, setNoteMode] = useState(false);
   const [noteOpen, setNoteOpen] = useState<{ id?: string; page: string; x: number; y: number } | null>(null);
   const [noteText, setNoteText] = useState('');
@@ -222,6 +234,7 @@ export default function LayoutPage() {
   const editEl = useRef<HTMLDivElement | null>(null);
   const clip = useRef<{ frames: Frame[]; stories: Story[] } | null>(null);
   const fileIn = useRef<HTMLInputElement>(null);
+  const svgIn = useRef<HTMLInputElement>(null);
   const imgTarget = useRef<string | null>(null);
   const docRef = useRef<LayoutDoc | null>(null);
   docRef.current = doc;
@@ -914,6 +927,238 @@ export default function LayoutPage() {
     setSel(fl.map((x) => x.id));
     setFxOpen(false);
     return `${fl.length} Formen auf der Ebene „${layer.name}“.`;
+  }
+  // ---------- In Formen umwandeln, SVG (Wunsch Jo, 24. Dezember 2026: „Fotos und Schriften in bearbeitbare SVG“) ----------
+  /** Ergebnisse (mm) als Rahmen auf einer Ebene */
+  function itemsToFrames(items: SvgItem[], lid: string, d: LayoutDoc): { frames: Frame[]; stories: Story[] } {
+    const frames: Frame[] = [];
+    const stories: Story[] = [];
+    for (const it of items) {
+      if (it.kind === 'shape') {
+        const nf = nodesToFrame(it.nodes, it.closed) as Frame;
+        frames.push({ ...nf, id: uid(), type: 'shape', fill: it.closed ? (it.fill ?? 'none') : undefined, stroke: it.stroke, sw: it.stroke ? Math.round((it.sw ?? 1) * 100) / 100 : 0, holes: it.closed ? holesRel(it.holes, nf) : undefined, opacity: it.opacity, layer: lid });
+      } else if (it.kind === 'image') {
+        frames.push({ id: uid(), type: 'image', x: it.x, y: it.y, w: Math.max(1, it.w), h: Math.max(1, it.h), rot: it.rot ? Math.round(it.rot * 10) / 10 : undefined, src: it.href, fit: 'cover', layer: lid });
+      } else {
+        const { frame, story } = newTextFrame(d, it.x, it.y, it.w, it.h, { size: Math.max(4, Math.round(it.size * 10) / 10), color: it.color, font: it.family });
+        story.html = '<p>' + it.text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!) + '</p>';
+        frames.push({ ...frame, layer: lid });
+        stories.push(story);
+      }
+    }
+    return { frames, stories };
+  }
+  /** Ergebnisse um den Mittelpunkt eines gedrehten oder gespiegelten Rahmens drehen */
+  function turnItems(items: SvgItem[], f: Frame): SvgItem[] {
+    if (!f.rot && !f.flipX && !f.flipY) return items;
+    const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+    const a = ((f.rot ?? 0) * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
+    const t = (q: [number, number]): [number, number] => {
+      let dx = q[0] - cx, dy = q[1] - cy;
+      if (f.flipX) dx = -dx;
+      if (f.flipY) dy = -dy;
+      return [cx + dx * c - dy * sn, cy + dx * sn + dy * c];
+    };
+    const tn = (n: PNode): PNode => ({ p: t(n.p), i: t(n.i), o: t(n.o) });
+    return items.map((it) => {
+      if (it.kind === 'shape') return { ...it, nodes: it.nodes.map(tn), holes: it.holes.map((h) => h.map(tn)) };
+      if (it.kind === 'image') {
+        const m = t([it.x + it.w / 2, it.y + it.h / 2]);
+        return { ...it, x: m[0] - it.w / 2, y: m[1] - it.h / 2, rot: it.rot + (f.rot ?? 0) };
+      }
+      return it;
+    });
+  }
+  /** SVG-Text aus einer Bildquelle (data:image/svg+xml) */
+  function svgTextOf(src: string): string | null {
+    if (!/^data:image\/svg\+xml/i.test(src)) return null;
+    const k = src.indexOf(',');
+    const head = src.slice(0, k), body = src.slice(k + 1);
+    try {
+      if (/;base64/i.test(head)) return new TextDecoder().decode(Uint8Array.from(atob(body), (ch) => ch.charCodeAt(0)));
+      return decodeURIComponent(body);
+    } catch {
+      return null;
+    }
+  }
+  const canOutline = (f: Frame) => (f.type === 'text' && !!f.story) || (f.type === 'image' && !!f.src && !!svgTextOf(f.src));
+  /**
+   * Text und WordArt (allgemein: SVG-Bilder) in Formen umwandeln: je Buchstabe eine Form mit Bézier-Punkten auf einer
+   * neuen Ebene; das Original bleibt ausgeblendet darunter (Text läuft dort weiter, wenn er verkettet ist).
+   */
+  async function outlineFrames(ids: string[]) {
+    const d0 = docRef.current;
+    if (!d0) return;
+    if (editing) stopEdit();
+    const hs = ids.map((id) => find(id)).filter((h): h is NonNullable<typeof h> => !!h && canOutline(h.f));
+    if (!hs.length) return setError('Wähle einen Textrahmen, eine WordArt oder ein SVG-Bild.');
+    setError('');
+    const all: { pi: number; items: SvgItem[]; f: Frame }[] = [];
+    const missing = new Set<string>();
+    const skipped = new Set<string>();
+    for (const h of hs) {
+      const f = h.f;
+      const pageEl = pageEls.current.get(h.pi);
+      if (!pageEl) continue;
+      let items: SvgItem[] = [];
+      if (f.type === 'text') {
+        const el = pageEl.querySelector(`.ly-frame[data-fid="${CSS.escape(f.id)}"]`) as HTMLElement | null;
+        if (!el) continue;
+        const keepT = el.style.transform;
+        el.style.transform = 'none';
+        const r = pageEl.getBoundingClientRect();
+        const g = htmlGlyphs(Array.from(el.querySelectorAll('.ly-box, .ly-aside')), (x, y) => [(x - r.left) / (MM * z), (y - r.top) / (MM * z)], 1 / MM);
+        el.style.transform = keepT;
+        const res = await glyphShapes(g);
+        res.missing.forEach((m) => missing.add(m));
+        res.skipped.forEach((m) => skipped.add(m));
+        items = res.shapes.map((x) => ({ kind: 'shape', nodes: x.nodes, holes: x.holes, closed: true, fill: x.color, opacity: x.opacity }));
+      } else {
+        const txt = svgTextOf(f.src!)!;
+        const m = mountSvg(txt, 1200);
+        if (!m) continue;
+        try {
+          const [, , vw, vh] = m.vb;
+          const sc = (f.fit === 'cover' ? Math.max : Math.min)(f.w / vw, f.h / vh);
+          const bw = vw * sc, bh = vh * sc;
+          const box = { x: f.x + (f.w - bw) * ((f.px ?? 50) / 100), y: f.y + (f.h - bh) * ((f.py ?? 50) / 100), w: bw, h: bh };
+          const res = await svgItems(m, box);
+          res.missing.forEach((x) => missing.add(x));
+          items = res.items;
+        } finally {
+          m.done();
+        }
+      }
+      all.push({ pi: h.pi, items: turnItems(items, f), f });
+    }
+    const count = all.reduce((n, x) => n + x.items.length, 0);
+    if (!count) return setError(missing.size ? `Für ${[...missing].join(', ')} gibt es keine Schriftdatei (Systemschrift).` : 'Nichts zum Umwandeln gefunden.');
+    if (count > 3000) return setError(`${count} Formen sind zu viele auf einmal. Bitte weniger Text auf einmal umwandeln.`);
+    const ls = layersOf(d0);
+    const lid = uid();
+    const first = all[0].f;
+    const layer = { id: lid, name: `Formen: ${frameName(first)[1].slice(0, 24)}`, color: LAYER_COLORS[ls.length % LAYER_COLORS.length] };
+    const made = all.map((x) => ({ pi: x.pi, fid: x.f.id, ...itemsToFrames(x.items, lid, d0) }));
+    const hide = new Set(all.map((x) => x.f.id));
+    change((dd) => {
+      const base = layersOf(dd);
+      const idx = base.findIndex((l) => l.id === (first.layer ?? base[0].id));
+      const stories = { ...dd.stories };
+      made.forEach((m) => m.stories.forEach((s) => (stories[s.id] = s)));
+      return {
+        ...dd,
+        stories,
+        layers: [...base.slice(0, idx + 1), layer, ...base.slice(idx + 1)],
+        pages: dd.pages.map((p, k) => {
+          const add = made.filter((m) => m.pi === k).flatMap((m) => m.frames);
+          return add.length || p.frames.some((x) => hide.has(x.id)) ? { ...p, frames: [...p.frames.map((x) => (hide.has(x.id) ? { ...x, hidden: true } : x)), ...add] } : p;
+        }),
+      };
+    });
+    setActiveLayer(lid);
+    setSel(made.flatMap((m) => m.frames.map((x) => x.id)));
+    setStatus(`${count} Formen auf der Ebene „${layer.name}“; das Original liegt ausgeblendet darunter.${missing.size ? ` Ohne Schriftdatei (bleibt Text): ${[...missing].join(', ')}.` : ''}${skipped.size ? ` Zeichen, die die Schrift nicht enthält, fehlen: ${[...skipped].join(' ')}` : ''}`);
+  }
+  /** SVG-Datei als Formen auf die aktuelle Seite */
+  async function importSvg(file: File) {
+    const d0 = docRef.current;
+    if (!d0) return;
+    if (file.size > 8_000_000) return setError('Die SVG-Datei ist zu groß (höchstens 8 MB).');
+    const txt = await file.text();
+    const m = mountSvg(txt, 1200);
+    if (!m) return setError('Die Datei ist kein lesbares SVG.');
+    try {
+      const [, , vw, vh] = m.vb;
+      const g = gridLines(d0, cur);
+      // Größe: wie angegeben (96 dpi), höchstens so groß wie der Satzspiegel
+      const natW = vw * (25.4 / 96);
+      const sc = Math.min(1, (g.r - g.l) / natW, (g.b - g.t) / (vh * (25.4 / 96)));
+      const w = natW * sc, h = vh * (25.4 / 96) * sc;
+      const { items, missing } = await svgItems(m, { x: g.l + (g.r - g.l - w) / 2, y: g.t + (g.b - g.t - h) / 2, w, h });
+      if (!items.length) return setError('Im SVG gibt es nichts, was sich als Form übernehmen lässt.');
+      if (items.length > 3000) return setError(`${items.length} Teile sind zu viele. Bitte das SVG vorher vereinfachen.`);
+      const ls = layersOf(d0);
+      const lid = uid();
+      const layer = { id: lid, name: `SVG: ${file.name.replace(/\.svg$/i, '').slice(0, 24)}`, color: LAYER_COLORS[ls.length % LAYER_COLORS.length] };
+      const { frames, stories } = itemsToFrames(items, lid, d0);
+      change((dd) => {
+        const st = { ...dd.stories };
+        stories.forEach((x) => (st[x.id] = x));
+        return { ...dd, stories: st, layers: [...layersOf(dd), layer], pages: dd.pages.map((p, k) => (k === cur ? { ...p, frames: [...p.frames, ...frames] } : p)) };
+      });
+      setActiveLayer(lid);
+      setSel(frames.map((x) => x.id));
+      setStatus(`${frames.length} Teile aus „${file.name}“ auf der Ebene „${layer.name}“.${missing.length ? ` Ohne Schriftdatei (als Text übernommen): ${missing.join(', ')}.` : ''}`);
+    } finally {
+      m.done();
+    }
+  }
+  /** Aktuelle Seite als SVG-Datei: Formen, Infografiken und Bilder wie gezeichnet, Text als Text oder als Formen */
+  async function exportSvg(textAsShapes: boolean) {
+    const d = docRef.current;
+    const pageEl = pageEls.current.get(cur);
+    if (!d || !pageEl) return;
+    if (editing) stopEdit();
+    const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+    const r6 = (v: number) => Math.round(v * 1000) / 1000;
+    const r = pageEl.getBoundingClientRect();
+    const toMMp = (x: number, y: number): [number, number] => [(x - r.left) / (MM * z), (y - r.top) / (MM * z)];
+    const out: string[] = [];
+    const fontsUsed = new Set<string>();
+    out.push(`<rect width="${d.w}" height="${d.h}" fill="${esc(paperOf(cur))}"/>`);
+    for (const f of stackFrames(d, d.pages[cur].frames)) {
+      if (f.hidden) continue;
+      const el = pageEl.querySelector(`.ly-frame[data-fid="${CSS.escape(f.id)}"]`) as HTMLElement | null;
+      if (!el || getComputedStyle(el).display === 'none') continue;
+      const tr = `translate(${r6(f.x)} ${r6(f.y)})${f.rot ? ` rotate(${f.rot} ${r6(f.w / 2)} ${r6(f.h / 2)})` : ''}${f.flipX || f.flipY ? ` translate(${f.flipX ? r6(f.w) : 0} ${f.flipY ? r6(f.h) : 0}) scale(${f.flipX ? -1 : 1} ${f.flipY ? -1 : 1})` : ''}`;
+      const op = f.opacity !== undefined && f.opacity < 1 ? ` opacity="${f.opacity}"` : '';
+      if (f.type === 'text') {
+        const keepT = el.style.transform;
+        el.style.transform = 'none';
+        const g = htmlGlyphs(Array.from(el.querySelectorAll('.ly-box, .ly-aside')), (x, y) => {
+          const q = toMMp(x, y);
+          return [q[0] - f.x, q[1] - f.y];
+        }, 1 / MM);
+        el.style.transform = keepT;
+        const rot = f.rot ? ` transform="translate(${r6(f.x)} ${r6(f.y)}) rotate(${f.rot} ${r6(f.w / 2)} ${r6(f.h / 2)})"` : ` transform="translate(${r6(f.x)} ${r6(f.y)})"`;
+        if (textAsShapes) {
+          const { shapes } = await glyphShapes(g);
+          if (shapes.length) out.push(`<g${rot}${op}>${shapes.map((x) => `<path d="${nodesD(x.nodes, true)}${x.holes.map((h) => ' ' + nodesD(h, true)).join('')}" fill="${esc(x.color)}"${x.opacity ? ` fill-opacity="${x.opacity}"` : ''} fill-rule="evenodd"/>`).join('')}</g>`);
+        } else {
+          // je Zeile ein <text>, jeder Buchstabe an seinem Platz (x-Liste)
+          const lines: typeof g[] = [];
+          for (const q of g) {
+            const l = lines[lines.length - 1];
+            const p = l?.[l.length - 1];
+            if (p && Math.abs(p.y - q.y) < 0.05 && p.font.family === q.font.family && p.font.weight === q.font.weight && p.font.italic === q.font.italic && p.size === q.size && p.color === q.color) l.push(q);
+            else lines.push([q]);
+          }
+          const parts = lines.map((l) => {
+            const f0 = l[0];
+            fontsUsed.add(f0.font.family);
+            return `<text x="${l.map((q) => r6(q.x)).join(' ')}" y="${r6(f0.y)}" font-family="${esc(f0.font.family)}" font-size="${r6(f0.size)}"${f0.font.weight !== 400 ? ` font-weight="${f0.font.weight}"` : ''}${f0.font.italic ? ' font-style="italic"' : ''} fill="${esc(f0.color)}"${f0.opacity ? ` fill-opacity="${f0.opacity}"` : ''} xml:space="preserve">${esc(l.map((q) => q.ch).join(''))}</text>`;
+          });
+          if (parts.length) out.push(`<g${rot}${op}>${parts.join('')}</g>`);
+        }
+      } else if (f.type === 'image' && f.src) {
+        out.push(`<g transform="${tr}"${op}><image href="${esc(f.src)}" width="${r6(f.w)}" height="${r6(f.h)}" preserveAspectRatio="xMidYMid ${f.fit === 'contain' ? 'meet' : 'slice'}"/></g>`);
+      } else {
+        const sv = el.querySelector('svg');
+        if (!sv) continue;
+        const c = sv.cloneNode(true) as SVGSVGElement;
+        c.setAttribute('width', String(r6(f.w)));
+        c.setAttribute('height', String(r6(f.h)));
+        c.removeAttribute('style');
+        c.removeAttribute('class');
+        out.push(`<g transform="translate(${r6(f.x)} ${r6(f.y)})${f.rot ? ` rotate(${f.rot} ${r6(f.w / 2)} ${r6(f.h / 2)})` : ''}"${op}>${new XMLSerializer().serializeToString(c)}</g>`);
+      }
+    }
+    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${d.w}mm" height="${d.h}mm" viewBox="0 0 ${d.w} ${d.h}">\n<!-- Collegare, Seite ${cur + 1}${fontsUsed.size ? `; Schriften: ${[...fontsUsed].join(', ')}` : ''} -->\n${out.join('\n')}\n</svg>\n`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    a.download = `${(title.trim() || LY_KIND_LABEL[d.kind]).replace(/[\\/:*?"<>|]+/g, '_')} – Seite ${cur + 1}.svg`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
   function nodeCmd(c: 'corner' | 'curve' | 'delete' | 'done') {
     if (!nodeEd) return;
@@ -2175,6 +2420,9 @@ export default function LayoutPage() {
         noteMode,
         toggleNote: team?.role ? () => setNoteMode((v) => !v) : null,
         red: redInfo(),
+        outline: sel.some(canOutline) ? () => void outlineFrames(sel.filter(canOutline).map((x) => x.id)) : null,
+        importSvg: () => svgIn.current?.click(),
+        exportSvg: (t) => void exportSvg(t),
         gridOpen: gridOpen && view.panel !== 'off',
         openGrid: () => {
           if (gridOpen && view.panel !== 'off' && sideTab === 'grid') return setGridOpen(false);
@@ -2542,6 +2790,12 @@ export default function LayoutPage() {
                 setZoom((v) => Math.max(0.05, Math.min(6, (v || 1) * (e.deltaY < 0 ? 1.1 : 1 / 1.1))));
               }}
             >
+              {notice && (
+                <div className={st.status}>
+                  {notice}
+                  <button onClick={() => setStatus(null)}>OK</button>
+                </div>
+              )}
               {linkFrom && (
                 <div className={st.status}>
                   Text weiterführen: in einen Textrahmen klicken oder einen neuen aufziehen
@@ -2581,6 +2835,17 @@ export default function LayoutPage() {
         </div>
       )}
       <div ref={measure} aria-hidden className={st.host} style={{ position: 'fixed', left: -100000, top: 0, visibility: 'hidden', pointerEvents: 'none' }} />
+      <input
+        ref={svgIn}
+        type="file"
+        accept=".svg,image/svg+xml"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void importSvg(f).catch((x) => setError(String(x?.message ?? x)));
+        }}
+      />
       <input
         ref={fileIn}
         type="file"
