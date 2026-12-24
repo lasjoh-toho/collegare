@@ -57,6 +57,19 @@ Code; die Schriftdatei holt Collegare selbst vom eigenen Server oder aus der Wor
 (verkleinert), beide werden erst beim Umwandeln nachgeladen; Test im Browser (Textrahmen, SVG mit Text auf einem Pfad,
 eingebettete WOFF2-Schrift). Stand fest über `client/pnpm-lock.yaml`.
 
+## paper.js und paperjs-offset (Pfade verknüpfen)
+
+Vereinigen, Abziehen, Schnittmenge, Aussparen und „Strich in Fläche“ im Reiter Form des Layout-Editors rechnet
+paper.js 0.12.18 (https://github.com/paperjs/paper.js, MIT, Jürg Lehni und Jonathan Puckey), davon nur der Kern
+`paper-core` ohne PaperScript; „Strich in Fläche“ nutzt dazu paperjs-offset 1.0.8 (https://github.com/luz-alphacode/paperjs-offset,
+MIT). Bewusst ältere, lange unveränderte Stände: paper.js 0.12.18 ist seit 2024 der stabile Stand (spätere Fassungen
+erschienen rasch hintereinander), paperjs-offset 1.0.8 stammt von 2020; die Fassungen 2.x von 2026 kommen von einem
+anderen npm-Konto und wurden nicht übernommen. Geprüft am 25. Dezember 2026: Lizenz MIT; keine Verbindungen nach außen
+(paper.js enthält ein XMLHttpRequest nur für SVG-Import von Adressen, den Collegare nicht aufruft; paperjs-offset hat
+keines); Größe rund 208 KB verkleinert (70 KB gepackt) und 17 KB, beide werden erst beim ersten Verknüpfen nachgeladen;
+Test im Browser (Abziehen, Vereinigen, Strich in Fläche, Verbinden). Die Node-Teile von paper.js (jsdom, canvas) zeigen
+in `client/next.config.ts` auf ein leeres Modul. Stand fest über `client/pnpm-lock.yaml`.
+
 ## Apache ECharts (Diagramme im Kern)
 
 Die zusätzlichen Diagrammformen im Fenster Infografik und im Layout-Editor zeichnet Apache ECharts

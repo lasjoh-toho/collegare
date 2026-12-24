@@ -29,6 +29,16 @@ const config: NextConfig = {
   images: { unoptimized: true },
   reactStrictMode: true,
   env: { NEXT_PUBLIC_DATA_V: dataVersion() },
+  // paper.js (Pfade verknüpfen): nur der Kern ohne PaperScript; Node-Teile (jsdom, canvas) leer, im Browser unnötig
+  turbopack: {
+    resolveAlias: {
+      paper: 'paper/dist/paper-core.js',
+      jsdom: './lib/stub/empty.js',
+      'jsdom/lib/jsdom/living/generated/utils': './lib/stub/empty.js',
+      canvas: './lib/stub/empty.js',
+      'source-map-support': './lib/stub/empty.js',
+    },
+  },
 };
 
 export default config;
