@@ -23,6 +23,10 @@ beforeAll(async () => {
   mkdirSync(join(client, 'karten'), { recursive: true });
   writeFileSync(join(client, '_next', 'static', 'chunks', 'abc123.js'), 'js');
   writeFileSync(join(client, 'karten', 'europa.json'), '{}');
+  mkdirSync(join(client, 'geogebra', 'app', '5-4-940-0'), { recursive: true });
+  writeFileSync(join(client, 'geogebra', 'app', 'STAND'), '5-4-940-0\n');
+  writeFileSync(join(client, 'geogebra', 'app', '5-4-940-0', 'deployggb.js'), 'ggb');
+  writeFileSync(join(client, 'eingebettet.txt'), 'geogebra geogebra/app 5-4-940-0\nkaputt ../x 1\n');
   app = await buildApp({ officeDir: office, clientDir: client });
 });
 afterAll(() => app.http.close());
@@ -52,6 +56,17 @@ describe('statische Dateien', () => {
   it('liefert die Projektoberfläche', async () => {
     expect((await app.http.inject({ url: '/' })).body).toBe('start');
     expect((await app.http.inject({ url: '/projekt/?id=1' })).body).toBe('projekt');
+  });
+
+  it('lässt eingebettete Apps unter ihrem Stand ein Jahr im Browser, alles andere nicht', async () => {
+    const r = await app.http.inject({ url: '/geogebra/app/5-4-940-0/deployggb.js' });
+    expect(r.body).toBe('ggb');
+    expect(r.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+    for (const url of ['/geogebra/app/STAND', '/', '/projekt/']) {
+      const o = await app.http.inject({ url });
+      expect(o.statusCode, url).toBe(200);
+      expect(String(o.headers['cache-control'] ?? ''), url).not.toContain('immutable');
+    }
   });
 });
 

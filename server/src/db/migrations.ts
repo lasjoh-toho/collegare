@@ -627,6 +627,29 @@ migrations['0028_uebung_results'] = {
   },
 };
 
+migrations['0029_geogebra'] = {
+  async up(db) {
+    // GeoGebra als Projektwerkzeug wie die Pinnwand (Wunsch Jo vom 22. Dezember 2026): Konstruktionen je Bereich
+    const long = isMysql(db) ? sql`longtext` : sql`text`;
+    await db.schema
+      .createTable('geogebra_items')
+      .addColumn('id', 'integer', (c) => c.primaryKey().autoIncrement())
+      .addColumn('project_id', 'integer', (c) => c.notNull())
+      .addColumn('scope', 'varchar(20)', (c) => c.notNull())
+      .addColumn('title', 'varchar(200)', (c) => c.notNull())
+      .addColumn('app', 'varchar(12)', (c) => c.notNull())
+      .addColumn('data', long, (c) => c.notNull())
+      .addColumn('png', long, (c) => c.notNull())
+      .addColumn('version', 'integer', (c) => c.notNull())
+      .addColumn('created_by', 'integer', (c) => c.notNull())
+      .addColumn('created_at', 'bigint', (c) => c.notNull())
+      .addColumn('updated_by', 'integer')
+      .addColumn('updated_at', 'bigint', (c) => c.notNull())
+      .execute();
+    await db.schema.createIndex('geogebra_items_ps').on('geogebra_items').columns(['project_id', 'scope']).execute();
+  },
+};
+
 class InCodeProvider implements MigrationProvider {
   async getMigrations() {
     return migrations;

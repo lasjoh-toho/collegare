@@ -15,6 +15,8 @@ import { bentoToPptx } from '@/lib/pptxExport';
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import { DeckPicker, type DeckInfo } from './DeckPicker';
+import { GeogebraInsert, ggbSvg, parseGgbSource, type GgbSource } from './GeogebraInsert';
+import { toolLevel } from '@/lib/phases';
 import s from './folien.module.css';
 
 interface Deck {
@@ -35,7 +37,7 @@ type Msg = {
   snapshots?: Record<string, string>;
   dirty?: boolean;
   title?: string;
-  kind?: 'wordart' | 'shape' | 'formula';
+  kind?: 'wordart' | 'shape' | 'formula' | 'geogebra';
   edit?: { id: string; data: string };
   /** WordArt/Form auf ein Textfeld oder eine Auswahl anwenden: der Text dazu */
   text?: string;
@@ -105,6 +107,8 @@ export default function Folien() {
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
   }, [insert, project, toBento]);
+  // GeoGebra einfügen (Kopfzeile) oder ein eingefügtes Bild auffrischen (Doppelklick in Bento)
+  const [ggb, setGgb] = useState<{ edit: { el: string; src: GgbSource | null } | null } | null>(null);
   // Titel und Speicherstand stehen in der Kopfzeile (Wunsch Jo), Bento meldet beides
   const [title, setTitle] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -119,7 +123,9 @@ export default function Folien() {
       if ((m.bento === 'ready' || m.bento === 'title') && typeof m.title === 'string') setTitle(m.title);
       if (m.bento === 'ready' || m.bento === 'dirty') setDirty(!!m.dirty);
       if (m.bento === 'saved') setDirty(false);
-      if (m.bento === 'insert' && m.kind && m.kind in INSERT_TITLE) setInsert({ kind: m.kind, edit: m.edit, text: typeof m.text === 'string' ? m.text : undefined });
+      // GeoGebra (Wunsch Jo, 22. Dezember 2026): Doppelklick auf ein eingefügtes Bild öffnet den Dialog dazu
+      if (m.bento === 'insert' && m.kind === 'geogebra') setGgb({ edit: m.edit ? { el: m.edit.id, src: parseGgbSource(m.edit.data) } : null });
+      else if (m.bento === 'insert' && m.kind && m.kind !== 'geogebra' && m.kind in INSERT_TITLE) setInsert({ kind: m.kind, edit: m.edit, text: typeof m.text === 'string' ? m.text : undefined });
       if (m.bento === 'ready' && historyWanted.current) toBento({ bento: 'history-get' });
       if (m.bento === 'history') setHistory((h) => ({ canUndo: !!m.canUndo, canRedo: !!m.canRedo, entries: m.entries ?? h.entries }));
     };
@@ -253,6 +259,11 @@ In der Mitte der Kopfzeile wählst und benennst du die Präsentation.
       actions={
         <>
           {busy && <span className="muted">{busy}</span>}
+          {editing && (teacher || toolLevel(project.settings, 'geogebra') !== 'hidden') && (
+            <button className="btn" onClick={() => setGgb({ edit: null })} title="Eine GeoGebra-Konstruktion der Gruppe als Bild einfügen">
+              GeoGebra einfügen
+            </button>
+          )}
           {doc && !editing && <span className={`muted ${s.readNote}`}>{teacher ? 'Ansicht für die Lehrkraft' : 'Nur lesen'}</span>}
         </>
       }
@@ -265,6 +276,19 @@ In der Mitte der Kopfzeile wählst und benennst du die Präsentation.
             <div className={s.stripe} />
             <iframe ref={frame} key={`${url}:${editing}`} className={s.frame} src={url} title="Folien" allow="clipboard-read; clipboard-write; fullscreen; display-capture" allowFullScreen />
           </div>
+        )}
+        {ggb && data?.scope && (
+          <GeogebraInsert
+            projectId={id}
+            scope={data.scope}
+            edit={ggb.edit?.src ?? null}
+            onClose={() => setGgb(null)}
+            onInsert={async (it) => {
+              const svg = await ggbSvg(id, it);
+              toBento({ bento: 'inserted', app: 'geogebra', kind: 'geogebra', svg, data: JSON.stringify({ scope: it.scope, id: it.id, version: it.version }), editId: ggb.edit?.el });
+              setGgb(null);
+            }}
+          />
         )}
         {insert && (
           <div className={s.insertBack} onClick={(e) => e.target === e.currentTarget && setInsert(null)}>

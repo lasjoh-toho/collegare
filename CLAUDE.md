@@ -38,6 +38,8 @@ cd web && pnpm install && npx tsc --noEmit
 - Vor jedem Push: `pnpm test` in `server/` und `npx tsc --noEmit` in `web/`.
 - Mehrere Personen arbeiten mit: größere Arbeiten auf einem eigenen Branch mit Pull Request, nicht direkt auf `main`.
   Aufgaben und Zuständigkeiten stehen in den GitHub-Issues.
+- Eingebettete Apps (GeoGebra, mmmusik, künftig alle weiteren) nach dem Muster in `scripts/eingebettet.list`: Ordner
+  mit Stand, Eintrag in der Liste. Dann behalten Browser sie und `collegare aktualisieren` lädt sie nur bei neuem Stand.
 - Keine Zugangsdaten, Tokens oder Schülerdaten ins Repository.
 - Fremde Teile werden bewusst übernommen (Jo, 23. Dezember 2026): GeoGebra, OnlyOffice, npm-Bibliotheken, Karten-
   und Schriftdaten nur auf einem festen, geprüften Stand (`scripts/*.ref` mit Prüfsumme, `pnpm-lock.yaml`). Ein neuer

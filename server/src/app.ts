@@ -7,6 +7,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { Server, type Socket } from 'socket.io';
 import { CoServer, type CoServerOptions } from './collab/coServer.js';
 import { COOKIE, sessionHook } from './http/auth.js';
+import { EMBED_CACHE, embedDirs, inEmbedDir } from './http/embeds.js';
 import { adminRoutes } from './routes/admin.js';
 import { aiRoutes } from './routes/ai.js';
 import { authRoutes } from './routes/auth.js';
@@ -20,6 +21,7 @@ import { chatRoutes, chatSocket } from './routes/chat.js';
 import { notesSocket } from './routes/notes.js';
 import { pinnwandRoutes, pinnwandSocket } from './routes/pinnwand.js';
 import { bentoRoutes } from './routes/bento.js';
+import { geogebraRoutes, geogebraSocket } from './routes/geogebra.js';
 import { pasteRoutes } from './routes/pastes.js';
 import { webImageRoutes } from './routes/webImages.js';
 import { authorizeDoc, documentRoutes } from './routes/documents.js';
@@ -134,13 +136,16 @@ export async function buildApp(opts: AppOptions = {}): Promise<App> {
     }
   }
   if (opts.clientDir && existsSync(opts.clientDir)) {
+    const embeds = embedDirs(opts.clientDir);
     await http.register(fstatic, {
       root: resolve(opts.clientDir),
       prefix: '/',
       extensions: ['html'],
       index: ['index.html'],
+      // eingebettete Apps: Pfad enthält den Stand, also ein Jahr im Browser behalten (scripts/eingebettet.list)
       setHeaders: (res, path) => {
-        if (longCache(path, res.request?.url)) res.header('Cache-Control', LONG_CACHE);
+        if (inEmbedDir(embeds, path)) res.header('Cache-Control', EMBED_CACHE);
+        else if (longCache(path, res.request?.url)) res.header('Cache-Control', LONG_CACHE);
       },
     });
   }
@@ -159,6 +164,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<App> {
     materialRoutes(http, s);
     pinnwandRoutes(http, s, opts.clientDir);
     bentoRoutes(http, s, opts.clientDir);
+    geogebraRoutes(http, s);
     pasteRoutes(http, s);
     webImageRoutes(http, s, opts.webAllowed);
     aiRoutes(http, s);
@@ -195,6 +201,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<App> {
     chatSocket(nsp, s);
     notesSocket(nsp, s);
     pinnwandSocket(nsp, s);
+    geogebraSocket(nsp, s);
     documentRoutes(http, s, {
       changed: (projectId, scope) => nsp.to('project:' + projectId).emit('docs', { projectId, scope }),
       text: (projectId, scope, docId, rev, by) => nsp.to('project:' + projectId).emit('doctext', { projectId, scope, docId, rev, by }),

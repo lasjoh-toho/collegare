@@ -322,6 +322,7 @@ export const TOOL_PHASE: Record<string, (typeof PHASES)[number]> = {
   notes: 'research',
   pastes: 'research',
   sheet: 'research',
+  geogebra: 'research',
   sections: 'drafting',
   pinnwand: 'presentation',
   slides: 'presentation',
@@ -367,11 +368,18 @@ export function toolLevel(s: LevelSettings, key: string, now = Date.now()): Tool
   return RANK[byCal] < RANK[own] ? byCal : own;
 }
 
+/**
+ * Oberflächen, die erst da sind, wenn die Lehrkraft sie einschaltet (fehlt der Schlüssel, ist die Ampel rot): neue
+ * Werkzeuge erscheinen so nicht plötzlich in laufenden Projekten (wie im Client, lib/phases.ts)
+ */
+export const TOOLS_OFF_BY_DEFAULT = new Set(['geogebra']);
+
 /** die von der Lehrkraft gesetzte Farbe ohne Zeitplan */
 export function manualLevel(s: Pick<ProjectSettings, 'tools' | 'docTypes'>, key: string): ToolLevel {
   const dt = TOOL_DOC_TYPES[key];
   if (dt && !s.docTypes?.[dt]) return 'hidden';
   const v = s.tools?.[key];
+  if (v === undefined && TOOLS_OFF_BY_DEFAULT.has(key)) return 'hidden';
   return v === false ? 'hidden' : v === 'view' ? 'view' : 'edit';
 }
 
