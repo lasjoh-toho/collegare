@@ -28,6 +28,8 @@ import { SEC_COLORS, TeamSetup, type TeamInfo } from './TeamSetup';
 import { diffOf, mergeTeam, type LyNote } from '@/lib/layoutTeam';
 import { glyphShapes, htmlGlyphs } from '@/lib/textOutline';
 import { mountSvg, svgItems, type SvgItem } from '@/lib/svgImport';
+import { SideTabs } from '@/components/SideTabs';
+import { BRUSH_ICON as SIDE_BRUSH } from '@/lib/brush';
 import { imageRows, rowsToPolys, type WrapBy } from '@/lib/wrapContour';
 import { boolean as boolOp, breakApart, extractRuns, joinOpen, openAt, splitOpenAt, strokeToFill } from '@/lib/pathOps';
 import { missingDocFonts, registerFonts } from '@/lib/fontLibrary';
@@ -121,7 +123,7 @@ Einfügen → **Vorlagen** zeigt Titelseiten, Inhaltsverzeichnisse, Text- und Bi
 Einfügen → **Aus Pinnwand** setzt ein Board der Pinnwand auf die Seite (oder eine neue): Zettel werden Textrahmen, deren Text du weiter bearbeiten kannst, Bilder, WordArt und Folien werden Bildrahmen. Lage, Drehung und Größenverhältnisse bleiben, das Ganze passt in den Satzspiegel. So sammelt die Gruppe auf der Pinnwand und setzt danach hier.
 
 ## Poster
-Links wählst du die Ansicht wie im Arbeitsblatt: **Seiten** untereinander, **Doppelseiten** wie im aufgeschlagenen Heft (auch hier setzt du; bei Broschüren voreingestellt) und **Druckbögen**, so wie die Seiten auf dem Papier liegen (nur zum Ansehen, die blaue Zahl ist die Seitennummer). Darunter wechselst du zwischen Seitenminiaturen, **Gliederung** (alle Überschriften) und **Elemente** (alle Rahmen je Seite, oben liegt vorn); ein Klick wählt den Rahmen und zeigt ihn.\n\n**Ebenen** stehen in der Seitenleiste (Ansicht → Ebenen), rechts oder mit „⇤ links“ über der linken Leiste. Ebenen gelten für das ganze Dokument, die oberste liegt vorn. **+** legt eine neue an, Doppelklick benennt um. Mit dem Auge blendest du aus (auch im Druck), mit dem Schloss sperrst du: Rahmen gesperrter Ebenen lassen sich nicht wählen. Ein Klick auf eine Ebene macht sie zur Ebene für neue Rahmen. Ziehen ordnet Ebenen um und legt Rahmen auf eine andere Ebene oder über einen anderen Rahmen; ⇥ legt die gewählten Rahmen auf diese Ebene. Darüber steht der **Navigator**: er zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
+Links wählst du die Ansicht wie im Arbeitsblatt: **Seiten** untereinander, **Doppelseiten** wie im aufgeschlagenen Heft (auch hier setzt du; bei Broschüren voreingestellt) und **Druckbögen**, so wie die Seiten auf dem Papier liegen (nur zum Ansehen, die blaue Zahl ist die Seitennummer). Darunter wechselst du zwischen Seitenminiaturen, **Gliederung** (alle Überschriften) und **Elemente** (alle Rahmen je Seite, oben liegt vorn); ein Klick wählt den Rahmen und zeigt ihn. Die Reiter der Seitenleisten lassen sich ziehen, um sie umzustellen; über **⋯** daneben zeigen sie **Symbole statt Wörter** (der Name steht dann beim Darüberfahren). Beides merkt sich das Gerät.\n\n**Ebenen** stehen in der Seitenleiste (Ansicht → Ebenen), rechts oder mit „⇤ links“ über der linken Leiste. Ebenen gelten für das ganze Dokument, die oberste liegt vorn. **+** legt eine neue an, Doppelklick benennt um. Mit dem Auge blendest du aus (auch im Druck), mit dem Schloss sperrst du: Rahmen gesperrter Ebenen lassen sich nicht wählen. Ein Klick auf eine Ebene macht sie zur Ebene für neue Rahmen. Ziehen ordnet Ebenen um und legt Rahmen auf eine andere Ebene oder über einen anderen Rahmen; ⇥ legt die gewählten Rahmen auf diese Ebene. Darüber steht der **Navigator**: er zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
 
 ## Drucken
 Unter **Druck** (Hinweise zum Druckfenster beim Darüberfahren über „Drucken“): Einzelseiten, Mini-Zine (acht A7-Seiten auf einem A4-Blatt, oben kopfüber, Schnitt in der Mitte), Broschüre (Bögen in Heftreihenfolge, beidseitig an der kurzen Kante drucken) oder Poster in Kacheln auf A4/A3 mit Überlappung zum Kleben. Als PDF: im Druckfenster „Als PDF speichern“.`;
@@ -2979,19 +2981,18 @@ export default function LayoutPage() {
                   </button>
                 </div>
                 <div className={st.sideHint}>{sideHint()}</div>
-                <div className={st.leftTabs} role="tablist" aria-label="Linke Leiste">
-                  {(
-                    [
-                      ['thumbs', 'Seiten'],
-                      ['outline', 'Gliederung'],
-                      ['frames', 'Elemente'],
-                    ] as const
-                  ).map(([k, l]) => (
-                    <button key={k} role="tab" aria-selected={leftTab === k} className={`${st.leftTab} ${leftTab === k ? st.leftTabOn : ''}`} onClick={() => setLeftTab(k)} title={l}>
-                      {l}
-                    </button>
-                  ))}
-                </div>
+                <SideTabs
+                  id="layout-links"
+                  label="Linke Leiste"
+                  tabs={[
+                    { k: 'thumbs', label: 'Seiten', icon: 'showsinglepage' },
+                    { k: 'outline', label: 'Gliederung', icon: 'outlinemode' },
+                    { k: 'frames', label: 'Elemente', icon: 'group' },
+                  ]}
+                  active={leftTab}
+                  onPick={(k) => setLeftTab(k as typeof leftTab)}
+                  cls={{ bar: st.leftTabs, tab: st.leftTab, on: st.leftTabOn }}
+                />
                 {leftTab === 'thumbs' &&
                   !(view.nav && view.panel === 'left' && doc.pages.length === 1 && mode !== 'sheets') &&
                   rows.map((r) => (
@@ -3413,13 +3414,14 @@ export default function LayoutPage() {
           </button>
         </div>
         {view.nav && mode !== 'sheets' && <Navigator docked d={d} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit!.setZoom} fit={() => fit('page')} onClose={() => setViewRaw((v) => ({ ...v, nav: false }))} />}
-        <div className={st.sideTabs} role="tablist">
-          {tabs.map(([k, label, ctx]) => (
-            <button key={k} role="tab" aria-selected={tab === k} className={`${tab === k ? st.sideTabOn : ''} ${ctx ? st.sideTabCtx : ''}`} onClick={() => setSideTab(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <SideTabs
+          id="layout-leiste"
+          label="Seitenleiste"
+          tabs={tabs.map(([k, label, ctx]) => ({ k, label, ctx, icon: SIDE_ICON[k] }))}
+          active={tab}
+          onPick={(k) => setSideTab(k as SideTab)}
+          cls={{ bar: st.sideTabs, tab: '', on: st.sideTabOn, ctx: st.sideTabCtx }}
+        />
         <div className={st.sideBody}>
           {tab === 'brush' && <BrushPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={drawColor} onPick={() => setTool('pencil')} />}
           {tab === 'tool' && <ToolPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={drawColor} />}
@@ -3942,3 +3944,15 @@ function plain(html: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+/** Symbole der Seitenleisten-Reiter (für „Symbole statt Wörter“) */
+const SIDE_ICON: Record<string, string> = {
+  brush: SIDE_BRUSH.brush ?? Object.values(SIDE_BRUSH)[0],
+  tool: 'transformdialog',
+  color: 'colorsettings',
+  layers: '<svg viewBox="0 0 24 24"><path d="M12 4 3 8.5l9 4.5 9-4.5z" fill="#1e8bcd" stroke="#0b5d8f" stroke-linejoin="round"/><path d="m3 12 9 4.5 9-4.5M3 15.5 12 20l9-4.5" fill="none" stroke="#3a3a38" stroke-linejoin="round"/></svg>',
+  chart: 'insertobjectchart',
+  fx: 'graphicdialog',
+  grid: 'gridvisible',
+  type: 'fontdialog',
+};

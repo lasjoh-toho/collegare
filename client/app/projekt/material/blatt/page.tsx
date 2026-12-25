@@ -7,6 +7,7 @@
  * einer Autogra.fi-Aufgabe ein Exemplar mit deren persönlichem QR-Code (Klassenliste und Codes holt der Browser dort,
  * mit der Anmeldung in Autogra.fi). Die Broschüre wird ausgeschossen: Seite 1 steht auf dem Bogen neben der letzten.
  */
+import { SideTabs } from '@/components/SideTabs';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
@@ -170,7 +171,7 @@ Tabelle: in die Zellen schreiben, Tab springt in die nächste Zelle (am Ende kom
 
 Bilder: hineinziehen, einfügen, im Reiter „Bild“ auswählen, aus dem Material oder über ihre Adresse im Netz laden. Ein Bild lässt sich drehen und mit der Maus frei auf der Seite verschieben; sein Platz im Text bleibt frei, außer du wählst „vor dem Text“.
 
-Links wählst du die Ansicht: Seiten (zum Schreiben), Doppelseiten (wie im aufgeschlagenen Heft, um den Mittelschnitt zu prüfen; auch hier schreibst du) und Druckbögen (so liegen die Seiten auf dem Papier). Darunter wechselst du zwischen Seitenminiaturen, Gliederung und allen Elementen (ziehen ändert die Reihenfolge). Ein Rechtsklick auf einen Eintrag der Gliederung oder der Elemente wandelt ihn um: Überschrift, Erklärtext, Material, Zitat, Kasten oder Aufgabe; der Text bleibt erhalten. In den Elementen geht das auch mit dem kleinen Knopf am gewählten Eintrag.
+Links wählst du die Ansicht: Seiten (zum Schreiben), Doppelseiten (wie im aufgeschlagenen Heft, um den Mittelschnitt zu prüfen; auch hier schreibst du) und Druckbögen (so liegen die Seiten auf dem Papier). Darunter wechselst du zwischen Seitenminiaturen, Gliederung und allen Elementen (ziehen ändert die Reihenfolge). Ein Rechtsklick auf einen Eintrag der Gliederung oder der Elemente wandelt ihn um: Überschrift, Erklärtext, Material, Zitat, Kasten oder Aufgabe; der Text bleibt erhalten. In den Elementen geht das auch mit dem kleinen Knopf am gewählten Eintrag. Die Reiter der Seitenleisten lassen sich ziehen, um sie umzustellen; über **⋯** daneben zeigen sie **Symbole statt Wörter** (der Name steht dann beim Darüberfahren). Beides merkt sich das Gerät.
 
 Rechts lässt sich eine Seitenleiste zuschalten: Suchen (im Blatt, nach Bausteinen und im Material), Material (Bilder und Lernseiten einsetzen) und Glossar (Erklärungen schreiben).
 
@@ -1566,20 +1567,19 @@ export default function BlattPage() {
                 {doc.page.booklet ? `, ${pageCount / 4} ${pageCount / 4 === 1 ? 'Bogen' : 'Bögen'} ${sheetSize(doc).name}` : ''}
               </div>
               {problems.length > 0 && <div className={st.warn}>{problems.length === 1 ? 'Ein Baustein passt' : `${problems.length} Bausteine passen`} nicht auf eine Seite</div>}
-              <div className={st.leftTabs} role="tablist" aria-label="Linke Leiste">
-                {(
-                  [
-                    ['thumbs', 'Seiten', 'zoompage'],
-                    ['outline', 'Gliederung', 'outlinemode'],
-                    ['blocks', 'Elemente', 'navigator'],
-                  ] as const
-                ).map(([k, l, i]) => (
-                  <button key={k} role="tab" aria-selected={leftTab === k} className={`${st.leftTab} ${leftTab === k ? st.leftTabOn : ''}`} onClick={() => setLeftTab(k)}>
-                    <Ico n={i} size={16} />
-                    {l}
-                  </button>
-                ))}
-              </div>
+              <SideTabs
+                id="blatt-links"
+                label="Linke Leiste"
+                iconWithLabel
+                tabs={[
+                  { k: 'thumbs', label: 'Seiten', icon: 'showsinglepage' },
+                  { k: 'outline', label: 'Gliederung', icon: 'outlinemode' },
+                  { k: 'blocks', label: 'Elemente', icon: 'group' },
+                ]}
+                active={leftTab}
+                onPick={(k) => setLeftTab(k as typeof leftTab)}
+                cls={{ bar: st.leftTabs, tab: st.leftTab, on: st.leftTabOn }}
+              />
               {leftTab === 'thumbs' && (
                 <div
                   ref={thumbs}
