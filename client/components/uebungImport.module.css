@@ -1,0 +1,24 @@
+/* Übung importieren: Prüfbericht (Wunsch Jo, 25. Dezember 2026) */
+.bg { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; padding: 16px; }
+.box { width: min(640px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--bg-elev); border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35); }
+.head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.head :global(.muted) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.body { padding: 12px 16px; overflow: auto; font-size: 14px; }
+.foot { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.busy { margin: 8px 0; }
+.error { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); }
+.sum { margin: 2px 0 10px; font-weight: 600; }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.list li { display: flex; gap: 8px; align-items: baseline; padding: 4px 8px; border-radius: 8px; }
+.list li[data-level='ok'] { background: color-mix(in srgb, #0f7b6c 8%, transparent); }
+.list li[data-level='part'] { background: color-mix(in srgb, #b7791f 10%, transparent); }
+.list li[data-level='skip'] { background: color-mix(in srgb, var(--danger) 8%, transparent); }
+.mark { flex: none; width: 1.2em; text-align: center; font-weight: 700; }
+li[data-level='ok'] .mark { color: #0f7b6c; }
+li[data-level='part'] .mark { color: #b7791f; }
+li[data-level='skip'] .mark { color: var(--danger); }
+.check { display: flex; gap: 6px; align-items: flex-start; margin-top: 12px; font-size: 13px; }
+
+/* Menüband: Adresse einer Übung */
+.urlRow { display: flex; gap: 4px; align-items: center; }
+.urlRow input { width: 230px; padding: 5px 8px; font-size: 13px; }
