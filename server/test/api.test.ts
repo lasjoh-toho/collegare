@@ -336,6 +336,74 @@ describe('Anmeldung', () => {
     expect(await s.db.selectFrom('uebung_attempts').selectAll().where('material_id', '=', ue).execute()).toHaveLength(0);
   });
 
+  it('Übung: Wiederholen nach Stunden und Lernkartei der Lernenden', async () => {
+    const { t, project, ids } = await setup();
+    const doc = {
+      format: 'cg-uebung/1',
+      intro: '',
+      layout: 'stack',
+      repeat: 'later',
+      repeatHours: 5,
+      tasks: [
+        { id: 'c1', type: 'choice', prompt: 'Wann?', options: [{ id: 'o1', text: '1918', ok: true }, { id: 'o2', text: '1923' }] },
+        { id: 'z1', type: 'cloze', prompt: 'Ergänze.', text: 'Rom liegt in [Italien].' },
+      ],
+    };
+    const ue = (await call('POST', `/api/projects/${project}/materials/page`, t, { kind: 'uebung', title: 'Daten', body: JSON.stringify(doc) })).json.id as number;
+    const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0], ids[1]] })).json.codes as J[];
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
+    const ben = (await call('POST', '/api/access/redeem', undefined, { code: codes[1].code, name: codes[1].name })).json.token as string;
+    const url = `/api/projects/${project}/materials/${ue}`;
+    // nicht auf Anhieb: in fünf Stunden wieder dran
+    const before = Date.now();
+    const d = (await call('POST', `${url}/faellig`, anna, { taskId: 'z1', ok: false })).json;
+    expect(d.due).toBeGreaterThanOrEqual(before + 5 * 3_600_000);
+    expect((await call('POST', `${url}/faellig`, anna, { taskId: 'nix', ok: false })).status).toBe(404);
+    expect((await call('GET', `${url}/stand`, anna)).json.due).toEqual({ z1: d.due });
+    expect((await call('GET', `${url}/stand`, ben)).json.due).toEqual({});
+    // später gelungen: Eintrag weg
+    expect((await call('POST', `${url}/faellig`, anna, { taskId: 'z1', ok: true })).json).toEqual({ due: null });
+    expect((await call('GET', `${url}/stand`, anna)).json.due).toEqual({});
+    await call('POST', `${url}/faellig`, anna, { taskId: 'c1', ok: false });
+    expect((await call('DELETE', `${url}/faellig`, anna)).status).toBe(200);
+    expect((await call('GET', `${url}/stand`, anna)).json.due).toEqual({});
+
+    // Lernkartei: sammeln, doppelt sammeln erneuert nur
+    const k1 = (await call('POST', `${url}/kartei`, anna, { taskId: 'z1' })).json.id as number;
+    expect((await call('POST', `${url}/kartei`, anna, { taskId: 'z1' })).json.id).toBe(k1);
+    await call('POST', `${url}/kartei`, anna, { taskId: 'c1' });
+    expect((await call('GET', `${url}/stand`, anna)).json.cards.sort()).toEqual(['c1', 'z1']);
+    const list = (await call('GET', '/api/lernkartei', anna)).json.cards as J[];
+    expect(list).toHaveLength(2);
+    expect(list[0]).toMatchObject({ id: k1, title: 'Daten', projectTitle: 'Weimarer Republik', box: 1, task: { id: 'z1', type: 'cloze' } });
+    // andere sehen sie nicht und können sie nicht ändern
+    expect((await call('GET', '/api/lernkartei', ben)).json.cards).toHaveLength(0);
+    expect((await call('POST', `/api/lernkartei/${k1}/antwort`, ben, { answer: { type: 'cloze', values: ['Italien'] } })).status).toBe(404);
+    // richtig: Fach 2, morgen; falsch: zurück in Fach 1; Lösung angesehen zählt wie falsch
+    const r1 = (await call('POST', `/api/lernkartei/${k1}/antwort`, anna, { answer: { type: 'cloze', values: ['Italien'] } })).json;
+    expect(r1).toMatchObject({ ok: true, box: 2 });
+    expect(r1.due).toBeGreaterThan(Date.now() + 20 * 3_600_000);
+    expect((await call('POST', `/api/lernkartei/${k1}/antwort`, anna, { answer: { type: 'cloze', values: ['Spanien'] } })).json).toMatchObject({ ok: false, box: 1 });
+    expect((await call('POST', `/api/lernkartei/${k1}/antwort`, anna, { helped: true })).json).toMatchObject({ ok: false, box: 1 });
+    expect((await call('POST', `/api/lernkartei/${k1}/antwort`, anna, { answer: { type: 'choice', picked: [] } })).status).toBe(400);
+    expect((await call('PATCH', `/api/lernkartei/${k1}`, anna, { box: 6 })).status).toBe(200);
+    expect((await call('GET', '/api/lernkartei', anna)).json.cards[0].box).toBe(6);
+    // Übung geändert oder gelöscht: die Karte bleibt als Kopie
+    await call('DELETE', url, t);
+    expect((await call('GET', '/api/lernkartei', anna)).json.cards).toHaveLength(2);
+    expect((await call('DELETE', `/api/lernkartei/${k1}`, anna)).status).toBe(200);
+    expect((await call('GET', '/api/lernkartei', anna)).json.cards).toHaveLength(1);
+  });
+
+  it('Übung: Lernkartei lässt sich ausschalten', async () => {
+    const { t, project, ids } = await setup();
+    const doc = { format: 'cg-uebung/1', intro: '', collect: false, tasks: [{ id: 'c1', type: 'choice', prompt: 'Wann?', options: [{ id: 'o1', text: '1918', ok: true }, { id: 'o2', text: '1923' }] }] };
+    const ue = (await call('POST', `/api/projects/${project}/materials/page`, t, { kind: 'uebung', title: 'Aus', body: JSON.stringify(doc) })).json.id as number;
+    const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0]] })).json.codes as J[];
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
+    expect((await call('POST', `/api/projects/${project}/materials/${ue}/kartei`, anna, { taskId: 'c1' })).status).toBe(403);
+  });
+
   it('sperrt nach zu vielen Fehlversuchen', async () => {
     await admin();
     for (let i = 0; i < 10; i++) expect((await call('POST', '/api/auth/login', undefined, { login: 'admin', password: 'falsch' })).status).toBe(401);

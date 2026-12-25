@@ -63,6 +63,15 @@ export interface SavedTask {
 export interface UebungApi {
   record: (taskId: string, kind: 'check' | 'solution', answer?: U.Answer) => Promise<{ moodle?: string } | void>;
   saved?: Record<string, SavedTask>;
+  /** Stapel „nach einigen Stunden“: wann welche Aufgabe wieder dran ist (ms) */
+  due?: Record<string, number>;
+  markDue?: (taskId: string, ok: boolean) => Promise<unknown>;
+  clearDue?: () => Promise<unknown>;
+  /** Aufgaben, die schon in der eigenen Lernkartei liegen */
+  cards?: string[];
+  collect?: (taskId: string, on: boolean) => Promise<unknown>;
+  /** Adresse der eigenen Lernkartei */
+  karteiHref?: string;
 }
 
 export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?: number; api?: UebungApi }) {
@@ -84,6 +93,10 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
   const [best, setBest] = useState<Record<string, number>>(() => Object.fromEntries(Object.entries(api?.saved ?? {}).map(([k, v]) => [k, v.best ?? 0])));
   const [saveState, setSaveState] = useState<'' | 'saving' | 'saved' | 'error'>('');
   const [helped, setHelped] = useState<Record<string, boolean>>(() => Object.fromEntries(Object.entries(api?.saved ?? {}).map(([k, v]) => [k, v.helped])));
+  const [cards, setCards] = useState<string[]>(() => api?.cards ?? []);
+  const [cardBusy, setCardBusy] = useState<string | null>(null);
+  // „Trotzdem jetzt üben“: Fälligkeiten für diese Sitzung übergehen
+  const [waived, setWaived] = useState(false);
   const single = (doc.layout ?? 'single') === 'single';
   const restored = r === round;
   async function send(taskId: string, kind: 'check' | 'solution', a?: U.Answer) {
@@ -109,6 +122,28 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
       </div>
     );
   const restart = () => (setResults({}), setIdx(0), setR(r + 1));
+  const mode: U.RepeatMode = doc.repeat ?? 'end';
+  const hours = U.repeatHours(doc);
+  // Stapel nach Stunden: beim Öffnen nur, was fällig ist, und was noch nie geübt wurde
+  const now = Date.now();
+  const dueMap = mode === 'later' && restored && !waived ? (api?.due ?? {}) : {};
+  const waiting = Object.values(dueMap).filter((x) => x > now);
+  const start = Object.keys(dueMap).length ? tasks.filter((t) => (dueMap[t.id] !== undefined ? dueMap[t.id] <= now : !api?.saved?.[t.id])).map((t) => t.id) : undefined;
+  const karteiFor = (t: U.Task): KarteiToggle | undefined =>
+    api?.collect && doc.collect !== false
+      ? {
+          has: cards.includes(t.id),
+          busy: cardBusy === t.id,
+          toggle: () => {
+            const on = !cards.includes(t.id);
+            setCardBusy(t.id);
+            api.collect!(t.id, on).then(
+              () => (setCards((c) => (on ? [...c, t.id] : c.filter((x) => x !== t.id))), setCardBusy(null)),
+              () => (setSaveState('error'), setCardBusy(null)),
+            );
+          },
+        }
+      : undefined;
   if (doc.layout === 'stack')
     return (
       <div className={`${st.player} ${st.stackMode}`}>
@@ -119,15 +154,35 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
         )}
         {api && (
           <div className={st.dots}>
+            {api.karteiHref && doc.collect !== false && (
+              <a className={`btn ${st.karteiLink}`} href={api.karteiHref}>
+                Meine Lernkartei{cards.length ? ` (${cards.length})` : ''}
+              </a>
+            )}
             <span className="grow" />
             <SaveNote api state={saveState} points={points} max={tasks.length} />
           </div>
         )}
+        {start && !start.length ? (
+          <div className={st.summary} role="status">
+            <strong>Gerade ist keine Karte dran.</strong>
+            <span>Die nächste kommt {whenText(Math.min(...waiting))} wieder.</span>
+            <span className="grow" />
+            <button className="btn" onClick={() => (setWaived(true), setR(r + 1), void api?.clearDue?.())}>
+              Trotzdem alle jetzt üben
+            </button>
+          </div>
+        ) : (
         <StackPlay
           key={r}
           tasks={tasks}
+          start={start}
           round={r}
+          mode={mode}
+          hours={hours}
+          kartei={karteiFor}
           allowSolution={doc.solution !== false}
+          onSettle={mode === 'later' && api?.markDue ? (t, perfect) => void api.markDue!(t.id, perfect).catch(() => setSaveState('error')) : undefined}
           onResult={(t, v, a) => {
             setResults((x) => ({ ...x, [t.id]: v }));
             if (!helped[t.id]) setBest((b) => ({ ...b, [t.id]: Math.max(b[t.id] ?? 0, U.taskPoints(v)) }));
@@ -137,8 +192,9 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
             setHelped((h) => ({ ...h, [t.id]: true }));
             void send(t.id, 'solution');
           }}
-          onRestart={restart}
+          onRestart={() => (setWaived(true), restart())}
         />
+        )}
       </div>
     );
   const shown = single ? [tasks[idx]] : tasks;
@@ -188,6 +244,7 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
           seed={seedOf(t.id + r)}
           allowSolution={doc.solution !== false}
           saved={restored ? api?.saved?.[t.id] : undefined}
+          kartei={karteiFor(t)}
           onResult={(v, a) => {
             setResults((x) => ({ ...x, [t.id]: v }));
             if (!helped[t.id]) setBest((b) => ({ ...b, [t.id]: Math.max(b[t.id] ?? 0, U.taskPoints(v)) }));
@@ -212,101 +269,202 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
   );
 }
 
+/** Zeitpunkt für Lernende: „heute 14:30“, „morgen 9:00“ oder „Mo, 28.12., 9:00“ */
+export function whenText(ms: number, now = Date.now()): string {
+  const d = new Date(ms);
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(d) - day(new Date(now))) / 86_400_000);
+  const time = d.toLocaleTimeString('de-DE', { hour: 'numeric', minute: '2-digit' });
+  if (diff === 0) return `heute ${time}`;
+  if (diff === 1) return `morgen ${time}`;
+  return `${d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })}, ${time}`;
+}
+const hoursText = (h: number) => (h % 24 === 0 ? (h === 24 ? '1 Tag' : `${h / 24} Tagen`) : h === 1 ? '1 Stunde' : `${h} Stunden`);
+
 /**
  * Stapel zum Wiederholen (Wunsch Jo, 25. Dezember 2026): Die Aufgaben liegen als Stapel. Wer die oberste beim ersten
- * Prüfen ohne Hilfe richtig hat, sieht sie hell aufleuchten und nach oben wegfliegen; alle anderen werden mit
- * „Weiter“ hinten in den Stapel einsortiert und kommen wieder, bis jede einmal auf Anhieb gelingt. Am Ende zeigt
- * die Reihe mit Haken und Kreuz, welche Aufgaben beim ersten Versuch Probleme gemacht haben.
+ * Prüfen ohne Hilfe richtig hat, sieht sie hell aufleuchten und nach oben wegfliegen. Alle anderen kommen wieder, je
+ * nach Wiederholmodus der Lehrkraft:
+ * - „sofort danach“: dieselbe Karte gleich noch einmal, neu gemischt,
+ * - „am Ende des Stapels“: hinten einsortiert, sie kommt wieder, wenn die anderen durch sind,
+ * - „nach einigen Stunden“: sie verlässt den Stapel und ist erst nach der eingestellten Zeit wieder dran.
+ * Am Ende zeigt die Reihe mit Haken und Kreuz, welche Aufgaben beim ersten Versuch Probleme gemacht haben.
+ * Die Lernkartei nutzt denselben Stapel (mode 'end', eigene Beschriftung je Karte).
  */
-function StackPlay({ tasks, round, allowSolution, onResult, onSolution, onRestart }: { tasks: U.Task[]; round: number; allowSolution: boolean; onResult: (t: U.Task, v: U.Verdict, a: U.Answer) => void; onSolution: (t: U.Task) => void; onRestart: () => void }) {
-  const [queue, setQueue] = useState<string[]>(() => tasks.map((t) => t.id));
+export function StackPlay({
+  tasks,
+  start,
+  round,
+  allowSolution,
+  mode = 'end',
+  hours = 24,
+  caption,
+  kartei,
+  doneText = 'Stapel geschafft!',
+  restartLabel = 'Von vorn',
+  onResult,
+  onSolution,
+  onSettle,
+  onRestart,
+}: {
+  tasks: U.Task[];
+  /** Aufgaben, mit denen der Stapel beginnt (Standard: alle) */
+  start?: string[];
+  round: number;
+  allowSolution: boolean;
+  mode?: U.RepeatMode;
+  hours?: number;
+  caption?: (t: U.Task) => React.ReactNode;
+  kartei?: (t: U.Task) => KarteiToggle | undefined;
+  doneText?: string;
+  restartLabel?: string;
+  /** first = erstes Prüfen dieser Karte in dieser Runde (nicht: nach „Nochmal“) */
+  onResult: (t: U.Task, v: U.Verdict, a: U.Answer, first: boolean) => void;
+  onSolution: (t: U.Task) => void;
+  /** Karte verlässt den Platz oben: perfect = auf Anhieb ohne Hilfe richtig */
+  onSettle?: (t: U.Task, perfect: boolean) => void;
+  onRestart: () => void;
+}) {
+  const [queue, setQueue] = useState<string[]>(() => start ?? tasks.map((t) => t.id));
   const [pass, setPass] = useState<Record<string, number>>({});
   const [first, setFirst] = useState<Record<string, boolean>>({});
-  const [anim, setAnim] = useState<'' | 'glow' | 'up' | 'back'>('');
+  const [later, setLater] = useState<string[]>([]);
+  const [anim, setAnim] = useState<'' | 'glow' | 'up' | 'back' | 'again' | 'away'>('');
   const cur = useRef({ checks: 0, helped: false, ok: false });
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((x) => clearTimeout(x)), []);
-  const later = (ms: number, f: () => void) => timers.current.push(window.setTimeout(f, ms));
+  const wait = (ms: number, f: () => void) => timers.current.push(window.setTimeout(f, ms));
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
   const top = queue.length ? byId.get(queue[0]) : undefined;
   const n = (id: string) => tasks.findIndex((t) => t.id === id) + 1;
+  const played = tasks.filter((t) => first[t.id] !== undefined);
 
   function reset() {
     cur.current = { checks: 0, helped: false, ok: false };
   }
   function flyUp() {
-    if (anim) return;
+    if (anim || !top) return;
+    onSettle?.(top, true);
     setAnim('glow');
-    later(650, () => setAnim('up'));
-    later(1250, () => {
+    wait(650, () => setAnim('up'));
+    wait(1250, () => {
       setQueue((q) => q.slice(1));
       setAnim('');
       reset();
     });
   }
-  function toBack() {
+  /** nicht auf Anhieb: je nach Modus gleich nochmal, hinten einsortieren oder für später zurücklegen */
+  function repeat() {
     if (anim || !top) return;
-    setAnim('back');
-    later(650, () => {
-      setQueue((q) => [...q.slice(1), q[0]]);
-      setPass((p) => ({ ...p, [top.id]: (p[top.id] ?? 0) + 1 }));
-      setAnim('');
-      reset();
-    });
+    onSettle?.(top, false);
+    const id = top.id;
+    const step = () => setPass((p) => ({ ...p, [id]: (p[id] ?? 0) + 1 }));
+    if (mode === 'now') {
+      setAnim('again');
+      wait(500, () => (step(), setAnim(''), reset()));
+    } else if (mode === 'later') {
+      setAnim('away');
+      wait(650, () => (setQueue((q) => q.slice(1)), setLater((l) => (l.includes(id) ? l : [...l, id])), setAnim(''), reset()));
+    } else {
+      setAnim('back');
+      wait(650, () => (setQueue((q) => [...q.slice(1), q[0]]), step(), setAnim(''), reset()));
+    }
   }
   function result(t: U.Task, v: U.Verdict, a: U.Answer) {
-    const perfect = v.ok && cur.current.checks === 0 && !cur.current.helped;
+    const isFirst = cur.current.checks === 0 && !cur.current.helped;
+    const perfect = v.ok && isFirst;
     cur.current.checks++;
     cur.current.ok = v.ok;
     if (first[t.id] === undefined) setFirst((f) => ({ ...f, [t.id]: v.ok }));
-    onResult(t, v, a);
+    onResult(t, v, a, isFirst);
     if (perfect) flyUp();
   }
   const left = queue.length;
-  if (!top)
+  if (!top) {
+    const all = played.length > 0 && played.every((t) => first[t.id]);
     return (
       <>
-        <div className={`${st.summary} ${tasks.every((t) => first[t.id]) ? st.summaryOk : ''}`} role="status">
-          <strong>Stapel geschafft!</strong>
+        <div className={`${st.summary} ${all && !later.length ? st.summaryOk : ''}`} role="status">
+          <strong>{later.length ? 'Für heute geschafft!' : doneText}</strong>
+          {later.length > 0 && (
+            <span>
+              {later.length === 1 ? 'Eine Karte kommt' : `${later.length} Karten kommen`} {whenText(Date.now() + hours * 3_600_000)} wieder.
+            </span>
+          )}
           <span className="grow" />
           <button className="btn" onClick={onRestart}>
-            Von vorn
+            {restartLabel}
           </button>
         </div>
-        <nav className={st.dots} aria-label="Erster Versuch je Aufgabe">
-          <span className="muted">Beim ersten Versuch:</span>
-          {tasks.map((t, i) => (
-            <span key={t.id} className={`${st.dotBtn} ${first[t.id] ? st.dotOk : st.dotBad}`} data-type={t.type} title={first[t.id] ? 'gleich richtig' : 'erst beim Wiederholen richtig'}>
-              {i + 1}
-              <span className={st.dotMark} aria-hidden>
-                <Icon name={first[t.id] ? 'check' : 'close'} size={10} />
+        {played.length > 0 && (
+          <nav className={st.dots} aria-label="Erster Versuch je Aufgabe">
+            <span className="muted">Beim ersten Versuch:</span>
+            {played.map((t) => (
+              <span key={t.id} className={`${st.dotBtn} ${first[t.id] ? st.dotOk : st.dotBad}`} data-type={t.type} title={first[t.id] ? 'gleich richtig' : later.includes(t.id) ? 'kommt später wieder' : 'erst beim Wiederholen richtig'}>
+                {n(t.id)}
+                <span className={st.dotMark} aria-hidden>
+                  <Icon name={first[t.id] ? 'check' : later.includes(t.id) ? 'clock' : 'close'} size={10} />
+                </span>
               </span>
-            </span>
-          ))}
-        </nav>
+            ))}
+          </nav>
+        )}
       </>
     );
+  }
+  const perfectNow = cur.current.ok && cur.current.checks === 1 && !cur.current.helped;
+  const againLabel = mode === 'now' ? 'Gleich nochmal' : mode === 'later' ? `In ${hoursText(hours)} wieder` : 'Hinten einsortieren';
   return (
     <div className={`${st.stack} ${left > 1 ? st.stack2 : ''} ${left > 2 ? st.stack3 : ''}`}>
       <div className={st.stackCount} aria-live="polite">
-        Noch {left} {left === 1 ? 'Karte' : 'Karten'} im Stapel
+        {caption && <span className={st.stackCaption}>{caption(top)}</span>}
+        <span>
+          Noch {left} {left === 1 ? 'Karte' : 'Karten'} im Stapel
+          {later.length > 0 && `, ${later.length} für später zurückgelegt`}
+        </span>
       </div>
-      <div key={`${top.id}-${pass[top.id] ?? 0}-${round}`} className={`${st.stackTop} ${anim === 'glow' || anim === 'up' ? st.stackGlow : ''} ${anim === 'up' ? st.stackUp : ''} ${anim === 'back' ? st.stackBack : ''}`}>
+      <div
+        key={`${top.id}-${pass[top.id] ?? 0}-${round}`}
+        className={`${st.stackTop} ${anim === 'glow' || anim === 'up' ? st.stackGlow : ''} ${anim === 'up' ? st.stackUp : ''} ${anim === 'back' ? st.stackBack : ''} ${anim === 'again' ? st.stackAgain : ''} ${anim === 'away' ? st.stackAway : ''}`}
+      >
         <TaskPlay
           t={top}
           n={n(top.id)}
           seed={seedOf(top.id + round + (pass[top.id] ?? 0))}
           allowSolution={allowSolution}
+          kartei={kartei?.(top)}
           onResult={(v, a) => result(top, v, a)}
           onSolution={() => {
             cur.current.helped = true;
             onSolution(top);
           }}
-          next={() => (cur.current.ok && cur.current.checks === 1 && !cur.current.helped ? flyUp() : toBack())}
-          nextLabel={cur.current.ok && cur.current.checks === 1 && !cur.current.helped ? 'Weiter →' : 'Hinten einsortieren'}
+          next={() => (perfectNow ? flyUp() : repeat())}
+          nextLabel={perfectNow ? 'Weiter →' : againLabel}
         />
       </div>
     </div>
+  );
+}
+
+/** Knopf an der Aufgabe: in die eigene Lernkartei legen oder herausnehmen */
+export interface KarteiToggle {
+  has: boolean;
+  busy?: boolean;
+  toggle: () => void;
+}
+
+function KarteiButton({ k }: { k: KarteiToggle }) {
+  return (
+    <button
+      className={`btn ${st.karteiBtn} ${k.has ? st.karteiOn : ''}`}
+      onClick={k.toggle}
+      disabled={k.busy}
+      aria-pressed={k.has}
+      title={k.has ? 'Liegt in deiner Lernkartei. Klicken nimmt sie wieder heraus.' : 'Diese Aufgabe in deine Lernkartei legen und später wiederholen'}
+    >
+      <Icon name={k.has ? 'check' : 'plus'} size={14} />
+      {k.has ? 'In der Lernkartei' : 'Lernkartei'}
+    </button>
   );
 }
 
@@ -320,7 +478,7 @@ function SaveNote({ api, state, points, max }: { api: boolean; state: '' | 'savi
   );
 }
 
-function TaskPlay({ t: t0, n, seed, allowSolution, saved, onResult, onSolution, next, nextLabel = 'Weiter →' }: { t: U.Task; n: number; seed: number; allowSolution: boolean; saved?: SavedTask; onResult: (v: U.Verdict, a: U.Answer) => void; onSolution?: () => void; next?: () => void; nextLabel?: string }) {
+export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResult, onSolution, next, nextLabel = 'Weiter →' }: { t: U.Task; n: number; seed: number; allowSolution: boolean; saved?: SavedTask; kartei?: KarteiToggle; onResult: (v: U.Verdict, a: U.Answer) => void; onSolution?: () => void; next?: () => void; nextLabel?: string }) {
   const t = useMemo(() => U.usable(t0), [t0]);
   const [a, setA] = useState<U.Answer>(() => saved?.answer ?? U.emptyAnswer(t, seed));
   const [v, setV] = useState<U.Verdict | null>(() => (saved?.answer ? U.check(t, saved.answer) : null));
@@ -381,6 +539,7 @@ function TaskPlay({ t: t0, n, seed, allowSolution, saved, onResult, onSolution, 
         )}
         {shownSolution && <span className={st.verdict}>So wäre es richtig.</span>}
         <span className="grow" />
+        {kartei && <KarteiButton k={kartei} />}
         {v && !v.ok && !shownSolution && (
           <button className="btn" onClick={retry}>
             Nochmal

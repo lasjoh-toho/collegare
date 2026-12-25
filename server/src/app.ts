@@ -13,6 +13,7 @@ import { authRoutes } from './routes/auth.js';
 import { BoardBroadcaster, projectRoutes } from './routes/projects.js';
 import { gradingRoutes } from './routes/gradings.js';
 import { materialRoutes } from './routes/materials.js';
+import { lernkarteiRoutes } from './routes/lernkartei.js';
 import { oidcRoutes } from './routes/oidc.js';
 import { ltiRoutes } from './routes/lti.js';
 import { mapRoutes, mapSocket } from './routes/maps.js';
@@ -157,6 +158,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<App> {
     projectRoutes(http, s, bc);
     gradingRoutes(http, s);
     materialRoutes(http, s);
+    lernkarteiRoutes(http, s);
     pinnwandRoutes(http, s, opts.clientDir);
     bentoRoutes(http, s, opts.clientDir);
     pasteRoutes(http, s);

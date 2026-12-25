@@ -137,6 +137,32 @@ export interface UebungSentTable {
   sent_at: Ms;
 }
 
+/** Übung im Stapel „nach einigen Stunden wiederholen“: wann eine Aufgabe für eine Person wieder dran ist */
+export interface UebungDueTable {
+  material_id: number;
+  user_id: number;
+  task_id: string;
+  due_at: Ms;
+}
+
+/** Lernkartei der Lernenden: gesammelte Aufgaben mit Fach (Leitner) und nächster Fälligkeit */
+export interface UebungCardsTable {
+  id: Generated<number>;
+  user_id: number;
+  project_id: number;
+  material_id: number;
+  task_id: string;
+  /** Kopie der Aufgabe beim Sammeln (JSON), damit die Karte bleibt, auch wenn die Übung sich ändert */
+  task: string;
+  /** Titel der Übung beim Sammeln */
+  title: string;
+  /** 1 … 5, 6 = gelernt */
+  box: number;
+  due_at: Ms;
+  added_at: Ms;
+  updated_at: Ms;
+}
+
 export interface ProjectsTable {
   id: Generated<number>;
   context_id: number;
@@ -470,6 +496,8 @@ export interface Database {
   uebung_attempts: UebungAttemptsTable;
   uebung_moodle: UebungMoodleTable;
   uebung_sent: UebungSentTable;
+  uebung_due: UebungDueTable;
+  uebung_cards: UebungCardsTable;
   projects: ProjectsTable;
   groups: GroupsTable;
   group_members: GroupMembersTable;

@@ -32,6 +32,7 @@ import { ToolKeyStore } from './lti/toolKey.js';
 import { RateLimiter } from './security/rateLimiter.js';
 import { ModelCards } from './ai/modelCards.js';
 import { UebungResults } from './projects/uebungResults.js';
+import { UebungKartei } from './projects/uebungKartei.js';
 
 export interface Config {
   databaseUrl: string;
@@ -72,6 +73,7 @@ export interface Services {
   materials: Materials;
   /** Ergebnisse der Übungen (Versuche, Ergebnistabelle, Punkte an Moodle) */
   uebungResults: UebungResults;
+  uebungKartei: UebungKartei;
   chat: Chat;
   /** Hintergrundbilder der Mindmaps: <DATA_DIR>/mindmap/<Projekt>/<Bereich>/… */
   mapFiles: NoteFiles;
@@ -115,6 +117,7 @@ export async function createServices(config: Config, now: () => number = Date.no
   const toolKey = new ToolKeyStore(db);
   const lti = new Lti(db, users, contexts, audit, toolKey, { appUrl: config.appUrl }, now, fetchFn);
   lti.addToProject = (projectId, userId) => projects.addMember(projectId, userId);
+  const uebungResults = new UebungResults(db, lti, now);
   return {
     config,
     db,
@@ -129,7 +132,8 @@ export async function createServices(config: Config, now: () => number = Date.no
     maps,
     gradings: new Gradings(db, projects, maps, now),
     materials: new Materials(db, now),
-    uebungResults: new UebungResults(db, lti, now),
+    uebungResults,
+    uebungKartei: new UebungKartei(db, uebungResults, now),
     chat: new Chat(db, now, new NoteFiles(dataDir, 'chat')),
     mapFiles: new NoteFiles(dataDir, 'mindmap'),
     notes: new Notes(db, now, new NoteFiles(dataDir)),

@@ -12,7 +12,7 @@ import { Icon } from './Icon';
 import { ThemeSwitch } from './ThemeSwitch';
 import ps from './portal.module.css';
 
-export type PortalPage = 'overview' | 'new' | 'tools' | 'materials' | 'teachers' | 'frame' | 'moodle' | 'apps' | 'ki' | 'admin' | `class-${number}`;
+export type PortalPage = 'overview' | 'new' | 'tools' | 'materials' | 'kartei' | 'teachers' | 'frame' | 'moodle' | 'apps' | 'ki' | 'admin' | `class-${number}`;
 
 export function PortalShell({ me, active, children }: { me: Me; active: PortalPage; children: React.ReactNode }) {
   const teacher = me.teacher || me.admin;
@@ -104,6 +104,15 @@ export function PortalShell({ me, active, children }: { me: Me; active: PortalPa
               {courses.map((c) => item(`class-${c.id}`, `/?klasse=${c.id}`, 'users', c.title + (c.moodle ? ' (Moodle)' : ''), counts.get(c.id) ?? 0))}
             </>
           )}
+          {!teacher && (
+            <>
+              <div className={ps.section}>Projekte</div>
+              {item('overview', '/', 'grid', 'Meine Projekte')}
+            </>
+          )}
+          {/* Lernkartei für alle (Jo, 25. Dezember 2026): gesammelte Aufgaben aus Übungen */}
+          <div className={ps.section}>Lernen</div>
+          {item('kartei', '/lernkartei/', 'repeat', 'Meine Lernkartei')}
           {/* Administration unten, oben Projekte und Material (Jo, 24. Dezember 2026) */}
           {me.admin && !me.impersonated && (
             <>

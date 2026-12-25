@@ -421,6 +421,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     const own = await s.db.selectFrom('materials').select('id').where('id', '=', Number(req.params.mid)).where('project_id', '=', a.projectId).executeTakeFirst();
     await s.materials.remove(a.projectId, Number(req.params.mid));
     if (own) await s.uebungResults.removeAll(own.id);
+    if (own) await s.uebungKartei.removeMaterial(own.id);
     await s.audit.append({ actorId: a.userId, action: 'material.removed', projectId: a.projectId, data: { id: Number(req.params.mid) } });
     return { ok: true };
   });
@@ -462,8 +463,62 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     try {
       const mid = Number(req.params.mid);
       await uebungFor(a, mid);
-      if (a.role === 'teacher') return { tasks: {}, points: 0, max: 0, teacher: true };
-      return await s.uebungResults.mine(a.projectId, mid, a.userId);
+      if (a.role === 'teacher') return { tasks: {}, points: 0, max: 0, teacher: true, due: {}, cards: [] };
+      return { ...(await s.uebungResults.mine(a.projectId, mid, a.userId)), ...(await s.uebungKartei.mine(mid, a.userId)) };
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+  // Stapel „nach einigen Stunden wiederholen“ (25. Dezember 2026): Lernende melden je Karte, ob sie auf Anhieb gelang
+  const DueBody = z.object({ taskId: z.string().min(1).max(40), ok: z.boolean() });
+  app.post<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/faellig', async (req, reply) => {
+    const a = await member(req, reply, 'member');
+    if (!a) return;
+    const body = DueBody.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Aufgabe angeben' });
+    try {
+      const mid = Number(req.params.mid);
+      await uebungFor(a, mid);
+      if (a.role === 'teacher') return { due: null, stored: false };
+      return await s.uebungKartei.markDue(a.projectId, mid, a.userId, body.data.taskId, body.data.ok);
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+  app.delete<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/faellig', async (req, reply) => {
+    const a = await member(req, reply, 'member');
+    if (!a) return;
+    try {
+      const mid = Number(req.params.mid);
+      await uebungFor(a, mid);
+      await s.uebungKartei.clearDue(mid, a.userId);
+      return { ok: true };
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+  // Lernkartei: Aufgabe sammeln oder herausnehmen
+  app.post<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/kartei', async (req, reply) => {
+    const a = await member(req, reply, 'member');
+    if (!a) return;
+    const body = z.object({ taskId: z.string().min(1).max(40) }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Aufgabe angeben' });
+    try {
+      const mid = Number(req.params.mid);
+      await uebungFor(a, mid);
+      return await s.uebungKartei.collect(a.projectId, mid, a.userId, body.data.taskId);
+    } catch (e) {
+      return fail(reply, e);
+    }
+  });
+  app.delete<{ Params: { id: string; mid: string; tid: string } }>('/api/projects/:id/materials/:mid/kartei/:tid', async (req, reply) => {
+    const a = await member(req, reply, 'member');
+    if (!a) return;
+    try {
+      const mid = Number(req.params.mid);
+      await uebungFor(a, mid);
+      await s.uebungKartei.drop(mid, a.userId, req.params.tid);
+      return { ok: true };
     } catch (e) {
       return fail(reply, e);
     }
@@ -532,6 +587,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     try {
       await s.uebungResults.doc(a.projectId, Number(req.params.mid));
       await s.uebungResults.reset(Number(req.params.mid), Number(req.params.uid));
+      await s.uebungKartei.clearDue(Number(req.params.mid), Number(req.params.uid));
       await s.audit.append({ actorId: a.userId, action: 'uebung.reset', projectId: a.projectId, data: { id: Number(req.params.mid), userId: Number(req.params.uid) } });
       return { ok: true };
     } catch (e) {

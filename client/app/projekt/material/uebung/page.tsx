@@ -18,7 +18,7 @@ import { IMPORT_ACCEPT, ImportDialog, importFile, importUrl } from '@/components
 import type { ImportResult } from '@/lib/uebungImport';
 import { pickFile } from '@/lib/bentoFiles';
 import im from '@/components/uebungImport.module.css';
-import { ApiError, get, href, patch, post } from '@/lib/api';
+import { ApiError, del, get, href, patch, post } from '@/lib/api';
 import { blobToDataUrl } from '@/lib/audio';
 import type { ProjectView } from '@/lib/types';
 import * as U from '@/lib/uebung';
@@ -50,6 +50,10 @@ Tabellen: zwei Spalten werden „Paare zuordnen“ (je höchstens 10 Paare), meh
 
 ## Bild und Ton
 Jede Aufgabe und jedes Kärtchen kann ein Bild und einen Ton haben (die kleinen Knöpfe rechts). Bilder kommen vom Gerät, aus der Zwischenablage oder von einer Adresse im Netz; eine kopierte Bildadresse lässt sich auch direkt in ein Kärtchen einfügen. Der Ton öffnet den Audioeditor: aufnehmen, Sounds importieren, schneiden.
+
+## Stapel, Wiederholen und Lernkartei
+Unter „Übung“ → „Ablauf“ macht „Stapel zum Wiederholen“ aus den Aufgaben einen Kartenstapel. Was auf Anhieb gelingt, fliegt weg. Wann die anderen Karten wiederkommen, stellst du unter „Wiederholen“ ein: sofort danach (gleich noch einmal, neu gemischt), am Ende des Stapels (wenn die anderen durch sind) oder nach einigen Stunden. Dann verlassen sie den Stapel, und Collegare merkt sich für jede Person, wann sie wieder dran sind; beim nächsten Öffnen liegen nur diese Karten und noch nicht geübte im Stapel.
+Mit „Für die Lernkartei sammeln“ (unter „Hilfe für Lernende“, Standard an) legen Lernende einzelne Aufgaben in ihre eigene Lernkartei. Dort üben sie mit fünf Fächern: richtig wandert die Karte ein Fach weiter und kommt nach 1, 2, 4 und 8 Tagen wieder, falsch zurück ins erste Fach. Die Karte ist eine Kopie, sie bleibt auch, wenn du die Übung änderst oder löschst.
 
 ## Für alle bedienbar
 Lernende brauchen nie zu ziehen: Kärtchen antippen, dann den Platz antippen. Ziehen mit der Maus geht zusätzlich. Mit der Tastatur: Tab und Enter, bei „Bild markieren“ Pfeiltasten.
@@ -137,6 +141,9 @@ export default function UebungPage() {
   const [mode, setMode] = useState<'edit' | 'try' | 'results'>('edit');
   /** gespeicherter Stand der Lernenden (null = noch nicht geladen) */
   const [stand, setStand] = useState<Record<string, SavedTask> | null>(null);
+  // Wiederholen nach Stunden und Lernkartei (25. Dezember 2026)
+  const [due, setDue] = useState<Record<string, number>>({});
+  const [cards, setCards] = useState<string[]>([]);
   const [sel, setSel] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('insert');
   const [audio, setAudio] = useState<AudioTarget>(null);
@@ -156,8 +163,8 @@ export default function UebungPage() {
         setCanEdit(r.canEdit);
         setSel(d.tasks[0]?.id ?? null);
         if (!r.canEdit)
-          get<{ tasks: Record<string, SavedTask> }>(`/api/projects/${id}/materials/${mid}/stand`).then(
-            (x) => setStand(x.tasks),
+          get<{ tasks: Record<string, SavedTask>; due?: Record<string, number>; cards?: string[] }>(`/api/projects/${id}/materials/${mid}/stand`).then(
+            (x) => (setDue(x.due ?? {}), setCards(x.cards ?? []), setStand(x.tasks)),
             () => setStand({}),
           );
       },
@@ -177,8 +184,14 @@ export default function UebungPage() {
         : {
             saved: stand,
             record: (taskId, kind, answer) => post(`/api/projects/${id}/materials/${mid}/versuche`, { taskId, kind, answer }),
+            due,
+            markDue: (taskId, ok) => post(`/api/projects/${id}/materials/${mid}/faellig`, { taskId, ok }),
+            clearDue: () => del(`/api/projects/${id}/materials/${mid}/faellig`),
+            cards,
+            collect: (taskId, on) => (on ? post(`/api/projects/${id}/materials/${mid}/kartei`, { taskId }) : del(`/api/projects/${id}/materials/${mid}/kartei/${encodeURIComponent(taskId)}`)),
+            karteiHref: href(`/lernkartei/?id=${id}`),
           },
-    [canEdit, stand, id, mid],
+    [canEdit, stand, due, cards, id, mid],
   );
 
   /** Änderung mit Rückgängig (Tippen innerhalb einer Sekunde ist ein Schritt) */
@@ -661,10 +674,35 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, edi
                 <input type="checkbox" checked={!!doc.shuffleTasks} onChange={(e) => change((d) => ({ ...d, shuffleTasks: e.target.checked }))} /> Aufgaben mischen
               </label>
             </G>
+            {doc.layout === 'stack' && (
+              <G label="Wiederholen">
+                <div className={rb.col}>
+                  <select value={doc.repeat ?? 'end'} onChange={(e) => change((d) => ({ ...d, repeat: e.target.value as U.RepeatMode }))} aria-label="Wann nicht gelöste Karten wiederkommen">
+                    {(Object.keys(U.REPEAT_LABEL) as U.RepeatMode[]).map((m) => (
+                      <option key={m} value={m}>
+                        {U.REPEAT_LABEL[m]}
+                      </option>
+                    ))}
+                  </select>
+                  {doc.repeat === 'later' && (
+                    <label className={rb.check} title="Karten, die nicht auf Anhieb gelingen, verlassen den Stapel und sind erst nach dieser Zeit wieder dran. Collegare merkt sich das für jede Person.">
+                      nach
+                      <input type="number" min={1} max={720} value={U.repeatHours(doc)} onChange={(e) => change((d) => ({ ...d, repeatHours: Number(e.target.value) || 24 }))} style={{ width: 64 }} aria-label="Stunden bis zur Wiederholung" />
+                      Stunden
+                    </label>
+                  )}
+                </div>
+              </G>
+            )}
             <G label="Hilfe für Lernende">
-              <label className={rb.check} title="Nach dem Prüfen dürfen Lernende sich die richtige Lösung zeigen lassen">
-                <input type="checkbox" checked={doc.solution !== false} onChange={(e) => change((d) => ({ ...d, solution: e.target.checked }))} /> „Lösung zeigen“ erlauben
-              </label>
+              <div className={rb.col}>
+                <label className={rb.check} title="Nach dem Prüfen dürfen Lernende sich die richtige Lösung zeigen lassen">
+                  <input type="checkbox" checked={doc.solution !== false} onChange={(e) => change((d) => ({ ...d, solution: e.target.checked }))} /> „Lösung zeigen“ erlauben
+                </label>
+                <label className={rb.check} title="Lernende legen einzelne Aufgaben in ihre eigene Lernkartei und üben sie dort mit fünf Fächern, bis sie sitzen">
+                  <input type="checkbox" checked={doc.collect !== false} onChange={(e) => change((d) => ({ ...d, collect: e.target.checked }))} /> Für die Lernkartei sammeln
+                </label>
+              </div>
             </G>
             <G label="Ergebnisse">
               <label className={rb.check} title="Der beste Versuch jeder Person geht als eigene Spalte in die Bewertungen der Moodle-Aktivität">

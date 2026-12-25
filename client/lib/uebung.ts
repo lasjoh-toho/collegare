@@ -92,6 +92,37 @@ export interface UebungDoc {
   shuffleTasks?: boolean;
   /** Punkte (bester Versuch) als eigene Spalte an Moodle übertragen */
   moodle?: boolean;
+  /**
+   * Stapel: wann nicht auf Anhieb gelöste Karten wiederkommen (Wunsch Jo, 25. Dezember 2026): sofort danach, am Ende
+   * des Stapels (Standard) oder erst nach einigen Stunden (für jede Person gespeichert)
+   */
+  repeat?: RepeatMode;
+  /** Stunden bis zur Wiederholung bei repeat = 'later' (Standard 24) */
+  repeatHours?: number;
+  /** Lernende dürfen Aufgaben in ihre Lernkartei legen (Standard: ja) */
+  collect?: boolean;
+}
+
+export type RepeatMode = 'now' | 'end' | 'later';
+export const REPEAT_LABEL: Record<RepeatMode, string> = {
+  now: 'Sofort danach wiederholen',
+  end: 'Am Ende des Stapels wiederholen',
+  later: 'Nach einigen Stunden wiederholen',
+};
+export const repeatHours = (d: UebungDoc) => Math.min(24 * 30, Math.max(1, Math.round(d.repeatHours ?? 24)));
+
+/**
+ * Lernkartei nach Leitner: fünf Fächer. Richtig wandert die Karte ein Fach weiter und kommt später wieder,
+ * falsch zurück ins erste Fach. Nach dem fünften Fach gilt sie als gelernt (Fach 6).
+ */
+export const KARTEI_BOXES = 5;
+export const KARTEI_DAYS = [0, 1, 2, 4, 8];
+export function karteiNext(box: number, ok: boolean, now: number): { box: number; due: number } {
+  const b = ok ? Math.min(KARTEI_BOXES + 1, box + 1) : 1;
+  // Fach 1 kommt in derselben Runde wieder; die anderen nach ihren Tagen, zwei Stunden früher, damit „morgen“ auch
+  // gilt, wenn man morgen etwas früher übt
+  const days = b > KARTEI_BOXES ? 0 : KARTEI_DAYS[b - 1];
+  return { box: b, due: days ? now + days * 86_400_000 - 2 * 3_600_000 : now };
 }
 
 export const TASK_LABEL: Record<TaskType, string> = {
