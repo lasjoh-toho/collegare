@@ -759,3 +759,288 @@ export function fromH5pPackage(files: Map<string, Uint8Array>, dataUrl: (bytes: 
 export function asDoc(r: ImportResult): UebungDoc {
   return { format: UEBUNG_FORMAT, intro: r.intro ?? '', tasks: r.tasks, layout: 'single', solution: true };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// LearningApps (learningapps.org): Vorlage („tool“) und Felder, siehe server/src/projects/learningapps.ts
+
+export interface LearningAppData {
+  tool: string;
+  title: string;
+  tasktext: string;
+  fields: Record<string, string>;
+}
+
+/** Name der Vorlagen, wie LearningApps sie nennt */
+export const LA_TOOLS: Record<string, string> = {
+  '1': 'Kollektion', '5': 'Gruppen-Puzzle', '38': 'Wortgitter', '40': 'Kreuzworträtsel', '45': 'Wörterraten', '70': 'Einfache Reihenfolge', '71': 'Paare zuordnen', '72': 'Zahlenstrahl', '74': 'Freie Textantwort', '77': 'Multiple-Choice-Quiz', '83': 'Zuordnung auf Bild', '86': 'Gruppenzuordnung', '92': 'Einordnungsspiel', '93': 'Wo liegt was?', '100': 'Audio/Video mit Einblendungen', '108': 'Schätzen', '111': 'App-Matrix', '119': 'Sequenz bzw. Ordnung', '124': 'Zuordnungsgitter', '140': 'Lückentext', '143': 'Quiz mit Eingabe', '148': 'Markieren im Text', '270': 'Zuordnungstabelle', '301': 'Millionenspiel', '375': 'Gruppeneinordnung', '551': 'Tabelle ausfüllen', '888': 'Pferderennen', '904': 'Paare-Spiel', '1010': 'Abstimmung',
+};
+
+/** Feldwert „art|inhalt|…“: text, image (Adresse|Unterschrift), speech (Text|Sprache), audio, video */
+function laMedia(v: string | undefined, lost: Set<string>): { text: string; img?: string } {
+  if (!v) return { text: '' };
+  const parts = v.split('|');
+  const kind = parts[0];
+  switch (kind) {
+    case 'text':
+      return { text: plain(parts[1]) };
+    case 'image':
+      return { text: plain(parts[2]), img: /^https?:\/\//.test(parts[1] ?? '') ? parts[1] : undefined };
+    case 'speech':
+      lost.add('Vorlesen fällt weg, der Text bleibt');
+      return { text: plain(parts[1]) };
+    case 'audio':
+      lost.add('Töne fehlen, bitte neu einfügen');
+      return { text: plain(parts[2]) };
+    case 'video':
+      lost.add('Videos fehlen');
+      return { text: 'Video' };
+    default:
+      return { text: plain(v) };
+  }
+}
+const laItem = (v: string | undefined, lost: Set<string>): Item => {
+  const m = laMedia(v, lost);
+  return it(m.text, m.img);
+};
+const laFilled = (x: Item) => !!(x.text || x.img);
+/** Nummern n, für die es ein Feld prefix+n(+suffix) gibt, aufsteigend */
+function laNums(f: Record<string, string>, re: RegExp): number[] {
+  const out = new Set<number>();
+  for (const k of Object.keys(f)) {
+    const m = re.exec(k);
+    if (m && f[k]) out.add(Number(m[1]));
+  }
+  return [...out].sort((a, b) => a - b);
+}
+/** sinnvolle Teilung für einen Strahl: etwa zehn Striche */
+function niceStep(span: number): number {
+  const raw = span / 10;
+  const p = 10 ** Math.floor(Math.log10(raw || 1));
+  return [1, 2, 5, 10].map((k) => k * p).find((s) => s >= raw) ?? p * 10;
+}
+
+export function fromLearningApp(app: LearningAppData): ImportResult {
+  const f = app.fields;
+  const name = LA_TOOLS[app.tool] ?? `Vorlage ${app.tool}`;
+  const task = plain(app.tasktext);
+  const tasks: Task[] = [];
+  const notes: ImportNote[] = [];
+  const lost = new Set<string>();
+  const done = (what: string, extra: string[] = []) => {
+    const why = [...extra, ...lost];
+    notes.push(why.length ? { level: 'part', what, why: why.join(', ') } : { level: 'ok', what });
+    lost.clear();
+  };
+  const skip = (why: string) => notes.push({ level: 'skip', what: name, why });
+  let intro = '';
+
+  switch (app.tool) {
+    case '71':
+    case '124':
+    case '904': {
+      const [a, b, re] = app.tool === '71' ? ['v1_', 'v2_', /^v1_(\d+)$/] : app.tool === '124' ? ['content_u', 'content_d', /^content_u(\d+)$/] : ['media', '', /^media(\d+)_1$/];
+      const pairs = laNums(f, re as RegExp)
+        .map((n) => (app.tool === '904' ? { id: uid(), a: laItem(f[`media${n}_1`], lost), b: laItem(f[`media${n}_2`], lost) } : { id: uid(), a: laItem(f[`${a}${n}`], lost), b: laItem(f[`${b}${n}`], lost) }))
+        .filter((p) => laFilled(p.a) && laFilled(p.b));
+      tasks.push({ id: uid(), type: 'pairs', prompt: task || 'Ordne zu, was zusammengehört.', pairs });
+      done(`${name} → Paare zuordnen (${pairs.length} Paare)`, app.tool === '904' ? ['Memory-Spiel wird zum Zuordnen'] : []);
+      break;
+    }
+    case '86':
+    case '5':
+    case '375': {
+      const tool375 = app.tool === '375';
+      const nums = laNums(f, tool375 ? /^kategorie(\d+)$/ : /^cluster(\d+)$/);
+      const groups = nums
+        .map((n) => ({
+          id: uid(),
+          title: laMedia(f[tool375 ? `kategorie${n}` : `cluster${n}`], lost).text,
+          items: laNums(f, new RegExp(`^${tool375 ? `kat${n}_` : `v${n}_`}(\\d+)$`))
+            .map((m) => laItem(f[tool375 ? `kat${n}_${m}` : `v${n}_${m}`], lost))
+            .filter(laFilled),
+        }))
+        .filter((g) => g.title || g.items.length);
+      tasks.push({ id: uid(), type: 'groups', prompt: task || 'Ordne die Kärtchen den Gruppen zu.', groups });
+      done(`${name} → Gruppen zuordnen (${groups.length} Gruppen)`, app.tool === '5' && f.mediaurl ? ['Bild oder Video im Hintergrund fällt weg'] : []);
+      break;
+    }
+    case '70':
+    case '119': {
+      const tool70 = app.tool === '70';
+      const nums = laNums(f, tool70 ? /^c_(\d+)$/ : /^content(\d+)$/);
+      const items = nums.map((n) => laItem(f[tool70 ? `c_${n}` : `content${n}`], lost)).filter(laFilled);
+      const fixed = !tool70 && nums.some((n) => f[`defined${n}`] === 'true');
+      const ends = !tool70 && (f.textLeft || f.textRight) ? `${plain(f.textLeft)} … ${plain(f.textRight)}`.trim() : '';
+      tasks.push({ id: uid(), type: 'order', prompt: [task || 'Bringe die Kärtchen in die richtige Reihenfolge.', ends].filter(Boolean).join('\n'), items, shuffle: true });
+      done(`${name} → Reihenfolge (${items.length} Kärtchen)`, fixed ? ['vorgegebene Kärtchen werden mitsortiert'] : []);
+      break;
+    }
+    case '92': {
+      for (const n of laNums(f, /^answers(\d+)$/)) {
+        const items = laMedia(f[`answers${n}`], lost)
+          .text.split(';')
+          .map((x) => x.trim())
+          .filter(Boolean)
+          .map((x) => it(x));
+        if (items.length < 2) continue;
+        const topic = laMedia(f[`topic${n}`], lost).text;
+        const from = laMedia(f[`from${n}`], lost).text;
+        const to = laMedia(f[`to${n}`], lost).text;
+        tasks.push({ id: uid(), type: 'order', prompt: [topic, from || to ? `Von „${from}“ bis „${to}“` : ''].filter(Boolean).join('\n'), items });
+      }
+      if (task) intro = task;
+      done(`${name} → ${tasks.length} × Reihenfolge`);
+      break;
+    }
+    case '77':
+    case '888':
+    case '301': {
+      const qs: { q: string; a: string[]; right: (m: number) => boolean }[] = [];
+      if (app.tool === '77') {
+        for (const n of laNums(f, /^question(\d+)$/)) qs.push({ q: `question${n}`, a: laNums(f, new RegExp(`^answer${n}_(\\d+)$`)).map((m) => `answer${n}_${m}`), right: (m) => f[`right${n}_${m}`] === 'true' });
+      } else if (app.tool === '888') {
+        for (const n of laNums(f, /^q(\d+)$/)) qs.push({ q: `q${n}`, a: laNums(f, new RegExp(`^a${n}_(\\d+)$`)).map((m) => `a${n}_${m}`), right: (m) => m === 1 });
+      } else {
+        for (const k of Object.keys(f).filter((x) => /^level\d+_q\d+$/.test(x) && laMedia(f[x], lost).text)) {
+          const [, L, n] = /^level(\d+)_q(\d+)$/.exec(k)!;
+          qs.push({ q: k, a: laNums(f, new RegExp(`^level${L}_a${n}_(\\d+)$`)).map((m) => `level${L}_a${n}_${m}`), right: (m) => m === 1 });
+        }
+      }
+      for (const x of qs) {
+        const qm = laMedia(f[x.q], lost);
+        const options = x.a
+          .map((k) => ({ k, m: laMedia(f[k], lost), n: Number(k.split('_').pop()) }))
+          .filter((o) => o.m.text || o.m.img)
+          .map((o) => ({ text: o.m.text, img: o.m.img, ok: x.right(o.n) }));
+        if (!qm.text && !qm.img) continue;
+        if (!options.some((o) => o.ok)) continue;
+        tasks.push(choiceTask(qm.text, options, qm.img ? { img: qm.img } : {}));
+      }
+      if (task) intro = task;
+      done(`${name} → ${tasks.length} × Auswahl`, app.tool === '301' ? ['Stufen des Spiels fallen weg'] : app.tool === '888' ? ['Wettrennen fällt weg'] : []);
+      break;
+    }
+    case '140': {
+      const mode = /auswahl|liste/i.test(f.type ?? '') ? 'list' : /zieh|drag/i.test(f.type ?? '') ? 'bank' : 'type';
+      let anyAlt = false;
+      const text = clozeText(plain(f.clozetext ?? '')).replace(/-(\d+)-/g, (m, n: string) => {
+        const vals = (f[`cloze${n}`] ?? '')
+          .split(';')
+          .map((x) => gapText(x))
+          .filter(Boolean);
+        if (!vals.length) return m;
+        if (mode === 'list' && vals.length > 1) {
+          anyAlt = true;
+          return gapSource({ answers: [vals[0]], wrong: vals.slice(1) });
+        }
+        return gapSource({ answers: mode === 'type' ? vals : [vals[0]], wrong: [] });
+      });
+      const title = laMedia(f.titel, lost);
+      const sub = laMedia(f.untertitel, lost);
+      tasks.push({ id: uid(), type: 'cloze', prompt: [task, title.text, sub.text].filter(Boolean).join('\n'), img: title.img ?? sub.img, text, gapMode: mode === 'list' ? (anyAlt ? 'pick' : 'bank') : mode, exact: f.casesense === 'true' });
+      if (!tasks[0].img) delete tasks[0].img;
+      done(`${name}${mode === 'list' && !anyAlt ? ' (Auswahl aus Liste → Wörter einsetzen)' : ''}`, f.backgroundImage ? ['Hintergrundbild fällt weg'] : []);
+      break;
+    }
+    case '143':
+    case '74':
+    case '45': {
+      const [q, a, re] = app.tool === '143' ? ['question', 'answer', /^question(\d+)$/] : app.tool === '74' ? ['content', 'solution', /^content(\d+)$/] : ['h', 'b', /^h(\d+)$/];
+      for (const n of laNums(f, re as RegExp)) {
+        const qm = laMedia(f[`${q}${n}`], lost);
+        const answers = (f[`${a}${n}`] ?? '')
+          .split(';')
+          .map((x) => gapText(plain(x)))
+          .filter(Boolean);
+        if (!answers.length) continue;
+        tasks.push({ id: uid(), type: 'cloze', prompt: qm.text, ...(qm.img ? { img: qm.img } : {}), text: gapSource({ answers, wrong: [] }), gapMode: 'type' });
+      }
+      if (task) intro = task;
+      done(`${name} → ${tasks.length} × Lücke zum Eintippen`, [...(app.tool === '45' ? ['Buchstabenraten wird zum Eintippen'] : []), ...(Object.keys(f).some((k) => /^feedback\d+bad$/.test(k) && f[k]) ? ['Rückmeldungen je Frage weggelassen'] : [])]);
+      break;
+    }
+    case '40': {
+      const lines = laNums(f, /^word(\d+)$/)
+        .map((n) => ({ hint: laMedia(f[`hint${n}`], lost), word: gapText(laMedia(f[`word${n}`], lost).text) }))
+        .filter((x) => x.word);
+      tasks.push({ id: uid(), type: 'cloze', prompt: task || 'Finde die Wörter.', text: lines.map((x) => `${clozeText(x.hint.text || '…')}: ${gapSource({ answers: [x.word], wrong: [] })}`).join('\n'), gapMode: 'type' });
+      done(`${name} → Lückentext (${lines.length} Wörter)`, ['das Rätselgitter fällt weg, Hinweis und Wort stehen untereinander', ...(lines.some((x) => x.hint.img) ? ['Bilder als Hinweis fehlen'] : [])]);
+      break;
+    }
+    case '72': {
+      const min = Number(f.min);
+      const max = Number(f.max);
+      const items = laNums(f, /^v(\d+)$/)
+        .map((n) => ({ ...laItem(f[`v${n}`], lost), value: Number(f[`v${n}_w`]) }))
+        .filter((x) => laFilled(x) && Number.isFinite(x.value));
+      if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min || !items.length) {
+        skip('Bereich oder Werte des Strahls fehlen');
+        break;
+      }
+      const ints = items.every((x) => Number.isInteger(x.value)) && Number.isInteger(min) && Number.isInteger(max);
+      const year = ints && min >= -5000 && max <= 2200 && max - min >= 50;
+      tasks.push({ id: uid(), type: 'timeline', prompt: task, line: { min, max, step: ints ? Math.max(1, niceStep(max - min)) : niceStep(max - min), tol: 0, marks: true, kind: year ? 'year' : 'number' }, lineItems: items });
+      done(`${name} → Zeit- und Zahlenstrahl (${items.length} Kärtchen)`);
+      break;
+    }
+    case '83':
+    case '93': {
+      const img = laMedia(f[app.tool === '83' ? 'baseimage' : 'mapimage'], lost).img;
+      if (!img) {
+        skip('Bild fehlt');
+        break;
+      }
+      const spots: Spot[] = laNums(f, /^m(\d+)pos$/)
+        .map((n) => {
+          const [x, y] = (f[`m${n}pos`] ?? '').split(';').map(Number);
+          const label = laMedia(f[app.tool === '83' ? `m${n}lsg` : `m${n}txt`], lost).text;
+          return { id: uid(), x: Math.max(0, Math.min(94, x - 3)), y: Math.max(0, Math.min(94, y - 3)), w: 6, h: 6, label };
+        })
+        .filter((s) => Number.isFinite(s.x) && Number.isFinite(s.y) && s.label);
+      tasks.push({ id: uid(), type: 'hotspot', prompt: task || (app.tool === '83' ? 'Ziehe die Begriffe an die richtige Stelle.' : 'Finde die Stellen auf dem Bild.'), image: img, spots, spotMode: app.tool === '83' ? 'place' : 'find' });
+      done(`${name} → Bild markieren (${spots.length} Stellen)`, ['Punkte werden zu kleinen Rahmen, bitte Größe prüfen']);
+      break;
+    }
+    case '551': {
+      // Tabelle ausfüllen: Kopfzeile und erste Spalte vorgegeben, die übrigen Zellen werden Lücken
+      const rows = laNums(f, /^content_(\d+)_1$/);
+      const cols = (r: number) => laNums(f, new RegExp(`^content_${r}_(\\d+)$`));
+      const head = f.fixedRow1 !== 'false' && rows.length ? rows[0] : null;
+      const lines = rows
+        .filter((r) => r !== head)
+        .map((r) => cols(r).map((c, i) => (i === 0 && f.fixedColumn1 !== 'false' ? clozeText(plain(f[`content_${r}_${c}`])) : gapSource({ answers: [gapText(plain(f[`content_${r}_${c}`]))], wrong: [] }))).join('   '));
+      const headLine = head !== null ? cols(head).map((c) => plain(f[`content_${head}_${c}`])).join(' | ') : '';
+      tasks.push({ id: uid(), type: 'cloze', prompt: [task, headLine].filter(Boolean).join('\n'), text: lines.join('\n'), gapMode: 'type' });
+      done(`${name} → Lückentext (eine Zeile je Tabellenzeile)`, ['die Tabelle wird zu Zeilen mit Lücken']);
+      break;
+    }
+    case '270':
+      skip('Tabellen zum Zuordnen gibt es in Übungen nicht; mit „Gruppen zuordnen“ oder „Paare zuordnen“ nachbauen');
+      break;
+    case '148':
+      skip('Wörter markieren gibt es in Übungen noch nicht');
+      break;
+    case '108':
+      skip('Schätzen mit Spielraum gibt es in Übungen nicht; mit dem Zahlenstrahl nachbauen');
+      break;
+    case '111':
+    case '1':
+      skip('Sammlung mehrerer Apps: bitte die einzelnen Apps importieren');
+      break;
+    case '38':
+      skip('Wortgitter gibt es in Übungen nicht');
+      break;
+    case '100':
+      skip('Videos mit Einblendungen gibt es in Übungen nicht');
+      break;
+    case '1010':
+      skip('Abstimmungen gibt es in Übungen nicht');
+      break;
+    default:
+      skip('diese Vorlage kennt der Import noch nicht');
+  }
+  // leere Aufgaben (z. B. ohne Kärtchen) nicht einfügen
+  const keep = tasks.filter((t) => (t.pairs?.length ?? 1) && (t.groups?.length ?? 1) && (t.items?.length ?? 1) && (t.options?.length ?? 1) && (t.spots?.length ?? 1));
+  if (keep.length < tasks.length && notes.at(-1)) notes.push({ level: 'skip', what: `${tasks.length - keep.length} leere Aufgaben`, why: 'ohne Inhalt weggelassen' });
+  return { source: 'LearningApps', title: app.title, intro, tasks: keep, notes };
+}

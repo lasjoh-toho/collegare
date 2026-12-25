@@ -6,7 +6,7 @@
  */
 import { useState } from 'react';
 import { href } from '@/lib/api';
-import { fromH5p, fromH5pPackage, importText, type ImportNote, type ImportResult } from '@/lib/uebungImport';
+import { fromH5p, fromH5pPackage, fromLearningApp, importText, type LearningAppData, type ImportNote, type ImportResult } from '@/lib/uebungImport';
 import type { Task } from '@/lib/uebung';
 import { readZip } from '@/lib/zip';
 import { fetchWebImage } from './ImageMenu';
@@ -103,7 +103,7 @@ type Fetched =
   | { kind: 'text'; name: string; text: string; url: string }
   | { kind: 'zip'; name: string; data: string; url: string }
   | { kind: 'h5p'; title: string; url: string; items: { library: string; params: Record<string, unknown>; title: string; base: string }[] }
-  | { kind: 'learningapps'; id: string; url: string; title: string; app: unknown }
+  | { kind: 'learningapps'; id: string; url: string; title: string; app: LearningAppData | null }
   | { kind: 'none'; title: string; url: string; found: string[] };
 
 export async function importUrl(url: string): Promise<ImportResult> {
@@ -123,12 +123,14 @@ export async function importUrl(url: string): Promise<ImportResult> {
       r.notes.push(...part.notes);
       r.intro = r.intro || part.intro;
     }
+  } else if (j.kind === 'learningapps' && j.app) {
+    r = fromLearningApp(j.app);
   } else if (j.kind === 'learningapps') {
     r = {
       source: 'LearningApps',
       title: j.title,
       tasks: [],
-      notes: [{ level: 'skip', what: `LearningApp${j.title ? ` „${j.title}“` : ''}`, why: 'erkannt, aber den Inhalt von LearningApps kann Collegare noch nicht lesen' }],
+      notes: [{ level: 'skip', what: `LearningApp${j.title ? ` „${j.title}“` : ''}`, why: 'erkannt, aber LearningApps hat den Inhalt nicht herausgegeben (App privat oder gelöscht?)' }],
     };
   } else if (j.kind === 'none') {
     const found = j.found.length ? ` Die Seite bettet ${j.found.join(', ')} ein; daraus lässt sich nichts übernehmen.` : '';

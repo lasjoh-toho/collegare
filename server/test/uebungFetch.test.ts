@@ -2,7 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { balancedJson, fetchUebung, h5pFromHtml } from '../src/projects/uebungFetch.js';
-import { learningAppsId } from '../src/projects/learningapps.js';
+import { learningAppsId, readLearningApp } from '../src/projects/learningapps.js';
 
 const content = { question: '<p>2+2?</p>', answers: [{ text: '4', correct: true }, { text: '5', correct: false }] };
 const integration = { url: '/wp-content/uploads/h5p', contents: { 'cid-7': { library: 'H5P.MultiChoice 1.16', jsonContent: JSON.stringify(content), title: 'Rechnen {klein}' } } };
@@ -17,6 +17,9 @@ describe('Übung von einer Adresse', () => {
       if (req.url === '/blog.html') return res.writeHead(200, { 'content-type': 'text/html' }).end(`<title>Blog</title><iframe src="/h5p/embed/7"></iframe>`);
       if (req.url === '/h5p/embed/7') return res.writeHead(200, { 'content-type': 'text/html' }).end(h5pPage);
       if (req.url === '/andere.html') return res.writeHead(200, { 'content-type': 'text/html' }).end(`<title>Andere</title><iframe src="https://wordwall.net/embed/abc"></iframe>`);
+      if (req.url === '/1513165') return res.writeHead(200, { 'content-type': 'text/html' }).end(`<title>Frühstück</title><iframe src="https://learningapps.org/watch.php?v=p9abc&allowFullscreen=1"></iframe>`);
+      if (req.url === '/data?id=p9abc&version=3') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ result: 'SUCCESS', title: 'Das Frühstück', tool: '86', tasktext: 'Ordne zu', initparameters: 'cluster1=text%7CDer%7C%7C0&v1_1=text%7CK%C3%A4se%7C%7C0&cardtype=a+b' }));
+      if (req.url === '/data?id=pgone&version=3') return res.writeHead(200, { 'content-type': 'application/json' }).end('{"result":"FAILED"}');
       if (req.url === '/fragen.gift') return res.writeHead(200, { 'content-type': 'text/plain' }).end('Frage {=a ~b}');
       if (req.url === '/paket.h5p') return res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(Buffer.from('PK\x03\x04rest'));
       res.writeHead(404).end();
@@ -40,6 +43,14 @@ describe('Übung von einer Adresse', () => {
     expect(await fetchUebung(`${web}/paket.h5p`, any)).toMatchObject({ kind: 'zip', name: 'paket.h5p' });
     expect(await fetchUebung(`${web}/andere.html`, any)).toMatchObject({ kind: 'none', title: 'Andere', found: ['Wordwall'] });
     expect(await fetchUebung(`${web}/fehlt`, any)).toEqual({ error: 'download' });
+  });
+
+  it('liest LearningApps über Nummer und Schlüssel', async () => {
+    expect(await readLearningApp('1513165', any, web)).toEqual({
+      title: 'Das Frühstück',
+      app: { tool: '86', title: 'Das Frühstück', tasktext: 'Ordne zu', fields: { cluster1: 'text|Der||0', v1_1: 'text|Käse||0', cardtype: 'a b' } },
+    });
+    expect(await readLearningApp('pgone', any, web)).toEqual({ title: '', app: null });
   });
 
   it('erkennt LearningApps-Adressen', () => {

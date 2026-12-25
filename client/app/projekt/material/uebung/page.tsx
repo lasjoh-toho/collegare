@@ -43,7 +43,8 @@ Unter „Einfügen“ wählst du das Format einer Aufgabe. Sie erscheint unter d
 **Bild markieren**: Bild einfügen, dann auf dem Bild Rahmen um die Stellen ziehen und benennen. Rahmen in der Mitte verschieben, an den Ecken skalieren. Im Menüband wählst du, ob Lernende die Stellen antippen oder Begriffe und Töne auf die Rahmen ziehen.
 
 ## Importieren
-Unter „Einfügen“ übernimmt „Datei“ Aufgaben aus H5P (.h5p), Moodle (GIFT oder Moodle-XML, Export der Fragensammlung), Tabellen (CSV; Quizlet: Export mit Tab) und Übungen aus Collegare. Oder die Adresse einer Übung eintragen und „Prüfen“: Collegare holt die Seite, auch H5P, das in einer Seite eingebettet ist (h5p.org, Moodle, WordPress).
+Unter „Einfügen“ übernimmt „Datei“ Aufgaben aus H5P (.h5p), Moodle (GIFT oder Moodle-XML, Export der Fragensammlung), Tabellen (CSV; Quizlet: Export mit Tab) und Übungen aus Collegare. Oder die Adresse einer Übung eintragen und „Prüfen“: Collegare holt die Seite. Das geht mit LearningApps (Adresse der App, z. B. learningapps.org/1234567 oder der Link zum Teilen) und mit H5P, auch wenn es in eine Seite eingebettet ist (h5p.org, Moodle, WordPress).
+Von LearningApps werden Paare, Gruppen, Reihenfolgen, Multiple Choice (auch Millionenspiel und Pferderennen), Lückentexte, Quiz mit Eingabe, Zahlenstrahl und Zuordnung auf Bild übernommen; Kreuzworträtsel und „Tabelle ausfüllen“ werden zu Lückentexten. Spiele wie Wortgitter, Schätzen oder Videos mit Einblendungen gehen nicht.
 Vor dem Einfügen zeigt ein Prüfbericht jede Frage: ✓ ganz übernommen, ! mit Abstrichen (z. B. Rückmeldungen oder Tipps fallen weg, Teilpunkte werden zu „richtig“), ✕ nicht übernehmbar (Freitext, Formate, die es hier nicht gibt). Eingefügt wird unter der gewählten Aufgabe; eine leere erste Aufgabe wird ersetzt. Bilder werden verkleinert in die Übung gelegt.
 Tabellen: zwei Spalten werden „Paare zuordnen“ (je höchstens 10 Paare), mehr Spalten „Auswahl“ mit der Frage vorne, dann der richtigen, dann falschen Antworten.
 
@@ -627,7 +628,7 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
                 }}
               >
                 <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Adresse einer Übung (https://…)" aria-label="Adresse einer Übung" />
-                <button className="btn" type="submit" disabled={!url.trim()} title="Collegare holt die Übung und zeigt, was sich übernehmen lässt">
+                <button className="btn" type="submit" disabled={!url.trim()} title="Collegare holt die Übung (LearningApps, H5P, GIFT …) und zeigt, was sich übernehmen lässt">
                   Prüfen
                 </button>
               </form>

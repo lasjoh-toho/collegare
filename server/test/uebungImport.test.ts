@@ -1,6 +1,6 @@
 // Umwandlung beim Übungsimport (client/lib/uebungImport.ts); Moodle-XML braucht einen DOMParser und läuft hier nicht
 import { describe, expect, it } from 'vitest';
-import { fromGift, fromH5p, fromTable, importText } from '../../client/lib/uebungImport';
+import { fromGift, fromH5p, fromLearningApp, fromTable, importText } from '../../client/lib/uebungImport';
 
 const brief = (t: any) => ({ type: t.type, prompt: t.prompt, text: t.text, gapMode: t.gapMode, options: t.options?.map((o: any) => [o.text, o.ok]), pairs: t.pairs?.map((p: any) => [p.a.text, p.b.text]) });
 
@@ -63,5 +63,20 @@ Erzähle. {}`);
       ['ok', 'Frage 4, Frage 1 (Auswahl)'],
       ['skip', 'Frage 5 (Freitext)'],
     ]);
+  });
+
+  it('LearningApps: Vorlagen werden zu Übungsformaten', () => {
+    const pairs = fromLearningApp({ tool: '71', title: 'T', tasktext: '<b>Ordne</b> zu', fields: { v1_1: 'text|Hund||0', v2_1: 'image|https://x.example/d.png||0', v1_2: 'text|Katze|', v2_2: 'text|cat|', feedback: 'gut' } });
+    expect(pairs.tasks[0]).toMatchObject({ type: 'pairs', prompt: 'Ordne zu', pairs: [{ a: { text: 'Hund' }, b: { text: '', img: 'https://x.example/d.png' } }, { a: { text: 'Katze' }, b: { text: 'cat' } }] });
+    const mc = fromLearningApp({ tool: '77', title: 'T', tasktext: '', fields: { question1: 'speech|Womit isst man?|de|', answer1_1: 'text|Gabel||0', right1_1: 'true', answer1_2: 'text|Hammer||0' } });
+    expect(mc.tasks.map(brief)).toMatchObject([{ type: 'choice', prompt: 'Womit isst man?', options: [['Gabel', true], ['Hammer', false]] }]);
+    expect(mc.notes[0]).toMatchObject({ level: 'part', why: 'Vorlesen fällt weg, der Text bleibt' });
+    const cloze = fromLearningApp({ tool: '140', title: 'T', tasktext: 'Ergänze', fields: { type: 'Auswahl aus Liste', clozetext: 'Magnete haben -1- Pole [sic].', cloze1: 'zwei; drei;' } });
+    expect(cloze.tasks.map(brief)).toMatchObject([{ type: 'cloze', text: 'Magnete haben [zwei|drei] Pole \\[sic].', gapMode: 'pick' }]);
+    const line = fromLearningApp({ tool: '72', title: 'T', tasktext: '', fields: { min: '500', max: '1500', v1: 'text|Schlacht bei Hastings|', v1_w: '1066' } });
+    expect(line.tasks[0]).toMatchObject({ type: 'timeline', line: { min: 500, max: 1500, step: 100, kind: 'year', marks: true }, lineItems: [{ text: 'Schlacht bei Hastings', value: 1066 }] });
+    const img = fromLearningApp({ tool: '83', title: 'T', tasktext: '', fields: { baseimage: 'image|https://x.example/k.jpg', m1pos: '2.85;67.64;red', m1lsg: 'text|Genf|' } });
+    expect(img.tasks[0]).toMatchObject({ type: 'hotspot', spotMode: 'place', image: 'https://x.example/k.jpg', spots: [{ x: 0, y: 64.64, w: 6, h: 6, label: 'Genf' }] });
+    expect(fromLearningApp({ tool: '38', title: 'T', tasktext: '', fields: {} }).notes[0].level).toBe('skip');
   });
 });
