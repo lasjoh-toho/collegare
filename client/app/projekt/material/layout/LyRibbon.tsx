@@ -4,7 +4,7 @@
  * Typografie, Rahmen, Anordnen, Bild, Seiten, Raster, Ansicht, Druck. Bausteine aus components/RibbonKit.
  */
 import { useMemo, useRef, useState } from 'react';
-import { ColorDrop, Drop, FoldBtn, Group, MH, MI, Num, RB, Stack, rk, useRibbonFold } from '@/components/RibbonKit';
+import { ColorDrop, Drop, FoldBtn, RibbonArrows, Group, MH, MI, Num, RB, Stack, rk, useRibbonFold } from '@/components/RibbonKit';
 import { PALETTES } from '@/lib/blatt';
 import { LY_FONTS, PAL_KEYS, PAL_LABEL, fontCss, gridLines, layersOf, type Frame, type LayoutDoc, type ImgFx, type PrintOrder, type Story } from '@/lib/layout';
 import { FX_LABEL } from '@/lib/layoutFx';
@@ -66,7 +66,7 @@ const de = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
 export function LyRibbon({ ed }: { ed: Ed }) {
   const { doc, sel, tab, setTab } = ed;
   const groupsRef = useRef<HTMLDivElement>(null);
-  useRibbonFit(groupsRef);
+  const scroll = useRibbonFit(groupsRef);
   const fold = useRibbonFold();
   const pick = (k: Tab) => fold.pick(tab === k, () => setTab(k));
   const f0 = sel[0] as Frame | undefined;
@@ -125,6 +125,7 @@ export function LyRibbon({ ed }: { ed: Ed }) {
         <FoldBtn folded={fold.folded} set={fold.set} />
       </div>
       <div className={rk.groups} ref={groupsRef}>
+        <RibbonArrows s={scroll} />
         {tab === 'file' && <FileTab ed={ed} />}
         {tab === 'start' && <StartTab ed={ed} scheme={scheme} />}
         {tab === 'insert' && <InsertTab ed={ed} />}
