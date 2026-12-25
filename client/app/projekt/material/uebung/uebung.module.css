@@ -168,3 +168,5 @@
 .typeBtn[data-type='timeline'] { --tt: #b8860b; }
 .typeBtn[data-type='cloze'] { --tt: #0f7b6c; }
 .typeBtn[data-type='hotspot'] { --tt: #a8336b; }
+/* Gewählte Aufgabe im Bearbeiten: kleiner Schein in der Typfarbe */
+.taskOn { box-shadow: var(--p-sheet-shadow, var(--shadow)), 0 0 0 2px color-mix(in srgb, var(--tt, var(--ue-color)) 55%, transparent), 0 0 18px 2px color-mix(in srgb, var(--tt, var(--ue-color)) 35%, transparent); }

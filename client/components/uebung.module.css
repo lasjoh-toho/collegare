@@ -255,3 +255,9 @@ select.gap { padding-right: 18px; }
 .task[data-type='cloze'] { --tt: #0f7b6c; }
 .task[data-type='hotspot'] { --tt: #a8336b; }
 .task { border-top-color: var(--tt, var(--ue)); }
+/* Innerhalb einer Aufgabe folgt die ganze Hervorhebung (Nummer, gewählte Kärtchen, Prüfen, Lücken) der Typfarbe (Jo, 25. Dezember 2026) */
+.task[data-type] { --ue: var(--tt); }
+/* Gewählte Kärtchen: eingedrückt mit kleinem Schein in der Typfarbe */
+.cardPicked, .picked { box-shadow: var(--p-press), 0 0 9px 1px color-mix(in srgb, var(--ue) 45%, transparent); }
+.picked .box, .picked .radio { box-shadow: 0 0 6px color-mix(in srgb, var(--ue) 60%, transparent); }
+.slotReady { box-shadow: var(--p-press), 0 0 9px 1px color-mix(in srgb, var(--ue) 40%, transparent); }
