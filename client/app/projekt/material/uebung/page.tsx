@@ -516,7 +516,7 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
   const set = (f: (t: U.Task) => U.Task) => task && setTask(task.id, f);
   const i = task ? doc.tasks.findIndex((t) => t.id === task.id) : -1;
   return (
-    <div className={rb.ribbon} style={{ '--rb': 'var(--ue-color, #0f7b6c)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
+    <div className={`${rb.ribbon} ${st.ribbonPaper}`} style={{ '--rb': 'var(--ue-color, #0f7b6c)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
       <div className={rb.tabs} role="tablist">
         {(
           [
@@ -541,7 +541,7 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
           <>
             <G label="Neue Aufgabe">
               {TYPES.map((k) => (
-                <button key={k} className={`btn ${rb.big}`} onClick={() => addTask(k)} title={U.TASK_HINT[k]}>
+                <button key={k} data-type={k} className={`btn ${rb.big} ${st.typeBtn}`} onClick={() => addTask(k)} title={U.TASK_HINT[k]}>
                   <Icon name={k} size={20} />
                   {U.TASK_LABEL[k]}
                 </button>

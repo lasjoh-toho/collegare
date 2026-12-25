@@ -144,3 +144,27 @@
 /* Typ-Kärtchen in der Farbe der Kante (Farben je Übungstyp in components/uebung.module.css) */
 .typeChip { color: var(--tt, var(--ue-color)); background: color-mix(in srgb, var(--tt, var(--ue-color)) 11%, transparent); }
 .taskOn { box-shadow: var(--p-sheet-shadow, var(--shadow)), 0 0 0 2px color-mix(in srgb, var(--tt, var(--ue-color)) 55%, transparent); }
+
+/* Menüband der Übung (Jo, 25. Dezember 2026): Hintergrund gräulicher Karton, die Aufgabentypen als erhabene
+   Knöpfe mit Symbol in der Farbe des Typs (dieselben Farben wie die Kante der Aufgabe). */
+.ribbonPaper { --bg-elev: #e4e1da; --tb-face: #eeebe4; --tb-hover: #f3f0ea; --tb-sh: rgba(55, 50, 42, 0.24); --tb-hi: rgba(255, 253, 248, 0.75); }
+:global(:root[data-theme='dark']) .ribbonPaper { --bg-elev: #2a2826; --tb-face: #34312d; --tb-hover: #3b3833; --tb-sh: rgba(0, 0, 0, 0.6); --tb-hi: rgba(255, 248, 235, 0.07); }
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme])) .ribbonPaper { --bg-elev: #2a2826; --tb-face: #34312d; --tb-hover: #3b3833; --tb-sh: rgba(0, 0, 0, 0.6); --tb-hi: rgba(255, 248, 235, 0.07); }
+}
+.typeBtn {
+  margin: 2px 3px 4px; border-radius: 6px !important; color: var(--fg) !important;
+  background-color: var(--tb-face) !important;
+  background-image: linear-gradient(155deg, rgba(255, 252, 245, 0.35) 0%, rgba(255, 252, 245, 0) 48%, rgba(60, 50, 38, 0.08) 100%) !important;
+  box-shadow: 2px 3px 6px var(--tb-sh), -1px -1px 3px var(--tb-hi), inset 1px 1px 1px var(--tb-hi);
+}
+.typeBtn:hover { background-color: var(--tb-hover) !important; }
+.typeBtn:active { box-shadow: inset 2px 3px 6px var(--tb-sh), inset -1px -1px 2px var(--tb-hi); background-image: none !important; }
+.typeBtn svg { color: var(--tt) !important; }
+.typeBtn[data-type='choice'] { --tt: #2f5fae; }
+.typeBtn[data-type='pairs'] { --tt: #b7472a; }
+.typeBtn[data-type='groups'] { --tt: #6a7f1f; }
+.typeBtn[data-type='order'] { --tt: #7a5a9e; }
+.typeBtn[data-type='timeline'] { --tt: #b8860b; }
+.typeBtn[data-type='cloze'] { --tt: #0f7b6c; }
+.typeBtn[data-type='hotspot'] { --tt: #a8336b; }
