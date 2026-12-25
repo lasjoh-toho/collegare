@@ -21,3 +21,6 @@
 .big { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; height: auto !important; min-height: 50px; padding: 3px 7px !important; font-size: 11px !important; gap: 2px; min-width: 60px; line-height: 1.15; }
 .big svg { color: var(--rb, var(--fg)); }
 .check { display: flex; gap: 5px; align-items: center; font-size: 12.5px; padding: 0 4px; white-space: nowrap; }
+.col { display: flex; flex-direction: column; gap: 3px; justify-content: center; }
+.row { display: flex; align-items: center; gap: 3px; }
+.row > .lab { min-width: 34px; font-size: 12px; color: var(--fg-muted); }

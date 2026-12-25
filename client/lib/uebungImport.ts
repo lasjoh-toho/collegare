@@ -775,6 +775,9 @@ export const LA_TOOLS: Record<string, string> = {
   '1': 'Kollektion', '5': 'Gruppen-Puzzle', '38': 'Wortgitter', '40': 'Kreuzworträtsel', '45': 'Wörterraten', '70': 'Einfache Reihenfolge', '71': 'Paare zuordnen', '72': 'Zahlenstrahl', '74': 'Freie Textantwort', '77': 'Multiple-Choice-Quiz', '83': 'Zuordnung auf Bild', '86': 'Gruppenzuordnung', '92': 'Einordnungsspiel', '93': 'Wo liegt was?', '100': 'Audio/Video mit Einblendungen', '108': 'Schätzen', '111': 'App-Matrix', '119': 'Sequenz bzw. Ordnung', '124': 'Zuordnungsgitter', '140': 'Lückentext', '143': 'Quiz mit Eingabe', '148': 'Markieren im Text', '270': 'Zuordnungstabelle', '301': 'Millionenspiel', '375': 'Gruppeneinordnung', '551': 'Tabelle ausfüllen', '888': 'Pferderennen', '904': 'Paare-Spiel', '1010': 'Abstimmung',
 };
 
+/** Quellenangaben der Bilder einer App (während fromLearningApp läuft) */
+let laCredits: Set<string> | null = null;
+
 /** Feldwert „art|inhalt|…“: text, image (Adresse|Unterschrift), speech (Text|Sprache), audio, video */
 function laMedia(v: string | undefined, lost: Set<string>): { text: string; img?: string } {
   if (!v) return { text: '' };
@@ -783,8 +786,16 @@ function laMedia(v: string | undefined, lost: Set<string>): { text: string; img?
   switch (kind) {
     case 'text':
       return { text: plain(parts[1]) };
-    case 'image':
-      return { text: plain(parts[2]), img: /^https?:\/\//.test(parts[1] ?? '') ? parts[1] : undefined };
+    case 'image': {
+      // Bildunterschrift; Quellen- und Lizenzangaben (Adressen, „CC BY“, „GFDL“) gehören nicht aufs Kärtchen
+      const cap = plain(parts[2]);
+      const credit = /https?:\/\/|www\.|\b(CC[ -]?BY|CC0|GFDL|Public Domain|Wikimedia|Lizenz|License|Quelle:|Foto:|©)/i.test(cap);
+      if (credit) {
+        lost.add('Bildquellen stehen in der Einleitung');
+        laCredits?.add(cap);
+      }
+      return { text: credit ? '' : cap, img: /^https?:\/\//.test(parts[1] ?? '') ? parts[1] : undefined };
+    }
     case 'speech':
       lost.add('Vorlesen fällt weg, der Text bleibt');
       return { text: plain(parts[1]) };
@@ -826,6 +837,7 @@ export function fromLearningApp(app: LearningAppData): ImportResult {
   const tasks: Task[] = [];
   const notes: ImportNote[] = [];
   const lost = new Set<string>();
+  laCredits = new Set<string>();
   const done = (what: string, extra: string[] = []) => {
     const why = [...extra, ...lost];
     notes.push(why.length ? { level: 'part', what, why: why.join(', ') } : { level: 'ok', what });
@@ -1042,5 +1054,8 @@ export function fromLearningApp(app: LearningAppData): ImportResult {
   // leere Aufgaben (z. B. ohne Kärtchen) nicht einfügen
   const keep = tasks.filter((t) => (t.pairs?.length ?? 1) && (t.groups?.length ?? 1) && (t.items?.length ?? 1) && (t.options?.length ?? 1) && (t.spots?.length ?? 1));
   if (keep.length < tasks.length && notes.at(-1)) notes.push({ level: 'skip', what: `${tasks.length - keep.length} leere Aufgaben`, why: 'ohne Inhalt weggelassen' });
+  const credits = [...laCredits];
+  laCredits = null;
+  if (credits.length) intro = [intro, `Bildquellen: ${credits.join('; ')}`].filter(Boolean).join('\n\n');
   return { source: 'LearningApps', title: app.title, intro, tasks: keep, notes };
 }

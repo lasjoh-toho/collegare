@@ -334,7 +334,7 @@ export default function UebungPage() {
       const i = keep.findIndex((x) => x.id === sel);
       const next = [...keep];
       next.splice(i < 0 ? next.length : i + 1, 0, ...tasks);
-      return { ...d, intro: d.intro.trim() || !intro ? d.intro : intro, tasks: next };
+      return { ...d, intro: !intro ? d.intro : d.intro.trim() ? `${d.intro.trim()}\n\n${intro}` : intro, tasks: next };
     });
     setImp(null);
     setSel(tasks[0].id);
@@ -432,7 +432,7 @@ export default function UebungPage() {
       )}
       {doc && editing && (
         <div className={st.shell}>
-          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} change={change} setTask={setTask} addTask={addTask} moveTask={moveTask} dupTask={dupTask} delTask={delTask} makeGap={makeGap} editAudio={editAudio} onError={setError} onImport={runImport} />
+          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} change={change} setTask={setTask} addTask={addTask} makeGap={makeGap} editAudio={editAudio} onError={setError} onImport={runImport} />
           <div className={st.wrap}>
             <aside className={st.side} aria-label="Aufgaben">
               <div className={st.sideHead}>Aufgaben</div>
@@ -482,6 +482,24 @@ export default function UebungPage() {
                     editAudio={editAudio}
                     areaRef={(el) => (el ? areas.current.set(t.id, el) : areas.current.delete(t.id))}
                     onError={setError}
+                    actions={
+                      t.id === sel ? (
+                        <span className={st.taskActs}>
+                          <button className={`btn icon ${st.mini}`} onClick={() => moveTask(-1)} disabled={i === 0} title="Nach oben" aria-label="Nach oben">
+                            <Icon name="up" size={15} />
+                          </button>
+                          <button className={`btn icon ${st.mini}`} onClick={() => moveTask(1)} disabled={i === doc.tasks.length - 1} title="Nach unten" aria-label="Nach unten">
+                            <Icon name="down" size={15} />
+                          </button>
+                          <button className={`btn icon ${st.mini}`} onClick={dupTask} title="Kopie" aria-label="Kopie">
+                            <Icon name="copy" size={15} />
+                          </button>
+                          <button className={`btn icon ${st.mini}`} onClick={delTask} title="Aufgabe löschen" aria-label="Aufgabe löschen">
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </span>
+                      ) : null
+                    }
                   />
                 ))}
                 <div className={st.addRow}>
@@ -544,9 +562,6 @@ type RibbonProps = {
   change: (f: (d: U.UebungDoc) => U.UebungDoc) => void;
   setTask: (id: string, f: (t: U.Task) => U.Task) => void;
   addTask: (t: U.TaskType) => void;
-  moveTask: (d: number) => void;
-  dupTask: () => void;
-  delTask: () => void;
   makeGap: () => void;
   editAudio: (src: string | null, done: (url: string | null) => void) => void;
   onError: (m: string) => void;
@@ -562,10 +577,9 @@ function G({ label, children }: { label: string; children: React.ReactNode }) {
   );
 }
 
-function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, dupTask, delTask, makeGap, editAudio, onError, onImport }: RibbonProps) {
+function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, editAudio, onError, onImport }: RibbonProps) {
   const [url, setUrl] = useState('');
   const set = (f: (t: U.Task) => U.Task) => task && setTask(task.id, f);
-  const i = task ? doc.tasks.findIndex((t) => t.id === task.id) : -1;
   return (
     <div className={`${rb.ribbon} ${st.ribbonPaper}`} style={{ '--rb': 'var(--ue-color, #0f7b6c)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
       <div className={rb.tabs} role="tablist">
@@ -661,34 +675,6 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
         )}
         {tab === 'task' && task && (
           <>
-            <G label="Aufgabe">
-              <button className={`btn ${rb.big}`} onClick={() => moveTask(-1)} disabled={i <= 0}>
-                <Icon name="up" size={18} />
-                Nach oben
-              </button>
-              <button className={`btn ${rb.big}`} onClick={() => moveTask(1)} disabled={i < 0 || i >= doc.tasks.length - 1}>
-                <Icon name="down" size={18} />
-                Nach unten
-              </button>
-              <button className={`btn ${rb.big}`} onClick={dupTask}>
-                <Icon name="copy" size={18} />
-                Kopie
-              </button>
-              <button className={`btn ${rb.big}`} onClick={delTask}>
-                <Icon name="trash" size={18} />
-                Löschen
-              </button>
-            </G>
-            <G label="Bild und Ton">
-              <ImgBtn px={1200} cls={rb.big} onImg={(img) => set((t) => ({ ...t, img }))} onError={onError}>
-                <Icon name="image" size={18} />
-                {task.img ? 'Anderes Bild ▾' : 'Bild ▾'}
-              </ImgBtn>
-              <button className={`btn ${rb.big}`} onClick={() => editAudio(task.audio ?? null, (audio) => set((t) => ({ ...t, audio: audio ?? undefined })))}>
-                <Icon name="mic" size={18} />
-                {task.audio ? 'Ton ändern' : 'Ton'}
-              </button>
-            </G>
             {task.type === 'cloze' && (
               <G label="Lücken">
                 <button className={`btn ${rb.big}`} onClick={makeGap} title="Markiertes Wort (oder das Wort an der Schreibmarke) wird eine Lücke">
@@ -710,33 +696,43 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
             {task.type === 'timeline' && task.line && (
               <>
                 <G label="Strahl">
-                  <select value={task.line.kind ?? 'number'} onChange={(e) => set((t) => convertLine(t, e.target.value as U.LineKind))} aria-label="Art des Strahls">
-                    <option value="year">Zeitstrahl (Jahre)</option>
-                    <option value="date">Zeitstrahl (genaue Daten)</option>
-                    <option value="number">Zahlenstrahl</option>
-                  </select>
-                  <span className={rb.check}>von</span>
-                  <ValueIn value={task.line.min} kind={task.line.kind} width={task.line.kind === 'date' ? 104 : 74} step={task.line.kind === 'date' ? undefined : task.line.step} label="Anfang" onChange={(min) => Number.isFinite(min) && set((t) => ({ ...t, line: { ...t.line!, min } }))} />
-                  <span className={rb.check}>bis</span>
-                  <ValueIn value={task.line.max} kind={task.line.kind} width={task.line.kind === 'date' ? 104 : 74} step={task.line.kind === 'date' ? undefined : task.line.step} label="Ende" onChange={(max) => Number.isFinite(max) && set((t) => ({ ...t, line: { ...t.line!, max } }))} />
-                  {task.line.kind !== 'date' && (
-                    <>
-                      <span className={rb.check}>Striche alle</span>
-                      <ValueIn value={task.line.step} width={56} label="Abstand der Striche" onChange={(step) => step > 0 && set((t) => ({ ...t, line: { ...t.line!, step } }))} />
-                      <input value={task.line.unit ?? ''} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, unit: e.target.value } }))} placeholder="Einheit" aria-label="Einheit" style={{ width: 70 }} />
-                    </>
-                  )}
-                </G>
-                <G label="Lösen">
-                  <label className={rb.check} title="Die richtigen Stellen sind auf dem Strahl markiert; Lernende legen die Kärtchen darauf (wie bei LearningApps). Aus: frei auf den Strahl legen.">
-                    <input type="checkbox" checked={task.line.marks} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, marks: e.target.checked } }))} /> Stellen vorgeben
-                  </label>
-                  {!task.line.marks && (
-                    <>
-                      <span className={rb.check}>Spielraum ±{task.line.kind === 'date' ? ' Tage' : ''}</span>
-                      <ValueIn value={task.line.tol} width={56} label="Spielraum" onChange={(tol) => Number.isFinite(tol) && tol >= 0 && set((t) => ({ ...t, line: { ...t.line!, tol } }))} />
-                    </>
-                  )}
+                  <div className={rb.col}>
+                    <select value={task.line.kind ?? 'number'} onChange={(e) => set((t) => convertLine(t, e.target.value as U.LineKind))} aria-label="Art des Strahls">
+                      <option value="year">Zeitstrahl (Jahre)</option>
+                      <option value="date">Zeitstrahl (genaue Daten)</option>
+                      <option value="number">Zahlenstrahl</option>
+                    </select>
+                    {task.line.kind !== 'date' && <input value={task.line.unit ?? ''} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, unit: e.target.value } }))} placeholder="Einheit" aria-label="Einheit" style={{ width: '100%' }} />}
+                  </div>
+                  <div className={rb.col}>
+                    <span className={rb.row}>
+                      <span className={rb.lab}>von</span>
+                      <ValueIn value={task.line.min} kind={task.line.kind} width={task.line.kind === 'date' ? 104 : 74} step={task.line.kind === 'date' ? undefined : task.line.step} label="Anfang" onChange={(min) => Number.isFinite(min) && set((t) => ({ ...t, line: { ...t.line!, min } }))} />
+                    </span>
+                    <span className={rb.row}>
+                      <span className={rb.lab}>bis</span>
+                      <ValueIn value={task.line.max} kind={task.line.kind} width={task.line.kind === 'date' ? 104 : 74} step={task.line.kind === 'date' ? undefined : task.line.step} label="Ende" onChange={(max) => Number.isFinite(max) && set((t) => ({ ...t, line: { ...t.line!, max } }))} />
+                    </span>
+                  </div>
+                  <div className={rb.col}>
+                    {task.line.kind !== 'date' && (
+                      <span className={rb.row}>
+                        <span className={rb.check}>Striche alle</span>
+                        <ValueIn value={task.line.step} width={56} label="Abstand der Striche" onChange={(step) => step > 0 && set((t) => ({ ...t, line: { ...t.line!, step } }))} />
+                      </span>
+                    )}
+                    <span className={rb.row}>
+                      <label className={rb.check} title="Die richtigen Stellen sind auf dem Strahl markiert; Lernende legen die Kärtchen darauf (wie bei LearningApps). Aus: frei auf den Strahl legen.">
+                        <input type="checkbox" checked={task.line.marks} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, marks: e.target.checked } }))} /> Stellen vorgeben
+                      </label>
+                      {!task.line.marks && (
+                        <>
+                          <span className={rb.check}>±{task.line.kind === 'date' ? ' Tage' : ''}</span>
+                          <ValueIn value={task.line.tol} width={56} label="Spielraum" onChange={(tol) => Number.isFinite(tol) && tol >= 0 && set((t) => ({ ...t, line: { ...t.line!, tol } }))} />
+                        </>
+                      )}
+                    </span>
+                  </div>
                 </G>
               </>
             )}
@@ -756,8 +752,10 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
               </G>
             )}
             <G label="Rückmeldung">
-              <input value={task.ok ?? ''} onChange={(e) => set((t) => ({ ...t, ok: e.target.value }))} placeholder="wenn richtig: Richtig!" aria-label="Rückmeldung, wenn richtig" style={{ width: 170 }} />
-              <input value={task.bad ?? ''} onChange={(e) => set((t) => ({ ...t, bad: e.target.value }))} placeholder="wenn falsch: z. B. ein Tipp" aria-label="Rückmeldung, wenn falsch" style={{ width: 190 }} />
+              <div className={rb.col}>
+                <input value={task.ok ?? ''} onChange={(e) => set((t) => ({ ...t, ok: e.target.value }))} placeholder="wenn richtig: Richtig!" aria-label="Rückmeldung, wenn richtig" style={{ width: 190 }} />
+                <input value={task.bad ?? ''} onChange={(e) => set((t) => ({ ...t, bad: e.target.value }))} placeholder="wenn falsch: z. B. ein Tipp" aria-label="Rückmeldung, wenn falsch" style={{ width: 190 }} />
+              </div>
             </G>
           </>
         )}
@@ -800,7 +798,9 @@ function ItemEdit({
   onEnter,
   editAudio,
   onError,
+  stacked,
 }: {
+  stacked?: boolean;
   x: U.Media & { text: string; id: string };
   set: (p: Partial<U.Item>) => void;
   remove?: () => void;
@@ -811,7 +811,7 @@ function ItemEdit({
   onError: (m: string) => void;
 }) {
   return (
-    <div className={st.itemEdit} data-item={x.id}>
+    <div className={`${st.itemEdit} ${stacked ? st.itemStacked : ''}`} data-item={x.id}>
       {before}
       <div className={st.itemField}>
         {x.img && (
@@ -850,6 +850,7 @@ function ItemEdit({
         />
         {x.audio && <AudioChip src={x.audio} />}
       </div>
+      <span className={st.itemBtns}>
       <ImgBtn px={600} cls={`icon ${st.mini}`} right onImg={(img) => set({ img })} onError={onError} title={x.img ? 'Anderes Bild' : 'Bild: Datei, Zwischenablage oder Adresse (oder einfügen mit Strg+V)'}>
         <Icon name="image" size={15} />
       </ImgBtn>
@@ -861,6 +862,7 @@ function ItemEdit({
           <Icon name="close" size={15} />
         </button>
       )}
+      </span>
     </div>
   );
 }
@@ -877,7 +879,9 @@ function TaskEdit({
   editAudio,
   areaRef,
   onError,
+  actions,
 }: {
+  actions?: React.ReactNode;
   t: U.Task;
   n: number;
   on: boolean;
@@ -908,6 +912,7 @@ function TaskEdit({
           </span>
           <AutoArea className={st.promptInput} value={t.prompt} placeholder={PROMPT[t.type]} onChange={(e) => set((x) => ({ ...x, prompt: e.target.value }))} />
         </div>
+        {actions}
       </header>
       {(t.img || t.audio) && (
         <div className={pl.taskMedia}>
@@ -1015,6 +1020,7 @@ function TaskEdit({
                     key={it.id}
                     x={it}
                     placeholder="Kärtchen"
+                    stacked
                     editAudio={editAudio}
                     onError={onError}
                     set={(q) => set((x) => ({ ...x, groups: x.groups!.map((y) => (y.id === g.id ? { ...y, items: y.items.map((z) => (z.id === it.id ? { ...z, ...q } : z)) } : y)) }))}
