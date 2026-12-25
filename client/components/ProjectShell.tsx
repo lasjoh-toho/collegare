@@ -6,7 +6,7 @@
  */
 import { createPortal } from 'react-dom';
 import { AiHelpContext, type AiHelp } from '@/lib/aiHelp';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { loadSources, watchCopy, type ClipSource, type SourceAnswer } from '@/lib/clip';
 import { watchPaste, type SourceRequest } from '@/lib/sourcePaste';
 import { SourceAsk } from './SourceAsk';
@@ -148,8 +148,13 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
       setSide(v === 'chat' || v === 'notes' || v === 'history' || v === 'outline' ? v : null);
     } catch {}
   }, []);
+  // Knöpfe der Seitenleisten wandern beim Aufklappen aus der Kopfzeile an den linken Rand der Leiste (Jo, 25. Dezember 2026)
+  const headBtnsRef = useRef<HTMLSpanElement>(null);
+  const barBtnsRef = useRef<HTMLSpanElement>(null);
+  const fromRect = useRef<DOMRect | null>(null);
   const toggleSide = (v: Side) => {
     // links wie rechts immer nur ein Seitenmenü: andere rechts (Gliederung der Mindmap, Pinnwand, Folien) schließen sich
+    if (v && headBtnsRef.current && headBtnsRef.current.offsetParent) fromRect.current = headBtnsRef.current.getBoundingClientRect();
     if (v) announceSide('right', 'shell');
     setSide(v);
     try {
@@ -214,7 +219,25 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
   const outlineOn = project.settings.phases.orientation?.state !== 'off' && where !== 'Gliederung' && !hiddenTool('outline');
   const showOutline = side === 'outline' && outlineOn && !outline;
   const showInfo = side === 'info' && !!info;
-  useSideBus('right', 'shell', showChat || showNotes || showHistory || showOutline || showInfo, () => toggleSide(null));
+  const sideOpen = showChat || showNotes || showHistory || showOutline || showInfo;
+  useSideBus('right', 'shell', sideOpen, () => toggleSide(null));
+  useLayoutEffect(() => {
+    const el = barBtnsRef.current;
+    const from = fromRect.current;
+    fromRect.current = null;
+    if (!sideOpen || !el || !from || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = el.getBoundingClientRect();
+    const dx = from.right - to.right;
+    const dy = from.top - to.top;
+    if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+    el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+  }, [sideOpen]);
+  /** Schließen rechts außen: nutzt den Schließen-Knopf der Leiste selbst, damit deren eigene Schritte (z. B. „gelesen“) laufen */
+  function closeSide() {
+    const own = document.querySelector<HTMLButtonElement>(`.${sh.chat} button[title='Schließen']`);
+    if (own) own.click();
+    else toggleSide(null);
+  }
   useSideBus('left', 'menu', open || pinned, () => {
     setOpen(false);
     if (pinned) pin(false);
@@ -273,7 +296,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
     </>
   );
   return (
-    <div className={`${sh.shell} ${pinned ? sh.pinned : ''} ${pushed ? sh.pushed : ''} ${fill ? sh.fill : ''} ${showChat || showNotes || showHistory || showInfo ? sh.chatOpen : ''}`} style={{ '--side-w': `${sideW}px` } as React.CSSProperties}>
+    <div className={`${sh.shell} ${pinned ? sh.pinned : ''} ${pushed ? sh.pushed : ''} ${fill ? sh.fill : ''} ${showChat || showNotes || showHistory || showInfo ? sh.chatOpen : ''} ${sideOpen ? sh.sideOpen : ''}`} style={{ '--side-w': `${sideW}px` } as React.CSSProperties}>
       <header className={sh.head}>
         <div className={sh.whoBox}>
           <button className={sh.who} onClick={() => (pinned ? pin(false) : (open || announceSide('left', 'menu'), setOpen((o) => !o)))} aria-expanded={open || pinned} aria-controls="seitenmenue" title="Seitenmenü">
@@ -320,7 +343,9 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
               )}
             </span>
           )}
-          {sideBtns}
+          <span ref={headBtnsRef} className={sh.headSideBtns}>
+            {sideBtns}
+          </span>
           <FullscreenButton extra={sideBtns} />
         </div>
       </header>
@@ -447,6 +472,18 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
           <AiHelpContext.Provider value={aiHelp}>{children}</AiHelpContext.Provider>
         )}
       </main>
+      {sideOpen && (
+        // Kopf der rechten Leiste liegt über der Kopfzeile: links die Knöpfe der Leisten (die gewählte hervorgehoben), rechts außen Schließen
+        <div className={sh.sideBar}>
+          <span ref={barBtnsRef} className={sh.sideBarBtns}>
+            {sideBtns}
+          </span>
+          <span className="grow" />
+          <button className="btn icon" onClick={closeSide} title="Leiste schließen" aria-label="Leiste schließen">
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
       {showChat && (
         <aside className={sh.chat} aria-label="Chat">
           <div className={sh.sideGrip} onPointerDown={dragSide} title="Breite ziehen" aria-hidden="true" />

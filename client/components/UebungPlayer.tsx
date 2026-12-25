@@ -111,7 +111,7 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
   const restart = () => (setResults({}), setIdx(0), setR(r + 1));
   if (doc.layout === 'stack')
     return (
-      <div className={st.player}>
+      <div className={`${st.player} ${st.stackMode}`}>
         {doc.intro.trim() && (
           <div className={st.intro}>
             <TufteInline text={doc.intro} />

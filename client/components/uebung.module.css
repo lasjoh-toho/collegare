@@ -280,12 +280,12 @@ select.gap { padding-right: 18px; }
 /* gelungen: heller, Schein in der Typfarbe, dann nach oben weg */
 .stackGlow > .task { filter: brightness(1.12); box-shadow: var(--p-sheet-shadow), 0 0 0 2px color-mix(in srgb, var(--tt, var(--ue)) 60%, transparent), 0 0 34px 6px color-mix(in srgb, var(--tt, var(--ue)) 45%, transparent); }
 .stackUp { animation: stackUp 0.6s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
-@keyframes stackUp { to { transform: translateY(-115vh) rotate(-4deg); opacity: 0.2; } }
-/* nicht auf Anhieb: rutscht nach unten hinter den Stapel */
+@keyframes stackUp { to { transform: translateY(-115vh); opacity: 0.2; } }
+/* nicht auf Anhieb: rutscht nach unten hinter den Stapel; die oberste Karte bleibt dabei immer gerade (Jo, 25. Dezember 2026) */
 .stackBack { animation: stackBack 0.65s ease-in forwards; }
 @keyframes stackBack {
-  45% { transform: translateY(40px) scale(0.96) rotate(1deg); opacity: 0.9; }
-  to { transform: translateY(70px) scale(0.9) rotate(2deg); opacity: 0; }
+  45% { transform: translateY(40px) scale(0.96); opacity: 0.9; }
+  to { transform: translateY(70px) scale(0.9); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .stackUp, .stackBack, .stackTop { animation-duration: 0.01s; } }
 
@@ -294,3 +294,26 @@ select.gap { padding-right: 18px; }
 .dotMark { position: absolute; right: -5px; top: -5px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--state-done); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
 .dotBad .dotMark { background: var(--danger); }
 span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
+
+/* Stapel mittig auf der Fläche (Jo, 25. Dezember 2026) */
+.stackMode { min-height: calc(100dvh - 120px); justify-content: center; max-width: 760px; }
+.stackMode .stack { margin-bottom: 6vh; }
+.stackCount { text-align: center; }
+/* Handy: die oberste Karte füllt den ganzen Bildschirm unter der Kopfzeile (Jo, 25. Dezember 2026); darunter schauen die
+   nächsten Karten als Kanten hervor, die Knöpfe liegen groß unten auf der Karte. */
+@media (max-width: 600px) {
+  .stackMode { padding: 0 0 4px; gap: 0; justify-content: flex-start; min-height: calc(100dvh - 56px); max-width: none; }
+  .stackMode .intro { padding: 8px 14px 4px; font-size: 13px; line-height: 1.4; }
+  .stackMode .stack { flex: 1; margin-bottom: 0; padding-bottom: 14px; gap: 4px; }
+  .stackMode .stackCount { padding: 2px 14px 0; text-align: right; font-size: 12px; }
+  .stackMode .stackTop { flex: 1; display: flex; }
+  .stackMode .stackTop > .task { flex: 1; border-radius: 0; padding: 14px 16px 16px; }
+  .stackMode .taskBody { flex: 1; }
+  .stackMode .stack::before, .stackMode .stack::after { top: auto; height: 40px; bottom: 14px; left: 8px; right: 8px; }
+  .stackMode .stack2::before { transform: translateY(6px); }
+  .stackMode .stack3::after { transform: translateY(12px); left: 16px; right: 16px; }
+  .stackMode .taskFoot { flex-direction: column; align-items: stretch; }
+  .stackMode .taskFoot :global(.btn) { justify-content: center; height: 46px; font-size: 15px; }
+  .stackMode .taskFoot .verdict { justify-content: center; }
+  .stackMode .taskFoot :global(.grow) { display: none; }
+}
