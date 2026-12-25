@@ -109,6 +109,38 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
       </div>
     );
   const restart = () => (setResults({}), setIdx(0), setR(r + 1));
+  if (doc.layout === 'stack')
+    return (
+      <div className={st.player}>
+        {doc.intro.trim() && (
+          <div className={st.intro}>
+            <TufteInline text={doc.intro} />
+          </div>
+        )}
+        {api && (
+          <div className={st.dots}>
+            <span className="grow" />
+            <SaveNote api state={saveState} points={points} max={tasks.length} />
+          </div>
+        )}
+        <StackPlay
+          key={r}
+          tasks={tasks}
+          round={r}
+          allowSolution={doc.solution !== false}
+          onResult={(t, v, a) => {
+            setResults((x) => ({ ...x, [t.id]: v }));
+            if (!helped[t.id]) setBest((b) => ({ ...b, [t.id]: Math.max(b[t.id] ?? 0, U.taskPoints(v)) }));
+            void send(t.id, 'check', a);
+          }}
+          onSolution={(t) => {
+            setHelped((h) => ({ ...h, [t.id]: true }));
+            void send(t.id, 'solution');
+          }}
+          onRestart={restart}
+        />
+      </div>
+    );
   const shown = single ? [tasks[idx]] : tasks;
   return (
     <div className={st.player}>
@@ -128,6 +160,11 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
               aria-label={`Aufgabe ${i + 1}${results[t.id] ? (results[t.id].ok ? ', richtig' : ', noch nicht richtig') : ''}`}
             >
               {i + 1}
+              {results[t.id] && (
+                <span className={st.dotMark} aria-hidden>
+                  <Icon name={results[t.id].ok ? 'check' : 'close'} size={10} />
+                </span>
+              )}
             </button>
           ))}
           <span className="grow" />
@@ -175,6 +212,104 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
   );
 }
 
+/**
+ * Stapel zum Wiederholen (Wunsch Jo, 25. Dezember 2026): Die Aufgaben liegen als Stapel. Wer die oberste beim ersten
+ * Prüfen ohne Hilfe richtig hat, sieht sie hell aufleuchten und nach oben wegfliegen; alle anderen werden mit
+ * „Weiter“ hinten in den Stapel einsortiert und kommen wieder, bis jede einmal auf Anhieb gelingt. Am Ende zeigt
+ * die Reihe mit Haken und Kreuz, welche Aufgaben beim ersten Versuch Probleme gemacht haben.
+ */
+function StackPlay({ tasks, round, allowSolution, onResult, onSolution, onRestart }: { tasks: U.Task[]; round: number; allowSolution: boolean; onResult: (t: U.Task, v: U.Verdict, a: U.Answer) => void; onSolution: (t: U.Task) => void; onRestart: () => void }) {
+  const [queue, setQueue] = useState<string[]>(() => tasks.map((t) => t.id));
+  const [pass, setPass] = useState<Record<string, number>>({});
+  const [first, setFirst] = useState<Record<string, boolean>>({});
+  const [anim, setAnim] = useState<'' | 'glow' | 'up' | 'back'>('');
+  const cur = useRef({ checks: 0, helped: false, ok: false });
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach((x) => clearTimeout(x)), []);
+  const later = (ms: number, f: () => void) => timers.current.push(window.setTimeout(f, ms));
+  const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
+  const top = queue.length ? byId.get(queue[0]) : undefined;
+  const n = (id: string) => tasks.findIndex((t) => t.id === id) + 1;
+
+  function reset() {
+    cur.current = { checks: 0, helped: false, ok: false };
+  }
+  function flyUp() {
+    if (anim) return;
+    setAnim('glow');
+    later(650, () => setAnim('up'));
+    later(1250, () => {
+      setQueue((q) => q.slice(1));
+      setAnim('');
+      reset();
+    });
+  }
+  function toBack() {
+    if (anim || !top) return;
+    setAnim('back');
+    later(650, () => {
+      setQueue((q) => [...q.slice(1), q[0]]);
+      setPass((p) => ({ ...p, [top.id]: (p[top.id] ?? 0) + 1 }));
+      setAnim('');
+      reset();
+    });
+  }
+  function result(t: U.Task, v: U.Verdict, a: U.Answer) {
+    const perfect = v.ok && cur.current.checks === 0 && !cur.current.helped;
+    cur.current.checks++;
+    cur.current.ok = v.ok;
+    if (first[t.id] === undefined) setFirst((f) => ({ ...f, [t.id]: v.ok }));
+    onResult(t, v, a);
+    if (perfect) flyUp();
+  }
+  const left = queue.length;
+  if (!top)
+    return (
+      <>
+        <div className={`${st.summary} ${tasks.every((t) => first[t.id]) ? st.summaryOk : ''}`} role="status">
+          <strong>Stapel geschafft!</strong>
+          <span className="grow" />
+          <button className="btn" onClick={onRestart}>
+            Von vorn
+          </button>
+        </div>
+        <nav className={st.dots} aria-label="Erster Versuch je Aufgabe">
+          <span className="muted">Beim ersten Versuch:</span>
+          {tasks.map((t, i) => (
+            <span key={t.id} className={`${st.dotBtn} ${first[t.id] ? st.dotOk : st.dotBad}`} data-type={t.type} title={first[t.id] ? 'gleich richtig' : 'erst beim Wiederholen richtig'}>
+              {i + 1}
+              <span className={st.dotMark} aria-hidden>
+                <Icon name={first[t.id] ? 'check' : 'close'} size={10} />
+              </span>
+            </span>
+          ))}
+        </nav>
+      </>
+    );
+  return (
+    <div className={`${st.stack} ${left > 1 ? st.stack2 : ''} ${left > 2 ? st.stack3 : ''}`}>
+      <div className={st.stackCount} aria-live="polite">
+        Noch {left} {left === 1 ? 'Karte' : 'Karten'} im Stapel
+      </div>
+      <div key={`${top.id}-${pass[top.id] ?? 0}-${round}`} className={`${st.stackTop} ${anim === 'glow' || anim === 'up' ? st.stackGlow : ''} ${anim === 'up' ? st.stackUp : ''} ${anim === 'back' ? st.stackBack : ''}`}>
+        <TaskPlay
+          t={top}
+          n={n(top.id)}
+          seed={seedOf(top.id + round + (pass[top.id] ?? 0))}
+          allowSolution={allowSolution}
+          onResult={(v, a) => result(top, v, a)}
+          onSolution={() => {
+            cur.current.helped = true;
+            onSolution(top);
+          }}
+          next={() => (cur.current.ok && cur.current.checks === 1 && !cur.current.helped ? flyUp() : toBack())}
+          nextLabel={cur.current.ok && cur.current.checks === 1 && !cur.current.helped ? 'Weiter →' : 'Hinten einsortieren'}
+        />
+      </div>
+    </div>
+  );
+}
+
 /** Hinweis für Lernende: Punkte und ob der Versuch gespeichert ist */
 function SaveNote({ api, state, points, max }: { api: boolean; state: '' | 'saving' | 'saved' | 'error'; points: number; max: number }) {
   if (!api) return null;
@@ -185,7 +320,7 @@ function SaveNote({ api, state, points, max }: { api: boolean; state: '' | 'savi
   );
 }
 
-function TaskPlay({ t: t0, n, seed, allowSolution, saved, onResult, onSolution, next }: { t: U.Task; n: number; seed: number; allowSolution: boolean; saved?: SavedTask; onResult: (v: U.Verdict, a: U.Answer) => void; onSolution?: () => void; next?: () => void }) {
+function TaskPlay({ t: t0, n, seed, allowSolution, saved, onResult, onSolution, next, nextLabel = 'Weiter →' }: { t: U.Task; n: number; seed: number; allowSolution: boolean; saved?: SavedTask; onResult: (v: U.Verdict, a: U.Answer) => void; onSolution?: () => void; next?: () => void; nextLabel?: string }) {
   const t = useMemo(() => U.usable(t0), [t0]);
   const [a, setA] = useState<U.Answer>(() => saved?.answer ?? U.emptyAnswer(t, seed));
   const [v, setV] = useState<U.Verdict | null>(() => (saved?.answer ? U.check(t, saved.answer) : null));
@@ -268,7 +403,7 @@ function TaskPlay({ t: t0, n, seed, allowSolution, saved, onResult, onSolution, 
         )}
         {v && next && (
           <button className="btn primary" onClick={next}>
-            Weiter →
+            {nextLabel}
           </button>
         )}
       </footer>

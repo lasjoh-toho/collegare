@@ -569,9 +569,10 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
         {tab === 'uebung' && (
           <>
             <G label="Ablauf">
-              <select value={doc.layout ?? 'single'} onChange={(e) => change((d) => ({ ...d, layout: e.target.value as 'single' | 'list' }))} aria-label="Ablauf">
+              <select value={doc.layout ?? 'single'} onChange={(e) => change((d) => ({ ...d, layout: e.target.value as 'single' | 'list' | 'stack' }))} aria-label="Ablauf">
                 <option value="single">Eine Aufgabe nach der anderen</option>
                 <option value="list">Alle Aufgaben untereinander</option>
+                <option value="stack">Stapel zum Wiederholen</option>
               </select>
               <label className={rb.check}>
                 <input type="checkbox" checked={!!doc.shuffleTasks} onChange={(e) => change((d) => ({ ...d, shuffleTasks: e.target.checked }))} /> Aufgaben mischen

@@ -84,8 +84,8 @@ export interface UebungDoc {
   format: typeof UEBUNG_FORMAT;
   intro: string;
   tasks: Task[];
-  /** einzeln nacheinander (Standard) oder alle untereinander */
-  layout?: 'single' | 'list';
+  /** einzeln nacheinander (Standard), alle untereinander oder als Stapel zum Wiederholen */
+  layout?: 'single' | 'list' | 'stack';
   /** Lernende dürfen sich die Lösung zeigen lassen (Standard: ja) */
   solution?: boolean;
   /** Reihenfolge der Aufgaben mischen */
