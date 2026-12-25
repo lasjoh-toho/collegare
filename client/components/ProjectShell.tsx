@@ -348,7 +348,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
           <span ref={headBtnsRef} className={sh.headSideBtns}>
             {sideBtns}
           </span>
-          <FullscreenButton extra={sideBtns} />
+          <FullscreenButton extra={sideBtns} sideOpen={sideOpen} />
         </div>
       </header>
 
@@ -481,6 +481,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
             {sideBtns}
           </span>
           <span className="grow" />
+          <FullscreenExit />
           <button className="btn icon" onClick={closeSide} title="Leiste schließen" aria-label="Leiste schließen">
             <Icon name="close" size={16} />
           </button>
@@ -631,7 +632,7 @@ function WerkstattNav({ project, me, where }: { project: ProjectView; me: Me; wh
 }
 
 /** Vollbild für die ganze Seite (Wunsch Jo, 7. Dezember 2026); Esc beendet es wie gewohnt */
-function FullscreenButton({ extra }: { extra?: React.ReactNode }) {
+function useFullscreen() {
   const [on, setOn] = useState(false);
   const [can, setCan] = useState(false);
   useEffect(() => {
@@ -641,8 +642,24 @@ function FullscreenButton({ extra }: { extra?: React.ReactNode }) {
     document.addEventListener('fullscreenchange', sync);
     return () => document.removeEventListener('fullscreenchange', sync);
   }, []);
-  if (!can) return null;
   const toggle = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  return { on, can, toggle };
+}
+
+/** Bei offener rechter Leiste sitzt Vollbild in deren Kopf neben Schließen; im Vollbild keine doppelten Knöpfe (Jo, 25. Dezember 2026) */
+function FullscreenExit() {
+  const { on, can, toggle } = useFullscreen();
+  if (!can) return null;
+  return (
+    <button className={`btn icon ${sh.fullscreen} ${on ? 'on' : ''}`} onClick={toggle} title={on ? 'Vollbild beenden (Esc)' : 'Vollbild'} aria-pressed={on} aria-label={on ? 'Vollbild beenden' : 'Vollbild'}>
+      <Icon name={on ? 'fullscreenExit' : 'fullscreen'} size={16} />
+    </button>
+  );
+}
+
+function FullscreenButton({ extra, sideOpen = false }: { extra?: React.ReactNode; sideOpen?: boolean }) {
+  const { on, can, toggle } = useFullscreen();
+  if (!can) return null;
   // Im Vollbild verschwindet die Kopfzeile; der Knopf zum Zurückkehren sitzt dann rechts unter der farbigen Linie
   // (Wunsch Jo, 24. Dezember 2026: „so soll der vollbildknopf funktionieren“)
   return (
@@ -651,6 +668,7 @@ function FullscreenButton({ extra }: { extra?: React.ReactNode }) {
         <Icon name={on ? 'fullscreenExit' : 'fullscreen'} size={16} />
       </button>
       {on &&
+        !sideOpen &&
         createPortal(
           <div className={sh.fsExit} ref={(el) => document.documentElement.style.setProperty('--fs-pad', `${(el?.offsetWidth ?? 34) + 16}px`)}>
             {extra}

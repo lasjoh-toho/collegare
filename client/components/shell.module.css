@@ -178,3 +178,6 @@ div.phase { opacity: 0.75; }
   .quiet .actions { flex-wrap: nowrap; }
 }
 .who > svg { flex: none; }
+
+/* offene rechte Leiste: Vollbild wandert mit in ihren Kopf, neben Schließen (Jo, 25. Dezember 2026) */
+.sideOpen .head .fullscreen { display: none; }
