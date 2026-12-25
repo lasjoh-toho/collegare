@@ -1,0 +1,8 @@
+# Eingebettete Apps, die Collegare vom eigenen Server ausliefert (Wunsch Jo, 22. Dezember 2026: gilt für alle künftigen).
+# Jede App liegt in einem Ordner mit ihrem Stand: client/public/<pfad>/<stand>/…, daneben client/public/<pfad>/STAND.
+# Folgen: Browser behalten die Dateien ein Jahr (der Pfad ändert sich mit dem Stand), und `collegare aktualisieren`
+# lädt eine App nur, wenn ihr Stand neu ist (sonst übernimmt es den Ordner aus der installierten Version).
+# Neue App: Holen-Skript schreibt nach diesem Muster, dann hier eine Zeile ergänzen.
+# name     pfad unter client/public   holen-skript
+geogebra   geogebra/app               scripts/geogebra-holen.sh
+mmmusik    mmmusik                    scripts/mmmusik-holen.sh
