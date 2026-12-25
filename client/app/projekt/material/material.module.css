@@ -53,3 +53,6 @@ button.tag { cursor: pointer; }
 .copyList a { display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; border-radius: 6px; color: inherit; text-decoration: none; font-size: 14px; }
 .copyList a:hover, .copyList a:focus { background: var(--hover, rgba(0, 0, 0, 0.06)); }
 .copyList small { color: var(--fg-muted); font-size: 12px; }
+
+/* farbcodiertes Zeichen für die Art (Materialübersicht, Jo 25. Dezember 2026) */
+.kindIcon { display: inline-grid; place-items: center; flex: none; border-radius: 5px; color: #fff; }

@@ -7,12 +7,13 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@/components/Icon';
-import { AddForm, CopyDialog, MaterialBody, OpenButtons, TagEditor, kindLabel, loadTargets, type Material, type Target } from '@/components/Materials';
+import { AddForm, CopyDialog, KINDS, KindIcon, TagEditor, fileUrl, kindKey, kindLabel, loadTargets, mb, type KindKey, type Material, type Target } from '@/components/Materials';
 import { PortalHead, PortalShell } from '@/components/PortalShell';
 import { ApiError, del, get, href, patch, post } from '@/lib/api';
 import { blankDoc } from '@/lib/blatt';
 import { useMe, useQuery } from '@/lib/useMe';
 import m from '../projekt/material/material.module.css';
+import o from './materialien.module.css';
 
 /** Arbeitsblatt zur Auswahl für „Arbeitsblatt erstellen“ aus Autogra.fi */
 interface AgSheet {
@@ -26,6 +27,15 @@ interface AgSheet {
 }
 
 type Sort = 'own' | 'title' | 'new' | 'kind';
+type Since = 'all' | 'week' | 'month' | 'half' | 'year';
+const SINCE: [Since, string, number][] = [
+  ['all', 'Jederzeit', 0],
+  ['week', 'Letzte 7 Tage', 7],
+  ['month', 'Letzte 30 Tage', 30],
+  ['half', 'Letztes halbes Jahr', 182],
+  ['year', 'Letztes Jahr', 365],
+];
+const DAY = 24 * 60 * 60 * 1000;
 const SORT_KEY = 'collegare-materialien-sortierung';
 
 export default function Materialien() {
@@ -46,12 +56,21 @@ export default function Materialien() {
   const [targets, setTargets] = useState<Target[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState<{ text: string; projectId: number } | null>(null);
-  const [open, setOpen] = useState<Set<number>>(new Set());
   const [adding, setAdding] = useState(false);
   const [sort, setSort] = useState<Sort>('own');
   const [tag, setTag] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [sharing, setSharing] = useState<Material | null>(null);
+  // Materialübersicht (Jo, 25. Dezember 2026): Klick auf eine Zeile öffnet die Auswahl, Stift bearbeitet Titel und Kommentar
+  const [chosen, setChosen] = useState<Material | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [deep, setDeep] = useState(false);
+  const [deepIds, setDeepIds] = useState<number[] | null>(null);
+  const [onlyShared, setOnlyShared] = useState(false);
+  const [kinds, setKinds] = useState<Set<KindKey>>(new Set());
+  const [since, setSince] = useState<Since>('all');
+  const [copies, setCopies] = useState<{ sourceId: number; projectId: number; title: string }[]>([]);
+  const [drag, setDrag] = useState<number | null>(null);
 
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : String(e));
   const load = async (id = w) => {
@@ -74,7 +93,19 @@ export default function Materialien() {
       get<{ settings: { maxFileMb: number } }>(`/api/projects/${r.projectId}`).then((p) => setMaxMb(p.settings.maxFileMb), () => {});
     }, fail);
     loadTargets().then(setTargets, () => {});
+    loadCopies();
   }, [me]);
+
+  const loadCopies = () => void get<{ copies: { sourceId: number; projectId: number; title: string }[] }>('/api/werkstatt/uebernommen').then((r) => setCopies(r.copies), () => {});
+
+  /** Suche im Inhalt erst, wenn angehakt (Jo: zuerst Schlagworte und Kommentare, dann Wörter in den Materialien) */
+  useEffect(() => {
+    const needle = q.trim();
+    if (!deep || !needle || w === null) return setDeepIds(null);
+    const t = setTimeout(() => void get<{ ids: number[] }>(`/api/projects/${w}/materials/suche?q=${encodeURIComponent(needle)}`).then((r) => setDeepIds(r.ids), fail), 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deep, q, w, list]);
 
   /**
    * „Arbeitsblatt erstellen“ aus Autogra.fi (Wunsch Jo, 10. Dezember 2026): Auswahl „Neues Blatt“ oder „Vorhandenes
@@ -159,17 +190,36 @@ export default function Materialien() {
   }
 
   const allTags = useMemo(() => [...new Set((list ?? []).flatMap((x) => x.tags))].sort((a, b) => a.localeCompare(b, 'de')), [list]);
-  const shown = useMemo(() => {
+  const sharedIn = useMemo(() => {
+    const by = new Map<number, string[]>();
+    for (const c of copies) by.set(c.sourceId, [...new Set([...(by.get(c.sourceId) ?? []), c.title])]);
+    return by;
+  }, [copies]);
+  const presentKinds = useMemo(() => (Object.keys(KINDS) as KindKey[]).filter((k) => (list ?? []).some((x) => kindKey(x) === k)), [list]);
+  /**
+   * Suche (Jo, 25. Dezember 2026): zuerst Treffer in Schlagworten und Kommentaren, dann im Titel, mit Haken
+   * „auch im Inhalt“ zuletzt Materialien, in deren Text die Wörter vorkommen.
+   */
+  const { shown, deepFrom } = useMemo(() => {
     let l = [...(list ?? [])];
     if (tag) l = l.filter((x) => x.tags.includes(tag));
-    const needle = q.trim().toLowerCase();
-    if (needle) l = l.filter((x) => (x.title + ' ' + x.note + ' ' + x.tags.join(' ')).toLowerCase().includes(needle));
+    if (onlyShared) l = l.filter((x) => sharedIn.has(x.id));
+    if (kinds.size) l = l.filter((x) => kinds.has(kindKey(x)));
+    const days = SINCE.find((s) => s[0] === since)?.[2] ?? 0;
+    if (days) l = l.filter((x) => x.createdAt >= Date.now() - days * DAY);
     if (sort === 'title') l.sort((a, b) => a.title.localeCompare(b.title, 'de'));
     if (sort === 'new') l.sort((a, b) => b.createdAt - a.createdAt);
     if (sort === 'kind') l.sort((a, b) => kindLabel(a).localeCompare(kindLabel(b), 'de') || a.title.localeCompare(b.title, 'de'));
-    return l;
-  }, [list, tag, q, sort]);
-  const canMove = sort === 'own' && !tag && !q.trim();
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return { shown: l, deepFrom: -1 };
+    const has = (text: string) => words.every((w) => text.toLowerCase().includes(w));
+    const meta = l.filter((x) => has(x.tags.join(' ') + ' ' + x.note));
+    const titled = l.filter((x) => !meta.includes(x) && has(x.title + ' ' + x.tags.join(' ') + ' ' + x.note));
+    const inner = deep && deepIds ? l.filter((x) => deepIds.includes(x.id) && !meta.includes(x) && !titled.includes(x)) : [];
+    return { shown: [...meta, ...titled, ...inner], deepFrom: inner.length ? meta.length + titled.length : -1 };
+  }, [list, tag, q, sort, onlyShared, sharedIn, kinds, since, deep, deepIds]);
+  const filtered = !!(tag || q.trim() || onlyShared || kinds.size || since !== 'all');
+  const canMove = sort === 'own' && !filtered;
 
   function pickSort(s: Sort) {
     setSort(s);
@@ -178,11 +228,12 @@ export default function Materialien() {
     } catch {}
   }
 
-  async function move(i: number, d: -1 | 1) {
-    if (!list || w === null) return;
+  /** Eigene Reihenfolge durch Ziehen einer Zeile (ersetzt die Pfeile, die Zeile hat nur noch Stift und ×) */
+  async function moveTo(from: number, to: number) {
+    if (!list || w === null || from === to) return;
     const next = [...list];
-    const [x] = next.splice(i, 1);
-    next.splice(i + d, 0, x);
+    const [x] = next.splice(from, 1);
+    next.splice(to, 0, x);
     setList(next);
     await patch(`/api/projects/${w}/materials/${x.id}`, { order: next.map((y) => y.id) }).catch(fail);
   }
@@ -193,11 +244,12 @@ export default function Materialien() {
     await patch(`/api/projects/${w}/materials/${x.id}`, { tags }).catch(fail);
   }
 
-  async function rename(x: Material) {
-    const title = prompt('Titel', x.title);
-    if (title === null || w === null) return;
-    const note = prompt('Hinweis für die Lernenden (optional)', x.note);
-    await patch(`/api/projects/${w}/materials/${x.id}`, { title, note: note ?? x.note }).then(() => load(), fail);
+  async function saveText(x: Material, title: string, note: string) {
+    setEditing(null);
+    title = title.trim() || x.title;
+    if (w === null || (title === x.title && note === x.note)) return;
+    setList((l) => l?.map((y) => (y.id === x.id ? { ...y, title, note } : y)) ?? l);
+    await patch(`/api/projects/${w}/materials/${x.id}`, { title, note }).catch(fail);
   }
 
   async function remove(x: Material) {
@@ -205,7 +257,23 @@ export default function Materialien() {
     await del(`/api/projects/${w}/materials/${x.id}`).then(() => load(), fail);
   }
 
-  const toggle = (id: number) => setOpen((o) => (o.has(id) ? new Set([...o].filter((y) => y !== id)) : new Set([...o, id])));
+  /** „Kopie bearbeiten“: Kopie in den eigenen Materialien anlegen und gleich im Editor öffnen */
+  async function editCopy(x: Material) {
+    if (w === null) return;
+    try {
+      const r = await post<{ id: number }>(`/api/projects/${w}/materials/${x.id}/kopieren`, { to: w, visible: true });
+      await patch(`/api/projects/${w}/materials/${r.id}`, { title: `${x.title} (Kopie)`.slice(0, 200) });
+      const url = editUrl(w, { ...x, id: r.id });
+      if (url) location.href = url;
+      else {
+        setChosen(null);
+        await load();
+        setEditing(r.id);
+      }
+    } catch (e) {
+      fail(e);
+    }
+  }
 
   if (!me) return null;
   return (
@@ -269,35 +337,61 @@ export default function Materialien() {
         {adding && w !== null && <AddForm projectId={w} maxMb={maxMb} library initial={neu === 'blatt' || neu === 'uebung' || neu === 'audio' ? neu : neu === 'zine' || neu === 'broschuere' || neu === 'poster' || neu === 'flyer' || neu === 'layout' ? 'layout' : 'page'} initialLayout={neu === 'zine' || neu === 'broschuere' || neu === 'flyer' ? neu : 'poster'} onAdded={() => (setError(''), setAdding(false), void load())} onError={fail} />}
 
         {list && list.length > 0 && (
-          <div className={m.toolbar}>
-            <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Suchen in Titel, Hinweis, Schlagworten" aria-label="Suchen" />
-            <div className="seg" role="group" aria-label="Sortierung">
-              {(
-                [
-                  ['own', 'Eigene Reihenfolge'],
-                  ['title', 'Titel'],
-                  ['new', 'Neueste'],
-                  ['kind', 'Art'],
-                ] as const
-              ).map(([k, l]) => (
-                <button key={k} className={`btn ${sort === k ? 'on' : ''}`} onClick={() => pickSort(k)}>
-                  {l}
+          <div className={o.filters}>
+            <div className={o.searchRow}>
+              <span className={o.search}>
+                <Icon name="search" size={15} />
+                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Schlagworte, Kommentare, Titel" aria-label="Suchen" />
+              </span>
+              <label className={m.check} title="Zusätzlich Wörter im Text der Lernseiten, Blätter, Übungen und Layouts suchen">
+                <input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} /> auch im Inhalt
+              </label>
+              <span className="grow" />
+              <div className="seg" role="group" aria-label="Sortierung">
+                {(
+                  [
+                    ['own', 'Eigene Reihenfolge'],
+                    ['title', 'Titel'],
+                    ['new', 'Neueste'],
+                    ['kind', 'Art'],
+                  ] as const
+                ).map(([k, l]) => (
+                  <button key={k} className={`btn ${sort === k ? 'on' : ''}`} onClick={() => pickSort(k)}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className={o.filterRow} role="group" aria-label="Filter">
+              <button className={`${o.chip} ${onlyShared ? o.on : ''}`} onClick={() => setOnlyShared((v) => !v)} title="Nur Materialien, die du schon in ein Projekt übernommen hast">
+                <Icon name="share" size={13} /> Meine freigegebenen
+              </button>
+              <span className={o.sep} />
+              {presentKinds.map((k) => (
+                <button key={k} className={`${o.chip} ${kinds.has(k) ? o.on : ''}`} onClick={() => setKinds((s) => (s.has(k) ? new Set([...s].filter((y) => y !== k)) : new Set([...s, k])))} aria-pressed={kinds.has(k)}>
+                  <KindIcon k={k} size={16} /> {KINDS[k].label}
                 </button>
               ))}
+              <span className={o.sep} />
+              <select className={o.since} value={since} onChange={(e) => setSince(e.target.value as Since)} aria-label="Zeitraum">
+                {SINCE.map(([k, l]) => (
+                  <option key={k} value={k}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+              {allTags.length > 0 && <span className={o.sep} />}
+              {allTags.map((x) => (
+                <button key={x} className={`${m.tag} ${tag === x ? m.on : ''}`} onClick={() => setTag(tag === x ? null : x)}>
+                  {x}
+                </button>
+              ))}
+              {filtered && (
+                <button className={o.reset} onClick={() => (setTag(null), setQ(''), setOnlyShared(false), setKinds(new Set()), setSince('all'))}>
+                  Filter zurücksetzen
+                </button>
+              )}
             </div>
-          </div>
-        )}
-        {allTags.length > 0 && (
-          <div className={m.tags}>
-            <Icon name="tag" size={14} />
-            <button className={`${m.tag} ${tag === null ? m.on : ''}`} onClick={() => setTag(null)}>
-              alle
-            </button>
-            {allTags.map((x) => (
-              <button key={x} className={`${m.tag} ${tag === x ? m.on : ''}`} onClick={() => setTag(tag === x ? null : x)}>
-                {x}
-              </button>
-            ))}
           </div>
         )}
 
@@ -307,42 +401,53 @@ export default function Materialien() {
             findest du unter <a href={href('/werkzeuge/')}>Werkzeuge</a>.
           </p>
         )}
-        {list && list.length > 0 && shown.length === 0 && <p className="muted">Nichts gefunden.</p>}
-        <ol className={m.list}>
+        {list && list.length > 0 && shown.length === 0 && <p className="muted">Nichts gefunden.{q.trim() && !deep ? ' Mit „auch im Inhalt“ wird auch im Text der Materialien gesucht.' : ''}</p>}
+        <ol className={o.list}>
           {w !== null &&
-            shown.map((x) => {
+            shown.map((x, n) => {
               const i = list!.indexOf(x);
+              const k = kindKey(x);
+              const ed = editing === x.id;
               return (
-                <li key={x.id} className={`panel ${m.item}`}>
-                  <div className={m.row}>
-                    <span className={m.kind}>{kindLabel(x)}</span>
-                    <strong className={m.title}>{x.title}</strong>
-                    <span className="grow" />
-                    <OpenButtons projectId={w} x={x} canEdit open={open.has(x.id)} onToggle={() => toggle(x.id)} />
-                    <button className="btn primary" onClick={() => setSharing(x)} title="Als Kopie in ein Projekt übernehmen, für alle, bestimmte Gruppen oder Einzelne">
-                      <Icon name="share" size={14} /> In Projekt übernehmen
+                <li
+                  key={x.id}
+                  className={`${o.item} ${drag === i ? o.dragging : ''}`}
+                  style={{ ['--k' as string]: KINDS[k].color }}
+                  data-first-deep={n === deepFrom || undefined}
+                  role={ed ? undefined : 'button'}
+                  tabIndex={ed ? undefined : 0}
+                  onClick={(e) => !ed && !(e.target as HTMLElement).closest('button, input, a, textarea') && setChosen(x)}
+                  onKeyDown={(e) => !ed && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setChosen(x))}
+                  draggable={canMove && !ed}
+                  onDragStart={() => setDrag(i)}
+                  onDragEnd={() => setDrag(null)}
+                  onDragOver={(e) => canMove && drag !== null && e.preventDefault()}
+                  onDrop={() => (drag !== null && void moveTo(drag, i), setDrag(null))}
+                >
+                  {n === deepFrom && <span className={o.deepLabel}>Im Inhalt gefunden</span>}
+                  <div className={o.line}>
+                    <KindIcon k={k} />
+                    {ed ? (
+                      <EditText x={x} onSave={(t, c) => void saveText(x, t, c)} onCancel={() => setEditing(null)} />
+                    ) : (
+                      <>
+                        <strong className={o.title}>{x.title || 'Ohne Titel'}</strong>
+                        <button className={o.pen} onClick={() => setEditing(x.id)} title="Titel und Kommentar ändern" aria-label="Titel und Kommentar ändern">
+                          <Icon name="pen" size={14} />
+                        </button>
+                      </>
+                    )}
+                    {!ed && <span className="grow" />}
+                    <button className={o.del} onClick={() => remove(x)} title="Löschen" aria-label="Löschen">
+                      <Icon name="close" size={14} />
                     </button>
-                    <span className={m.tools}>
-                      {canMove && (
-                        <>
-                          <button className="btn icon" disabled={i === 0} onClick={() => move(i, -1)} title="Nach oben" aria-label="Nach oben">
-                            ↑
-                          </button>
-                          <button className="btn icon" disabled={i === list!.length - 1} onClick={() => move(i, 1)} title="Nach unten" aria-label="Nach unten">
-                            ↓
-                          </button>
-                        </>
-                      )}
-                      <button className="btn icon" onClick={() => rename(x)} title="Titel und Hinweis ändern" aria-label="Bearbeiten">
-                        <Icon name="pen" size={14} />
-                      </button>
-                      <button className="btn icon" onClick={() => remove(x)} title="Löschen" aria-label="Löschen">
-                        <Icon name="close" size={14} />
-                      </button>
-                    </span>
                   </div>
-                  <TagEditor tags={x.tags} all={allTags} onChange={(tags) => setTags(x, tags)} />
-                  <MaterialBody projectId={w} x={x} open={open.has(x.id)} />
+                  {!ed && (
+                    <div className={o.meta}>
+                      <TagEditor compact tags={x.tags} all={allTags} onChange={(tags) => setTags(x, tags)} />
+                      {x.note && <span className={o.comment}>{x.note}</span>}
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -354,10 +459,166 @@ export default function Materialien() {
           item={sharing}
           targets={targets}
           onClose={() => setSharing(null)}
-          onDone={(text, projectId) => (setSharing(null), setNotice({ text, projectId }))}
+          onDone={(text, projectId) => (setSharing(null), setNotice({ text, projectId }), loadCopies())}
           onError={fail}
         />
       )}
+      {chosen && w !== null && (
+        <ChoiceModal
+          w={w}
+          x={chosen}
+          sharedIn={sharedIn.get(chosen.id) ?? []}
+          onClose={() => setChosen(null)}
+          onCopy={() => void editCopy(chosen)}
+          onShare={() => (setSharing(chosen), setChosen(null))}
+          onRename={() => (setEditing(chosen.id), setChosen(null))}
+        />
+      )}
     </PortalShell>
+  );
+}
+
+/** Adresse des Editors, falls das Material einen hat */
+function editUrl(w: number, x: Material): string | null {
+  if (x.kind === 'page') return href(`/projekt/material/seite/?id=${w}&m=${x.id}&bearbeiten=1`);
+  if (x.kind === 'blatt') return href(`/projekt/material/blatt/?id=${w}&m=${x.id}`);
+  if (x.kind === 'layout') return href(`/projekt/material/layout/?id=${w}&m=${x.id}`);
+  if (x.kind === 'uebung') return href(`/projekt/material/uebung/?id=${w}&m=${x.id}`);
+  if ((x.mime ?? '').startsWith('audio/')) return href(`/projekt/material/audio/?id=${w}&m=${x.id}`);
+  return null;
+}
+
+/** Ansehen ohne zu bearbeiten: Lesen, Ausprobieren, Webseite öffnen, Datei ansehen oder laden */
+function viewLink(w: number, x: Material): { href: string; label: string; external?: boolean } | null {
+  if (x.kind === 'page') return { href: href(`/projekt/material/seite/?id=${w}&m=${x.id}`), label: 'Lesen' };
+  if (x.kind === 'uebung') return { href: href(`/projekt/material/uebung/?id=${w}&m=${x.id}&ausprobieren=1`), label: 'Ausprobieren' };
+  if ((x.kind === 'link' || x.kind === 'video') && x.url) return { href: x.url, label: x.kind === 'video' ? 'Video öffnen' : 'Webseite öffnen', external: true };
+  if (x.fileName) {
+    const viewable = (x.mime ?? '').match(/^(image|video|audio)\//) || x.mime === 'application/pdf';
+    return { href: fileUrl(w, x.id, !viewable), label: viewable ? 'Ansehen' : `Herunterladen (${mb(x.size)})`, external: !!viewable };
+  }
+  return null;
+}
+
+/** Titel und Kommentar in der Zeile ändern: Enter speichert, Escape bricht ab */
+function EditText({ x, onSave, onCancel }: { x: Material; onSave: (title: string, note: string) => void; onCancel: () => void }) {
+  const [title, setTitle] = useState(x.title);
+  const [note, setNote] = useState(x.note);
+  const key = (e: { key: string }) => {
+    if (e.key === 'Enter') onSave(title, note);
+    if (e.key === 'Escape') onCancel();
+  };
+  return (
+    <span className={o.edit}>
+      <input className="input" autoFocus value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} onKeyDown={key} aria-label="Titel" />
+      <input className="input" value={note} maxLength={5000} onChange={(e) => setNote(e.target.value)} onKeyDown={key} placeholder="Kommentar" aria-label="Kommentar" />
+      <button className="btn primary" onClick={() => onSave(title, note)}>
+        Speichern
+      </button>
+      <button className="btn" onClick={onCancel}>
+        Abbrechen
+      </button>
+    </span>
+  );
+}
+
+/**
+ * Auswahl nach Klick auf eine Zeile (Jo, 25. Dezember 2026): Bearbeiten, Kopie bearbeiten, in Projekt übernehmen.
+ * Arbeitsblätter bieten beim Kopieren die drei Wege aus dem Blatt-Editor (mit Autogra.fi verbunden).
+ */
+function ChoiceModal({ w, x, sharedIn, onClose, onCopy, onShare, onRename }: { w: number; x: Material; sharedIn: string[]; onClose: () => void; onCopy: () => void; onShare: () => void; onRename: () => void }) {
+  const [copyOpen, setCopyOpen] = useState(false);
+  const edit = editUrl(w, x);
+  const view = viewLink(w, x);
+  const k = kindKey(x);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, [onClose]);
+  const sheetCopy = (c: string) => href(`/projekt/material/blatt/?id=${w}&m=${x.id}&kopie=${c}`);
+  return (
+    <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`modal ${o.choice}`} role="dialog" aria-label={x.title}>
+        <div className={o.choiceHead}>
+          <KindIcon k={k} size={30} />
+          <div>
+            <h2>{x.title || 'Ohne Titel'}</h2>
+            <small className="muted">
+              {KINDS[k].label}
+              {sharedIn.length > 0 && ` · schon in ${sharedIn.join(', ')}`}
+            </small>
+          </div>
+        </div>
+        <div className={o.actions}>
+          {edit ? (
+            <a className={o.action} href={edit}>
+              <Icon name="pen" size={18} />
+              <span>
+                <strong>Bearbeiten</strong>
+                <small>Im Editor öffnen</small>
+              </span>
+            </a>
+          ) : (
+            <button className={o.action} onClick={onRename}>
+              <Icon name="pen" size={18} />
+              <span>
+                <strong>Bearbeiten</strong>
+                <small>Titel und Kommentar ändern</small>
+              </span>
+            </button>
+          )}
+          {x.kind === 'blatt' ? (
+            <button className={`${o.action} ${copyOpen ? o.open : ''}`} onClick={() => setCopyOpen((v) => !v)} aria-expanded={copyOpen}>
+              <Icon name="copy" size={18} />
+              <span>
+                <strong>Kopie bearbeiten</strong>
+                <small>Arbeitsblatt, Nachschreibe- oder neue Klausur</small>
+              </span>
+            </button>
+          ) : (
+            <button className={o.action} onClick={onCopy}>
+              <Icon name="copy" size={18} />
+              <span>
+                <strong>{edit ? 'Kopie bearbeiten' : 'Kopie anlegen'}</strong>
+                <small>{edit ? 'Kopie anlegen und im Editor öffnen' : 'Kopie in deinen Materialien'}</small>
+              </span>
+            </button>
+          )}
+          {copyOpen && (
+            <div className={o.sub}>
+              <a href={sheetCopy('blatt')}>
+                Arbeitsblatt kopieren<small>gleicher Inhalt, z. B. für Gruppe B</small>
+              </a>
+              <a href={sheetCopy('nachschreiben')}>
+                Für Nachschreibeklausur kopieren<small>mit der Ersatzklausur in Autogra.fi verbunden</small>
+              </a>
+              <a href={sheetCopy('klausur')}>
+                Für neue Klausur kopieren<small>mit neuer Aufgabe in Autogra.fi</small>
+              </a>
+            </div>
+          )}
+          <button className={`${o.action} ${o.primary}`} onClick={onShare}>
+            <Icon name="share" size={18} />
+            <span>
+              <strong>In Projekt übernehmen</strong>
+              <small>Als Kopie, für alle, Gruppen oder Einzelne</small>
+            </span>
+          </button>
+        </div>
+        <div className="row">
+          {view && (
+            <a className="btn" href={view.href} target={view.external ? '_blank' : undefined} rel={view.external ? 'noopener noreferrer' : undefined}>
+              {view.label}
+              {view.external ? ' ↗' : ''}
+            </a>
+          )}
+          <span className="grow" />
+          <button className="btn" onClick={onClose}>
+            Schließen
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
