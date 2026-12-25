@@ -7,6 +7,7 @@
 import { col, fontCss, type Frame, type LayoutDoc, type Story } from './layout';
 import { layoutTabs, unwrapTabs, wrapTabs } from './layoutTabs';
 import { asideBox, elNumbers, endnotesHtml, EL_LABEL } from './layoutLink';
+import { wrapStrips } from './wrapContour';
 
 export const MM = 96 / 25.4;
 export type Box = { fid: string; col: number; x: number; y: number; w: number; h: number };
@@ -137,48 +138,87 @@ function cut(p: HTMLElement, off: number): [HTMLElement, HTMLElement] {
 }
 
 type Rect = { x: number; y: number; w: number; h: number };
+/** ein Umfluss-Hindernis: Umriss (bbox) und waagrechte Streifen, die der Text meidet (beim Rahmen ein einziger) */
+type Obstacle = { box: Rect; strips: Rect[] };
 /** Aussparungen (Floats) für die Felder: Umfluss-Rahmen, die das Feld schneiden */
-function floatsFor(box: Rect, obs: Rect[]): HTMLElement[] {
+function floatsFor(box: Rect, obs: Obstacle[]): HTMLElement[] {
   const L: Rect[] = [];
   const R: Rect[] = [];
-  for (const o of obs) {
+  for (const ob of obs) {
+    const o = ob.box;
     const x0 = Math.max(box.x, o.x), x1 = Math.min(box.x + box.w, o.x + o.w);
     const y0 = Math.max(box.y, o.y), y1 = Math.min(box.y + box.h, o.y + o.h);
     if (x1 - x0 < 0.5 || y1 - y0 < 0.5) continue;
     const left = x0 - box.x, right = box.x + box.w - x1;
-    // Text auf die breitere Seite; ist keine breit genug, springt er darunter
-    if (right >= left) L.push({ x: 0, y: y0 - box.y, w: x1 - box.x, h: y1 - y0 });
-    else R.push({ x: x0 - box.x, y: y0 - box.y, w: box.x + box.w - x0, h: y1 - y0 });
+    // Text auf die breitere Seite; ist keine breit genug, springt er darunter. Bei Umrissen folgt jede Zeile dem Streifen.
+    const toLeft = right >= left;
+    for (const st of ob.strips) {
+      const sx0 = Math.max(box.x, st.x), sx1 = Math.min(box.x + box.w, st.x + st.w);
+      const sy0 = Math.max(box.y, st.y), sy1 = Math.min(box.y + box.h, st.y + st.h);
+      if (sx1 - sx0 < 0.05 || sy1 - sy0 < 0.05) continue;
+      if (toLeft) L.push({ x: 0, y: sy0 - box.y, w: sx1 - box.x, h: sy1 - sy0 });
+      else R.push({ x: sx0 - box.x, y: sy0 - box.y, w: box.x + box.w - sx0, h: sy1 - sy0 });
+    }
   }
   const out: HTMLElement[] = [];
   for (const [list, side] of [[L, 'left'], [R, 'right']] as const) {
     list.sort((a, b) => a.y - b.y);
-    let at = 0;
+    // Streifen gleicher Höhe zusammenlegen: überlappen sie, gilt der breitere
+    const merged: Rect[] = [];
     for (const o of list) {
+      const m = merged[merged.length - 1];
+      if (m && o.y < m.y + m.h - 0.01) {
+        // überlappt: Rest unten anhängen, Breite nach dem breiteren
+        const end = Math.max(m.y + m.h, o.y + o.h);
+        if (o.w > m.w && o.y > m.y + 0.01) {
+          m.h = o.y - m.y;
+          merged.push({ ...o, h: end - o.y });
+        } else {
+          m.w = Math.max(m.w, o.w);
+          m.h = end - m.y;
+        }
+      } else merged.push({ ...o });
+    }
+    let at = 0;
+    for (const o of merged) {
       const top = Math.max(o.y, at);
       const h = o.y + o.h - top;
       if (h <= 0) continue;
-      const sp = document.createElement('span');
-      sp.setAttribute('data-flt', '');
-      sp.contentEditable = 'false';
-      sp.style.cssText = `float:${side};clear:${side};width:0.01mm;height:${top - at}mm`;
+      if (top - at > 0.001) {
+        const sp = document.createElement('span');
+        sp.setAttribute('data-flt', '');
+        sp.contentEditable = 'false';
+        sp.style.cssText = `float:${side};clear:${side};width:0.01mm;height:${top - at}mm`;
+        out.push(sp);
+      }
       const ob = document.createElement('span');
       ob.setAttribute('data-flt', '');
       ob.contentEditable = 'false';
       ob.style.cssText = `float:${side};clear:${side};width:${o.w}mm;height:${h}mm`;
-      out.push(sp, ob);
+      out.push(ob);
       at = top + h;
     }
   }
   return out;
 }
 
-/** Umfluss-Rechtecke einer Seite in Seiten-mm (ohne gedrehte Rahmen) */
-function obstacles(frames: Frame[], except: Set<string>): Rect[] {
-  return frames.filter((f) => f.wrap && !f.hidden && !except.has(f.id)).map((f) => {
-    const g = f.wrapGap ?? 2;
-    return { x: f.x - g, y: f.y - g, w: f.w + 2 * g, h: f.h + 2 * g };
-  });
+/** Umfluss-Hindernisse einer Seite in Seiten-mm: Rahmen (ohne Drehung) oder Umriss (Form, Transparenz, Helligkeit) */
+function obstacles(frames: Frame[], except: Set<string>): Obstacle[] {
+  return frames
+    .filter((f) => f.wrap && !f.hidden && !except.has(f.id))
+    .map((f) => {
+      const g = f.wrapGap ?? 2;
+      const strips = wrapStrips(f, g);
+      if (strips) {
+        if (!strips.length) return null;
+        const x0 = Math.min(...strips.map((r) => r.x)), x1 = Math.max(...strips.map((r) => r.x + r.w));
+        const y0 = Math.min(...strips.map((r) => r.y)), y1 = Math.max(...strips.map((r) => r.y + r.h));
+        return { box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, strips };
+      }
+      const box = { x: f.x - g, y: f.y - g, w: f.w + 2 * g, h: f.h + 2 * g };
+      return { box, strips: [box] };
+    })
+    .filter((o): o is Obstacle => !!o);
 }
 
 /** alle Geschichten setzen */

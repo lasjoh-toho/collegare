@@ -37,6 +37,8 @@ const BOOL_ICON = {
   exclude: '<svg viewBox="0 0 24 24"><path d="M9 3a6 6 0 0 1 5.6 3.8 6 6 0 0 0-7.8 7.8A6 6 0 0 1 9 3zM14.6 6.8A6 6 0 1 1 6.8 14.6a6 6 0 0 0 7.8-7.8z" fill="#1e8bcd" stroke="#0b5d8f"/></svg>',
 };
 const ALLNODES_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18C6 6 18 6 21 18Z" fill="none" stroke="#1e8bcd" stroke-width="1.4" stroke-dasharray="2.5 1.5"/><g fill="#1e8bcd"><rect x="1.6" y="16.6" width="2.8" height="2.8"/><rect x="19.6" y="16.6" width="2.8" height="2.8"/><rect x="10.6" y="7.1" width="2.8" height="2.8"/></g></svg>';
+const WRAP_ICON = '<svg viewBox="0 0 24 24"><path d="M3 4h18M3 8h7M3 12h5M3 16h7M3 20h18M17 8h4M19 12h2M17 16h4" stroke="#3a3a38" stroke-width="1.4"/><path d="M14 6.5c3 0 4 2.5 4 5.5s-1 5.5-4 5.5-4-2.5-4-5.5 1-5.5 4-5.5z" fill="#1e8bcd"/></svg>';
+const WRAP_LABEL: Record<string, string> = { frame: 'Rahmen', shape: 'Form', alpha: 'Transparenz', luma: 'Helligkeit' };
 const JOIN_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18C5 10 8 10 12 12" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><path d="M12 12c4 2 7-2 9-8" fill="none" stroke="#e8a317" stroke-width="1.6"/><rect x="10.5" y="10.5" width="3" height="3" fill="#333"/></svg>';
 const CUT_ICON = '<svg viewBox="0 0 24 24"><path d="M3 18C5 10 8 9 10.5 10.5M13.5 13c3 2 6-2 7.5-8" fill="none" stroke="#1e8bcd" stroke-width="1.6"/><path d="M9 16l6-8" stroke="#e11d48" stroke-width="1.4" stroke-dasharray="2 1.4"/></svg>';
 const STROKE_ICON = '<svg viewBox="0 0 24 24"><path d="M4 18C7 6 17 6 20 18" fill="none" stroke="#bfdbfe" stroke-width="6" stroke-linecap="round"/><path d="M4 18C7 6 17 6 20 18" fill="none" stroke="#1e8bcd" stroke-width="1"/><g fill="#fff" stroke="#333"><rect x="2.5" y="17" width="2.6" height="2.6"/><rect x="18.9" y="17" width="2.6" height="2.6"/><rect x="10.7" y="5.5" width="2.6" height="2.6"/></g></svg>';
@@ -800,8 +802,19 @@ function FrameTab({ ed, scheme, f }: { ed: Ed; scheme: Scheme; f: Frame | undefi
         </Stack>
       </Group>
       <Group label="Umfluss">
-        <RB big icon={f.wrap ? 'wrapleft' : 'wrapoff'} label={f.wrap ? 'Text weicht aus' : 'Kein Umfluss'} on={!!f.wrap} onClick={() => ed.setFrames({ wrap: !f.wrap || undefined })} title="Text anderer Rahmen weicht diesem Rahmen aus" />
-        {f.wrap && <Num label="Abstand" unit="mm" value={f.wrapGap ?? 2} step={0.5} min={0} onChange={(v) => ed.setFrames({ wrapGap: v })} />}
+        <Drop big icon={f.wrap ? (f.wrapBy && f.wrapBy !== 'frame' ? WRAP_ICON : 'wrapleft') : 'wrapoff'} label="Umfluss" value={!f.wrap ? 'aus' : WRAP_LABEL[f.wrapBy ?? 'frame']} title="Text anderer Rahmen weicht diesem Rahmen aus: dem Rechteck, dem Umriss der Form oder dem Motiv im Bild">
+          <MI icon="wrapoff" label="Kein Umfluss" hint="Text läuft darüber oder darunter hinweg" on={!f.wrap} onClick={() => ed.setWrap('none')} />
+          <MI icon="wrapleft" label="Rahmen" hint="Text weicht dem Rechteck aus" on={!!f.wrap && (f.wrapBy ?? 'frame') === 'frame'} onClick={() => ed.setWrap('frame')} />
+          <MI icon={WRAP_ICON} label="Form" hint="Text folgt dem Umriss, z. B. einem Kreis oder Pfad" disabled={f.type !== 'shape' || !!f.brush} on={!!f.wrap && f.wrapBy === 'shape'} onClick={() => ed.setWrap('shape')} />
+          <MI icon={WRAP_ICON} label="Transparenz" hint="Text folgt dem freigestellten Motiv" disabled={f.type !== 'image' || !f.src} on={!!f.wrap && f.wrapBy === 'alpha'} onClick={() => ed.setWrap('alpha')} />
+          <MI icon={WRAP_ICON} label="Helligkeit" hint="Text weicht dunklen (oder hellen) Bildteilen aus" disabled={f.type !== 'image' || !f.src} on={!!f.wrap && f.wrapBy === 'luma'} onClick={() => ed.setWrap('luma')} />
+        </Drop>
+        <Stack>
+          <Num label="Abstand" unit="mm" value={f.wrapGap ?? 2} step={0.5} min={0} disabled={!f.wrap} onChange={(v) => ed.setFrames({ wrapGap: v })} />
+          {f.wrap && f.wrapBy === 'luma' && <Num label="Schwelle" unit="%" value={f.wrapT ?? 50} step={5} min={1} max={99} onChange={(v) => ed.setWrapLuma(v, !!f.wrapLight)} title="Ab welcher Helligkeit ein Bildteil zählt" />}
+          {f.wrap && f.wrapBy === 'luma' && <RB icon="graphicfilterinvert" label="Helles weicht aus" on={!!f.wrapLight} onClick={() => ed.setWrapLuma(f.wrapT ?? 50, !f.wrapLight)} title="Umkehren: helle statt dunkle Bildteile halten den Text fern" />}
+          <RB icon={NODES_ICON} label="Kontur bearbeiten" disabled={!f.wrap || f.guide} onClick={ed.wrapGuide} title="Den Umriss als eigene, unsichtbare Kontur anlegen und mit den Punkten nachziehen" />
+        </Stack>
       </Group>
       <Group label="Aussehen">
         <Stack>

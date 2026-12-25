@@ -119,6 +119,15 @@ export type Frame = {
   /** Text anderer Rahmen weicht aus (Umfluss), Abstand in mm */
   wrap?: boolean;
   wrapGap?: number;
+  /** Umfluss nach: Rahmen (Vorgabe), Umriss der Form, Transparenz oder Helligkeit des Bildes (lib/wrapContour.ts) */
+  wrapBy?: 'frame' | 'shape' | 'alpha' | 'luma';
+  /** Helligkeit: Schwellwert in Prozent; wrapLight = helle statt dunkle Teile weichen aus */
+  wrapT?: number;
+  wrapLight?: boolean;
+  /** berechneter Umriss eines Bildes: je Zeile links, rechts (0–1, -1 = leer) */
+  wrapRows?: number[];
+  /** unsichtbare Umfluss-Kontur (nur im Editor gestrichelt, nie im Druck) */
+  guide?: boolean;
   flipX?: boolean;
   flipY?: boolean;
   shadow?: boolean;

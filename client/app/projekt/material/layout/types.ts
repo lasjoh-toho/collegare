@@ -70,6 +70,11 @@ export type Ed = {
   extractNodes: (copy: boolean, layer: string) => void;
   /** aktive Ebene (Vorgabe für „Auswahl als neue Form“) */
   nodeLayer: string;
+  /** Umfluss: aus, Rahmen, Umriss der Form, Transparenz oder Helligkeit des Bildes */
+  setWrap: (by: 'none' | 'frame' | 'shape' | 'alpha' | 'luma') => void;
+  setWrapLuma: (t: number, light: boolean) => void;
+  /** Umriss als eigene Kontur zum Nachziehen anlegen */
+  wrapGuide: () => void;
   /** Auswahl einer Fläche (Rechteck, Lasso) liegt vor; anwenden */
   region: boolean;
   regionCmd: (c: 'cut' | 'copy' | 'delete' | 'crop' | 'clear') => void;

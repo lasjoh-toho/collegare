@@ -28,6 +28,7 @@ import { SEC_COLORS, TeamSetup, type TeamInfo } from './TeamSetup';
 import { diffOf, mergeTeam, type LyNote } from '@/lib/layoutTeam';
 import { glyphShapes, htmlGlyphs } from '@/lib/textOutline';
 import { mountSvg, svgItems, type SvgItem } from '@/lib/svgImport';
+import { imageRows, rowsToPolys, type WrapBy } from '@/lib/wrapContour';
 import { boolean as boolOp, breakApart, extractRuns, joinOpen, openAt, splitOpenAt, strokeToFill } from '@/lib/pathOps';
 import { missingDocFonts, registerFonts } from '@/lib/fontLibrary';
 import { asideBox, buildLinked, chainIcon, EL_LABEL, elsByFrame, firstKey, MODE_LABEL, type LinkElMode } from '@/lib/layoutLink';
@@ -100,6 +101,9 @@ Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beend
 
 ## Aus der Pinnwand
 Im Reiter **Bild** öffnet **Bearbeiten** die Seitenleiste Bildbearbeitung: oben die Vorschau, darunter Tonwerte (Helligkeit, Kontrast, Gradation), Helligkeitsverlauf (Schatten weg wie im Scanner, Verlauf mit Richtung), Abwedeln und Nachbelichten (mit dem Pinsel auf der Vorschau malen), Schärfe und alle Filter mit ihren Reglern. **Vektorisieren** schaltet dort die Optionen ein (Farben, Glätten, kleinste Fläche, Entrauschen, Ecken betonen). **In Formen umwandeln** macht aus jeder Fläche eine Form mit Bézier-Punkten auf einer neuen Ebene; das Bild bleibt auf Wunsch ausgeblendet darunter. Teile, die beim Einpassen abgeschnitten waren, ragen danach über den Rahmen hinaus.
+
+## Umfluss nach Form, Transparenz oder Helligkeit
+Im Reiter **Rahmen** wählt **Umfluss**, wem der Text anderer Rahmen ausweicht: **Rahmen** (dem Rechteck), **Form** (dem Umriss einer Form, etwa einem Kreis, Stern oder Pfad), **Transparenz** (dem freigestellten Motiv eines Bildes) oder **Helligkeit** (den dunklen Bildteilen; **Schwelle** sagt, ab welcher Helligkeit ein Teil zählt, **Helles weicht aus** kehrt es um). Bei Helligkeit stellt Collegare Mischen auf „Multiplizieren“, damit der helle Hintergrund des Bildes den Text nicht verdeckt. **Abstand** hält den Text auch beim Umriss auf Distanz. Der Text weicht immer auf der Seite aus, auf der mehr Platz ist. Helligkeit klappt am besten bei ruhigem Hintergrund; bei unruhigen Fotos vorher freistellen. **Kontur bearbeiten** legt den gefundenen Umriss als eigene, gestrichelte **Umfluss-Kontur** an (nicht im Druck, nicht im Export): mit den Punkten nachziehen, der Text folgt sofort.
 
 ## Punkte auswählen und Pfade verknüpfen
 Im Reiter **Form**. **Punkte bearbeiten** zeigt alle Punkte einer Form, auch die der Löcher (etwa im „o“, gestrichelt). Einen **Rahmen aufziehen** wählt alle Punkte darin, **Umschalt-Klick** nimmt einzelne dazu oder weg, **Alle Punkte** (Strg+A) wählt alle. Gewählte Punkte zieht man gemeinsam, die Pfeiltasten schieben sie um 0,5 mm (mit Umschalt 5 mm), Entf löscht sie. **Als neue Form** legt die gewählten Punkte samt den Linien dazwischen als eigene Form auf eine Ebene, auch auf eine neue: **Kopieren** lässt das Original, wie es ist, **Herauslösen** nimmt die Punkte heraus. **Auftrennen** öffnet einen geschlossenen Pfad am gewählten Punkt; ein offener zerfällt dort in zwei.
@@ -1115,7 +1119,7 @@ export default function LayoutPage() {
     const fontsUsed = new Set<string>();
     out.push(`<rect width="${d.w}" height="${d.h}" fill="${esc(paperOf(cur))}"/>`);
     for (const f of stackFrames(d, d.pages[cur].frames)) {
-      if (f.hidden) continue;
+      if (f.hidden || f.guide) continue;
       const el = pageEl.querySelector(`.ly-frame[data-fid="${CSS.escape(f.id)}"]`) as HTMLElement | null;
       if (!el || getComputedStyle(el).display === 'none') continue;
       const tr = `translate(${r6(f.x)} ${r6(f.y)})${f.rot ? ` rotate(${f.rot} ${r6(f.w / 2)} ${r6(f.h / 2)})` : ''}${f.flipX || f.flipY ? ` translate(${f.flipX ? r6(f.w) : 0} ${f.flipY ? r6(f.h) : 0}) scale(${f.flipX ? -1 : 1} ${f.flipY ? -1 : 1})` : ''}`;
@@ -1195,6 +1199,95 @@ export default function LayoutPage() {
           return m;
         }),
       );
+  }
+
+  // ---------- Umfluss nach Kontur (Wunsch Jo, 25. Dezember 2026) ----------
+  /** Umfluss einstellen: aus, Rahmen, Form, Transparenz oder Helligkeit; bei Bildern wird der Umriss berechnet */
+  async function setWrap(by: 'none' | WrapBy) {
+    const fs = sel.filter((f) => !isLocked(docRef.current!, f));
+    if (!fs.length) return;
+    if (by === 'none') return setFrames((f) => (fs.some((x) => x.id === f.id) ? { wrap: undefined } : {}));
+    if (by === 'frame' || by === 'shape') return setFrames((f) => (fs.some((x) => x.id === f.id) ? { wrap: true, wrapBy: by === 'frame' ? undefined : f.type === 'shape' ? 'shape' : undefined, wrapRows: undefined } : {}));
+    await wrapImages(fs.filter((f) => f.type === 'image' && f.src), by, true);
+  }
+  async function wrapImages(fs: Frame[], by: 'alpha' | 'luma', hist: boolean, t?: number, light?: boolean) {
+    if (!fs.length) return setError('Transparenz und Helligkeit gibt es nur bei Bildern.');
+    setStatus('Umriss wird berechnet …');
+    const res = new Map<string, Partial<Frame>>();
+    for (const f of fs) {
+      const tt = t ?? f.wrapT ?? 50, ll = light ?? !!f.wrapLight;
+      try {
+        const rows = await imageRows(f, by, tt, !ll);
+        const any = rows.some((v) => v >= 0);
+        // Helligkeit: der Hintergrund des Bildes soll den Text nicht verdecken, daher Mischen „multiplizieren“ (weiß wird
+        // durchsichtig) bzw. bei hellen Motiven „negativ multiplizieren“, sofern nichts anderes eingestellt ist
+        const blend = by === 'luma' && (!f.blend || f.blend === 'multiply' || f.blend === 'screen') ? (ll ? 'screen' : 'multiply') : f.blend;
+        res.set(f.id, { wrap: true, wrapBy: by, wrapRows: rows, wrapT: by === 'luma' ? tt : f.wrapT, wrapLight: by === 'luma' ? ll || undefined : f.wrapLight, blend });
+        wrapSigs.current.set(f.id, wrapSig({ ...f, wrapBy: by }));
+        if (!any) setStatus(by === 'alpha' ? 'Das Bild hat keine durchsichtigen Teile, die Text freigeben; erst freistellen (Bild → Freistellen).' : 'Bei diesem Schwellwert bleibt nichts übrig; Schwelle ändern oder umkehren.');
+        else if (by === 'alpha' && rows.every((v, k) => (k % 2 === 0 ? v <= 0.01 : v >= 0.99)))
+          setStatus('Das Bild ist überall undurchsichtig, der Text weicht dem ganzen Rahmen aus. Erst freistellen oder „Helligkeit“ nehmen.');
+        else setStatus(by === 'alpha' ? 'Text folgt dem freigestellten Motiv.' : 'Text folgt den ' + (ll ? 'hellen' : 'dunklen') + ' Bildteilen; Mischen „' + (ll ? 'Negativ multiplizieren' : 'Multiplizieren') + '“ lässt den Hintergrund durchscheinen.');
+      } catch (e) {
+        setError('Der Umriss ließ sich nicht berechnen: ' + String((e as Error)?.message ?? e));
+      }
+    }
+    const upd = (dd: LayoutDoc) => mapFrames(dd, (x) => (res.has(x.id) ? { ...x, ...res.get(x.id)! } : x));
+    if (hist) change(upd);
+    else live(upd);
+  }
+  /** was den Umriss eines Bildes verändert: Bild, Filter, Ausschnitt, Seitenverhältnis */
+  const wrapSig = (f: Frame) => [f.wrapBy, f.src?.length, f.src?.slice(-40), JSON.stringify(f.fx ?? null), f.zoom, f.px, f.py, f.fit, f.flipX, f.flipY, Math.round((f.w / f.h) * 50)].join('|');
+  const wrapSigs = useRef(new Map<string, string>());
+  // Umriss nachziehen, wenn sich Bild oder Ausschnitt ändert (beim Laden nicht: der gespeicherte gilt)
+  useEffect(() => {
+    if (!doc) return;
+    const todo: Frame[] = [];
+    for (const p of doc.pages)
+      for (const f of p.frames) {
+        if (!f.wrap || (f.wrapBy !== 'alpha' && f.wrapBy !== 'luma') || !f.src) continue;
+        const sig = wrapSig(f);
+        const old = wrapSigs.current.get(f.id);
+        if (old === undefined) wrapSigs.current.set(f.id, sig);
+        else if (old !== sig) todo.push(f);
+      }
+    if (!todo.length) return;
+    const t = setTimeout(() => {
+      for (const by of ['alpha', 'luma'] as const) {
+        const fs = todo.filter((f) => f.wrapBy === by);
+        if (fs.length) void wrapImages(fs, by, false);
+      }
+    }, 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc]);
+  /** Helligkeit: Schwellwert oder Richtung ändern */
+  function setWrapLuma(t: number, light: boolean) {
+    const fs = sel.filter((f) => f.type === 'image' && f.src && f.wrapBy === 'luma');
+    void wrapImages(fs, 'luma', true, t, light);
+  }
+  /** Umriss als eigene, unsichtbare Form zum Nachziehen; der Rahmen selbst weicht dann nicht mehr aus */
+  function wrapGuide() {
+    const d = docRef.current;
+    const f = sel[0];
+    if (!d || !f) return;
+    const h = find(f.id);
+    if (!h) return;
+    let cs: PNode[][] = [];
+    if (f.wrapBy === 'shape' && f.type === 'shape') cs = worldContours(f);
+    else if (f.wrapRows?.length) cs = rowsToPolys(f).map((poly) => poly.map((p) => ({ p, i: p, o: p })));
+    else cs = [[[f.x, f.y], [f.x + f.w, f.y], [f.x + f.w, f.y + f.h], [f.x, f.y + f.h]].map((p) => ({ p: p as PathPt, i: p as PathPt, o: p as PathPt }))];
+    if (!cs.length) return setError('Kein Umriss gefunden.');
+    cs.sort((a, b) => b.length - a.length);
+    // je Stück eine Form, damit der Text zwischen getrennten Teilen durchlaufen kann
+    const made: Frame[] = cs.map((c) => ({ id: uid(), type: 'shape', shape: 'path', x: 0, y: 0, w: 1, h: 1, layer: f.layer, wrap: true, wrapBy: 'shape', wrapGap: f.wrapGap, guide: true, ...contoursToFrame([c], true) }) as Frame);
+    change((dd) => ({
+      ...dd,
+      pages: dd.pages.map((p, k) => (k !== h.pi ? p : { ...p, frames: p.frames.flatMap((x) => (x.id === f.id ? [{ ...x, wrap: undefined }, ...made] : [x])) })),
+    }));
+    setSel([made[0].id]);
+    setNodeEd({ fid: made[0].id, sel: [] });
+    setStatus('Umfluss-Kontur angelegt (gestrichelt, nicht im Druck): Punkte ziehen, Rahmen aufziehen, Entf löscht. Der Text folgt sofort.');
   }
 
   // ---------- Pfade verknüpfen (Wunsch Jo, 25. Dezember 2026: Punkte auswählen, Pfade verbinden, boolesche Operationen) ----------
@@ -2708,6 +2801,9 @@ export default function LayoutPage() {
         pathOp: (op) => void pathOp(op),
         extractNodes: (copy, layer) => extractNodes(copy, layer),
         nodeLayer: activeLayer,
+        setWrap: (by) => void setWrap(by),
+        setWrapLuma,
+        wrapGuide,
         tab,
         setTab,
         view,
@@ -2824,6 +2920,7 @@ export default function LayoutPage() {
       const t = plain((flow?.frags[f.id] ?? []).join(' '));
       return ['text', t ? (t.length > 40 ? t.slice(0, 40) + ' …' : t) : 'Textrahmen (leer)'];
     }
+    if (f.guide) return ['wrapleft', 'Umfluss-Kontur'];
     if (f.type === 'chart') return ['insertobjectchart', f.chart?.title || f.info?.blocks.find((b) => b.title)?.title || 'Infografik'];
     if (f.type === 'image') return ['insertgraphic', f.alt || (f.src ? 'Bild' : 'Bildrahmen (leer)')];
     const names: Record<string, [string, string]> = { rect: ['rect', 'Rechteck'], ellipse: ['ellipse', 'Ellipse'], triangle: ['basicshapes_isosceles_triangle', 'Dreieck'], star: ['rect', 'Stern'], folio: ['insertpagenumberfield', 'Seitenzahl'] };

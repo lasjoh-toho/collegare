@@ -392,3 +392,5 @@ input.layerName { border: 1px solid var(--line); border-radius: 4px; padding: 1p
 .noteRe { padding-left: 8px; border-left: 2px solid #e5c96b; }
 .noteBtns { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
 @media print { .noteDot, .noteBox, .holdTag { display: none !important; } }
+
+@media print { .host :global(.ly-guide) { display: none !important; } }

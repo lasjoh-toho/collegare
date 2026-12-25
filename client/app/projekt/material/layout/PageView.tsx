@@ -150,7 +150,8 @@ export type FrameEdit = {
   ref: (el: HTMLDivElement | null) => void;
 };
 
-export const FrameView = memo(function FrameView({ f, d, flow, page, edit }: { f: Frame; d: LayoutDoc; flow: FlowOut | null; page: number; edit: FrameEdit | null }) {
+export const FrameView = memo(function FrameView({ f, d, flow, page, edit, plain }: { f: Frame; d: LayoutDoc; flow: FlowOut | null; page: number; edit: FrameEdit | null; /** Druck, Vorschau: ohne Umfluss-Konturen */ plain?: boolean }) {
+  if (f.guide && plain) return null;
   const flip = f.flipX || f.flipY ? `scale(${f.flipX ? -1 : 1}, ${f.flipY ? -1 : 1})` : '';
   const isText = f.type === 'text';
   const style: React.CSSProperties = {
@@ -230,14 +231,16 @@ export const FrameView = memo(function FrameView({ f, d, flow, page, edit }: { f
       </div>
     );
   } else if (f.type === 'shape') {
+    // Umfluss-Kontur: nur gestrichelt im Editor, ohne Füllung
+    const g = f.guide ? { ...f, fill: undefined, stroke: '#0891b2', sw: Math.max(0.5, Math.max(d.w, d.h) / 500), dash: 'dash' as const, opacity: 0.8 } : f;
     inner = (
       <div style={{ position: 'absolute', inset: 0, transform: flip || undefined }}>
-        <ShapeSvg f={f} d={d} page={page} />
+        <ShapeSvg f={g} d={d} page={page} />
       </div>
     );
   }
   return (
-    <div className={`ly-frame ${f.hidden ? 'ly-hidden' : ''}`} data-fid={f.id} style={style}>
+    <div className={`ly-frame ${f.hidden ? 'ly-hidden' : ''}${f.guide ? ' ly-guide' : ''}`} data-fid={f.id} style={style}>
       {inner}
     </div>
   );
@@ -294,10 +297,10 @@ export function PlainPage({ d, i, flow }: { d: LayoutDoc; i: number; flow: FlowO
   return (
     <div className="ly-page" style={{ width: `${d.w}mm`, height: `${d.h}mm`, ['--ly-paper' as string]: col(p.bg, d.palette) ?? d.palette.paper }}>
       {stackFrames(d, p.frames).map((f) => (
-        <FrameView key={f.id} f={f} d={d} flow={flow} page={i} edit={null} />
+        <FrameView key={f.id} f={f} d={d} flow={flow} page={i} edit={null} plain />
       ))}
       {over.map((f) => (
-        <FrameView key={'o' + f.id} f={f} d={d} flow={flow} page={i} edit={null} />
+        <FrameView key={'o' + f.id} f={f} d={d} flow={flow} page={i} edit={null} plain />
       ))}
     </div>
   );
@@ -327,7 +330,7 @@ export function MiniPage({ d, i, width }: { d: LayoutDoc; i: number; width: numb
   return (
     <svg viewBox={`0 0 ${d.w} ${d.h}`} width={width} height={h} style={{ background: col(p.bg, d.palette) ?? d.palette.paper }}>
       {stackFrames(d, p.frames).map((f) => {
-        if (f.hidden) return null;
+        if (f.hidden || f.guide) return null;
         const tr = f.rot ? `rotate(${f.rot} ${f.x + f.w / 2} ${f.y + f.h / 2})` : undefined;
         if (f.type === 'image')
           return f.src ? (
