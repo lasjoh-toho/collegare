@@ -12,7 +12,7 @@ import { Ico } from '@/components/RibbonKit';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch, post, put } from '@/lib/api';
-import { PAL_KEYS, PAL_LABEL, col, gridLines, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, newTextFrame, baseSize, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { PAL_KEYS, PAL_LABEL, col, gridLines, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, withGroups, pruneGroups, newTextFrame, baseSize, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
 import { contoursOf, contoursToFrame, editable, holesOf, holesRel, isCorner, nearest, nodeKey, nodesD, nodesOf, nodesToFrame, parseKey, splitAt, toggleNode, worldContours, worldNodes, type P as PathPt, type PNode } from '@/lib/layoutPath';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
@@ -110,6 +110,9 @@ Im Reiter **Rahmen** wählt **Umfluss**, wem der Text anderer Rahmen ausweicht: 
 ## Punkte auswählen und Pfade verknüpfen
 Im Reiter **Form**. **Punkte bearbeiten** zeigt alle Punkte einer Form, auch die der Löcher (etwa im „o“, gestrichelt). Einen **Rahmen aufziehen** wählt alle Punkte darin, **Umschalt-Klick** nimmt einzelne dazu oder weg, **Alle Punkte** (Strg+A) wählt alle. Gewählte Punkte zieht man gemeinsam, die Pfeiltasten schieben sie um 0,5 mm (mit Umschalt 5 mm), Entf löscht sie. **Als neue Form** legt die gewählten Punkte samt den Linien dazwischen als eigene Form auf eine Ebene, auch auf eine neue: **Kopieren** lässt das Original, wie es ist, **Herauslösen** nimmt die Punkte heraus. **Auftrennen** öffnet einen geschlossenen Pfad am gewählten Punkt; ein offener zerfällt dort in zwei.
 In der Gruppe **Pfad** wirken die Knöpfe auf gewählte Formen: **Verknüpfen → Vereinigen** (alles zusammen), **Abziehen** (die unterste Form minus alle darüber; die Reihenfolge steht unter Anordnen), **Schnittmenge** (nur, wo sich alle überdecken) und **Aussparen** (alles außer den Überlappungen). **Verbinden** hängt offene Pfade an den nächstliegenden Enden aneinander, **Schließen** schließt einen offenen Pfad. **Strich in Fläche** macht aus der Kontur eine Fläche mit eigenen Punkten, so breit wie der Strich. **Kombinieren** macht aus mehreren Formen eine, wo Teile übereinanderliegen, entsteht ein Loch; **Trennen** macht aus jeder eigenständigen Fläche wieder eine eigene Form, Löcher bleiben bei ihrer Fläche. Alles lässt sich mit Strg+Z zurücknehmen.
+
+## Gruppen und Namen
+Wähle mehrere Rahmen (Umschalt-Klick oder Rahmen aufziehen) und klicke **Anordnen → Gruppieren** (Strg+G). Ein Klick auf einen Teil wählt dann die ganze Gruppe, sodass sie sich gemeinsam verschieben, ausrichten, kopieren oder löschen lässt; **Alt-Klick** wählt nur den einen Teil. In den **Ebenen** steht die Gruppe als eigene Zeile mit Namen: Der Pfeil klappt sie ein, ein Doppelklick auf den Namen benennt sie um, das Auge blendet alle Teile aus, das Schloss sperrt sie, und der Pfeil nach unten speichert die Gruppe als **SVG-Datei** (ohne Papier, zugeschnitten auf die Teile). Auch einzelne Rahmen bekommen per Doppelklick in den Ebenen einen eigenen Namen. **Auflösen** (Strg+Umschalt+G) macht wieder einzelne Rahmen daraus. Die Auswahl allein als SVG gibt es auch unter Anordnen → Als SVG und Datei → SVG.
 
 ## Text und WordArt in Formen, SVG
 **Textrahmen → In Formen** macht aus jedem Buchstaben eine Form mit Bézier-Punkten auf einer neuen Ebene: umfärben, mit **Punkte bearbeiten** verformen, für Schneideplotter und Laser. Bei einer WordArt oder einem SVG-Bild steht **In Formen** im Reiter **Bild**; dort werden auch Flächen und Linien zu Formen. Die Umrisse kommen aus der Schriftdatei selbst, deshalb sehen sie genau aus wie der Text; das Original bleibt ausgeblendet darunter (in den Ebenen wieder einblenden). Zeichen, die eine Schrift nicht enthält, fehlen danach. **Datei → SVG** speichert die aktuelle Seite als SVG-Datei, mit Text als Text (weiter bearbeitbar, die Schrift muss auf dem anderen Gerät vorhanden sein) oder als Formen (sieht überall gleich aus). **Datei → SVG öffnen** oder **Einfügen → SVG** holt eine SVG-Datei als bearbeitbare Formen auf die Seite.
@@ -1113,7 +1116,7 @@ export default function LayoutPage() {
     }
   }
   /** Aktuelle Seite als SVG-Datei: Formen, Infografiken und Bilder wie gezeichnet, Text als Text oder als Formen */
-  async function exportSvg(textAsShapes: boolean) {
+  async function exportSvg(textAsShapes: boolean, only?: string[]) {
     const d = docRef.current;
     const pageEl = pageEls.current.get(cur);
     if (!d || !pageEl) return;
@@ -1124,8 +1127,12 @@ export default function LayoutPage() {
     const toMMp = (x: number, y: number): [number, number] => [(x - r.left) / (MM * z), (y - r.top) / (MM * z)];
     const out: string[] = [];
     const fontsUsed = new Set<string>();
-    out.push(`<rect width="${d.w}" height="${d.h}" fill="${esc(paperOf(cur))}"/>`);
-    for (const f of stackFrames(d, d.pages[cur].frames)) {
+    // nur die Auswahl oder eine Gruppe (Wunsch Jo, 25. Dezember 2026): ohne Papier, Bildausschnitt um die Teile
+    const part = only ? new Set(only) : null;
+    const frames = stackFrames(d, d.pages[cur].frames).filter((f) => !part || part.has(f.id));
+    if (!frames.length) return;
+    if (!part) out.push(`<rect width="${d.w}" height="${d.h}" fill="${esc(paperOf(cur))}"/>`);
+    for (const f of frames) {
       if (f.hidden || f.guide) continue;
       const el = pageEl.querySelector(`.ly-frame[data-fid="${CSS.escape(f.id)}"]`) as HTMLElement | null;
       if (!el || getComputedStyle(el).display === 'none') continue;
@@ -1172,10 +1179,26 @@ export default function LayoutPage() {
         out.push(`<g transform="translate(${r6(f.x)} ${r6(f.y)})${f.rot ? ` rotate(${f.rot} ${r6(f.w / 2)} ${r6(f.h / 2)})` : ''}"${op}>${new XMLSerializer().serializeToString(c)}</g>`);
       }
     }
-    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${d.w}mm" height="${d.h}mm" viewBox="0 0 ${d.w} ${d.h}">\n<!-- Collegare, Seite ${cur + 1}${fontsUsed.size ? `; Schriften: ${[...fontsUsed].join(', ')}` : ''} -->\n${out.join('\n')}\n</svg>\n`;
+    let vb = [0, 0, d.w, d.h];
+    if (part) {
+      // Rahmen samt Drehung umschließen, dazu etwas Rand für Konturen
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const f of frames) {
+        const a = ((f.rot ?? 0) * Math.PI) / 180, c = Math.abs(Math.cos(a)), sn = Math.abs(Math.sin(a));
+        const hw = (f.w * c + f.h * sn) / 2, hh = (f.w * sn + f.h * c) / 2, cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+        const m = ((f.sw ?? 0) * 0.3528) / 2 + 0.5;
+        x0 = Math.min(x0, cx - hw - m), y0 = Math.min(y0, cy - hh - m), x1 = Math.max(x1, cx + hw + m), y1 = Math.max(y1, cy + hh + m);
+      }
+      vb = [r6(x0), r6(y0), r6(x1 - x0), r6(y1 - y0)];
+    }
+    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${vb[2]}mm" height="${vb[3]}mm" viewBox="${vb.join(' ')}">\n<!-- Collegare, Seite ${cur + 1}${fontsUsed.size ? `; Schriften: ${[...fontsUsed].join(', ')}` : ''} -->\n${out.join('\n')}\n</svg>\n`;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-    a.download = `${(title.trim() || LY_KIND_LABEL[d.kind]).replace(/[\\/:*?"<>|]+/g, '_')} – Seite ${cur + 1}.svg`;
+    const gname = part ? (() => {
+      const gs = [...new Set(frames.map((f) => f.grp))];
+      return gs.length === 1 && gs[0] ? d.groups?.[gs[0]] : frames.length === 1 ? frameName(frames[0])[1] : 'Auswahl';
+    })() : null;
+    a.download = `${(title.trim() || LY_KIND_LABEL[d.kind]).replace(/[\\/:*?"<>|]+/g, '_')} – ${gname ? gname.slice(0, 40).replace(/[\\/:*?"<>|]+/g, '_') : `Seite ${cur + 1}`}.svg`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
@@ -1621,6 +1644,11 @@ export default function LayoutPage() {
       map.set(f.id, nf.id);
       return nf;
     });
+    // Gruppen der Kopie bekommen eigene Kennungen, damit sie nicht mit dem Original zusammen gewählt werden
+    const gmap = new Map<string, string>();
+    for (const f of frames) if (f.grp) f.grp = gmap.get(f.grp) ?? (gmap.set(f.grp, uid()), gmap.get(f.grp)!);
+    const gnames: Record<string, string> = {};
+    gmap.forEach((n, o) => (gnames[n] = `${docRef.current?.groups?.[o] ?? 'Gruppe'} (Kopie)`));
     const stories: Record<string, Story> = {};
     for (const f of frames)
       if (f.type === 'text' && f.story) {
@@ -1629,8 +1657,49 @@ export default function LayoutPage() {
         stories[nid] = { ...(s ? clone(s) : { html: '<p><br></p>', font: 'Inter', size: 10, lead: 1.3, align: 'left' }), id: nid, frames: [f.id] } as Story;
         f.story = nid;
       }
-    change((d) => ({ ...d, stories: { ...d.stories, ...stories }, pages: d.pages.map((p, k) => (k === pi ? { ...p, frames: [...p.frames, ...frames] } : p)) }));
+    change((d) => ({ ...d, stories: { ...d.stories, ...stories }, groups: gmap.size ? { ...d.groups, ...gnames } : d.groups, pages: d.pages.map((p, k) => (k === pi ? { ...p, frames: [...p.frames, ...frames] } : p)) }));
     setSel(frames.map((f) => f.id));
+  }
+  /**
+   * Gruppieren (Wunsch Jo, 25. Dezember 2026: „Elemente müssen gruppiert und benannt werden können … Eine Gruppe kann
+   * dann eingeklappt und gemeinsam verschoben werden“). Die Teile rücken in der Stapelfolge zusammen an die Stelle des
+   * obersten und auf dessen Ebene; frühere Gruppen der Teile gehen in der neuen auf.
+   */
+  function groupSel() {
+    const d = docRef.current;
+    if (!d) return;
+    const page = d.pages[cur];
+    const ids = new Set(sel.map((f) => f.id).filter((id) => page.frames.some((f) => f.id === id)));
+    if (ids.size < 2) return setStatus('Zum Gruppieren mindestens zwei Rahmen auf dieser Seite wählen.');
+    const members = page.frames.filter((f) => ids.has(f.id));
+    const top = stackFrames(d, members).at(-1) ?? members[members.length - 1];
+    const gid = uid();
+    const used = new Set(Object.values(d.groups ?? {}));
+    let n = Object.keys(d.groups ?? {}).length + 1;
+    while (used.has(`Gruppe ${n}`)) n++;
+    const name = `Gruppe ${n}`;
+    change((x) =>
+      pruneGroups({
+        ...x,
+        groups: { ...x.groups, [gid]: name },
+        pages: x.pages.map((p, k) => {
+          if (k !== cur) return p;
+          const rest = p.frames.filter((f) => !ids.has(f.id));
+          const at = rest.findIndex((f) => p.frames.indexOf(f) > p.frames.findIndex((q) => q.id === top.id));
+          const moved = p.frames.filter((f) => ids.has(f.id)).map((f) => ({ ...f, grp: gid, layer: top.layer }));
+          rest.splice(at < 0 ? rest.length : at, 0, ...moved);
+          return { ...p, frames: rest };
+        }),
+      }),
+    );
+    setStatus(`„${name}“ aus ${ids.size} Teilen. Ein Klick wählt die ganze Gruppe, Alt-Klick einen einzelnen Teil; Doppelklick auf den Namen in den Ebenen benennt sie um.`);
+  }
+  /** Gruppe auflösen: alle Gruppen, zu denen gewählte Rahmen gehören */
+  function ungroupSel() {
+    const gs = new Set(sel.map((f) => f.grp).filter(Boolean));
+    if (!gs.size) return;
+    change((x) => pruneGroups({ ...x, pages: x.pages.map((p) => ({ ...p, frames: p.frames.map((f) => (f.grp && gs.has(f.grp) ? { ...f, grp: undefined } : f)) })) }));
+    setStatus(gs.size > 1 ? `${gs.size} Gruppen aufgelöst.` : 'Gruppe aufgelöst; die Teile bleiben gewählt.');
   }
   function remove() {
     if (!sel.length) return;
@@ -2230,8 +2299,11 @@ export default function LayoutPage() {
     if (hit) {
       const add = e.shiftKey;
       let ids = selIds;
-      if (add) ids = selIds.includes(hit.f.id) ? selIds.filter((x) => x !== hit.f.id) : [...selIds, hit.f.id];
-      else if (!selIds.includes(hit.f.id)) ids = [hit.f.id];
+      // Gruppen: ein Klick wählt alle Teile, Alt-Klick nur den getroffenen
+      const pf = docRef.current!.pages[pi].frames;
+      const unit = e.altKey ? [hit.f.id] : withGroups(pf, [hit.f.id]);
+      if (add) ids = selIds.includes(hit.f.id) ? selIds.filter((x) => !unit.includes(x)) : [...new Set([...selIds, ...unit])];
+      else if (!selIds.includes(hit.f.id) || (e.altKey && selIds.length > 1)) ids = unit;
       setSel(ids);
       const movable = ids.map((x) => find(x)).filter((x): x is Hit => !!x && !isLocked(docRef.current!, x.f) && x.pi === pi);
       if (!movable.length) return;
@@ -2438,7 +2510,7 @@ export default function LayoutPage() {
       if (g.k === 'marquee') {
         const x0 = Math.min(g.p0[0], g.p1[0]), x1 = Math.max(g.p0[0], g.p1[0]), y0 = Math.min(g.p0[1], g.p1[1]), y1 = Math.max(g.p0[1], g.p1[1]);
         if (x1 - x0 < 1 && y1 - y0 < 1) return;
-        const hits = stackFrames(d, d.pages[g.pi].frames).filter((f) => !f.hidden && !layerOf(d, f).locked && f.x < x1 && f.x + f.w > x0 && f.y < y1 && f.y + f.h > y0).map((f) => f.id);
+        const hits = withGroups(d.pages[g.pi].frames, stackFrames(d, d.pages[g.pi].frames).filter((f) => !f.hidden && !layerOf(d, f).locked && f.x < x1 && f.x + f.w > x0 && f.y < y1 && f.y + f.h > y0).map((f) => f.id));
         setSel((s) => (g.add ? [...new Set([...s, ...hits])] : hits));
       } else if (g.k === 'create') {
         const x0 = Math.min(g.p0[0], g.p1[0]), y0 = Math.min(g.p0[1], g.p1[1]);
@@ -2668,6 +2740,7 @@ export default function LayoutPage() {
       if (mod && e.key.toLowerCase() === 'c' && sel.length) return (e.preventDefault(), copy());
       if (mod && e.key.toLowerCase() === 'x' && sel.length) return (e.preventDefault(), copy(), remove());
       if (mod && e.key.toLowerCase() === 'd' && sel.length) return (e.preventDefault(), copy(), pasteFrames(cur));
+      if (mod && e.key.toLowerCase() === 'g' && sel.length) return (e.preventDefault(), e.shiftKey ? ungroupSel() : groupSel());
       if (mod && e.key.toLowerCase() === 'a') return (e.preventDefault(), setSel(stackFrames(doc, doc.pages[cur].frames).filter((f) => !layerOf(doc, f).locked).map((f) => f.id)));
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) return (e.preventDefault(), remove());
       if (e.key.startsWith('Arrow') && sel.length) {
@@ -2754,7 +2827,11 @@ export default function LayoutPage() {
         red: redInfo(),
         outline: sel.some(canOutline) ? () => void outlineFrames(sel.filter(canOutline).map((x) => x.id)) : null,
         importSvg: () => svgIn.current?.click(),
-        exportSvg: (t) => void exportSvg(t),
+        exportSvg: (t, onlySel) => void exportSvg(t, onlySel ? selIds : undefined),
+        group: groupSel,
+        ungroup: ungroupSel,
+        canGroup: sel.filter((f) => doc?.pages[cur]?.frames.includes(f)).length > 1,
+        canUngroup: sel.some((f) => f.grp),
         gridOpen: gridOpen && view.panel !== 'off',
         openGrid: () => {
           if (gridOpen && view.panel !== 'off' && sideTab === 'grid') return setGridOpen(false);
@@ -2923,6 +3000,7 @@ export default function LayoutPage() {
   })();
   outlineRef.current = outline;
   function frameName(f: Frame): [string, string] {
+    if (f.name) return [frameName({ ...f, name: undefined })[0], f.name];
     if (f.type === 'text') {
       const t = plain((flow?.frags[f.id] ?? []).join(' '));
       return ['text', t ? (t.length > 40 ? t.slice(0, 40) + ' …' : t) : 'Textrahmen (leer)'];
@@ -3480,6 +3558,8 @@ export default function LayoutPage() {
               setActive={setActiveLayer}
               change={(fn) => change(fn)}
               select={(pi, fid, add) => (setCur(pi), setSel((s) => (add ? (s.includes(fid) ? s.filter((x) => x !== fid) : [...s, fid]) : [fid])))}
+              selectMany={(pi, ids, add) => (setCur(pi), setSel((s) => (add ? [...new Set([...s, ...ids])] : ids)))}
+              exportGroup={(ids) => void exportSvg(false, ids)}
               frameName={frameName}
             />
           )}

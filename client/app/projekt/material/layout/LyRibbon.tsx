@@ -160,6 +160,13 @@ function FileTab({ ed }: { ed: Ed }) {
           <MH>Aktuelle Seite als SVG</MH>
           <MI icon="text" label="Text bleibt Text" hint="Lässt sich weiter bearbeiten; die Schriften müssen auf dem anderen Gerät vorhanden sein" onClick={() => ed.exportSvg(false)} />
           <MI icon={OUTLINE_ICON} label="Text als Formen" hint="Sieht überall gleich aus (Plotter, Laser, Druckerei); Text ist dann nicht mehr als Text bearbeitbar" onClick={() => ed.exportSvg(true)} />
+          {ed.sel.length > 0 && (
+            <>
+              <MH>Nur die Auswahl</MH>
+              <MI icon={GROUP_ICON} label="Auswahl als SVG" hint="Nur die gewählten Rahmen oder die gewählte Gruppe, ohne Papier, zugeschnitten auf die Teile" onClick={() => ed.exportSvg(false, true)} />
+              <MI icon={OUTLINE_ICON} label="Auswahl, Text als Formen" hint="Wie oben, Text wird zu Buchstabenformen" onClick={() => ed.exportSvg(true, true)} />
+            </>
+          )}
         </Drop>
       </Group>
       <Group label="Importieren">
@@ -889,6 +896,13 @@ function ArrangeTab({ ed }: { ed: Ed }) {
           ))}
         </Drop>
       </Group>
+      <Group label="Gruppe">
+        <RB big icon={GROUP_ICON} label="Gruppieren" disabled={!ed.canGroup} onClick={ed.group} title="Gewählte Rahmen zu einer Gruppe zusammenfassen (Strg+G); ein Klick wählt dann alle Teile, Alt-Klick einen einzelnen" />
+        <Stack>
+          <RB icon={UNGROUP_ICON} label="Auflösen" disabled={!ed.canUngroup} onClick={ed.ungroup} title="Gruppe auflösen (Strg+Umschalt+G)" />
+          <RB icon={SVG_ICON} label="Als SVG" disabled={!has} onClick={() => ed.exportSvg(false, true)} title="Auswahl oder Gruppe als SVG-Datei speichern" />
+        </Stack>
+      </Group>
       <Group label="Drehen und Spiegeln">
         <Stack>
           <RB icon="rotateleft" label="90° links" disabled={!has} onClick={() => ed.setFrames((f) => ({ rot: (((f.rot ?? 0) - 90 + 540) % 360) - 180 || undefined }))} />
@@ -1296,3 +1310,6 @@ function ChartTab({ ed, f }: { ed: Ed; f: Frame | undefined }) {
     </>
   );
 }
+
+const GROUP_ICON = '<svg viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="2" fill="none" stroke="#3a3a38" stroke-dasharray="3 2"/><rect x="5" y="5" width="8" height="8" fill="#1e8bcd"/><circle cx="15" cy="15" r="4.5" fill="#e68497"/></svg>';
+const UNGROUP_ICON = '<svg viewBox="0 0 24 24"><rect x="2" y="2" width="9" height="9" fill="#1e8bcd"/><circle cx="17" cy="17" r="5" fill="#e68497"/><path d="M14 4h6v6M10 20H4v-6" fill="none" stroke="#3a3a38" stroke-dasharray="2 1.5"/></svg>';

@@ -4,6 +4,8 @@
  * auch als Kombi mit dem Navigator, wahlweise links oder rechts“). Ebenen gelten für das ganze Dokument; unter jeder
  * Ebene stehen ihre Rahmen auf der aktuellen Seite, oben liegt vorn. Ziehen ordnet Ebenen und Rahmen um und
  * verschiebt Rahmen auf eine andere Ebene.
+ * Gruppen (Wunsch Jo, 25. Dezember 2026): stehen als einklappbare Zeile mit Namen unter ihrer Ebene; Klick wählt alle
+ * Teile, Doppelklick benennt um, das SVG-Zeichen speichert die Gruppe als SVG-Datei. Auch Rahmen lassen sich benennen.
  */
 import { useState } from 'react';
 import { Ico } from '@/components/RibbonKit';
@@ -18,6 +20,8 @@ type Props = {
   setActive: (id: string) => void;
   change: (fn: (d: LayoutDoc) => LayoutDoc) => void;
   select: (pi: number, fid: string, add: boolean) => void;
+  selectMany: (pi: number, ids: string[], add: boolean) => void;
+  exportGroup: (ids: string[]) => void;
   frameName: (f: Frame) => [string, string];
 };
 
@@ -26,11 +30,15 @@ const EYE_OFF = '<svg viewBox="0 0 16 16"><path d="M1 8s2.6-4.5 7-4.5S15 8 15 8s
 const LOCK = '<svg viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2" fill="currentColor"/><path d="M5.5 7V5.2a2.5 2.5 0 015 0V7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
 const UNLOCK = '<svg viewBox="0 0 16 16" opacity=".35"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M5.5 7V5.2a2.5 2.5 0 015-.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
 
-export function LayersPanel({ d, cur, sel, active, setActive, change, select, frameName }: Props) {
+const GROUP = '<svg viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="13" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 1.5"/><rect x="3.5" y="3.5" width="5" height="5" fill="#1e8bcd"/><circle cx="10" cy="10" r="2.8" fill="#e68497"/></svg>';
+const SVG_DL = '<svg viewBox="0 0 16 16"><path d="M8 2v8M4.5 7 8 10.5 11.5 7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 12.5v1h11v-1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
+
+export function LayersPanel({ d, cur, sel, active, setActive, change, select, selectMany, exportGroup, frameName }: Props) {
   const layers = layersOf(d);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [gOpen, setGOpen] = useState<Record<string, boolean>>({});
   const [rename, setRename] = useState<string | null>(null);
-  const [drag, setDrag] = useState<{ kind: 'layer' | 'frame'; id: string } | null>(null);
+  const [drag, setDrag] = useState<{ kind: 'layer' | 'frame'; id: string; ids?: string[] } | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const page = d.pages[cur];
 
@@ -67,23 +75,24 @@ export function LayersPanel({ d, cur, sel, active, setActive, change, select, fr
     });
   }
   /** Rahmen auf eine Ebene legen (ganz nach vorn) oder über einen anderen Rahmen */
-  function moveFrame(fid: string, to: { layer: string; above?: string }) {
+  function moveFrame(fid: string | string[], to: { layer: string; above?: string }) {
+    const ids = new Set(Array.isArray(fid) ? fid : [fid]);
     change((x) => {
       const ls = x.layers?.length ? x.layers : [BASE_LAYER];
       return {
         ...x,
         layers: ls,
         pages: x.pages.map((p) => {
-          const f = p.frames.find((q) => q.id === fid);
-          if (!f) return p;
-          const rest = p.frames.filter((q) => q.id !== fid);
-          const moved = { ...f, layer: to.layer };
+          const fs = p.frames.filter((q) => ids.has(q.id));
+          if (!fs.length || (to.above && ids.has(to.above))) return p;
+          const rest = p.frames.filter((q) => !ids.has(q.id));
+          const moved = fs.map((f) => ({ ...f, layer: to.layer }));
           let at = rest.length;
           if (to.above) {
             const t = rest.findIndex((q) => q.id === to.above);
             if (t >= 0) at = t + 1;
           }
-          rest.splice(at, 0, moved);
+          rest.splice(at, 0, ...moved);
           return { ...p, frames: rest };
         }),
       };
@@ -92,6 +101,80 @@ export function LayersPanel({ d, cur, sel, active, setActive, change, select, fr
   function moveSelectionTo(layer: string) {
     const ids = new Set(sel);
     change((x) => ({ ...x, layers: x.layers?.length ? x.layers : [BASE_LAYER], pages: x.pages.map((p) => ({ ...p, frames: p.frames.map((f) => (ids.has(f.id) ? { ...f, layer } : f)) })) }));
+  }
+
+  const groupName = (gid: string) => d.groups?.[gid] ?? 'Gruppe';
+  function renameGroup(gid: string, name: string) {
+    const n = name.trim();
+    if (n) change((x) => ({ ...x, groups: { ...x.groups, [gid]: n } }));
+  }
+  function setAll(fs: Frame[], p: Partial<Frame>) {
+    const ids = new Set(fs.map((f) => f.id));
+    change((x) => ({ ...x, pages: x.pages.map((pg) => ({ ...pg, frames: pg.frames.map((q) => (ids.has(q.id) ? { ...q, ...p } : q)) })) }));
+  }
+  /** Rahmen einer Ebene (oben zuerst) als Einträge: einzelne Rahmen und Gruppen an der Stelle ihres obersten Teils */
+  function entries(frames: Frame[]): ({ kind: 'frame'; f: Frame } | { kind: 'group'; gid: string; fs: Frame[] })[] {
+    const out: ({ kind: 'frame'; f: Frame } | { kind: 'group'; gid: string; fs: Frame[] })[] = [];
+    const done = new Set<string>();
+    for (const f of frames) {
+      if (!f.grp) out.push({ kind: 'frame', f });
+      else if (!done.has(f.grp)) {
+        done.add(f.grp);
+        out.push({ kind: 'group', gid: f.grp, fs: frames.filter((q) => q.grp === f.grp) });
+      }
+    }
+    return out;
+  }
+  function frameRow(f: Frame, l: Layer, color: string, inGroup: boolean) {
+    const [ic, name] = frameName(f);
+    return (
+      <div
+        key={f.id}
+        className={`${st.layerFrame} ${inGroup ? st.layerInGroup : ''} ${sel.includes(f.id) ? st.listOn : ''} ${f.hidden ? st.listHidden : ''}`}
+        draggable
+        onDragStart={(e) => (e.stopPropagation(), setDrag({ kind: 'frame', id: f.id }))}
+        onDragEnd={() => setDrag(null)}
+        onDragOver={(e) => drag?.kind === 'frame' && (e.preventDefault(), e.stopPropagation())}
+        onDrop={(e) => {
+          if (drag?.kind !== 'frame') return;
+          e.preventDefault();
+          e.stopPropagation();
+          setOver(null);
+          moveFrame(drag.ids ?? drag.id, { layer: l.id, above: f.id });
+          setDrag(null);
+        }}
+        onClick={(e) => !l.locked && select(cur, f.id, e.shiftKey)}
+        title={l.locked ? `${name} (Ebene gesperrt)` : `${name} (Doppelklick: umbenennen)`}
+      >
+        <span className={st.layerStripe} style={{ background: color }} />
+        <Ico n={ic} size={14} />
+        {rename === f.id ? (
+          <input
+            autoFocus
+            defaultValue={name}
+            className={st.layerName}
+            onClick={(e) => e.stopPropagation()}
+            onBlur={(e) => {
+              const v = e.target.value.trim();
+              const auto = frameName({ ...f, name: undefined })[1];
+              setAll([f], { name: v && v !== auto ? v : undefined });
+              setRename(null);
+            }}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.currentTarget as HTMLInputElement).blur()}
+          />
+        ) : (
+          <span className={st.listText} onDoubleClick={(e) => (e.stopPropagation(), setRename(f.id))}>
+            {name}
+          </span>
+        )}
+        <button className={st.layerBtn} onClick={(e) => (e.stopPropagation(), setAll([f], { hidden: !f.hidden || undefined }))} title={f.hidden ? 'Einblenden' : 'Ausblenden'}>
+          <Ico n={f.hidden ? EYE_OFF : EYE} size={13} />
+        </button>
+        <button className={st.layerBtn} onClick={(e) => (e.stopPropagation(), setAll([f], { locked: !f.locked || undefined }))} title={f.locked ? 'Entsperren' : 'Sperren'}>
+          <Ico n={f.locked ? LOCK : UNLOCK} size={13} />
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -118,7 +201,7 @@ export function LayersPanel({ d, cur, sel, active, setActive, change, select, fr
               setOver(null);
               if (!drag) return;
               if (drag.kind === 'layer') moveLayer(drag.id, l.id);
-              else moveFrame(drag.id, { layer: l.id });
+              else moveFrame(drag.ids ?? drag.id, { layer: l.id });
               setDrag(null);
             }}
           >
@@ -162,39 +245,53 @@ export function LayersPanel({ d, cur, sel, active, setActive, change, select, fr
             {isOpen && (
               <div className={`${st.layerFrames} ${l.hidden ? st.listHidden : ''}`}>
                 {!frames.length && <div className={st.listEmpty}>auf dieser Seite leer</div>}
-                {frames.map((f) => {
-                  const [ic, name] = frameName(f);
-                  return (
-                    <div
-                      key={f.id}
-                      className={`${st.layerFrame} ${sel.includes(f.id) ? st.listOn : ''} ${f.hidden ? st.listHidden : ''}`}
-                      draggable
-                      onDragStart={(e) => (e.stopPropagation(), setDrag({ kind: 'frame', id: f.id }))}
-                      onDragEnd={() => setDrag(null)}
-                      onDragOver={(e) => drag?.kind === 'frame' && (e.preventDefault(), e.stopPropagation())}
-                      onDrop={(e) => {
-                        if (drag?.kind !== 'frame') return;
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setOver(null);
-                        moveFrame(drag.id, { layer: l.id, above: f.id });
-                        setDrag(null);
-                      }}
-                      onClick={(e) => !l.locked && select(cur, f.id, e.shiftKey)}
-                      title={l.locked ? `${name} (Ebene gesperrt)` : name}
-                    >
-                      <span className={st.layerStripe} style={{ background: color }} />
-                      <Ico n={ic} size={14} />
-                      <span className={st.listText}>{name}</span>
-                      <button className={st.layerBtn} onClick={(e) => (e.stopPropagation(), change((x) => ({ ...x, pages: x.pages.map((p) => ({ ...p, frames: p.frames.map((q) => (q.id === f.id ? { ...q, hidden: !q.hidden || undefined } : q)) })) })))} title={f.hidden ? 'Einblenden' : 'Ausblenden'}>
-                        <Ico n={f.hidden ? EYE_OFF : EYE} size={13} />
-                      </button>
-                      <button className={st.layerBtn} onClick={(e) => (e.stopPropagation(), change((x) => ({ ...x, pages: x.pages.map((p) => ({ ...p, frames: p.frames.map((q) => (q.id === f.id ? { ...q, locked: !q.locked || undefined } : q)) })) })))} title={f.locked ? 'Entsperren' : 'Sperren'}>
-                        <Ico n={f.locked ? LOCK : UNLOCK} size={13} />
-                      </button>
+                {entries(frames).map((en) =>
+                  en.kind === 'frame' ? (
+                    frameRow(en.f, l, color, false)
+                  ) : (
+                    <div key={en.gid} className={st.layerGroup}>
+                      <div
+                        className={`${st.layerFrame} ${st.layerGroupRow} ${en.fs.every((f) => sel.includes(f.id)) ? st.listOn : ''} ${en.fs.every((f) => f.hidden) ? st.listHidden : ''}`}
+                        draggable
+                        onDragStart={(e) => (e.stopPropagation(), setDrag({ kind: 'frame', id: en.fs[0].id, ids: en.fs.map((f) => f.id) }))}
+                        onDragEnd={() => setDrag(null)}
+                        onClick={(e) => !l.locked && selectMany(cur, en.fs.map((f) => f.id), e.shiftKey)}
+                        title={`${groupName(en.gid)}: Klick wählt alle ${en.fs.length} Teile, Doppelklick auf den Namen benennt um`}
+                      >
+                        <span className={st.layerStripe} style={{ background: color }} />
+                        <button className={st.layerCaret} onClick={(e) => (e.stopPropagation(), setGOpen((o) => ({ ...o, [en.gid]: !(o[en.gid] ?? true) })))} aria-label={(gOpen[en.gid] ?? true) ? 'Gruppe zuklappen' : 'Gruppe aufklappen'}>
+                          {(gOpen[en.gid] ?? true) ? '▾' : '▸'}
+                        </button>
+                        <Ico n={GROUP} size={14} />
+                        {rename === en.gid ? (
+                          <input
+                            autoFocus
+                            defaultValue={groupName(en.gid)}
+                            className={st.layerName}
+                            onClick={(e) => e.stopPropagation()}
+                            onBlur={(e) => (renameGroup(en.gid, e.target.value), setRename(null))}
+                            onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.currentTarget as HTMLInputElement).blur()}
+                          />
+                        ) : (
+                          <span className={st.listText} onDoubleClick={(e) => (e.stopPropagation(), setRename(en.gid))}>
+                            <b>{groupName(en.gid)}</b>
+                          </span>
+                        )}
+                        <small>{en.fs.length}</small>
+                        <button className={st.layerBtn} onClick={(e) => (e.stopPropagation(), exportGroup(en.fs.map((f) => f.id)))} title="Gruppe als SVG-Datei speichern">
+                          <Ico n={SVG_DL} size={13} />
+                        </button>
+                        <button className={st.layerBtn} onClick={(e) => (e.stopPropagation(), setAll(en.fs, { hidden: !en.fs.every((f) => f.hidden) || undefined }))} title={en.fs.every((f) => f.hidden) ? 'Gruppe einblenden' : 'Gruppe ausblenden'}>
+                          <Ico n={en.fs.every((f) => f.hidden) ? EYE_OFF : EYE} size={13} />
+                        </button>
+                        <button className={st.layerBtn} onClick={(e) => (e.stopPropagation(), setAll(en.fs, { locked: !en.fs.every((f) => f.locked) || undefined }))} title={en.fs.every((f) => f.locked) ? 'Gruppe entsperren' : 'Gruppe sperren'}>
+                          <Ico n={en.fs.every((f) => f.locked) ? LOCK : UNLOCK} size={13} />
+                        </button>
+                      </div>
+                      {(gOpen[en.gid] ?? true) && en.fs.map((f) => frameRow(f, l, color, true))}
                     </div>
-                  );
-                })}
+                  ),
+                )}
               </div>
             )}
           </div>

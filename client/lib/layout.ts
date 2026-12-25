@@ -128,6 +128,10 @@ export type Frame = {
   wrapRows?: number[];
   /** unsichtbare Umfluss-Kontur (nur im Editor gestrichelt, nie im Druck) */
   guide?: boolean;
+  /** Gruppe (Wunsch Jo, 25. Dezember 2026): Rahmen mit derselben Kennung werden zusammen gewählt und verschoben */
+  grp?: string;
+  /** eigener Name in den Ebenen (sonst aus Art und Inhalt) */
+  name?: string;
   flipX?: boolean;
   flipY?: boolean;
   shadow?: boolean;
@@ -214,6 +218,8 @@ export type LayoutDoc = {
   layers?: Layer[];
   /** eigene Schriften, die im Dokument benutzt werden (Datei als data-URL), damit alle sie sehen */
   fonts?: { css: string; label: string; group: string; src: string }[];
+  /** Namen der Gruppen (Kennung → Name) */
+  groups?: Record<string, string>;
   /** gemeinsame Broschüre mehrerer Gruppen: Redaktion und Abschnitte mit fester Seitenzahl */
   team?: import('./layoutTeam').Team;
   /** Notizen auf den Seiten (gehen nie mit dem Speichern, sondern über …/notiz) */
@@ -567,4 +573,19 @@ export function storyColors(d: LayoutDoc): Record<string, string> {
 /** Seite, auf der ein Rahmen liegt (-1, wenn es ihn nicht gibt) */
 export function pageOfFrame(d: LayoutDoc, fid: string): number {
   return d.pages.findIndex((p) => p.frames.some((f) => f.id === fid));
+}
+
+/** Auswahl um alle Mitglieder der Gruppen ergänzen, zu denen gewählte Rahmen gehören */
+export function withGroups(frames: Frame[], ids: string[]): string[] {
+  const gs = new Set(frames.filter((f) => ids.includes(f.id) && f.grp).map((f) => f.grp!));
+  if (!gs.size) return ids;
+  return [...new Set([...ids, ...frames.filter((f) => f.grp && gs.has(f.grp)).map((f) => f.id)])];
+}
+
+/** Namen nicht mehr benutzter Gruppen entfernen */
+export function pruneGroups(d: LayoutDoc): LayoutDoc {
+  if (!d.groups) return d;
+  const used = new Set(d.pages.flatMap((p) => p.frames.map((f) => f.grp).filter(Boolean)));
+  const g = Object.fromEntries(Object.entries(d.groups).filter(([k]) => used.has(k)));
+  return { ...d, groups: Object.keys(g).length ? g : undefined };
 }

@@ -45,7 +45,12 @@ export type Ed = {
   outline: (() => void) | null;
   /** SVG-Datei als Formen einsetzen / aktuelle Seite als SVG speichern */
   importSvg: () => void;
-  exportSvg: (textAsShapes: boolean) => void;
+  exportSvg: (textAsShapes: boolean, onlySel?: boolean) => void;
+  /** Gruppieren / Gruppe auflösen (Strg+G, Strg+Umschalt+G) */
+  group: () => void;
+  ungroup: () => void;
+  canGroup: boolean;
+  canUngroup: boolean;
   /** Reiter Redaktion (gemeinsame Broschüre, Wunsch Jo, 24. Dezember 2026); null: kein Reiter */
   red: RedInfo | null;
   /** Fenster „Schriften verwalten“ */
