@@ -213,7 +213,7 @@ function TaskPlay({ t: t0, n, seed, allowSolution, saved, onResult, onSolution, 
   }
   const multi = t.type === 'choice' && U.isChoiceMulti(t);
   return (
-    <section className={st.task} aria-labelledby={`tp-${t.id}`}>
+    <section className={st.task} data-type={t.type} aria-labelledby={`tp-${t.id}`}>
       <header className={st.taskHead}>
         <span className={st.num}>{n}</span>
         <div className={st.prompt} id={`tp-${t.id}`}>

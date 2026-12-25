@@ -829,7 +829,7 @@ function TaskEdit({
     hotspot: t.spotMode === 'place' ? 'Aufgabe, z. B. Ziehe die Begriffe an die richtige Stelle.' : 'Aufgabe, z. B. Finde die Teile der Zelle.',
   };
   return (
-    <section id={`task-${t.id}`} className={`${pl.task} ${st.taskEdit} ${on ? st.taskOn : ''}`} onFocusCapture={select} onMouseDown={select}>
+    <section id={`task-${t.id}`} data-type={t.type} className={`${pl.task} ${st.taskEdit} ${on ? st.taskOn : ''}`} onFocusCapture={select} onMouseDown={select}>
       <header className={pl.taskHead}>
         <span className={pl.num}>{n}</span>
         <div className={pl.prompt}>

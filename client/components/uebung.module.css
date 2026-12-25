@@ -245,3 +245,13 @@ select.gap { padding-right: 18px; }
 .player :global(.btn:active) { box-shadow: var(--p-press); background-image: none; }
 .player :global(.btn.primary) { background-color: var(--ue); color: #fff; background-image: linear-gradient(155deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, 0.12)); box-shadow: 2px 3px 7px var(--p-sh), inset 1px 1px 1px rgba(255, 255, 255, 0.25); }
 .player :global(.btn.icon) { border-radius: 6px; }
+
+/* Farbkante je Übungstyp (Jo, 25. Dezember 2026), damit man die Art einer Aufgabe auf einen Blick erkennt */
+.task[data-type='choice'] { --tt: #2f5fae; }
+.task[data-type='pairs'] { --tt: #b7472a; }
+.task[data-type='groups'] { --tt: #6a7f1f; }
+.task[data-type='order'] { --tt: #7a5a9e; }
+.task[data-type='timeline'] { --tt: #b8860b; }
+.task[data-type='cloze'] { --tt: #0f7b6c; }
+.task[data-type='hotspot'] { --tt: #a8336b; }
+.task { border-top-color: var(--tt, var(--ue)); }
