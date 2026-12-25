@@ -75,10 +75,12 @@ interface Props {
   outline?: { on: boolean; toggle: () => void };
   /** steht oben links statt des Namens, z. B. die Auswahl der Notizen: eigener Name, Gruppe oder Projekt (Wunsch Jo, 10. Dezember 2026) */
   underName?: React.ReactNode;
+  /** Handy: Leistenknöpfe in der Kopfzeile ausblenden, z. B. beim Üben (Jo, 25. Dezember 2026) */
+  quietNarrow?: boolean;
   children: React.ReactNode;
 }
 
-export function ProjectShell({ me, project, where, phase = null, actions, docs, fill = false, info, crumbs, center, undo, outline, underName, children }: Props) {
+export function ProjectShell({ me, project, where, phase = null, actions, docs, fill = false, info, crumbs, center, undo, outline, underName, quietNarrow = false, children }: Props) {
   const [open, setOpen] = useState(false);
   const [pinPref, setPinPref] = useState(false);
   const [wide, setWide] = useState(false);
@@ -296,7 +298,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
     </>
   );
   return (
-    <div className={`${sh.shell} ${pinned ? sh.pinned : ''} ${pushed ? sh.pushed : ''} ${fill ? sh.fill : ''} ${showChat || showNotes || showHistory || showInfo ? sh.chatOpen : ''} ${sideOpen ? sh.sideOpen : ''}`} style={{ '--side-w': `${sideW}px` } as React.CSSProperties}>
+    <div className={`${sh.shell} ${pinned ? sh.pinned : ''} ${pushed ? sh.pushed : ''} ${fill ? sh.fill : ''} ${showChat || showNotes || showHistory || showInfo ? sh.chatOpen : ''} ${sideOpen ? sh.sideOpen : ''} ${quietNarrow ? sh.quiet : ''}`} style={{ '--side-w': `${sideW}px` } as React.CSSProperties}>
       <header className={sh.head}>
         <div className={sh.whoBox}>
           <button className={sh.who} onClick={() => (pinned ? pin(false) : (open || announceSide('left', 'menu'), setOpen((o) => !o)))} aria-expanded={open || pinned} aria-controls="seitenmenue" title="Seitenmenü">

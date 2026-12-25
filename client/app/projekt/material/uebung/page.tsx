@@ -328,16 +328,17 @@ export default function UebungPage() {
       where="Material"
       fill
       info={{ key: 'uebung', title: 'Übung', text: INFO }}
+      quietNarrow={!canEdit || mode === 'try'}
       crumbs={
         canEdit ? (
-          <input className={st.crumbTitle} value={title} onChange={(e) => (setTitle(e.target.value), setSaved('dirty'))} placeholder="Name der Übung" aria-label="Name der Übung" size={Math.max(12, Math.min(48, title.length + 2))} />
+          <input className={`${st.crumbTitle} ${mode === 'try' ? st.narrowHide : ''}`} value={title} onChange={(e) => (setTitle(e.target.value), setSaved('dirty'))} placeholder="Name der Übung" aria-label="Name der Übung" size={Math.max(12, Math.min(48, title.length + 2))} />
         ) : (
           <span className="muted">{title}</span>
         )
       }
       actions={
         <>
-          <a className="btn" href={href(project.werkstatt ? '/materialien/' : `/projekt/material/?id=${id}`)}>
+          <a className={`btn ${canEdit && mode === 'try' ? st.narrowHide : ''}`} href={href(project.werkstatt ? '/materialien/' : `/projekt/material/?id=${id}`)}>
             ← {project.werkstatt ? 'Materialien' : 'Material'}
           </a>
           {canEdit && (
@@ -363,7 +364,7 @@ export default function UebungPage() {
                   </button>
                 </>
               )}
-              <span className="muted" style={{ fontSize: 12 }}>
+              <span className={`muted ${mode === 'try' ? st.narrowHide : ''}`} style={{ fontSize: 12 }}>
                 {saved === 'ok' ? 'Gespeichert' : saved === 'saving' ? 'Speichert …' : 'Nicht gespeichert'}
               </span>
             </>

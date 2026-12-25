@@ -170,3 +170,10 @@
 .typeBtn[data-type='hotspot'] { --tt: #a8336b; }
 /* Gewählte Aufgabe im Bearbeiten: kleiner Schein in der Typfarbe */
 .taskOn { box-shadow: var(--p-sheet-shadow, var(--shadow)), 0 0 0 2px color-mix(in srgb, var(--tt, var(--ue-color)) 55%, transparent), 0 0 18px 2px color-mix(in srgb, var(--tt, var(--ue-color)) 35%, transparent); }
+
+/* Handy: Name der Übung schrumpft statt das Menüsymbol zu überdecken; beim Ausprobieren fallen Zurück-Link,
+   Speicherstand und Name weg, oben bleiben Menü und Umschalter (Jo, 25. Dezember 2026). */
+@media (max-width: 560px) {
+  .crumbTitle { min-width: 0; width: 100%; }
+  .narrowHide { display: none !important; }
+}

@@ -171,3 +171,10 @@ div.phase { opacity: 0.75; }
 @media (max-width: 560px) and (pointer: coarse) { .sideBar { width: 100vw; } }
 /* die eigenen Schließen-Knöpfe der Leisten übernimmt das Kreuz rechts außen */
 .chat :global(:is(button[aria-label='Chat schließen'], button[aria-label='Notizen schließen'], button[aria-label='Erklärung schließen'], button[aria-label='Gliederung schließen'], button[aria-label='Verlauf schließen'])) { display: none; }
+
+/* Handy beim Üben: nur Menü und Umschalter oben, keine Leistenknöpfe (Jo, 25. Dezember 2026) */
+@media (max-width: 560px) {
+  .quiet .headSideBtns, .quiet .headSideBtns + .fullscreen { display: none; }
+  .quiet .actions { flex-wrap: nowrap; }
+}
+.who > svg { flex: none; }
