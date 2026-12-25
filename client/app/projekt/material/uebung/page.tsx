@@ -14,10 +14,7 @@ import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { AudioChip, UebungPlayer, type SavedTask, type UebungApi } from '@/components/UebungPlayer';
 import { UebungResults } from '@/components/UebungResults';
-import { IMPORT_ACCEPT, ImportDialog, importFile, importUrl } from '@/components/UebungImport';
-import type { ImportResult } from '@/lib/uebungImport';
-import { pickFile } from '@/lib/bentoFiles';
-import im from '@/components/uebungImport.module.css';
+import { ImportDialog, importFile, importUrl, type ImportDialogState } from '@/components/UebungImport';
 import { ApiError, del, get, href, patch, post } from '@/lib/api';
 import { blobToDataUrl } from '@/lib/audio';
 import type { ProjectView } from '@/lib/types';
@@ -43,7 +40,7 @@ Unter „Einfügen“ wählst du das Format einer Aufgabe. Sie erscheint unter d
 **Bild markieren**: Bild einfügen, dann auf dem Bild Rahmen um die Stellen ziehen und benennen. Rahmen in der Mitte verschieben, an den Ecken skalieren. Im Menüband wählst du, ob Lernende die Stellen antippen oder Begriffe und Töne auf die Rahmen ziehen.
 
 ## Importieren
-Unter „Einfügen“ übernimmt „Datei“ Aufgaben aus H5P (.h5p), Moodle (GIFT oder Moodle-XML, Export der Fragensammlung), Tabellen (CSV; Quizlet: Export mit Tab) und Übungen aus Collegare. Oder die Adresse einer Übung eintragen und „Prüfen“: Collegare holt die Seite. Das geht mit LearningApps (Adresse der App, z. B. learningapps.org/1234567 oder der Link zum Teilen) und mit H5P, auch wenn es in eine Seite eingebettet ist (h5p.org, Moodle, WordPress).
+„Importieren“ rechts unter „Einfügen“ öffnet ein Fenster: Datei wählen, hineinziehen oder einfügen, oder die Adresse einer Übung eintragen und „Prüfen“. Dateien:  H5P (.h5p), Moodle (GIFT oder Moodle-XML, Export der Fragensammlung), Tabellen (CSV; Quizlet: Export mit Tab) und Übungen aus Collegare. Bei einer Adresse holt Collegare die Seite. Das geht mit LearningApps (Adresse der App, z. B. learningapps.org/1234567 oder der Link zum Teilen) und mit H5P, auch wenn es in eine Seite eingebettet ist (h5p.org, Moodle, WordPress).
 Von LearningApps werden Paare, Gruppen, Reihenfolgen, Multiple Choice (auch Millionenspiel und Pferderennen), Lückentexte, Quiz mit Eingabe, Zahlenstrahl und Zuordnung auf Bild übernommen; Kreuzworträtsel und „Tabelle ausfüllen“ werden zu Lückentexten. Spiele wie Wortgitter, Schätzen oder Videos mit Einblendungen gehen nicht.
 Vor dem Einfügen zeigt ein Prüfbericht jede Frage: ✓ ganz übernommen, ! mit Abstrichen (z. B. Rückmeldungen oder Tipps fallen weg, Teilpunkte werden zu „richtig“), ✕ nicht übernehmbar (Freitext, Formate, die es hier nicht gibt). Eingefügt wird unter der gewählten Aufgabe; eine leere erste Aufgabe wird ersetzt. Bilder werden verkleinert in die Übung gelegt.
 Tabellen: zwei Spalten werden „Paare zuordnen“ (je höchstens 10 Paare), mehr Spalten „Auswahl“ mit der Frage vorne, dann der richtigen, dann falschen Antworten.
@@ -115,7 +112,7 @@ function ImgBtn({ px, onImg, onError, children, cls, title, right }: { px: numbe
 }
 
 type Tab = 'insert' | 'uebung' | 'task';
-type ImportState = { busy: string } | { error: string } | { result: ImportResult } | null;
+type ImportState = ImportDialogState | null;
 
 /** Aufgabe ohne Inhalt (z. B. die erste einer neuen Übung): beim Import ersetzen statt stehen lassen */
 function isBlank(t: U.Task): boolean {
@@ -325,16 +322,11 @@ export default function UebungPage() {
     change((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== task.id) }));
     setSel(doc.tasks[i + 1]?.id ?? doc.tasks[i - 1]?.id ?? null);
   }
-  /** Import: Datei wählen oder Adresse prüfen, dann den Prüfbericht zeigen */
-  async function runImport(from: 'file' | 'url', url = '') {
-    let file: File | null = null;
-    if (from === 'file') {
-      file = await pickFile(IMPORT_ACCEPT);
-      if (!file) return;
-    }
-    setImp({ busy: from === 'file' ? `„${file!.name}“ wird geprüft …` : 'Die Adresse wird abgerufen und geprüft …' });
+  /** Import: Datei oder Adresse aus dem Fenster prüfen, dann den Prüfbericht zeigen */
+  async function runImport(src: File | string) {
+    setImp({ busy: typeof src === 'string' ? 'Die Adresse wird abgerufen und geprüft …' : `„${src.name}“ wird geprüft …` });
     try {
-      const result = file ? await importFile(file) : await importUrl(url);
+      const result = typeof src === 'string' ? await importUrl(src) : await importFile(src);
       setImp((s) => (s ? { result } : s));
     } catch (e) {
       setImp((s) => (s ? { error: e instanceof Error ? e.message : String(e) } : s));
@@ -445,7 +437,7 @@ export default function UebungPage() {
       )}
       {doc && editing && (
         <div className={st.shell}>
-          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} change={change} setTask={setTask} addTask={addTask} makeGap={makeGap} editAudio={editAudio} onError={setError} onImport={runImport} />
+          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} change={change} setTask={setTask} addTask={addTask} makeGap={makeGap} editAudio={editAudio} onError={setError} onImport={() => setImp({ ask: true })} />
           <div className={st.wrap}>
             <aside className={st.side} aria-label="Aufgaben">
               <div className={st.sideHead}>Aufgaben</div>
@@ -528,7 +520,7 @@ export default function UebungPage() {
           </div>
         </div>
       )}
-      {imp && <ImportDialog state={imp} onInsert={insertImported} onClose={() => setImp(null)} />}
+      {imp && <ImportDialog state={imp} onFile={runImport} onUrl={runImport} onBack={() => setImp({ ask: true })} onInsert={insertImported} onClose={() => setImp(null)} />}
       {audio && (
         <div className={st.modalBg} role="dialog" aria-modal="true" aria-label="Ton bearbeiten">
           <div className={st.modal}>
@@ -578,7 +570,7 @@ type RibbonProps = {
   makeGap: () => void;
   editAudio: (src: string | null, done: (url: string | null) => void) => void;
   onError: (m: string) => void;
-  onImport: (from: 'file' | 'url', url?: string) => void;
+  onImport: () => void;
 };
 
 function G({ label, children }: { label: string; children: React.ReactNode }) {
@@ -591,7 +583,6 @@ function G({ label, children }: { label: string; children: React.ReactNode }) {
 }
 
 function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, editAudio, onError, onImport }: RibbonProps) {
-  const [url, setUrl] = useState('');
   const set = (f: (t: U.Task) => U.Task) => task && setTask(task.id, f);
   return (
     <div className={`${rb.ribbon} ${st.ribbonPaper}`} style={{ '--rb': 'var(--ue-color, #0f7b6c)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
@@ -642,24 +633,14 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, edi
                 Ton
               </button>
             </G>
-            <G label="Importieren">
-              <button className={`btn ${rb.big}`} onClick={() => onImport('file')} title="Aufgaben aus einer Datei übernehmen: H5P, Moodle GIFT, Moodle-XML, CSV oder Quizlet-Export">
-                <Icon name="upload" size={20} />
-                Datei
-              </button>
-              <form
-                className={im.urlRow}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (url.trim()) onImport('url', url);
-                }}
-              >
-                <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Adresse einer Übung (https://…)" aria-label="Adresse einer Übung" />
-                <button className="btn" type="submit" disabled={!url.trim()} title="Collegare holt die Übung (LearningApps, H5P, GIFT …) und zeigt, was sich übernehmen lässt">
-                  Prüfen
+            <div className={`${rb.group} ${rb.groupEnd}`}>
+              <div className={rb.groupBody}>
+                <button className={`btn ${rb.big}`} onClick={onImport} title="Übung aus einer Datei oder von einer Adresse übernehmen: LearningApps, H5P, Moodle GIFT/XML, CSV, Quizlet">
+                  <Icon name="upload" size={20} />
+                  Importieren
                 </button>
-              </form>
-            </G>
+              </div>
+            </div>
           </>
         )}
         {tab === 'uebung' && (

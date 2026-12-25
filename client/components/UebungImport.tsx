@@ -4,7 +4,7 @@
  * Abstrichen, nicht übernehmbar), dann die übernehmbaren Aufgaben einfügen. Umwandlung in lib/uebungImport.ts,
  * Abruf von Adressen über den Server (/api/uebung-holen).
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { href } from '@/lib/api';
 import { fromH5p, fromH5pPackage, fromLearningApp, importText, type LearningAppData, type ImportNote, type ImportResult } from '@/lib/uebungImport';
 import type { Task } from '@/lib/uebung';
@@ -147,15 +147,26 @@ const MARK: Record<ImportNote['level'], { icon: string; label: string }> = {
 };
 
 /** Prüfbericht und Einfügen */
+export type ImportDialogState = { ask: true } | { busy: string } | { error: string } | { result: ImportResult };
+
 export function ImportDialog({
   state,
+  onFile,
+  onUrl,
+  onBack,
   onInsert,
   onClose,
 }: {
-  state: { busy: string } | { error: string } | { result: ImportResult };
+  state: ImportDialogState;
+  onFile: (file: File) => void;
+  onUrl: (url: string) => void;
+  onBack: () => void;
   onInsert: (tasks: Task[], intro: string) => void;
   onClose: () => void;
 }) {
+  const [url, setUrl] = useState('');
+  const [over, setOver] = useState(false);
+  const fileIn = useRef<HTMLInputElement>(null);
   const [withIntro, setWithIntro] = useState(true);
   const r = 'result' in state ? state.result : null;
   const count = (l: ImportNote['level']) => r?.notes.filter((n) => n.level === l).length ?? 0;
@@ -171,7 +182,69 @@ export function ImportDialog({
             <Icon name="close" size={16} />
           </button>
         </div>
-        <div className={st.body}>
+        <div
+          className={st.body}
+          onPaste={(e) => {
+            if (!('ask' in state)) return;
+            const f = e.clipboardData.files[0];
+            if (f) {
+              e.preventDefault();
+              onFile(f);
+            }
+          }}
+        >
+          {'ask' in state && (
+            <>
+              <form
+                className={st.urlRow}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (url.trim()) onUrl(url.trim());
+                }}
+              >
+                <input type="url" autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Adresse einer Übung, z. B. https://learningapps.org/…" aria-label="Adresse einer Übung" />
+                <button className="btn primary" type="submit" disabled={!url.trim()}>
+                  Prüfen
+                </button>
+              </form>
+              <div
+                className={`${st.drop} ${over ? st.dropOver : ''}`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setOver(true);
+                }}
+                onDragLeave={() => setOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setOver(false);
+                  const f = e.dataTransfer.files[0];
+                  if (f) onFile(f);
+                  else {
+                    const u = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+                    if (/^https?:\/\//.test(u.trim())) onUrl(u.trim().split(/\s/)[0]);
+                  }
+                }}
+              >
+                <Icon name="upload" size={22} />
+                <span>Datei hierher ziehen oder</span>
+                <button className="btn" type="button" onClick={() => fileIn.current?.click()}>
+                  Datei wählen
+                </button>
+                <input
+                  ref={fileIn}
+                  type="file"
+                  hidden
+                  accept={IMPORT_ACCEPT}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) onFile(f);
+                  }}
+                />
+              </div>
+              <p className={st.formats}>LearningApps, H5P (Datei oder Seite), Moodle GIFT und Moodle-XML, CSV, Quizlet-Export. Collegare prüft vor dem Einfügen, was sich übernehmen lässt.</p>
+            </>
+          )}
           {'busy' in state && <p className={st.busy}>{state.busy}</p>}
           {'error' in state && <p className={st.error}>{state.error}</p>}
           {r && (
@@ -205,6 +278,11 @@ export function ImportDialog({
           )}
         </div>
         <div className={st.foot}>
+          {('error' in state || r) && (
+            <button className="btn" onClick={onBack}>
+              Andere Datei oder Adresse
+            </button>
+          )}
           <span className="grow" />
           <button className="btn" onClick={onClose}>
             {r?.tasks.length ? 'Abbrechen' : 'Schließen'}

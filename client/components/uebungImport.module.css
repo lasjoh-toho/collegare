@@ -19,6 +19,9 @@ li[data-level='part'] .mark { color: #b7791f; }
 li[data-level='skip'] .mark { color: var(--danger); }
 .check { display: flex; gap: 6px; align-items: flex-start; margin-top: 12px; font-size: 13px; }
 
-/* Menüband: Adresse einer Übung */
-.urlRow { display: flex; gap: 4px; align-items: center; }
-.urlRow input { width: 230px; padding: 5px 8px; font-size: 13px; }
+/* Erster Schritt: Adresse oder Datei (Jo: ein Knopf im Menüband öffnet dieses Fenster) */
+.urlRow { display: flex; gap: 6px; align-items: center; }
+.urlRow input { flex: 1; min-width: 0; padding: 7px 10px; font-size: 14px; }
+.drop { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding: 18px 12px; border: 1.5px dashed var(--line); border-radius: 10px; color: var(--fg-muted); font-size: 13px; }
+.dropOver { border-color: #0f7b6c; background: color-mix(in srgb, #0f7b6c 8%, transparent); color: var(--fg); }
+.formats { margin: 10px 0 2px; font-size: 12px; color: var(--fg-faint); }

@@ -24,3 +24,20 @@
 .col { display: flex; flex-direction: column; gap: 3px; justify-content: center; }
 .row { display: flex; align-items: center; gap: 3px; }
 .row > .lab { min-width: 34px; font-size: 12px; color: var(--fg-muted); }
+
+/* Kompakt (Jo, 25. Dezember 2026, für alle Menübänder): Gruppennamen standardmäßig eingeklappt, sie gleiten nur
+   heraus, solange der Mauszeiger auf dem Menüband ist (unter dem Band, ohne die Seite zu verschieben);
+   weniger Abstand um die Reiter und zwischen den Zeilen */
+.tabs { padding-top: 2px; }
+.tab { padding-top: 3px; padding-bottom: 4px; }
+.tabCtx { margin-bottom: 2px; padding-top: 2px; padding-bottom: 3px; transform: none; }
+.groups { min-height: 0; padding-top: 3px; padding-bottom: 3px; }
+.groupBody { min-height: 0; }
+.group { position: relative; justify-content: center; }
+.groupLabel { position: absolute; left: 0; right: 0; top: calc(100% + 3px); z-index: 2; padding: 1px 4px 2px; line-height: 1.2; background: var(--bg-elev); border-bottom: 1px solid var(--line); opacity: 0; transform: translateY(-5px); pointer-events: none; transition: opacity 0.15s 0.25s, transform 0.15s 0.25s; }
+.ribbon:hover .groupLabel { opacity: 1; transform: none; transition-delay: 0.1s; }
+.groupBody select, .groupBody input:not([type='checkbox']):not([type='radio']), .groupBody :global(.btn) { height: 25px; }
+.big { min-height: 46px; }
+.col { gap: 1px; }
+/* Gruppe ganz rechts in der Zeile (Importieren) */
+.groupEnd { margin-left: auto; border-right: 0; border-left: 1px solid var(--line); }
