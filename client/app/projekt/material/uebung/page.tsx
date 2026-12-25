@@ -14,6 +14,10 @@ import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { AudioChip, UebungPlayer, type SavedTask, type UebungApi } from '@/components/UebungPlayer';
 import { UebungResults } from '@/components/UebungResults';
+import { IMPORT_ACCEPT, ImportDialog, importFile, importUrl } from '@/components/UebungImport';
+import type { ImportResult } from '@/lib/uebungImport';
+import { pickFile } from '@/lib/bentoFiles';
+import im from '@/components/uebungImport.module.css';
 import { ApiError, get, href, patch, post } from '@/lib/api';
 import { blobToDataUrl } from '@/lib/audio';
 import type { ProjectView } from '@/lib/types';
@@ -37,6 +41,12 @@ Unter „Einfügen“ wählst du das Format einer Aufgabe. Sie erscheint unter d
 **Lückentext**: Text schreiben, ein Wort markieren und „Lücke“ wählen. In eckigen Klammern geht es auch direkt: [Lösung], weitere richtige mit Semikolon [Rom;rom], falsche Vorschläge mit Strich [Rom|Paris|Athen]. Lernende tippen ein, wählen aus einer Liste oder setzen Wörter aus einer Sammlung ein (Menüband „Lückentext“).
 **Zeit- und Zahlenstrahl**: Kärtchen mit ihrem Jahr oder Wert eintragen; Bereich, Striche und Einheit stehen im Menüband. Mit „Stellen vorgeben“ sind die richtigen Stellen auf dem Strahl markiert und Lernende legen die Kärtchen darauf, sonst legen sie frei mit einem Spielraum. Jahre vor Christus als „50 v. Chr.“ oder „-50“.
 **Bild markieren**: Bild einfügen, dann auf dem Bild Rahmen um die Stellen ziehen und benennen. Rahmen in der Mitte verschieben, an den Ecken skalieren. Im Menüband wählst du, ob Lernende die Stellen antippen oder Begriffe und Töne auf die Rahmen ziehen.
+
+## Importieren
+Unter „Einfügen“ übernimmt „Datei“ Aufgaben aus H5P (.h5p), Moodle (GIFT oder Moodle-XML, Export der Fragensammlung), Tabellen (CSV; Quizlet: Export mit Tab) und Übungen aus Collegare. Oder die Adresse einer Übung eintragen und „Prüfen“: Collegare holt die Seite. Das geht mit LearningApps (Adresse der App, z. B. learningapps.org/1234567 oder der Link zum Teilen) und mit H5P, auch wenn es in eine Seite eingebettet ist (h5p.org, Moodle, WordPress).
+Von LearningApps werden Paare, Gruppen, Reihenfolgen, Multiple Choice (auch Millionenspiel und Pferderennen), Lückentexte, Quiz mit Eingabe, Zahlenstrahl und Zuordnung auf Bild übernommen; Kreuzworträtsel und „Tabelle ausfüllen“ werden zu Lückentexten. Spiele wie Wortgitter, Schätzen oder Videos mit Einblendungen gehen nicht.
+Vor dem Einfügen zeigt ein Prüfbericht jede Frage: ✓ ganz übernommen, ! mit Abstrichen (z. B. Rückmeldungen oder Tipps fallen weg, Teilpunkte werden zu „richtig“), ✕ nicht übernehmbar (Freitext, Formate, die es hier nicht gibt). Eingefügt wird unter der gewählten Aufgabe; eine leere erste Aufgabe wird ersetzt. Bilder werden verkleinert in die Übung gelegt.
+Tabellen: zwei Spalten werden „Paare zuordnen“ (je höchstens 10 Paare), mehr Spalten „Auswahl“ mit der Frage vorne, dann der richtigen, dann falschen Antworten.
 
 ## Bild und Ton
 Jede Aufgabe und jedes Kärtchen kann ein Bild und einen Ton haben (die kleinen Knöpfe rechts). Bilder kommen vom Gerät, aus der Zwischenablage oder von einer Adresse im Netz; eine kopierte Bildadresse lässt sich auch direkt in ein Kärtchen einfügen. Der Ton öffnet den Audioeditor: aufnehmen, Sounds importieren, schneiden.
@@ -101,6 +111,13 @@ function ImgBtn({ px, onImg, onError, children, cls, title, right }: { px: numbe
 }
 
 type Tab = 'insert' | 'uebung' | 'task';
+type ImportState = { busy: string } | { error: string } | { result: ImportResult } | null;
+
+/** Aufgabe ohne Inhalt (z. B. die erste einer neuen Übung): beim Import ersetzen statt stehen lassen */
+function isBlank(t: U.Task): boolean {
+  const texts = [t.prompt, t.text ?? '', t.img ?? '', t.image ?? '', t.audio ?? '', ...(t.options ?? []).map((o) => o.text + (o.img ?? '')), ...(t.pairs ?? []).flatMap((p) => [p.a.text, p.b.text, p.a.img ?? '', p.b.img ?? '']), ...(t.items ?? []).map((x) => x.text + (x.img ?? '')), ...(t.groups ?? []).flatMap((g) => [g.title, ...g.items.map((x) => x.text)]), ...(t.lineItems ?? []).map((x) => x.text), ...(t.spots ?? []).map((x) => x.label)];
+  return texts.every((x) => !x.trim());
+}
 type AudioTarget = { src: string | null; done: (url: string | null) => void } | null;
 
 export default function UebungPage() {
@@ -124,6 +141,7 @@ export default function UebungPage() {
   const [tab, setTab] = useState<Tab>('insert');
   const [audio, setAudio] = useState<AudioTarget>(null);
   const [round, setRound] = useState(0);
+  const [imp, setImp] = useState<ImportState>(null);
   const hist = useRef<{ undo: U.UebungDoc[]; redo: U.UebungDoc[]; at: number }>({ undo: [], redo: [], at: 0 });
   const areas = useRef(new Map<string, HTMLTextAreaElement>());
 
@@ -294,6 +312,35 @@ export default function UebungPage() {
     change((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== task.id) }));
     setSel(doc.tasks[i + 1]?.id ?? doc.tasks[i - 1]?.id ?? null);
   }
+  /** Import: Datei wählen oder Adresse prüfen, dann den Prüfbericht zeigen */
+  async function runImport(from: 'file' | 'url', url = '') {
+    let file: File | null = null;
+    if (from === 'file') {
+      file = await pickFile(IMPORT_ACCEPT);
+      if (!file) return;
+    }
+    setImp({ busy: from === 'file' ? `„${file!.name}“ wird geprüft …` : 'Die Adresse wird abgerufen und geprüft …' });
+    try {
+      const result = file ? await importFile(file) : await importUrl(url);
+      setImp((s) => (s ? { result } : s));
+    } catch (e) {
+      setImp((s) => (s ? { error: e instanceof Error ? e.message : String(e) } : s));
+    }
+  }
+  function insertImported(tasks: U.Task[], intro: string) {
+    if (!tasks.length) return;
+    change((d) => {
+      const keep = d.tasks.length === 1 && isBlank(d.tasks[0]) ? [] : d.tasks;
+      const i = keep.findIndex((x) => x.id === sel);
+      const next = [...keep];
+      next.splice(i < 0 ? next.length : i + 1, 0, ...tasks);
+      return { ...d, intro: d.intro.trim() || !intro ? d.intro : intro, tasks: next };
+    });
+    setImp(null);
+    setSel(tasks[0].id);
+    setTab('task');
+    setTimeout(() => document.getElementById(`task-${tasks[0].id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  }
   /** Lücke: markiertes Wort im Lückentext in Klammern setzen */
   function makeGap() {
     if (!task || task.type !== 'cloze') return;
@@ -328,16 +375,17 @@ export default function UebungPage() {
       where="Material"
       fill
       info={{ key: 'uebung', title: 'Übung', text: INFO }}
+      quietNarrow={!canEdit || mode === 'try'}
       crumbs={
         canEdit ? (
-          <input className={st.crumbTitle} value={title} onChange={(e) => (setTitle(e.target.value), setSaved('dirty'))} placeholder="Name der Übung" aria-label="Name der Übung" size={Math.max(12, Math.min(48, title.length + 2))} />
+          <input className={`${st.crumbTitle} ${mode === 'try' ? st.narrowHide : ''}`} value={title} onChange={(e) => (setTitle(e.target.value), setSaved('dirty'))} placeholder="Name der Übung" aria-label="Name der Übung" size={Math.max(12, Math.min(48, title.length + 2))} />
         ) : (
           <span className="muted">{title}</span>
         )
       }
       actions={
         <>
-          <a className="btn" href={href(project.werkstatt ? '/materialien/' : `/projekt/material/?id=${id}`)}>
+          <a className={`btn ${canEdit && mode === 'try' ? st.narrowHide : ''}`} href={href(project.werkstatt ? '/materialien/' : `/projekt/material/?id=${id}`)}>
             ← {project.werkstatt ? 'Materialien' : 'Material'}
           </a>
           {canEdit && (
@@ -363,7 +411,7 @@ export default function UebungPage() {
                   </button>
                 </>
               )}
-              <span className="muted" style={{ fontSize: 12 }}>
+              <span className={`muted ${mode === 'try' ? st.narrowHide : ''}`} style={{ fontSize: 12 }}>
                 {saved === 'ok' ? 'Gespeichert' : saved === 'saving' ? 'Speichert …' : 'Nicht gespeichert'}
               </span>
             </>
@@ -384,7 +432,7 @@ export default function UebungPage() {
       )}
       {doc && editing && (
         <div className={st.shell}>
-          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} change={change} setTask={setTask} addTask={addTask} moveTask={moveTask} dupTask={dupTask} delTask={delTask} makeGap={makeGap} editAudio={editAudio} onError={setError} />
+          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} change={change} setTask={setTask} addTask={addTask} moveTask={moveTask} dupTask={dupTask} delTask={delTask} makeGap={makeGap} editAudio={editAudio} onError={setError} onImport={runImport} />
           <div className={st.wrap}>
             <aside className={st.side} aria-label="Aufgaben">
               <div className={st.sideHead}>Aufgaben</div>
@@ -449,6 +497,7 @@ export default function UebungPage() {
           </div>
         </div>
       )}
+      {imp && <ImportDialog state={imp} onInsert={insertImported} onClose={() => setImp(null)} />}
       {audio && (
         <div className={st.modalBg} role="dialog" aria-modal="true" aria-label="Ton bearbeiten">
           <div className={st.modal}>
@@ -501,6 +550,7 @@ type RibbonProps = {
   makeGap: () => void;
   editAudio: (src: string | null, done: (url: string | null) => void) => void;
   onError: (m: string) => void;
+  onImport: (from: 'file' | 'url', url?: string) => void;
 };
 
 function G({ label, children }: { label: string; children: React.ReactNode }) {
@@ -512,11 +562,12 @@ function G({ label, children }: { label: string; children: React.ReactNode }) {
   );
 }
 
-function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, dupTask, delTask, makeGap, editAudio, onError }: RibbonProps) {
+function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, dupTask, delTask, makeGap, editAudio, onError, onImport }: RibbonProps) {
+  const [url, setUrl] = useState('');
   const set = (f: (t: U.Task) => U.Task) => task && setTask(task.id, f);
   const i = task ? doc.tasks.findIndex((t) => t.id === task.id) : -1;
   return (
-    <div className={rb.ribbon} style={{ '--rb': 'var(--ue-color, #0f7b6c)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
+    <div className={`${rb.ribbon} ${st.ribbonPaper}`} style={{ '--rb': 'var(--ue-color, #0f7b6c)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
       <div className={rb.tabs} role="tablist">
         {(
           [
@@ -541,7 +592,7 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
           <>
             <G label="Neue Aufgabe">
               {TYPES.map((k) => (
-                <button key={k} className={`btn ${rb.big}`} onClick={() => addTask(k)} title={U.TASK_HINT[k]}>
+                <button key={k} data-type={k} className={`btn ${rb.big} ${st.typeBtn}`} onClick={() => addTask(k)} title={U.TASK_HINT[k]}>
                   <Icon name={k} size={20} />
                   {U.TASK_LABEL[k]}
                 </button>
@@ -564,14 +615,33 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
                 Ton
               </button>
             </G>
+            <G label="Importieren">
+              <button className={`btn ${rb.big}`} onClick={() => onImport('file')} title="Aufgaben aus einer Datei übernehmen: H5P, Moodle GIFT, Moodle-XML, CSV oder Quizlet-Export">
+                <Icon name="upload" size={20} />
+                Datei
+              </button>
+              <form
+                className={im.urlRow}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (url.trim()) onImport('url', url);
+                }}
+              >
+                <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Adresse einer Übung (https://…)" aria-label="Adresse einer Übung" />
+                <button className="btn" type="submit" disabled={!url.trim()} title="Collegare holt die Übung (LearningApps, H5P, GIFT …) und zeigt, was sich übernehmen lässt">
+                  Prüfen
+                </button>
+              </form>
+            </G>
           </>
         )}
         {tab === 'uebung' && (
           <>
             <G label="Ablauf">
-              <select value={doc.layout ?? 'single'} onChange={(e) => change((d) => ({ ...d, layout: e.target.value as 'single' | 'list' }))} aria-label="Ablauf">
+              <select value={doc.layout ?? 'single'} onChange={(e) => change((d) => ({ ...d, layout: e.target.value as 'single' | 'list' | 'stack' }))} aria-label="Ablauf">
                 <option value="single">Eine Aufgabe nach der anderen</option>
                 <option value="list">Alle Aufgaben untereinander</option>
+                <option value="stack">Stapel zum Wiederholen</option>
               </select>
               <label className={rb.check}>
                 <input type="checkbox" checked={!!doc.shuffleTasks} onChange={(e) => change((d) => ({ ...d, shuffleTasks: e.target.checked }))} /> Aufgaben mischen
@@ -829,7 +899,7 @@ function TaskEdit({
     hotspot: t.spotMode === 'place' ? 'Aufgabe, z. B. Ziehe die Begriffe an die richtige Stelle.' : 'Aufgabe, z. B. Finde die Teile der Zelle.',
   };
   return (
-    <section id={`task-${t.id}`} className={`${pl.task} ${st.taskEdit} ${on ? st.taskOn : ''}`} onFocusCapture={select} onMouseDown={select}>
+    <section id={`task-${t.id}`} data-type={t.type} className={`${pl.task} ${st.taskEdit} ${on ? st.taskOn : ''}`} onFocusCapture={select} onMouseDown={select}>
       <header className={pl.taskHead}>
         <span className={pl.num}>{n}</span>
         <div className={pl.prompt}>
