@@ -394,3 +394,13 @@ input.layerName { border: 1px solid var(--line); border-radius: 4px; padding: 1p
 @media print { .noteDot, .noteBox, .holdTag { display: none !important; } }
 
 @media print { .host :global(.ly-guide) { display: none !important; } }
+
+/* Menüband-Zeile mit dem Kopf der linken Leiste (Jo, 25. Dezember 2026): der Kopf gleitet von links herein */
+.topRow { display: flex; align-items: stretch; flex: none; position: relative; z-index: 12; }
+.topMain { flex: 1; min-width: 0; }
+.sideHead { flex: none; width: 0; overflow: hidden; transition: width 0.18s ease; background: var(--bg-elev); border-bottom: 1px solid var(--line); }
+.sideHeadIn { width: 212px; border-right: 1px solid var(--line); }
+.sideHeadBody { width: 212px; height: 100%; box-sizing: border-box; padding: 8px; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; border-top: 6px solid var(--rk, #077568); }
+.sideHeadBody :global(.seg) { display: flex; }
+.sideHeadBody :global(.seg .btn) { flex: 1; padding: 0 4px; font-size: 11.5px; height: 26px; }
+@media print { .sideHead { display: none; } }

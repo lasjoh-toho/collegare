@@ -71,7 +71,7 @@ const INFO = `## Der Layout-Editor
 Für Fanzines, Broschüren, Poster und Flyer. Alles steht in **Rahmen**, die du frei auf die Seiten setzt: Textrahmen, Bildrahmen, Formen und Zeichnungen. Rahmen ziehen, an den Griffen in der Größe ändern, am runden Griff oben drehen. Mit Umschalt mehrere wählen oder ein Feld um mehrere aufziehen. Pfeiltasten schieben um 1 mm (mit Umschalt 10 mm, mit Alt 0,1 mm). Genaue Werte stehen unter **Rahmen**.
 
 ## Das Menüband
-Die Reiter folgen dem Arbeitsablauf: **Entwurf** zum Konzipieren (Format, Seiten, Farben, Satzspiegel; ein Klick auf das Format öffnet **Dokument einrichten** mit Art, Format, Seitenzahl, Doppelseiten, Rändern und Druck samt Vorschau des Druckbogens; beim neuen Format wächst der Inhalt mit oder bleibt an seiner Stelle), **Start** zum Schreiben (Start → Typografie öffnet die Seitenleiste mit allen Satzeinstellungen), **Einfügen**, **Bild** und **Zeichnen** zum Bebildern, **Rahmen** und **Anordnen** zum Layouten, **Ansicht** und **Druck** zum Ausgeben. Was nur für einen gewählten Rahmen gilt, ist ausgegraut, bis einer gewählt ist. Ist das Fenster schmal, zeigt das Menüband zuerst nur noch Symbole (Name beim Darüberfahren) und klappt dann ganze Gruppen zu einem Knopf zusammen.
+Die Reiter folgen dem Arbeitsablauf: **Entwurf** zum Konzipieren (Format, Seiten, Farben, Satzspiegel; ein Klick auf das Format öffnet **Dokument einrichten** mit Art, Format, Seitenzahl, Doppelseiten, Rändern und Druck samt Vorschau des Druckbogens; beim neuen Format wächst der Inhalt mit oder bleibt an seiner Stelle), **Start** zum Schreiben (Start → Typografie öffnet die Seitenleiste mit allen Satzeinstellungen), **Einfügen**, **Bild** und **Zeichnen** zum Bebildern, **Rahmen** und **Anordnen** zum Layouten, **Ansicht** und **Druck** zum Ausgeben. Was nur für einen gewählten Rahmen gilt, ist ausgegraut, bis einer gewählt ist. Das Menüband bleibt immer einzeilig: Passt es nicht ins Fenster, erscheint rechts ein Pfeil (links einer zum Zurück), und es lässt sich mit dem Mausrad oder durch Wischen seitlich schieben. Der Kopf der linken Leiste (Seiten, Doppelseiten, Druckbögen und ihre Reiter) gleitet neben das Menüband, sobald die Maus über der linken Leiste ist, und schiebt es dabei nach rechts.
 
 ## Raster und Hilfslinien
 **Entwurf → Raster** öffnet die Seitenleiste „Raster“: dort stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite (Ansicht → Lineale); zurück ins Lineal gezogen verschwinden sie.
@@ -167,6 +167,11 @@ export default function LayoutPage() {
   /** Seitenleiste Bildbearbeitung (Vorbereitung, Filter, Vektorisieren) */
   const [fxOpen, setFxOpen] = useState(false);
   const [sideTab, setSideTab] = useState<SideTab>('layers');
+  // Kopf der linken Leiste: gleitet herein, solange die Maus über der Leiste oder ihrem Kopf ist
+  const [sideIn, setSideIn] = useState(false);
+  const sideT = useRef(0);
+  const sideEnter = () => (window.clearTimeout(sideT.current), setSideIn(true));
+  const sideLeave = () => (window.clearTimeout(sideT.current), (sideT.current = window.setTimeout(() => setSideIn(false), 400)));
   /** Auswahl einer Fläche (Rechteck oder Lasso) zum Ausschneiden, Kopieren, Löschen, Zuschneiden */
   const [region, setRegion] = useState<Region | null>(null);
   const [colorTarget, setColorTarget] = useState<ColorTarget>('draw');
@@ -2929,6 +2934,42 @@ export default function LayoutPage() {
     if (f.shape === 'path') return f.pts && f.pts.length === 4 && !f.hin ? ['line', f.arrow ? 'Pfeil' : 'Linie'] : f.brush || (!f.hin && !f.closed && (f.pts?.length ?? 0) > 40) ? ['freeline', 'Zeichnung'] : ['polygon_unfilled', 'Pfad'];
     return names[f.shape ?? 'rect'] ?? ['rect', 'Form'];
   }
+  /**
+   * Kopf der linken Leiste (Ansicht, Seitenzahl, Reiter). Neues Bedienkonzept (Jo, 25. Dezember 2026): „nicht die ganze
+   * linke Leiste, sondern den Header der linken Leiste, der genau so hoch wie das Menüband sein sollte“ – er gleitet von
+   * links neben das Menüband, solange die Maus über der linken Leiste ist, und schiebt das Band nach rechts.
+   */
+  function renderSideHead() {
+    if (!doc) return null;
+    return (
+      <>
+                <div className="seg" role="group" aria-label="Ansicht">
+                  <button className={`btn ${mode === 'pages' ? 'on' : ''}`} onClick={() => setMode('pages')} title="Seiten untereinander">
+                    Seiten
+                  </button>
+                  <button className={`btn ${mode === 'spreads' ? 'on' : ''}`} onClick={() => setMode('spreads')} title="Zwei Seiten nebeneinander wie im aufgeschlagenen Heft; auch hier wird gesetzt">
+                    Doppelseiten
+                  </button>
+                  <button className={`btn ${mode === 'sheets' ? 'on' : ''}`} onClick={() => (setMode('sheets'), setSel([]), setEditing(null))} title="So liegen die Seiten auf dem Papier (nur ansehen)">
+                    Druckbögen
+                  </button>
+                </div>
+                <div className={st.sideHint}>{sideHint()}</div>
+                <SideTabs
+                  id="layout-links"
+                  label="Linke Leiste"
+                  tabs={[
+                    { k: 'thumbs', label: 'Seiten', icon: 'showsinglepage' },
+                    { k: 'outline', label: 'Gliederung', icon: 'outlinemode' },
+                    { k: 'frames', label: 'Elemente', icon: 'group' },
+                  ]}
+                  active={leftTab}
+                  onPick={(k) => setLeftTab(k as typeof leftTab)}
+                  cls={{ bar: st.leftTabs, tab: st.leftTab, on: st.leftTabOn }}
+                />
+      </>
+    );
+  }
   function sideHint(): string {
     const d = doc!;
     const n = d.pages.length;
@@ -2963,36 +3004,24 @@ export default function LayoutPage() {
       )}
       {doc && edit && (
         <div className={`${st.shell} ${st.host}`}>
-          {canEdit && <LyRibbon ed={edit} />}
+          {canEdit ? (
+            <div className={st.topRow}>
+              {view.side && (
+                <div className={`${st.sideHead} ${sideIn ? st.sideHeadIn : ''}`} onMouseEnter={sideEnter} onMouseLeave={sideLeave} aria-label="Kopf der linken Leiste">
+                  <div className={st.sideHeadBody}>{renderSideHead()}</div>
+                </div>
+              )}
+              <div className={st.topMain}>
+                <LyRibbon ed={edit} />
+              </div>
+            </div>
+          ) : null}
           {doc?.team && team && renderTeamBar()}
           <div className={st.body}>
             {view.side && (
-              <aside className={st.side} aria-label="Ansicht und Seiten">
+              <aside className={st.side} aria-label="Ansicht und Seiten" onMouseEnter={sideEnter} onMouseLeave={sideLeave}>
                 {view.panel === 'left' && renderPanel()}
-                <div className="seg" role="group" aria-label="Ansicht">
-                  <button className={`btn ${mode === 'pages' ? 'on' : ''}`} onClick={() => setMode('pages')} title="Seiten untereinander">
-                    Seiten
-                  </button>
-                  <button className={`btn ${mode === 'spreads' ? 'on' : ''}`} onClick={() => setMode('spreads')} title="Zwei Seiten nebeneinander wie im aufgeschlagenen Heft; auch hier wird gesetzt">
-                    Doppelseiten
-                  </button>
-                  <button className={`btn ${mode === 'sheets' ? 'on' : ''}`} onClick={() => (setMode('sheets'), setSel([]), setEditing(null))} title="So liegen die Seiten auf dem Papier (nur ansehen)">
-                    Druckbögen
-                  </button>
-                </div>
-                <div className={st.sideHint}>{sideHint()}</div>
-                <SideTabs
-                  id="layout-links"
-                  label="Linke Leiste"
-                  tabs={[
-                    { k: 'thumbs', label: 'Seiten', icon: 'showsinglepage' },
-                    { k: 'outline', label: 'Gliederung', icon: 'outlinemode' },
-                    { k: 'frames', label: 'Elemente', icon: 'group' },
-                  ]}
-                  active={leftTab}
-                  onPick={(k) => setLeftTab(k as typeof leftTab)}
-                  cls={{ bar: st.leftTabs, tab: st.leftTab, on: st.leftTabOn }}
-                />
+                {!canEdit && renderSideHead()}
                 {leftTab === 'thumbs' &&
                   !(view.nav && view.panel === 'left' && doc.pages.length === 1 && mode !== 'sheets') &&
                   rows.map((r) => (

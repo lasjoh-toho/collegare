@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { colibre } from '@/lib/colibre';
-import { useGroupFold } from '@/lib/ribbonFit';
+import { useGroupFold, type RibbonScroll } from '@/lib/ribbonFit';
 import { ColorPanel } from './ColorEditor';
 import st from './ribbonKit.module.css';
 
@@ -176,5 +176,23 @@ export function FoldBtn({ folded, set }: { folded: boolean; set: (v: boolean) =>
     <button type="button" className={st.foldBtn} onClick={() => set(!folded)} title={folded ? 'Menüband aufklappen' : 'Menüband einklappen (auch: Klick auf den aktiven Reiter)'} aria-label={folded ? 'Menüband aufklappen' : 'Menüband einklappen'} aria-expanded={!folded}>
       {folded ? '⌄' : '⌃'}
     </button>
+  );
+}
+
+/** Pfeile des seitlich verschiebbaren Menübands (lib/ribbonFit.ts); stehen im Gruppenbereich, werden nicht mitgeschoben */
+export function RibbonArrows({ s }: { s: RibbonScroll }) {
+  return (
+    <>
+      {s.left && (
+        <button type="button" data-rib-arrow="" className={`${st.ribArrow} ${st.ribArrowL}`} onClick={() => s.go(-1)} title="Menüband nach links schieben" aria-label="Menüband nach links schieben">
+          ‹
+        </button>
+      )}
+      {s.right && (
+        <button type="button" data-rib-arrow="" className={`${st.ribArrow} ${st.ribArrowR}`} onClick={() => s.go(1)} title="Weitere Knöpfe: Menüband nach rechts schieben (auch Mausrad)" aria-label="Menüband nach rechts schieben">
+          ›
+        </button>
+      )}
+    </>
   );
 }

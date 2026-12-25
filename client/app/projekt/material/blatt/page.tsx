@@ -118,7 +118,7 @@ import { type BrushMode, type Crop, rotatedSrc, brushCanvas, brushDab, canvasIma
 import { ScanDialog } from '@/components/ScanDialog';
 import { useKiHilfe } from '@/components/KiHilfe';
 import { MINDMAP_ICON } from '@/components/ImportDrop';
-import { FoldBtn, useRibbonFold } from '@/components/RibbonKit';
+import { FoldBtn, RibbonArrows, useRibbonFold } from '@/components/RibbonKit';
 import { BentoImport } from '@/components/BentoImport';
 import { PinImport } from '../layout/PinImport';
 import { boardToList, type PinBoard } from '@/lib/pinImport';
@@ -142,7 +142,7 @@ const INFO = `## Schreiben
 Hier entsteht ein Arbeitsblatt oder eine Klassenarbeit zum Ausdrucken. Du schreibst direkt auf der Seite wie in Word: Klick in einen Text und tipp los. Ein Klick ins Leere unter dem letzten Baustein schreibt dort weiter; ein neuer Textbaustein öffnet sich gleich zum Schreiben. Esc beendet das Schreiben.
 
 ## Menüband
-Den Namen des Blatts änderst du oben in der Kopfleiste. „Datei“: speichern, „Kopieren“ mit Klappmenü: Arbeitsblatt kopieren (z. B. für Gruppe B), für eine neue Klausur (öffnet gleich den Druckdialog mit neuer Aufgabe) oder „Für Nachschreibeklausur kopieren“ (legt in Autogra.fi die Ersatzklausur für die Angekreuzten an oder nimmt eine vorhandene; die Kopie ist mit ihr verbunden, und der Druckdialog druckt nur für die Nachschreibenden), drucken oder als PDF speichern, als Word-Datei, Webseite oder Text exportieren und das Blatt als Blatt-Datei weitergeben oder öffnen. Das Menüband beginnt mit „Einfügen“ (Textbausteine, Aufgaben, Bild, Tabelle, Diagramm, Spalten, Seitenumbruch, Glossar). „Start“: Format übertragen, Schrift (Größe, Stärke, Laufweite, fett, kursiv, Textmarker), Absatz (Listen, Einzug, Ausrichtung, Zeilen- und Absatzabstand), Formatvorlagen, im Text Fußnote, Randbemerkung und Glossar-Wort. Ohne Markierung gelten fett und kursiv für den ganzen Baustein. „Aufgabe“: vorne QR-Code und Rahmendaten (Eingabefelder für Titel, Fach, Klasse, Lehrkraft und Datum mit Kalender, übernommen aus Blatt, Projekt und Konto; ein geleertes Feld erscheint nicht auf dem Blatt, sobald etwas drinsteht, wieder; der Titel kann nur für den Kopf gelten, auch den Namen des Blatts in der Sammlung ändern oder in die verbundene Klausur in Autogra.fi übernommen werden), dann neue Aufgaben mit „Antwortfelder“ (Breite aller Antwortfelder und Zeilen für neue Aufgaben), Nummern der Teilaufgaben, Nummer, Punkte und Antwort der gewählten Aufgabe (eigene Breite möglich), Bewertung und Korrekturrand. Material: unter „Überschrift“ das Muster für alle Materialien („Material 1“, „M1“, „Text 1“, eigenes, keine) oder nur dieses ohne Überschrift; „Zeilen zählen“ ist bei Material und bei Zitaten mit Quelle von selbst an (alle 5 Zeilen oder jede Zeile). Das + unter den Elementen links öffnet „Einfügen“. „Entwurf“: Schrift des Blatts, Kopfzeile, Textfluss und Typst-Code. „Layout“: Ränder, Hoch- oder Querformat, Format, Umbrüche, Spalten, Rand für Notizen, Seitenfolge (einzeln, zwei Seiten je Blatt, Mantel für Klausur, Broschüre) mit fester Seitenzahl (fehlende Seiten werden mit Linien, Karos oder leer aufgefüllt) und Anordnen (Umfluss, Ausrichten, Reihenfolge). Die Klappmenüs zeigen unter dem Knopf, was gerade gewählt ist.
+Den Namen des Blatts änderst du oben in der Kopfleiste. „Datei“: speichern, „Kopieren“ mit Klappmenü: Arbeitsblatt kopieren (z. B. für Gruppe B), für eine neue Klausur (öffnet gleich den Druckdialog mit neuer Aufgabe) oder „Für Nachschreibeklausur kopieren“ (legt in Autogra.fi die Ersatzklausur für die Angekreuzten an oder nimmt eine vorhandene; die Kopie ist mit ihr verbunden, und der Druckdialog druckt nur für die Nachschreibenden), drucken oder als PDF speichern, als Word-Datei, Webseite oder Text exportieren und das Blatt als Blatt-Datei weitergeben oder öffnen. Das Menüband beginnt mit „Einfügen“ (Textbausteine, Aufgaben, Bild, Tabelle, Diagramm, Spalten, Seitenumbruch, Glossar). „Start“: Format übertragen, Schrift (Größe, Stärke, Laufweite, fett, kursiv, Textmarker), Absatz (Listen, Einzug, Ausrichtung, Zeilen- und Absatzabstand), Formatvorlagen, im Text Fußnote, Randbemerkung und Glossar-Wort. Ohne Markierung gelten fett und kursiv für den ganzen Baustein. „Aufgabe“: vorne QR-Code und Rahmendaten (Eingabefelder für Titel, Fach, Klasse, Lehrkraft und Datum mit Kalender, übernommen aus Blatt, Projekt und Konto; ein geleertes Feld erscheint nicht auf dem Blatt, sobald etwas drinsteht, wieder; der Titel kann nur für den Kopf gelten, auch den Namen des Blatts in der Sammlung ändern oder in die verbundene Klausur in Autogra.fi übernommen werden), dann neue Aufgaben mit „Antwortfelder“ (Breite aller Antwortfelder und Zeilen für neue Aufgaben), Nummern der Teilaufgaben, Nummer, Punkte und Antwort der gewählten Aufgabe (eigene Breite möglich), Bewertung und Korrekturrand. Material: unter „Überschrift“ das Muster für alle Materialien („Material 1“, „M1“, „Text 1“, eigenes, keine) oder nur dieses ohne Überschrift; „Zeilen zählen“ ist bei Material und bei Zitaten mit Quelle von selbst an (alle 5 Zeilen oder jede Zeile). Das + unter den Elementen links öffnet „Einfügen“. „Entwurf“: Schrift des Blatts, Kopfzeile, Textfluss und Typst-Code. „Layout“: Ränder, Hoch- oder Querformat, Format, Umbrüche, Spalten, Rand für Notizen, Seitenfolge (einzeln, zwei Seiten je Blatt, Mantel für Klausur, Broschüre) mit fester Seitenzahl (fehlende Seiten werden mit Linien, Karos oder leer aufgefüllt) und Anordnen (Umfluss, Ausrichten, Reihenfolge). Die Klappmenüs zeigen unter dem Knopf, was gerade gewählt ist. Das Menüband bleibt einzeilig: Passt es nicht ins Fenster, erscheint rechts ein Pfeil, und es lässt sich mit dem Mausrad oder durch Wischen seitlich schieben.
 
 ## Format übertragen
 Baustein wählen, „Format übertragen“, dann auf einen anderen Baustein klicken. Doppelklick auf den Knopf überträgt auf mehrere nacheinander; Esc beendet.
@@ -3203,7 +3203,7 @@ const KORR_LINE = [
 function Ribbon(props: RibbonProps) {
   const { tab, setTab, doc, b, inline, set } = props;
   const groupsRef = useRef<HTMLDivElement>(null);
-  useRibbonFit(groupsRef);
+  const scroll = useRibbonFit(groupsRef);
   const fold = useRibbonFold();
   const pick = (k: Tab) => fold.pick(tab === k, () => setTab(k));
   // KI-Hilfe (Wunsch Jo, 10. Dezember 2026): arbeitet auf dem Text, in dem gerade geschrieben wird
@@ -3289,6 +3289,7 @@ function Ribbon(props: RibbonProps) {
         <FoldBtn folded={fold.folded} set={fold.set} />
       </div>
       <div className={st.groups} ref={groupsRef}>
+        <RibbonArrows s={scroll} />
         {tab === 'file' && (
           <>
             <Group label="Blatt">
