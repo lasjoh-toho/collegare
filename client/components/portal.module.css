@@ -48,3 +48,98 @@
   .burger { display: inline-flex; }
   .main { padding: 18px 14px 40px; }
 }
+
+/*
+ * Plastikoptik wie die KI-Konfiguration von Autogra.fi (Jo, 25. Dezember 2026, „erst andersrum“: Portal Plastik, Übungen Papier).
+ * Glatte, kühle Oberflächen ohne Körnung, gerundete Formteile mit Glanzkante, Knöpfe wie gespritzte Tasten.
+ * Die Farbnamen (--ui-*) werden innerhalb des Portals umgestellt, damit alle Portalseiten mitziehen.
+ * Gewählter Menüpunkt eingedrückt (Jo, 25. Dezember 2026). Nachts dunkler Kunststoff.
+ */
+.shell {
+  --k-bg: #e9edf2; --k-bg-top: #f1f4f8; --k-shell: #f6f8fb; --k-shell2: #eef2f7; --k-well: #e4e9f0;
+  --k-edge: rgba(255, 255, 255, 0.9); --k-line: rgba(30, 41, 59, 0.08); --k-ink: #1f2937; --k-muted: #64748b; --k-blue: #1d4fae; --k-blue2: #3b74d6;
+  --k-gloss: linear-gradient(to bottom, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0) 55%);
+  --k-raise: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 -1px 0 rgba(15, 23, 42, 0.06) inset, 0 2px 3px rgba(15, 23, 42, 0.1), 0 6px 14px rgba(15, 23, 42, 0.08);
+  --k-press: inset 0 2px 4px rgba(15, 23, 42, 0.14), inset 0 -1px 0 rgba(255, 255, 255, 0.8);
+  --k-part: 0 1px 0 #fff inset, 0 2px 4px rgba(15, 23, 42, 0.06), 0 12px 28px rgba(15, 23, 42, 0.09);
+  --k-lift: 0 1px 0 #fff inset, 0 4px 8px rgba(15, 23, 42, 0.08), 0 18px 36px rgba(15, 23, 42, 0.13);
+  --ui-bg: var(--k-bg); --ui-bg-2: var(--k-bg); --ui-panel: var(--k-shell); --ui-sunken: var(--k-well); --ui-border: var(--k-line);
+  --ui-text: var(--k-ink); --ui-muted: var(--k-muted); --ui-faint: #94a3b8; --ui-accent: var(--k-blue); --ui-accent-fg: #fff; --ui-accent-soft: rgba(59, 116, 214, 0.12);
+  --bg-elev: var(--k-shell); --bg-sunken: var(--k-well); --fg: var(--k-ink); --fg-muted: var(--k-muted); --fg-faint: #94a3b8; --line: var(--k-line); --accent: var(--k-blue);
+  --shadow: var(--k-lift);
+  background: linear-gradient(180deg, var(--k-bg-top), var(--k-bg) 320px) fixed; color: var(--k-ink);
+}
+:global(:root[data-theme='dark']) .shell {
+  --k-bg: #1b1f25; --k-bg-top: #20252c; --k-shell: #2a2f37; --k-shell2: #242930; --k-well: #1a1e24;
+  --k-edge: rgba(255, 255, 255, 0.08); --k-line: rgba(255, 255, 255, 0.07); --k-ink: #e5e9ef; --k-muted: #9aa6b6; --k-blue: #8fb0dc; --k-blue2: #5b86c9;
+  --k-gloss: linear-gradient(to bottom, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 55%);
+  --k-raise: 0 1px 0 rgba(255, 255, 255, 0.1) inset, 0 -1px 0 rgba(0, 0, 0, 0.3) inset, 0 2px 3px rgba(0, 0, 0, 0.35), 0 6px 14px rgba(0, 0, 0, 0.3);
+  --k-press: inset 0 2px 5px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+  --k-part: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 2px 4px rgba(0, 0, 0, 0.3), 0 12px 28px rgba(0, 0, 0, 0.4);
+  --k-lift: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 4px 8px rgba(0, 0, 0, 0.35), 0 18px 36px rgba(0, 0, 0, 0.5);
+  --ui-faint: #6b7685; --ui-accent-fg: #10151c; --ui-accent-soft: rgba(143, 176, 220, 0.16); --fg-faint: #6b7685;
+}
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme])) .shell {
+    --k-bg: #1b1f25; --k-bg-top: #20252c; --k-shell: #2a2f37; --k-shell2: #242930; --k-well: #1a1e24;
+    --k-edge: rgba(255, 255, 255, 0.08); --k-line: rgba(255, 255, 255, 0.07); --k-ink: #e5e9ef; --k-muted: #9aa6b6; --k-blue: #8fb0dc; --k-blue2: #5b86c9;
+    --k-gloss: linear-gradient(to bottom, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 55%);
+    --k-raise: 0 1px 0 rgba(255, 255, 255, 0.1) inset, 0 -1px 0 rgba(0, 0, 0, 0.3) inset, 0 2px 3px rgba(0, 0, 0, 0.35), 0 6px 14px rgba(0, 0, 0, 0.3);
+    --k-press: inset 0 2px 5px rgba(0, 0, 0, 0.5), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+    --k-part: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 2px 4px rgba(0, 0, 0, 0.3), 0 12px 28px rgba(0, 0, 0, 0.4);
+    --k-lift: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 4px 8px rgba(0, 0, 0, 0.35), 0 18px 36px rgba(0, 0, 0, 0.5);
+    --ui-faint: #6b7685; --ui-accent-fg: #10151c; --ui-accent-soft: rgba(143, 176, 220, 0.16); --fg-faint: #6b7685;
+  }
+}
+
+/* Seitenmenü: ein glattes Formteil, das die Arbeitsfläche leicht überragt */
+.side { background: var(--k-gloss) top / 100% 140px no-repeat, var(--k-shell); border-right: 0; box-shadow: 1px 0 0 var(--k-edge) inset, 4px 0 18px rgba(15, 23, 42, 0.07); z-index: 2; }
+.brand, .bottom { border-color: var(--k-line); }
+.logo { border-radius: 8px; box-shadow: 0 2px 4px rgba(15, 23, 42, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.35); background-image: var(--k-gloss), linear-gradient(135deg, var(--brand-1), var(--brand-2)); background-blend-mode: soft-light, normal; }
+.item { border-radius: 12px; transition: background 0.12s, box-shadow 0.12s; }
+.item:hover { background: rgba(100, 116, 139, 0.08); }
+/* Gewählter Menüpunkt: in den Kunststoff eingedrückt */
+.item.on { background: var(--k-well); color: var(--k-blue); box-shadow: var(--k-press); }
+.user { background: var(--k-well); border-radius: 14px; box-shadow: var(--k-press); }
+.avatar { border-radius: 50%; background: var(--k-gloss), var(--k-shell); color: var(--k-blue); box-shadow: var(--k-raise); }
+.topbar { background: var(--k-gloss), var(--k-shell); border-bottom: 0; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08); }
+
+/* Umschalter (Tag/Nacht, Karten/Tabelle): Schalterblock, gewählte Taste eingedrückt wie im Menü */
+.shell :global(.seg) { background: var(--k-shell2); border-radius: 999px; padding: 3px; gap: 2px; box-shadow: var(--k-raise); }
+.shell :global(.seg .btn) { border-radius: 999px; background: transparent; box-shadow: none; }
+.shell :global(.seg .btn.on) { background: var(--k-well); color: var(--k-blue); box-shadow: var(--k-press); }
+
+/* Knöpfe: Tasten mit Glanz, beim Drücken eingedrückt */
+.shell :global(.btn) { border: 0 !important; border-radius: 999px; background: var(--k-gloss), var(--k-shell); color: var(--k-ink); box-shadow: var(--k-raise); transition: transform 0.08s, box-shadow 0.12s, filter 0.12s; }
+.shell :global(.btn:hover) { filter: brightness(1.03); color: var(--k-ink); }
+.shell :global(.btn:active) { transform: translateY(1px); box-shadow: var(--k-press); }
+.shell :global(.btn.on) { background: var(--k-well); box-shadow: var(--k-press); }
+.shell :global(.btn.primary) { background: var(--k-gloss), linear-gradient(180deg, var(--k-blue2), var(--k-blue)); background-blend-mode: soft-light, normal; color: #fff; text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.2); }
+:global(:root[data-theme='dark']) .shell :global(.btn.primary) { background: var(--k-gloss), linear-gradient(180deg, #4f7fcf, #2f5fae); }
+.shell :global(.btn.danger) { color: var(--danger); }
+.shell :global(.btn.icon) { border-radius: 50%; }
+.shell .burger, .shell .topbar :global(.btn) { box-shadow: none; background: transparent; }
+
+/* Eingaben: glatte Mulden */
+.shell :global(.input), .shell :global(.field input:not([type='checkbox']):not([type='radio'])), .shell :global(.field select), .shell :global(.field textarea) {
+  background: var(--k-shell); border: 1px solid rgba(30, 41, 59, 0.1); border-radius: 10px; box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+:global(:root[data-theme='dark']) .shell :global(.input), :global(:root[data-theme='dark']) .shell :global(.field input:not([type='checkbox']):not([type='radio'])), :global(:root[data-theme='dark']) .shell :global(.field select), :global(:root[data-theme='dark']) .shell :global(.field textarea) {
+  background: var(--k-well); border-color: var(--k-line); box-shadow: var(--k-press);
+}
+.shell :global(.input:focus), .shell :global(.field input:focus), .shell :global(.field select:focus), .shell :global(.field textarea:focus) {
+  border-color: var(--k-blue2); box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.1), 0 0 0 3px rgba(59, 116, 214, 0.18);
+}
+
+/* Kästen und Fenster: gerundete Formteile mit Glanzkante */
+.shell :global(.panel) { background: var(--k-gloss) top / 100% 90px no-repeat, var(--k-shell); border: 1px solid var(--k-edge); border-radius: 18px; box-shadow: var(--k-part); }
+.shell :global(.modal) { background: var(--k-gloss) top / 100% 90px no-repeat, var(--k-shell); border: 1px solid var(--k-edge); border-radius: 18px; box-shadow: var(--k-lift); }
+.shell :global(.chip) { background: var(--k-gloss), var(--k-shell); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12); }
+.shell :global(.notice) { background: var(--k-shell2); border-radius: 12px; box-shadow: var(--k-press); }
+.head h1 :global(svg) { color: var(--k-blue2); }
+
+@media (max-width: 760px) {
+  .side { z-index: 41; }
+  .side:not(.navOpen) { box-shadow: none; }
+  .side.navOpen { box-shadow: 0 0 40px rgba(0, 0, 0, 0.3); }
+}

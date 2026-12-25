@@ -112,3 +112,32 @@
 .tlpHigh { top: 14px; height: 60px; }
 .rangeIn { flex: none; display: inline-flex; align-items: center; gap: 4px; }
 .tlpRange { position: absolute; top: 68px; height: 15px; border-radius: 4px; background: color-mix(in srgb, var(--ue-color) 22%, transparent); border: 1.5px solid color-mix(in srgb, var(--ue-color) 55%, transparent); box-sizing: border-box; }
+
+/* Papieroptik (Jo, 25. Dezember 2026), Gegenstück zu components/uebung.module.css: Unterlage Karton, Aufgabenliste links
+   als Blatt unter der Arbeitsfläche mit eingedrückter Wahl, Eingabefelder als Mulden. */
+.scrollArea, .main {
+  background-color: #e8e2d5;
+  background-image: radial-gradient(circle at 22% 18%, rgba(255, 250, 240, 0.28), transparent 58%), url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.075'/%3E%3C/svg%3E");
+}
+.side { background: #ede8dc; border-right: 0; box-shadow: inset -9px 0 12px -8px rgba(45, 36, 26, 0.32); color: #2c2824; }
+.outItem { border: 0; border-radius: 9px; color: inherit; }
+.outItem:hover { background: rgba(120, 100, 70, 0.08); }
+.outOn { background: #e0d9ca; box-shadow: inset 2px 3px 6px rgba(65, 55, 42, 0.21), inset -1px -1px 2px rgba(250, 245, 235, 0.6); font-weight: 600; }
+.itemField, .clozeBox { border: 1.5px solid transparent; border-radius: 4px; background: var(--p-sheet, var(--bg-elev)); box-shadow: inset 2px 2px 5px var(--p-sh, transparent), inset -1px -1px 2px var(--p-hi, transparent); }
+.itemField:focus-within, .clozeBox:focus-within { border-color: color-mix(in srgb, var(--ue-color) 60%, transparent); }
+.introEdit { border-radius: 3px; border-color: var(--line); }
+.okBtn { border: 0; border-radius: 6px; background-color: var(--p-surface, var(--bg-elev)); background-image: var(--p-btn-grad, none); box-shadow: var(--p-raise, none); }
+.okOn { background-color: var(--state-done); color: #fff; box-shadow: var(--p-press, none); }
+.addBtn { border: 0; border-radius: 6px; background: transparent; box-shadow: var(--p-press, none); }
+.taskOn { box-shadow: var(--p-sheet-shadow, var(--shadow)), 0 0 0 2px color-mix(in srgb, var(--ue-color) 55%, transparent); }
+.gapTable input, .spotItem input { border: 0; border-radius: 3px; background: var(--p-sheet, var(--bg-elev)); box-shadow: inset 1px 2px 4px var(--p-sh, transparent); }
+.hotEmpty { border: 1.5px solid transparent; border-radius: 4px; box-shadow: var(--p-press, none); }
+
+:global(:root[data-theme='dark']) .scrollArea, :global(:root[data-theme='dark']) .main { background-color: #1f1d1b; background-image: radial-gradient(circle at 22% 18%, rgba(255, 248, 235, 0.045), transparent 58%); }
+:global(:root[data-theme='dark']) .side { background: #262421; box-shadow: inset -9px 0 12px -8px rgba(0, 0, 0, 0.78); color: #e4ddd3; }
+:global(:root[data-theme='dark']) .outOn { background: #1a1816; box-shadow: inset 2px 3px 6px rgba(0, 0, 0, 0.56), inset -1px -1px 2px rgba(255, 248, 235, 0.06); }
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme])) .scrollArea, :global(:root:not([data-theme])) .main { background-color: #1f1d1b; background-image: radial-gradient(circle at 22% 18%, rgba(255, 248, 235, 0.045), transparent 58%); }
+  :global(:root:not([data-theme])) .side { background: #262421; box-shadow: inset -9px 0 12px -8px rgba(0, 0, 0, 0.78); color: #e4ddd3; }
+  :global(:root:not([data-theme])) .outOn { background: #1a1816; box-shadow: inset 2px 3px 6px rgba(0, 0, 0, 0.56), inset -1px -1px 2px rgba(255, 248, 235, 0.06); }
+}

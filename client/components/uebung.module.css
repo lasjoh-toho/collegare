@@ -158,3 +158,90 @@ select.gap { padding-right: 18px; }
 .tlNoImg .tlText { padding-left: 30px; padding-right: 10px; min-height: 40px; }
 .yearStepWide input { width: 104px; font-size: 14px; }
 .tlRange { position: absolute; top: 33px; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--ue) 25%, transparent); pointer-events: none; }
+
+/*
+ * Papieroptik wie in Autogra.fi (Jo, 25. Dezember 2026, „erst andersrum“: Übungen Papier, Portal Plastik).
+ * Unterlage Naturkarton, nachts Schieferkarton; jede Aufgabe ein eckiges, lose aufliegendes Blatt mit Farbkante,
+ * Kärtchen und Knöpfe randlos geprägt, gewählte eingedrückt, Ablagen als Mulden im Karton.
+ * Die Farbe der Übung (--ue) und die Zustandsfarben richtig/falsch bleiben.
+ */
+.player {
+  --p-bg: #e8e2d5; --p-surface: #ede8dc; --p-hover: #f1ede3; --p-active: #e0d9ca; --p-sheet: #faf7f1; --p-well: #dcd5c6;
+  --p-hi: rgba(250, 245, 235, 0.6); --p-hi-in: rgba(250, 245, 235, 0.45);
+  --p-sh: rgba(65, 55, 42, 0.21); --p-sh-deep: rgba(45, 36, 26, 0.32); --p-sh-in: rgba(70, 55, 38, 0.15);
+  --p-btn-grad: linear-gradient(155deg, rgba(250, 244, 232, 0.32) 0%, rgba(250, 244, 232, 0) 48%, rgba(70, 56, 38, 0.1) 100%);
+  --p-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.075'/%3E%3C/svg%3E");
+  --p-raise: 2px 3px 6px var(--p-sh), -1px -1px 3px var(--p-hi), inset 1px 1px 1px var(--p-hi-in);
+  --p-press: inset 2px 3px 6px var(--p-sh), inset -1px -1px 2px var(--p-hi);
+  --p-sheet-shadow: 0 10px 22px rgba(45, 36, 26, 0.15), 0 3px 7px rgba(45, 36, 26, 0.09);
+  --bg-elev: var(--p-sheet); --line: rgba(65, 55, 42, 0.16); --fg: #2c2824; --fg-muted: rgba(44, 40, 36, 0.66); --fg-faint: rgba(44, 40, 36, 0.42);
+  color: var(--fg);
+}
+:global(:root[data-theme='dark']) .player {
+  --p-bg: #1f1d1b; --p-surface: #2c2a27; --p-hover: #33302c; --p-active: #1a1816; --p-sheet: #2c2a27; --p-well: #171513;
+  --p-hi: rgba(255, 248, 235, 0.06); --p-hi-in: rgba(255, 248, 235, 0.06);
+  --p-sh: rgba(0, 0, 0, 0.56); --p-sh-deep: rgba(0, 0, 0, 0.78); --p-sh-in: rgba(0, 0, 0, 0.45);
+  --p-btn-grad: linear-gradient(155deg, rgba(255, 248, 235, 0.055) 0%, rgba(255, 248, 235, 0) 45%, rgba(0, 0, 0, 0.24) 100%);
+  --p-sheet-shadow: 0 12px 26px rgba(0, 0, 0, 0.5), 0 3px 8px rgba(0, 0, 0, 0.35);
+  --line: rgba(255, 248, 235, 0.1); --fg: #e4ddd3; --fg-muted: rgba(228, 221, 211, 0.64); --fg-faint: rgba(228, 221, 211, 0.4);
+}
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme])) .player {
+    --p-bg: #1f1d1b; --p-surface: #2c2a27; --p-hover: #33302c; --p-active: #1a1816; --p-sheet: #2c2a27; --p-well: #171513;
+    --p-hi: rgba(255, 248, 235, 0.06); --p-hi-in: rgba(255, 248, 235, 0.06);
+    --p-sh: rgba(0, 0, 0, 0.56); --p-sh-deep: rgba(0, 0, 0, 0.78); --p-sh-in: rgba(0, 0, 0, 0.45);
+    --p-btn-grad: linear-gradient(155deg, rgba(255, 248, 235, 0.055) 0%, rgba(255, 248, 235, 0) 45%, rgba(0, 0, 0, 0.24) 100%);
+    --p-sheet-shadow: 0 12px 26px rgba(0, 0, 0, 0.5), 0 3px 8px rgba(0, 0, 0, 0.35);
+    --line: rgba(255, 248, 235, 0.1); --fg: #e4ddd3; --fg-muted: rgba(228, 221, 211, 0.64); --fg-faint: rgba(228, 221, 211, 0.4);
+  }
+}
+
+/* Aufgabe: eckiges Blatt mit Farbkante oben */
+.task { background-color: var(--p-sheet); background-image: var(--p-grain); border: 0; border-top: 4px solid var(--ue); border-radius: 2px; box-shadow: var(--p-sheet-shadow); }
+.taskFoot { border-top-color: var(--line); }
+.num { box-shadow: 1px 2px 4px var(--p-sh), inset 1px 1px 1px rgba(255, 255, 255, 0.25); }
+.intro { color: var(--fg); }
+
+/* Fortschritt: geprägte runde Knöpfe */
+.dotBtn { border: 0; background-color: var(--p-surface); background-image: var(--p-btn-grad); box-shadow: var(--p-raise); }
+.dotOn { box-shadow: var(--p-press); color: var(--ue); }
+.dotOk { background-color: var(--state-done); color: #fff; }
+.dotBad { background-color: color-mix(in srgb, var(--danger) 18%, var(--p-surface)); color: var(--danger); }
+
+/* Kärtchen und Auswahl: randlos geprägt; gewählt eingedrückt und getönt. Der Rand bleibt unsichtbar da, damit richtig/falsch ihn färben. */
+.card { border: 1.5px solid transparent; border-radius: 6px; background-color: var(--p-surface); background-image: var(--p-btn-grad); box-shadow: var(--p-raise); transition: box-shadow 0.12s, background-color 0.12s; }
+.card:hover { border-color: transparent; background-color: var(--p-hover); }
+.card:not(.fixed):active { box-shadow: var(--p-press); }
+.cardPicked, .picked { border-color: color-mix(in srgb, var(--ue) 55%, transparent); background-color: color-mix(in srgb, var(--ue) 10%, var(--p-active)); background-image: none; box-shadow: var(--p-press); }
+.fixed { background-color: var(--p-sheet); background-image: none; box-shadow: none; border-color: var(--line); }
+.box, .radio { border: 0; background: var(--p-well); box-shadow: inset 1px 2px 3px var(--p-sh), inset -1px -1px 1px var(--p-hi); }
+.picked .box, .picked .radio { background: var(--ue); box-shadow: 1px 1px 2px var(--p-sh); }
+.audio { border: 0; background-color: var(--p-surface); background-image: var(--p-btn-grad); box-shadow: var(--p-raise); }
+.audioOn { background-color: var(--ue); }
+
+/* Ablagen (Stapel, Felder, Gruppen, Lücken): Mulden im Karton statt gestrichelter Rahmen */
+.pool, .slot, .groupBox, .gapSlot { border: 1.5px solid transparent; background-color: var(--p-active); background-image: var(--p-grain); box-shadow: var(--p-press); }
+.pool, .groupBox { border-radius: 4px; }
+.slot { border-radius: 6px; }
+.slotReady { border-color: color-mix(in srgb, var(--ue) 60%, transparent) !important; }
+.gap { border: 0; border-radius: 3px; background: var(--p-active); box-shadow: inset 1px 2px 4px var(--p-sh), inset 0 -2px 0 var(--ue); padding: 3px 8px; }
+.yearStep button { border: 0; background-color: var(--p-surface); background-image: var(--p-btn-grad); box-shadow: var(--p-raise); }
+.yearStep input { border: 0; background: var(--p-active); box-shadow: var(--p-press); }
+.yearStep { gap: 4px; }
+.yearStep button:first-child, .yearStep button:last-child, .yearStep input { border-radius: 6px; }
+.tlCard2 { border-color: transparent; border-radius: 3px; box-shadow: var(--p-sheet-shadow); }
+.tlCard2.right { border-color: var(--state-done); }
+.tlCard2.wrong { border-color: var(--danger); }
+.hotImg, .promptImg { border: 0; border-radius: 2px; box-shadow: var(--p-sheet-shadow); }
+
+/* Ergebnis: Blatt */
+.summary { border: 0; border-left: 4px solid var(--ue); border-radius: 2px; background-color: var(--p-sheet); background-image: var(--p-grain); box-shadow: var(--p-sheet-shadow); }
+.summaryOk { border-left-color: var(--state-done); background-color: color-mix(in srgb, var(--state-done) 8%, var(--p-sheet)); }
+.saveNote { box-shadow: inset 1px 1px 3px var(--p-sh); }
+
+/* Knöpfe: randlos geprägt, „Prüfen“ in der Farbe der Übung */
+.player :global(.btn) { border: 0; color: var(--fg); background-color: var(--p-surface); background-image: var(--p-btn-grad); box-shadow: var(--p-raise); }
+.player :global(.btn:hover) { background-color: var(--p-hover); color: var(--fg); }
+.player :global(.btn:active) { box-shadow: var(--p-press); background-image: none; }
+.player :global(.btn.primary) { background-color: var(--ue); color: #fff; background-image: linear-gradient(155deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, 0.12)); box-shadow: 2px 3px 7px var(--p-sh), inset 1px 1px 1px rgba(255, 255, 255, 0.25); }
+.player :global(.btn.icon) { border-radius: 6px; }
