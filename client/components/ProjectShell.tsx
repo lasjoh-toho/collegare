@@ -6,7 +6,7 @@
  */
 import { createPortal } from 'react-dom';
 import { AiHelpContext, type AiHelp } from '@/lib/aiHelp';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { loadSources, watchCopy, type ClipSource, type SourceAnswer } from '@/lib/clip';
 import { watchPaste, type SourceRequest } from '@/lib/sourcePaste';
 import { SourceAsk } from './SourceAsk';
@@ -75,10 +75,12 @@ interface Props {
   outline?: { on: boolean; toggle: () => void };
   /** steht oben links statt des Namens, z. B. die Auswahl der Notizen: eigener Name, Gruppe oder Projekt (Wunsch Jo, 10. Dezember 2026) */
   underName?: React.ReactNode;
+  /** Handy: Leistenknöpfe in der Kopfzeile ausblenden, z. B. beim Üben (Jo, 25. Dezember 2026) */
+  quietNarrow?: boolean;
   children: React.ReactNode;
 }
 
-export function ProjectShell({ me, project, where, phase = null, actions, docs, fill = false, info, crumbs, center, undo, outline, underName, children }: Props) {
+export function ProjectShell({ me, project, where, phase = null, actions, docs, fill = false, info, crumbs, center, undo, outline, underName, quietNarrow = false, children }: Props) {
   const [open, setOpen] = useState(false);
   const [pinPref, setPinPref] = useState(false);
   const [wide, setWide] = useState(false);
@@ -148,8 +150,13 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
       setSide(v === 'chat' || v === 'notes' || v === 'history' || v === 'outline' ? v : null);
     } catch {}
   }, []);
+  // Knöpfe der Seitenleisten wandern beim Aufklappen aus der Kopfzeile an den linken Rand der Leiste (Jo, 25. Dezember 2026)
+  const headBtnsRef = useRef<HTMLSpanElement>(null);
+  const barBtnsRef = useRef<HTMLSpanElement>(null);
+  const fromRect = useRef<DOMRect | null>(null);
   const toggleSide = (v: Side) => {
     // links wie rechts immer nur ein Seitenmenü: andere rechts (Gliederung der Mindmap, Pinnwand, Folien) schließen sich
+    if (v && headBtnsRef.current && headBtnsRef.current.offsetParent) fromRect.current = headBtnsRef.current.getBoundingClientRect();
     if (v) announceSide('right', 'shell');
     setSide(v);
     try {
@@ -214,7 +221,25 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
   const outlineOn = project.settings.phases.orientation?.state !== 'off' && where !== 'Gliederung' && !hiddenTool('outline');
   const showOutline = side === 'outline' && outlineOn && !outline;
   const showInfo = side === 'info' && !!info;
-  useSideBus('right', 'shell', showChat || showNotes || showHistory || showOutline || showInfo, () => toggleSide(null));
+  const sideOpen = showChat || showNotes || showHistory || showOutline || showInfo;
+  useSideBus('right', 'shell', sideOpen, () => toggleSide(null));
+  useLayoutEffect(() => {
+    const el = barBtnsRef.current;
+    const from = fromRect.current;
+    fromRect.current = null;
+    if (!sideOpen || !el || !from || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = el.getBoundingClientRect();
+    const dx = from.right - to.right;
+    const dy = from.top - to.top;
+    if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+    el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+  }, [sideOpen]);
+  /** Schließen rechts außen: nutzt den Schließen-Knopf der Leiste selbst, damit deren eigene Schritte (z. B. „gelesen“) laufen */
+  function closeSide() {
+    const own = document.querySelector<HTMLButtonElement>(`.${sh.chat} button[title='Schließen']`);
+    if (own) own.click();
+    else toggleSide(null);
+  }
   useSideBus('left', 'menu', open || pinned, () => {
     setOpen(false);
     if (pinned) pin(false);
@@ -273,7 +298,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
     </>
   );
   return (
-    <div className={`${sh.shell} ${pinned ? sh.pinned : ''} ${pushed ? sh.pushed : ''} ${fill ? sh.fill : ''} ${showChat || showNotes || showHistory || showInfo ? sh.chatOpen : ''}`} style={{ '--side-w': `${sideW}px` } as React.CSSProperties}>
+    <div className={`${sh.shell} ${pinned ? sh.pinned : ''} ${pushed ? sh.pushed : ''} ${fill ? sh.fill : ''} ${showChat || showNotes || showHistory || showInfo ? sh.chatOpen : ''} ${sideOpen ? sh.sideOpen : ''} ${quietNarrow ? sh.quiet : ''}`} style={{ '--side-w': `${sideW}px` } as React.CSSProperties}>
       <header className={sh.head}>
         <div className={sh.whoBox}>
           <button className={sh.who} onClick={() => (pinned ? pin(false) : (open || announceSide('left', 'menu'), setOpen((o) => !o)))} aria-expanded={open || pinned} aria-controls="seitenmenue" title="Seitenmenü">
@@ -320,8 +345,10 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
               )}
             </span>
           )}
-          {sideBtns}
-          <FullscreenButton extra={sideBtns} />
+          <span ref={headBtnsRef} className={sh.headSideBtns}>
+            {sideBtns}
+          </span>
+          <FullscreenButton extra={sideBtns} sideOpen={sideOpen} />
         </div>
       </header>
 
@@ -447,6 +474,19 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
           <AiHelpContext.Provider value={aiHelp}>{children}</AiHelpContext.Provider>
         )}
       </main>
+      {sideOpen && (
+        // Kopf der rechten Leiste liegt über der Kopfzeile: links die Knöpfe der Leisten (die gewählte hervorgehoben), rechts außen Schließen
+        <div className={sh.sideBar}>
+          <span ref={barBtnsRef} className={sh.sideBarBtns}>
+            {sideBtns}
+          </span>
+          <span className="grow" />
+          <FullscreenExit />
+          <button className="btn icon" onClick={closeSide} title="Leiste schließen" aria-label="Leiste schließen">
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
       {showChat && (
         <aside className={sh.chat} aria-label="Chat">
           <div className={sh.sideGrip} onPointerDown={dragSide} title="Breite ziehen" aria-hidden="true" />
@@ -592,7 +632,7 @@ function WerkstattNav({ project, me, where }: { project: ProjectView; me: Me; wh
 }
 
 /** Vollbild für die ganze Seite (Wunsch Jo, 7. Dezember 2026); Esc beendet es wie gewohnt */
-function FullscreenButton({ extra }: { extra?: React.ReactNode }) {
+function useFullscreen() {
   const [on, setOn] = useState(false);
   const [can, setCan] = useState(false);
   useEffect(() => {
@@ -602,8 +642,24 @@ function FullscreenButton({ extra }: { extra?: React.ReactNode }) {
     document.addEventListener('fullscreenchange', sync);
     return () => document.removeEventListener('fullscreenchange', sync);
   }, []);
-  if (!can) return null;
   const toggle = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  return { on, can, toggle };
+}
+
+/** Bei offener rechter Leiste sitzt Vollbild in deren Kopf neben Schließen; im Vollbild keine doppelten Knöpfe (Jo, 25. Dezember 2026) */
+function FullscreenExit() {
+  const { on, can, toggle } = useFullscreen();
+  if (!can) return null;
+  return (
+    <button className={`btn icon ${sh.fullscreen} ${on ? 'on' : ''}`} onClick={toggle} title={on ? 'Vollbild beenden (Esc)' : 'Vollbild'} aria-pressed={on} aria-label={on ? 'Vollbild beenden' : 'Vollbild'}>
+      <Icon name={on ? 'fullscreenExit' : 'fullscreen'} size={16} />
+    </button>
+  );
+}
+
+function FullscreenButton({ extra, sideOpen = false }: { extra?: React.ReactNode; sideOpen?: boolean }) {
+  const { on, can, toggle } = useFullscreen();
+  if (!can) return null;
   // Im Vollbild verschwindet die Kopfzeile; der Knopf zum Zurückkehren sitzt dann rechts unter der farbigen Linie
   // (Wunsch Jo, 24. Dezember 2026: „so soll der vollbildknopf funktionieren“)
   return (
@@ -612,6 +668,7 @@ function FullscreenButton({ extra }: { extra?: React.ReactNode }) {
         <Icon name={on ? 'fullscreenExit' : 'fullscreen'} size={16} />
       </button>
       {on &&
+        !sideOpen &&
         createPortal(
           <div className={sh.fsExit} ref={(el) => document.documentElement.style.setProperty('--fs-pad', `${(el?.offsetWidth ?? 34) + 16}px`)}>
             {extra}

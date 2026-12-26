@@ -158,3 +158,162 @@ select.gap { padding-right: 18px; }
 .tlNoImg .tlText { padding-left: 30px; padding-right: 10px; min-height: 40px; }
 .yearStepWide input { width: 104px; font-size: 14px; }
 .tlRange { position: absolute; top: 33px; height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--ue) 25%, transparent); pointer-events: none; }
+
+/*
+ * Papieroptik wie in Autogra.fi (Jo, 25. Dezember 2026, „erst andersrum“: Übungen Papier, Portal Plastik).
+ * Unterlage Naturkarton, nachts Schieferkarton; jede Aufgabe ein eckiges, lose aufliegendes Blatt mit Farbkante,
+ * Kärtchen und Knöpfe randlos geprägt, gewählte eingedrückt, Ablagen als Mulden im Karton.
+ * Die Farbe der Übung (--ue) und die Zustandsfarben richtig/falsch bleiben.
+ */
+.player {
+  --p-bg: #e8e2d5; --p-surface: #ede8dc; --p-hover: #f1ede3; --p-active: #e0d9ca; --p-sheet: #faf7f1; --p-well: #dcd5c6;
+  --p-hi: rgba(250, 245, 235, 0.6); --p-hi-in: rgba(250, 245, 235, 0.45);
+  --p-sh: rgba(65, 55, 42, 0.21); --p-sh-deep: rgba(45, 36, 26, 0.32); --p-sh-in: rgba(70, 55, 38, 0.15);
+  --p-btn-grad: linear-gradient(155deg, rgba(250, 244, 232, 0.32) 0%, rgba(250, 244, 232, 0) 48%, rgba(70, 56, 38, 0.1) 100%);
+  --p-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.075'/%3E%3C/svg%3E");
+  --p-raise: 2px 3px 6px var(--p-sh), -1px -1px 3px var(--p-hi), inset 1px 1px 1px var(--p-hi-in);
+  --p-press: inset 2px 3px 6px var(--p-sh), inset -1px -1px 2px var(--p-hi);
+  --p-sheet-shadow: 0 10px 22px rgba(45, 36, 26, 0.15), 0 3px 7px rgba(45, 36, 26, 0.09);
+  --bg-elev: var(--p-sheet); --line: rgba(65, 55, 42, 0.16); --fg: #2c2824; --fg-muted: rgba(44, 40, 36, 0.66); --fg-faint: rgba(44, 40, 36, 0.42);
+  color: var(--fg);
+}
+:global(:root[data-theme='dark']) .player {
+  --p-bg: #1f1d1b; --p-surface: #2c2a27; --p-hover: #33302c; --p-active: #1a1816; --p-sheet: #2c2a27; --p-well: #171513;
+  --p-hi: rgba(255, 248, 235, 0.06); --p-hi-in: rgba(255, 248, 235, 0.06);
+  --p-sh: rgba(0, 0, 0, 0.56); --p-sh-deep: rgba(0, 0, 0, 0.78); --p-sh-in: rgba(0, 0, 0, 0.45);
+  --p-btn-grad: linear-gradient(155deg, rgba(255, 248, 235, 0.055) 0%, rgba(255, 248, 235, 0) 45%, rgba(0, 0, 0, 0.24) 100%);
+  --p-sheet-shadow: 0 12px 26px rgba(0, 0, 0, 0.5), 0 3px 8px rgba(0, 0, 0, 0.35);
+  --line: rgba(255, 248, 235, 0.1); --fg: #e4ddd3; --fg-muted: rgba(228, 221, 211, 0.64); --fg-faint: rgba(228, 221, 211, 0.4);
+}
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme])) .player {
+    --p-bg: #1f1d1b; --p-surface: #2c2a27; --p-hover: #33302c; --p-active: #1a1816; --p-sheet: #2c2a27; --p-well: #171513;
+    --p-hi: rgba(255, 248, 235, 0.06); --p-hi-in: rgba(255, 248, 235, 0.06);
+    --p-sh: rgba(0, 0, 0, 0.56); --p-sh-deep: rgba(0, 0, 0, 0.78); --p-sh-in: rgba(0, 0, 0, 0.45);
+    --p-btn-grad: linear-gradient(155deg, rgba(255, 248, 235, 0.055) 0%, rgba(255, 248, 235, 0) 45%, rgba(0, 0, 0, 0.24) 100%);
+    --p-sheet-shadow: 0 12px 26px rgba(0, 0, 0, 0.5), 0 3px 8px rgba(0, 0, 0, 0.35);
+    --line: rgba(255, 248, 235, 0.1); --fg: #e4ddd3; --fg-muted: rgba(228, 221, 211, 0.64); --fg-faint: rgba(228, 221, 211, 0.4);
+  }
+}
+
+/* Aufgabe: eckiges Blatt mit Farbkante oben */
+.task { background-color: var(--p-sheet); background-image: var(--p-grain); border: 0; border-top: 4px solid var(--ue); border-radius: 2px; box-shadow: var(--p-sheet-shadow); }
+.taskFoot { border-top-color: var(--line); }
+.num { box-shadow: 1px 2px 4px var(--p-sh), inset 1px 1px 1px rgba(255, 255, 255, 0.25); }
+.intro { color: var(--fg); }
+
+/* Fortschritt: geprägte runde Knöpfe */
+.dotBtn { border: 0; background-color: var(--p-surface); background-image: var(--p-btn-grad); box-shadow: var(--p-raise); }
+.dotOn { box-shadow: var(--p-press); color: var(--ue); }
+.dotOk { background-color: var(--state-done); color: #fff; }
+.dotBad { background-color: color-mix(in srgb, var(--danger) 18%, var(--p-surface)); color: var(--danger); }
+
+/* Kärtchen und Auswahl: randlos geprägt; gewählt eingedrückt und getönt. Der Rand bleibt unsichtbar da, damit richtig/falsch ihn färben. */
+.card { border: 1.5px solid transparent; border-radius: 6px; background-color: var(--p-surface); background-image: var(--p-btn-grad); box-shadow: var(--p-raise); transition: box-shadow 0.12s, background-color 0.12s; }
+.card:hover { border-color: transparent; background-color: var(--p-hover); }
+.card:not(.fixed):active { box-shadow: var(--p-press); }
+.cardPicked, .picked { border-color: color-mix(in srgb, var(--ue) 55%, transparent); background-color: color-mix(in srgb, var(--ue) 10%, var(--p-active)); background-image: none; box-shadow: var(--p-press); }
+.fixed { background-color: var(--p-sheet); background-image: none; box-shadow: none; border-color: var(--line); }
+.box, .radio { border: 0; background: var(--p-well); box-shadow: inset 1px 2px 3px var(--p-sh), inset -1px -1px 1px var(--p-hi); }
+.picked .box, .picked .radio { background: var(--ue); box-shadow: 1px 1px 2px var(--p-sh); }
+.audio { border: 0; background-color: var(--p-surface); background-image: var(--p-btn-grad); box-shadow: var(--p-raise); }
+.audioOn { background-color: var(--ue); }
+
+/* Ablagen (Stapel, Felder, Gruppen, Lücken): Mulden im Karton statt gestrichelter Rahmen */
+.pool, .slot, .groupBox, .gapSlot { border: 1.5px solid transparent; background-color: var(--p-active); background-image: var(--p-grain); box-shadow: var(--p-press); }
+.pool, .groupBox { border-radius: 4px; }
+.slot { border-radius: 6px; }
+.slotReady { border-color: color-mix(in srgb, var(--ue) 60%, transparent) !important; }
+.gap { border: 0; border-radius: 3px; background: var(--p-active); box-shadow: inset 1px 2px 4px var(--p-sh), inset 0 -2px 0 var(--ue); padding: 3px 8px; }
+.yearStep button { border: 0; background-color: var(--p-surface); background-image: var(--p-btn-grad); box-shadow: var(--p-raise); }
+.yearStep input { border: 0; background: var(--p-active); box-shadow: var(--p-press); }
+.yearStep { gap: 4px; }
+.yearStep button:first-child, .yearStep button:last-child, .yearStep input { border-radius: 6px; }
+.tlCard2 { border-color: transparent; border-radius: 3px; box-shadow: var(--p-sheet-shadow); }
+.tlCard2.right { border-color: var(--state-done); }
+.tlCard2.wrong { border-color: var(--danger); }
+.hotImg, .promptImg { border: 0; border-radius: 2px; box-shadow: var(--p-sheet-shadow); }
+
+/* Ergebnis: Blatt */
+.summary { border: 0; border-left: 4px solid var(--ue); border-radius: 2px; background-color: var(--p-sheet); background-image: var(--p-grain); box-shadow: var(--p-sheet-shadow); }
+.summaryOk { border-left-color: var(--state-done); background-color: color-mix(in srgb, var(--state-done) 8%, var(--p-sheet)); }
+.saveNote { box-shadow: inset 1px 1px 3px var(--p-sh); }
+
+/* Knöpfe: randlos geprägt, „Prüfen“ in der Farbe der Übung */
+.player :global(.btn) { border: 0; color: var(--fg); background-color: var(--p-surface); background-image: var(--p-btn-grad); box-shadow: var(--p-raise); }
+.player :global(.btn:hover) { background-color: var(--p-hover); color: var(--fg); }
+.player :global(.btn:active) { box-shadow: var(--p-press); background-image: none; }
+.player :global(.btn.primary) { background-color: var(--ue); color: #fff; background-image: linear-gradient(155deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, 0.12)); box-shadow: 2px 3px 7px var(--p-sh), inset 1px 1px 1px rgba(255, 255, 255, 0.25); }
+.player :global(.btn.icon) { border-radius: 6px; }
+
+/* Farbkante je Übungstyp (Jo, 25. Dezember 2026), damit man die Art einer Aufgabe auf einen Blick erkennt */
+.task[data-type='choice'] { --tt: #2f5fae; }
+.task[data-type='pairs'] { --tt: #b7472a; }
+.task[data-type='groups'] { --tt: #6a7f1f; }
+.task[data-type='order'] { --tt: #7a5a9e; }
+.task[data-type='timeline'] { --tt: #b8860b; }
+.task[data-type='cloze'] { --tt: #0f7b6c; }
+.task[data-type='hotspot'] { --tt: #a8336b; }
+.task { border-top-color: var(--tt, var(--ue)); }
+/* Innerhalb einer Aufgabe folgt die ganze Hervorhebung (Nummer, gewählte Kärtchen, Prüfen, Lücken) der Typfarbe (Jo, 25. Dezember 2026) */
+.task[data-type] { --ue: var(--tt); }
+/* Gewählte Kärtchen: eingedrückt mit kleinem Schein in der Typfarbe */
+.cardPicked, .picked { box-shadow: var(--p-press), 0 0 9px 1px color-mix(in srgb, var(--ue) 45%, transparent); }
+.picked .box, .picked .radio { box-shadow: 0 0 6px color-mix(in srgb, var(--ue) 60%, transparent); }
+.slotReady { box-shadow: var(--p-press), 0 0 9px 1px color-mix(in srgb, var(--ue) 40%, transparent); }
+
+/* Stapel zum Wiederholen (Jo, 25. Dezember 2026): unter der obersten Aufgabe schauen die nächsten Blätter hervor */
+.stack { position: relative; display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; }
+.stackCount { font-size: 12.5px; color: var(--fg-muted); text-align: right; }
+.stack::before, .stack::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 16px; top: 34px; border-radius: 2px; pointer-events: none;
+  background-color: var(--p-sheet); background-image: var(--p-grain); box-shadow: var(--p-sheet-shadow); opacity: 0; transition: opacity 0.3s;
+}
+.stack2::before { opacity: 1; transform: translate(5px, 8px) rotate(0.6deg); }
+.stack3::after { opacity: 1; transform: translate(-4px, 15px) rotate(-0.8deg); }
+.stack::after { z-index: 0; }
+.stack::before { z-index: 0; }
+.stack3::after { bottom: 16px; }
+.stackTop { position: relative; z-index: 1; animation: stackIn 0.35s ease-out; }
+.stackTop > .task { transition: box-shadow 0.4s, filter 0.4s, background-color 0.4s; }
+@keyframes stackIn { from { transform: translateY(12px) scale(0.985); opacity: 0.6; } }
+/* gelungen: heller, Schein in der Typfarbe, dann nach oben weg */
+.stackGlow > .task { filter: brightness(1.12); box-shadow: var(--p-sheet-shadow), 0 0 0 2px color-mix(in srgb, var(--tt, var(--ue)) 60%, transparent), 0 0 34px 6px color-mix(in srgb, var(--tt, var(--ue)) 45%, transparent); }
+.stackUp { animation: stackUp 0.6s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
+@keyframes stackUp { to { transform: translateY(-115vh); opacity: 0.2; } }
+/* nicht auf Anhieb: rutscht nach unten hinter den Stapel; die oberste Karte bleibt dabei immer gerade (Jo, 25. Dezember 2026) */
+.stackBack { animation: stackBack 0.65s ease-in forwards; }
+@keyframes stackBack {
+  45% { transform: translateY(40px) scale(0.96); opacity: 0.9; }
+  to { transform: translateY(70px) scale(0.9); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .stackUp, .stackBack, .stackTop { animation-duration: 0.01s; } }
+
+/* Reihe: Haken oder Kreuz an der Nummer, ob die Aufgabe richtig war */
+.dotBtn { position: relative; }
+.dotMark { position: absolute; right: -5px; top: -5px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--state-done); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+.dotBad .dotMark { background: var(--danger); }
+span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
+
+/* Stapel mittig auf der Fläche (Jo, 25. Dezember 2026) */
+.stackMode { min-height: calc(100dvh - 120px); justify-content: center; max-width: 760px; }
+.stackMode .stack { margin-bottom: 6vh; }
+.stackCount { text-align: center; }
+/* Handy: die oberste Karte füllt den ganzen Bildschirm unter der Kopfzeile (Jo, 25. Dezember 2026); darunter schauen die
+   nächsten Karten als Kanten hervor, die Knöpfe liegen groß unten auf der Karte. */
+@media (max-width: 600px) {
+  .stackMode { padding: 0 0 4px; gap: 0; justify-content: flex-start; min-height: calc(100dvh - 56px); max-width: none; }
+  .stackMode .intro { padding: 8px 14px 4px; font-size: 13px; line-height: 1.4; }
+  .stackMode .stack { flex: 1; margin-bottom: 0; padding-bottom: 14px; gap: 4px; }
+  .stackMode .stackCount { padding: 2px 14px 0; text-align: right; font-size: 12px; }
+  .stackMode .stackTop { flex: 1; display: flex; }
+  .stackMode .stackTop > .task { flex: 1; border-radius: 0; padding: 14px 16px 16px; }
+  .stackMode .taskBody { flex: 1; }
+  .stackMode .stack::before, .stackMode .stack::after { top: auto; height: 40px; bottom: 14px; left: 8px; right: 8px; }
+  .stackMode .stack2::before { transform: translateY(6px); }
+  .stackMode .stack3::after { transform: translateY(12px); left: 16px; right: 16px; }
+  .stackMode .taskFoot { flex-direction: column; align-items: stretch; }
+  .stackMode .taskFoot :global(.btn) { justify-content: center; height: 46px; font-size: 15px; }
+  .stackMode .taskFoot .verdict { justify-content: center; }
+  .stackMode .taskFoot :global(.grow) { display: none; }
+}

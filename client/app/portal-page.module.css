@@ -63,3 +63,10 @@
 .card .cardRow :global(.btn) { flex: 1; min-width: 0; justify-content: center; gap: 5px; padding: 6px 6px; font-size: 12.5px; border: 1px solid var(--ui-border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card .meta { margin: 0; align-items: center; }
 .card .cardRow:last-child { margin-top: auto; }
+
+/* Plastikoptik (Jo, 25. Dezember 2026): Projektkarten als glatte, gerundete Formteile mit Glanzkante, die sich beim Zeigen anheben.
+   Farben und Schatten kommen aus dem Portal (portal.module.css). */
+.card { border: 1px solid var(--k-edge, var(--ui-border)); border-radius: 18px; background: var(--k-gloss, none) top / 100% 80px no-repeat, var(--k-shell, var(--ui-panel)); box-shadow: var(--k-part, none); }
+.card:hover { border-color: var(--k-edge, var(--ui-accent)); box-shadow: var(--k-lift, var(--shadow)); transform: translateY(-2px); }
+.badge, .phase, .modeChip { background-image: var(--k-gloss, none); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12); }
+.boxHead { border-bottom-color: var(--ui-border); }

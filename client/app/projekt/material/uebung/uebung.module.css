@@ -112,3 +112,68 @@
 .tlpHigh { top: 14px; height: 60px; }
 .rangeIn { flex: none; display: inline-flex; align-items: center; gap: 4px; }
 .tlpRange { position: absolute; top: 68px; height: 15px; border-radius: 4px; background: color-mix(in srgb, var(--ue-color) 22%, transparent); border: 1.5px solid color-mix(in srgb, var(--ue-color) 55%, transparent); box-sizing: border-box; }
+
+/* Papieroptik (Jo, 25. Dezember 2026), Gegenstück zu components/uebung.module.css: Unterlage Karton, Aufgabenliste links
+   als Blatt unter der Arbeitsfläche mit eingedrückter Wahl, Eingabefelder als Mulden. */
+.scrollArea, .main {
+  background-color: #e8e2d5;
+  background-image: radial-gradient(circle at 22% 18%, rgba(255, 250, 240, 0.28), transparent 58%), url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.075'/%3E%3C/svg%3E");
+}
+.side { background: #ede8dc; border-right: 0; box-shadow: inset -9px 0 12px -8px rgba(45, 36, 26, 0.32); color: #2c2824; }
+.outItem { border: 0; border-radius: 9px; color: inherit; }
+.outItem:hover { background: rgba(120, 100, 70, 0.08); }
+.outOn { background: #e0d9ca; box-shadow: inset 2px 3px 6px rgba(65, 55, 42, 0.21), inset -1px -1px 2px rgba(250, 245, 235, 0.6); font-weight: 600; }
+.itemField, .clozeBox { border: 1.5px solid transparent; border-radius: 4px; background: var(--p-sheet, var(--bg-elev)); box-shadow: inset 2px 2px 5px var(--p-sh, transparent), inset -1px -1px 2px var(--p-hi, transparent); }
+.itemField:focus-within, .clozeBox:focus-within { border-color: color-mix(in srgb, var(--ue-color) 60%, transparent); }
+.introEdit { border-radius: 3px; border-color: var(--line); }
+.okBtn { border: 0; border-radius: 6px; background-color: var(--p-surface, var(--bg-elev)); background-image: var(--p-btn-grad, none); box-shadow: var(--p-raise, none); }
+.okOn { background-color: var(--state-done); color: #fff; box-shadow: var(--p-press, none); }
+.addBtn { border: 0; border-radius: 6px; background: transparent; box-shadow: var(--p-press, none); }
+.taskOn { box-shadow: var(--p-sheet-shadow, var(--shadow)), 0 0 0 2px color-mix(in srgb, var(--ue-color) 55%, transparent); }
+.gapTable input, .spotItem input { border: 0; border-radius: 3px; background: var(--p-sheet, var(--bg-elev)); box-shadow: inset 1px 2px 4px var(--p-sh, transparent); }
+.hotEmpty { border: 1.5px solid transparent; border-radius: 4px; box-shadow: var(--p-press, none); }
+
+:global(:root[data-theme='dark']) .scrollArea, :global(:root[data-theme='dark']) .main { background-color: #1f1d1b; background-image: radial-gradient(circle at 22% 18%, rgba(255, 248, 235, 0.045), transparent 58%); }
+:global(:root[data-theme='dark']) .side { background: #262421; box-shadow: inset -9px 0 12px -8px rgba(0, 0, 0, 0.78); color: #e4ddd3; }
+:global(:root[data-theme='dark']) .outOn { background: #1a1816; box-shadow: inset 2px 3px 6px rgba(0, 0, 0, 0.56), inset -1px -1px 2px rgba(255, 248, 235, 0.06); }
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme])) .scrollArea, :global(:root:not([data-theme])) .main { background-color: #1f1d1b; background-image: radial-gradient(circle at 22% 18%, rgba(255, 248, 235, 0.045), transparent 58%); }
+  :global(:root:not([data-theme])) .side { background: #262421; box-shadow: inset -9px 0 12px -8px rgba(0, 0, 0, 0.78); color: #e4ddd3; }
+  :global(:root:not([data-theme])) .outOn { background: #1a1816; box-shadow: inset 2px 3px 6px rgba(0, 0, 0, 0.56), inset -1px -1px 2px rgba(255, 248, 235, 0.06); }
+}
+/* Typ-Kärtchen in der Farbe der Kante (Farben je Übungstyp in components/uebung.module.css) */
+.typeChip { color: var(--tt, var(--ue-color)); background: color-mix(in srgb, var(--tt, var(--ue-color)) 11%, transparent); }
+.taskOn { box-shadow: var(--p-sheet-shadow, var(--shadow)), 0 0 0 2px color-mix(in srgb, var(--tt, var(--ue-color)) 55%, transparent); }
+
+/* Menüband der Übung (Jo, 25. Dezember 2026): Hintergrund gräulicher Karton, die Aufgabentypen als erhabene
+   Knöpfe mit Symbol in der Farbe des Typs (dieselben Farben wie die Kante der Aufgabe). */
+.ribbonPaper { --bg-elev: #e4e1da; --tb-face: #eeebe4; --tb-hover: #f3f0ea; --tb-sh: rgba(55, 50, 42, 0.24); --tb-hi: rgba(255, 253, 248, 0.75); }
+:global(:root[data-theme='dark']) .ribbonPaper { --bg-elev: #2a2826; --tb-face: #34312d; --tb-hover: #3b3833; --tb-sh: rgba(0, 0, 0, 0.6); --tb-hi: rgba(255, 248, 235, 0.07); }
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme])) .ribbonPaper { --bg-elev: #2a2826; --tb-face: #34312d; --tb-hover: #3b3833; --tb-sh: rgba(0, 0, 0, 0.6); --tb-hi: rgba(255, 248, 235, 0.07); }
+}
+.typeBtn {
+  margin: 2px 3px 4px; border-radius: 6px !important; color: var(--fg) !important;
+  background-color: var(--tb-face) !important;
+  background-image: linear-gradient(155deg, rgba(255, 252, 245, 0.35) 0%, rgba(255, 252, 245, 0) 48%, rgba(60, 50, 38, 0.08) 100%) !important;
+  box-shadow: 2px 3px 6px var(--tb-sh), -1px -1px 3px var(--tb-hi), inset 1px 1px 1px var(--tb-hi);
+}
+.typeBtn:hover { background-color: var(--tb-hover) !important; }
+.typeBtn:active { box-shadow: inset 2px 3px 6px var(--tb-sh), inset -1px -1px 2px var(--tb-hi); background-image: none !important; }
+.typeBtn svg { color: var(--tt) !important; }
+.typeBtn[data-type='choice'] { --tt: #2f5fae; }
+.typeBtn[data-type='pairs'] { --tt: #b7472a; }
+.typeBtn[data-type='groups'] { --tt: #6a7f1f; }
+.typeBtn[data-type='order'] { --tt: #7a5a9e; }
+.typeBtn[data-type='timeline'] { --tt: #b8860b; }
+.typeBtn[data-type='cloze'] { --tt: #0f7b6c; }
+.typeBtn[data-type='hotspot'] { --tt: #a8336b; }
+/* Gewählte Aufgabe im Bearbeiten: kleiner Schein in der Typfarbe */
+.taskOn { box-shadow: var(--p-sheet-shadow, var(--shadow)), 0 0 0 2px color-mix(in srgb, var(--tt, var(--ue-color)) 55%, transparent), 0 0 18px 2px color-mix(in srgb, var(--tt, var(--ue-color)) 35%, transparent); }
+
+/* Handy: Name der Übung schrumpft statt das Menüsymbol zu überdecken; beim Ausprobieren fallen Zurück-Link,
+   Speicherstand und Name weg, oben bleiben Menü und Umschalter (Jo, 25. Dezember 2026). */
+@media (max-width: 560px) {
+  .crumbTitle { min-width: 0; width: 100%; }
+  .narrowHide { display: none !important; }
+}

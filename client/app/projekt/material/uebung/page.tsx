@@ -328,16 +328,17 @@ export default function UebungPage() {
       where="Material"
       fill
       info={{ key: 'uebung', title: 'Übung', text: INFO }}
+      quietNarrow={!canEdit || mode === 'try'}
       crumbs={
         canEdit ? (
-          <input className={st.crumbTitle} value={title} onChange={(e) => (setTitle(e.target.value), setSaved('dirty'))} placeholder="Name der Übung" aria-label="Name der Übung" size={Math.max(12, Math.min(48, title.length + 2))} />
+          <input className={`${st.crumbTitle} ${mode === 'try' ? st.narrowHide : ''}`} value={title} onChange={(e) => (setTitle(e.target.value), setSaved('dirty'))} placeholder="Name der Übung" aria-label="Name der Übung" size={Math.max(12, Math.min(48, title.length + 2))} />
         ) : (
           <span className="muted">{title}</span>
         )
       }
       actions={
         <>
-          <a className="btn" href={href(project.werkstatt ? '/materialien/' : `/projekt/material/?id=${id}`)}>
+          <a className={`btn ${canEdit && mode === 'try' ? st.narrowHide : ''}`} href={href(project.werkstatt ? '/materialien/' : `/projekt/material/?id=${id}`)}>
             ← {project.werkstatt ? 'Materialien' : 'Material'}
           </a>
           {canEdit && (
@@ -363,7 +364,7 @@ export default function UebungPage() {
                   </button>
                 </>
               )}
-              <span className="muted" style={{ fontSize: 12 }}>
+              <span className={`muted ${mode === 'try' ? st.narrowHide : ''}`} style={{ fontSize: 12 }}>
                 {saved === 'ok' ? 'Gespeichert' : saved === 'saving' ? 'Speichert …' : 'Nicht gespeichert'}
               </span>
             </>
@@ -516,7 +517,7 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
   const set = (f: (t: U.Task) => U.Task) => task && setTask(task.id, f);
   const i = task ? doc.tasks.findIndex((t) => t.id === task.id) : -1;
   return (
-    <div className={rb.ribbon} style={{ '--rb': 'var(--ue-color, #0f7b6c)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
+    <div className={`${rb.ribbon} ${st.ribbonPaper}`} style={{ '--rb': 'var(--ue-color, #0f7b6c)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
       <div className={rb.tabs} role="tablist">
         {(
           [
@@ -541,7 +542,7 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
           <>
             <G label="Neue Aufgabe">
               {TYPES.map((k) => (
-                <button key={k} className={`btn ${rb.big}`} onClick={() => addTask(k)} title={U.TASK_HINT[k]}>
+                <button key={k} data-type={k} className={`btn ${rb.big} ${st.typeBtn}`} onClick={() => addTask(k)} title={U.TASK_HINT[k]}>
                   <Icon name={k} size={20} />
                   {U.TASK_LABEL[k]}
                 </button>
@@ -569,9 +570,10 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
         {tab === 'uebung' && (
           <>
             <G label="Ablauf">
-              <select value={doc.layout ?? 'single'} onChange={(e) => change((d) => ({ ...d, layout: e.target.value as 'single' | 'list' }))} aria-label="Ablauf">
+              <select value={doc.layout ?? 'single'} onChange={(e) => change((d) => ({ ...d, layout: e.target.value as 'single' | 'list' | 'stack' }))} aria-label="Ablauf">
                 <option value="single">Eine Aufgabe nach der anderen</option>
                 <option value="list">Alle Aufgaben untereinander</option>
+                <option value="stack">Stapel zum Wiederholen</option>
               </select>
               <label className={rb.check}>
                 <input type="checkbox" checked={!!doc.shuffleTasks} onChange={(e) => change((d) => ({ ...d, shuffleTasks: e.target.checked }))} /> Aufgaben mischen
@@ -829,7 +831,7 @@ function TaskEdit({
     hotspot: t.spotMode === 'place' ? 'Aufgabe, z. B. Ziehe die Begriffe an die richtige Stelle.' : 'Aufgabe, z. B. Finde die Teile der Zelle.',
   };
   return (
-    <section id={`task-${t.id}`} className={`${pl.task} ${st.taskEdit} ${on ? st.taskOn : ''}`} onFocusCapture={select} onMouseDown={select}>
+    <section id={`task-${t.id}`} data-type={t.type} className={`${pl.task} ${st.taskEdit} ${on ? st.taskOn : ''}`} onFocusCapture={select} onMouseDown={select}>
       <header className={pl.taskHead}>
         <span className={pl.num}>{n}</span>
         <div className={pl.prompt}>
