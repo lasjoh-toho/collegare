@@ -209,7 +209,24 @@ function PlayerInner({ doc, round = 0, api, teacher = !api }: { doc: U.UebungDoc
   const [cardBusy, setCardBusy] = useState<string | null>(null);
   // „Trotzdem jetzt üben“: Fälligkeiten für diese Sitzung übergehen
   const [waived, setWaived] = useState(false);
-  const single = (doc.layout ?? 'single') === 'single';
+  // Vollbild (Jo, 26. Dezember 2026): echtes Vollbild, eine Aufgabe nach der anderen, bis man es beendet
+  const [full, setFull] = useState(false);
+  const fullRef = useRef<HTMLDivElement>(null);
+  // Standard ist die Reihe: alle Aufgaben untereinander, jede mit eigenem Startknopf (Jo, 26. Dezember 2026)
+  const single = (doc.layout ?? 'list') === 'single' || full;
+  useEffect(() => {
+    if (!full) return;
+    const el = fullRef.current;
+    if (el && !document.fullscreenElement) el.requestFullscreen?.().catch(() => undefined);
+    const off = () => !document.fullscreenElement && setFull(false);
+    document.addEventListener('fullscreenchange', off);
+    return () => document.removeEventListener('fullscreenchange', off);
+  }, [full]);
+  const startFull = (i: number) => (setIdx(i), setFull(true));
+  const stopFull = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+    setFull(false);
+  };
   const restored = r === round;
   // Abspielen: Startaufgabe, solange es läuft (null = normal üben). Die Übung darunter bleibt, wie sie war.
   const [auto, setAuto] = useState<number | null>(null);
@@ -330,7 +347,7 @@ function PlayerInner({ doc, round = 0, api, teacher = !api }: { doc: U.UebungDoc
     );
   const shown = single ? [tasks[idx]] : tasks;
   return (
-    <>
+    <div ref={fullRef} className={full ? st.fullBox : st.fullOff}>
     {autoView}
     <div className={st.player} style={hide}>
       {doc.intro.trim() && (
@@ -362,13 +379,25 @@ function PlayerInner({ doc, round = 0, api, teacher = !api }: { doc: U.UebungDoc
           <span className="muted">
             {done} von {tasks.length} richtig
           </span>
+          {full ? (
+            <button className="btn" onClick={stopFull} title="Vollbild beenden">
+              <Icon name="stop" size={14} /> Beenden
+            </button>
+          ) : (
+            <button className="btn" onClick={() => startFull(idx)} title="Im Vollbild üben, bis du es beendest">
+              <Icon name="fullscreen" size={14} /> Vollbild
+            </button>
+          )}
         </nav>
       )}
-      {!single && (api || autoBtn) && (
+      {!single && (
         <div className={st.dots}>
           <span className="grow" />
           {autoBtn}
           <SaveNote api={!!api} state={saveState} points={points} max={tasks.length} />
+          <button className="btn" onClick={() => startFull(0)} title="Im Vollbild üben, eine Aufgabe nach der anderen, bis du es beendest">
+            <Icon name="fullscreen" size={14} /> Vollbild
+          </button>
         </div>
       )}
       {shown.map((t) => (
@@ -390,6 +419,7 @@ function PlayerInner({ doc, round = 0, api, teacher = !api }: { doc: U.UebungDoc
             void send(t.id, 'solution');
           }}
           next={single && idx < tasks.length - 1 ? () => setIdx(idx + 1) : undefined}
+          onStart={single ? undefined : () => startFull(tasks.indexOf(t))}
         />
       ))}
       {finished && (
@@ -401,7 +431,7 @@ function PlayerInner({ doc, round = 0, api, teacher = !api }: { doc: U.UebungDoc
         </div>
       )}
     </div>
-    </>
+    </div>
   );
 }
 
@@ -817,7 +847,7 @@ function HintButton({ text }: { text: string }) {
   );
 }
 
-export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResult, onSolution, next, nextLabel = 'Weiter →' }: { t: U.Task; n: number; seed: number; allowSolution: boolean; saved?: SavedTask; kartei?: KarteiToggle; onResult: (v: U.Verdict, a: U.Answer) => void; onSolution?: () => void; next?: () => void; nextLabel?: string }) {
+export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResult, onSolution, next, nextLabel = 'Weiter →', onStart }: { t: U.Task; n: number; seed: number; allowSolution: boolean; saved?: SavedTask; kartei?: KarteiToggle; onResult: (v: U.Verdict, a: U.Answer) => void; onSolution?: () => void; next?: () => void; nextLabel?: string; onStart?: () => void }) {
   const t = useMemo(() => U.usable(t0), [t0]);
   const [a, setA] = useState<U.Answer>(() => saved?.answer ?? U.emptyAnswer(t, seed));
   const [v, setV] = useState<U.Verdict | null>(() => (saved?.answer ? U.check(t, saved.answer) : null));
@@ -846,8 +876,35 @@ export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResul
   const multi = t.type === 'choice' && U.isChoiceMulti(t);
   return (
     <section className={st.task} data-type={t.type} aria-labelledby={`tp-${t.id}`}>
-      <TaskHead t={t} n={n} multi={multi} />
+      {/* ⓘ, Prüfen und Start rechts in der Zeile der Aufgabenstellung (Jo, 26. Dezember 2026) */}
+      <TaskHead
+        t={t}
+        n={n}
+        multi={multi}
+        actions={
+          <>
+            {kartei && <KarteiButton k={kartei} />}
+            {taskHint(t) && <HintButton text={taskHint(t)!} />}
+            {!v && (
+              <button className="btn primary" onClick={doCheck}>
+                Prüfen
+              </button>
+            )}
+            {v && next && (
+              <button className="btn primary" onClick={next}>
+                {nextLabel}
+              </button>
+            )}
+            {onStart && (
+              <button className={`btn ${st.startBtn}`} onClick={onStart} title="Ab dieser Aufgabe im Vollbild üben. Das Vollbild bleibt, bis du es beendest." aria-label={`Aufgabe ${n} im Vollbild starten`}>
+                <Icon name="fullscreen" size={14} />
+              </button>
+            )}
+          </>
+        }
+      />
       <TaskBody t={t} a={a} v={v} seed={seed} multi={multi} change={change} />
+      {(v || shownSolution) && (
       <footer className={st.taskFoot}>
         {v && !shownSolution && (
           <span className={`${st.verdict} ${v.ok ? st.ok : st.bad}`} role="status">
@@ -857,7 +914,6 @@ export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResul
         )}
         {shownSolution && <span className={st.verdict}>So wäre es richtig.</span>}
         <span className="grow" />
-        {kartei && <KarteiButton k={kartei} />}
         {v && !v.ok && !shownSolution && (
           <button className="btn" onClick={retry}>
             Nochmal
@@ -873,24 +929,14 @@ export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResul
             Selbst versuchen
           </button>
         )}
-        {taskHint(t) && <HintButton text={taskHint(t)!} />}
-        {!v && (
-          <button className="btn primary" onClick={doCheck}>
-            Prüfen
-          </button>
-        )}
-        {v && next && (
-          <button className="btn primary" onClick={next}>
-            {nextLabel}
-          </button>
-        )}
       </footer>
+      )}
     </section>
   );
 }
 
 /** Kopf einer Aufgabe: Nummer, Aufgabenstellung, Bild und Ton */
-function TaskHead({ t, n, multi }: { t: U.Task; n: number; multi: boolean }) {
+function TaskHead({ t, n, multi, actions }: { t: U.Task; n: number; multi: boolean; actions?: React.ReactNode }) {
   return (
     <>
       <header className={st.taskHead}>
@@ -899,6 +945,7 @@ function TaskHead({ t, n, multi }: { t: U.Task; n: number; multi: boolean }) {
           {t.prompt.trim() ? <TufteInline text={t.prompt} /> : <span className="muted">{U.TASK_LABEL[t.type]}</span>}
           {multi && <div className={st.sub}>Mehrere Antworten können richtig sein.</div>}
         </div>
+        {actions && <div className={st.headActions}>{actions}</div>}
       </header>
       {(t.img || t.audio) && (
         <div className={st.taskMedia}>
@@ -1603,7 +1650,8 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
   const tickList = U.tickMarks(l);
   const unit = l.kind === 'year' || l.kind === 'date' ? 1 : Math.max(l.tol || 0, l.step / 10);
   const snapTo = (x: number) => Math.max(l.min, Math.min(l.max, Math.round((x - l.min) / unit) * unit + l.min));
-  const dots = l.marks ? [...new Set(t.lineItems!.map((x) => x.value))].sort((p, q) => p - q) : [];
+  // Termine nur aus Kärtchen mit Wert; ein Kärtchen ohne Wert (z. B. frisch angelegt) darf das Einrasten nicht verhindern
+  const dots = l.marks ? [...new Set(t.lineItems!.map((x) => x.value).filter((v) => Number.isFinite(v)))].sort((p, q) => p - q) : [];
   const start = snapTo((l.min + l.max) / 2);
   const axisRef = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(600);
@@ -1650,7 +1698,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
       setOver(on ? valueAt(x) : null);
       // Unterkante des gezogenen Kärtchens: dort beginnt die gepunktete Linie zum Strahl
       const el = on ? document.querySelector<HTMLElement>(`[data-tl="${id}"]`) : null;
-      setLift(el ? el.getBoundingClientRect().bottom : null);
+      setLift(el ? el.getBoundingClientRect().bottom + 15 : null);
     },
     onDrop: (id, target, d) => {
       setOver(null);
@@ -1667,7 +1715,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
   const media = items.some((x) => x.img);
   const narrow = w < 520;
   const cw = narrow ? 112 : 136;
-  const laneH = (media ? 138 : 74) + 6;
+  const laneH = (media ? 138 : 74) + 20; // +14: das Zahlfeld ragt halb unter dem Kärtchen hervor
   // abgelegte Kärtchen: nach der Stelle sortiert in Reihen übereinander, damit sich keine verdecken
   const placed = items.filter((x) => a.at[x.id] !== undefined).sort((p, q) => a.at[p.id] - a.at[q.id]);
   const lanes: number[] = [];
@@ -1682,7 +1730,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     laneOf[x.id] = k;
     leftOf[x.id] = left;
   }
-  const standH = lanes.length ? lanes.length * laneH + 12 : 40;
+  const standH = lanes.length ? lanes.length * laneH + 26 : 18;
   const pool = items.filter((x) => a.at[x.id] === undefined);
   const shown = (id: string) => (drag?.id === id && over !== null ? over : a.at[id]);
   const card = (x: U.LineItem, onLine: boolean) => {
@@ -1694,7 +1742,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
         data-k={x.id}
         data-tl={x.id}
         className={`${st.tlCard3} ${onLine ? st.tlOnLine : ''} ${active ? st.tlActive : ''} ${loggedIn(x.id) ? st.tlIn : ''} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)} ${drag?.id === x.id ? st.tlLift : ''}`}
-        style={{ width: cw, ...(onLine ? { left: leftOf[x.id], bottom: laneOf[x.id] * laneH + 12 } : {}), ...moved(x.id) }}
+        style={{ width: cw, ...(onLine ? { left: leftOf[x.id], bottom: laneOf[x.id] * laneH + 26 } : {}), ...moved(x.id) }}
         onDragStart={(e) => e.preventDefault()}
         {...bind(x.id)}
       >
@@ -1739,7 +1787,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
           <div className={st.tlStand} style={{ height: standH }}>
             {placed.map((x) => {
               const cx = (pct(a.at[x.id]) / 100) * w;
-              return <span key={'s' + x.id} className={`${st.tlStem} ${loggedIn(x.id) ? st.tlStemIn : ''} ${markCls(v, x.id)}`} style={{ left: cx, height: laneOf[x.id] * laneH + 12, display: drag?.id === x.id ? 'none' : undefined }} />;
+              return <span key={'s' + x.id} className={`${st.tlStem} ${loggedIn(x.id) ? st.tlStemIn : ''} ${markCls(v, x.id)}`} style={{ left: cx, height: laneOf[x.id] * laneH + 26, display: drag?.id === x.id ? 'none' : undefined }} />;
             })}
             {placed.map((x) => card(x, true))}
           </div>

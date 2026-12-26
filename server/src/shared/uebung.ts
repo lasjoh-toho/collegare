@@ -84,7 +84,7 @@ export interface UebungDoc {
   format: typeof UEBUNG_FORMAT;
   intro: string;
   tasks: Task[];
-  /** einzeln nacheinander (Standard), alle untereinander oder als Stapel zum Wiederholen */
+  /** einzeln nacheinander, alle untereinander (Standard seit 26. Dezember 2026, je Aufgabe ein Startknopf) oder als Stapel zum Wiederholen */
   layout?: 'single' | 'list' | 'stack';
   /** Lernende dürfen sich die Lösung zeigen lassen (Standard: ja) */
   solution?: boolean;
@@ -198,7 +198,7 @@ export function blankTask(type: TaskType): Task {
 
 /** Neue Übung ohne vorgegebene Aufgabe (Jo, 26. Dezember 2026: keine Musterfrage); das erste Format wählt die Lehrkraft. */
 export function blankUebung(): UebungDoc {
-  return { format: UEBUNG_FORMAT, intro: '', tasks: [], layout: 'single', solution: true };
+  return { format: UEBUNG_FORMAT, intro: '', tasks: [], layout: 'list', solution: true };
 }
 
 export function parseUebung(body: string): UebungDoc {

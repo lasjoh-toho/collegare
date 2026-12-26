@@ -542,3 +542,34 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 @keyframes gShrink { from { transform: scale(1.6); box-shadow: 0 16px 30px rgba(45, 36, 26, 0.25); } }
 @media (max-width: 600px) { .gDeck, .gTop { width: min(200px, 100%); } .gTop .tileText { font-size: 17px; } .gTop .tileImg { max-height: 130px; } }
 .gCard .zoomBtn { width: 18px; height: 18px; right: 2px; top: 2px; }
+
+/* Startknopf je Aufgabe oben in der Ecke, echtes Vollbild (Jo, 26. Dezember 2026) */
+.task { position: relative; }
+.fullOff { display: contents; }
+.fullBox { position: fixed; inset: 0; z-index: 900; overflow: auto; background: #e8e2d5; }
+:global(:root[data-theme="dark"]) .fullBox { background: #23221f; }
+
+.fullBox .player { max-width: 1100px; min-height: 100%; box-sizing: border-box; padding-top: 24px; }
+
+/* Zahlfeld halb über dem unteren Rand des Kärtchens, Pfeile als Kreise links und rechts der Zahl (Jo, 26. Dezember 2026) */
+.tlStep { padding: 0 4px; margin-bottom: -15px; position: relative; z-index: 2; }
+.tlCard3 { margin-bottom: 15px; }
+.tlOnLine { margin-bottom: 0; }
+.tlStep .yearSide { position: relative; display: inline-flex; height: 28px; }
+.tlStep .yearSide input { width: 70px; max-width: none; border-radius: 14px; box-shadow: 0 2px 5px rgba(45, 36, 26, 0.18); background: var(--p-sheet, #fff); }
+.tlStep .yearStepWide.yearSide input { width: 104px; }
+.yearSide .sideArrow { top: 2px; margin-top: 0; width: 24px; height: 24px; border-radius: 50% !important; left: -28px; padding: 0; background: var(--ue) !important; color: #fff !important; box-shadow: 0 2px 4px rgba(45, 36, 26, 0.25) !important; }
+.yearSide .sideRight { left: auto; right: -28px; }
+.yearSide .sideArrow :global(svg) { width: 13px; height: 13px; }
+.tlPool { padding-bottom: 22px; }
+
+/* Knöpfe rechts in der Zeile der Aufgabenstellung (Jo, 26. Dezember 2026) */
+.headActions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.headActions .hintPop { bottom: auto; top: calc(100% + 8px); }
+.startBtn { width: 34px; padding: 0; display: inline-grid; place-items: center; }
+@media (max-width: 600px) { .taskHead { flex-wrap: wrap; } .headActions { width: 100%; } }
+/* Zeitstrahl als unterer Rand der Karte: weniger Luft darüber und darunter */
+.timeline { gap: 4px; }
+.task:has(.timeline):not(:has(.taskFoot)) { padding-bottom: 10px; }
+.tlAxisBox { height: 30px; }
+.tlScroll { padding-bottom: 0; overflow-y: hidden; }
