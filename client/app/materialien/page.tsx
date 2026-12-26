@@ -215,6 +215,7 @@ export default function Materialien() {
     for (const c of copies) by.set(c.sourceId, [...new Set([...(by.get(c.sourceId) ?? []), c.title])]);
     return by;
   }, [copies]);
+  const subjects = useMemo(() => [...new Set((list ?? []).map((x) => (x.subject ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')), [list]);
   const presentKinds = useMemo(() => (Object.keys(KINDS) as KindKey[]).filter((k) => (list ?? []).some((x) => kindKey(x) === k)), [list]);
   /**
    * Suche (Jo, 25. Dezember 2026): zuerst Treffer in Schlagworten und Kommentaren, dann im Titel, mit Haken
@@ -236,8 +237,8 @@ export default function Materialien() {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return { shown: l, deepFrom: -1 };
     const has = (text: string) => words.every((wd) => text.toLowerCase().includes(wd));
-    const meta = l.filter((x) => has(x.tags.join(' ') + ' ' + x.note));
-    const titled = l.filter((x) => !meta.includes(x) && has(x.title + ' ' + x.tags.join(' ') + ' ' + x.note));
+    const meta = l.filter((x) => has(x.tags.join(' ') + ' ' + x.note + ' ' + (x.subject ?? '') + ' ' + (x.grade ?? '')));
+    const titled = l.filter((x) => !meta.includes(x) && has(x.title + ' ' + x.tags.join(' ') + ' ' + x.note + ' ' + (x.subject ?? '') + ' ' + (x.grade ?? '')));
     const inner = deep && deepIds ? l.filter((x) => deepIds.includes(x.id) && !meta.includes(x) && !titled.includes(x)) : [];
     return { shown: [...meta, ...titled, ...inner], deepFrom: inner.length ? meta.length + titled.length : -1 };
   }, [list, tag, q, sort, scope, onlyMine, onlyVisible, kinds, since, deep, deepIds]);
@@ -277,6 +278,13 @@ export default function Materialien() {
     if (title === x.title && note === x.note) return;
     setList((l) => l?.map((y) => (y.id === x.id ? { ...y, title, note } : y)) ?? l);
     await patch(`/api/projects/${x.projectId}/materials/${x.id}`, { title, note }).catch(fail);
+  }
+
+  /** Einstellungen aus dem Fenster der Karte speichern */
+  async function saveFields(x: Row, f: Fields) {
+    const next = { ...f, title: f.title.trim() || x.title, subject: f.subject.trim(), grade: f.grade.trim() };
+    setList((l) => l?.map((y) => (y.id === x.id ? { ...y, ...next } : y)) ?? l);
+    await patch(`/api/projects/${x.projectId}/materials/${x.id}`, next).catch(fail);
   }
 
   async function remove(x: Row) {
@@ -544,8 +552,10 @@ export default function Materialien() {
           sharedIn={sharedIn.get(chosen.id) ?? []}
           onClose={() => setChosen(null)}
           onCopy={() => void editCopy(chosen)}
+          allTags={allTags}
+          subjects={subjects}
           onShare={() => (setSharing(chosen), setChosen(null))}
-          onRename={() => (setEditing(chosen.id), setChosen(null))}
+          onSave={(f) => void saveFields(chosen, f)}
         />
       )}
     </PortalShell>
@@ -597,27 +607,55 @@ function EditText({ x, onSave, onCancel }: { x: Material; onSave: (title: string
 }
 
 /**
- * Auswahl nach Klick auf eine Zeile (Jo, 25. Dezember 2026): Bearbeiten, Kopie bearbeiten, in Projekt übernehmen.
- * Arbeitsblätter bieten beim Kopieren die drei Wege aus dem Blatt-Editor (mit Autogra.fi verbunden).
+ * Fenster nach Klick auf eine Karte (Jo, 25./26. Dezember 2026): oben nebeneinander Bearbeiten, Kopie bearbeiten,
+ * In Projekt übernehmen; darunter Titel, Schlagworte, Hinweis, Fach und Jahrgang einstellen. Arbeitsblätter bieten
+ * beim Kopieren die drei Wege aus dem Blatt-Editor (mit Autogra.fi verbunden).
  */
-function ChoiceModal({ w, x, sharedIn, onClose, onCopy, onShare, onRename }: { w: number; x: Row; sharedIn: string[]; onClose: () => void; onCopy: () => void; onShare: () => void; onRename: () => void }) {
+type Fields = { title: string; note: string; tags: string[]; subject: string; grade: string };
+const GRADES = ['5', '6', '7', '8', '9', '10', '11', '12', '13', 'E', 'Q1', 'Q2'];
+function ChoiceModal({
+  w,
+  x,
+  sharedIn,
+  allTags,
+  subjects,
+  onClose,
+  onCopy,
+  onShare,
+  onSave,
+}: {
+  w: number;
+  x: Row;
+  sharedIn: string[];
+  allTags: string[];
+  subjects: string[];
+  onClose: () => void;
+  onCopy: () => void;
+  onShare: () => void;
+  onSave: (f: Fields) => void;
+}) {
   const [copyOpen, setCopyOpen] = useState(false);
+  const [f, setF] = useState<Fields>({ title: x.title, note: x.note, tags: x.tags, subject: x.subject ?? '', grade: x.grade ?? '' });
   const edit = editUrl(w, x);
   const view = viewLink(w, x);
   const k = kindKey(x);
+  const changed = f.title !== x.title || f.note !== x.note || f.subject !== (x.subject ?? '') || f.grade !== (x.grade ?? '') || f.tags.join(',') !== x.tags.join(',');
+  // Schließen speichert, was geändert wurde (auch beim Wechsel in den Editor)
+  const close = () => (changed && onSave(f), onClose());
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && close();
     document.addEventListener('keydown', esc);
     return () => document.removeEventListener('keydown', esc);
-  }, [onClose]);
+  });
   const sheetCopy = (c: string) => href(`/projekt/material/blatt/?id=${w}&m=${x.id}&kopie=${c}`);
+  const go = () => changed && onSave(f);
   return (
-    <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className={`modal ${o.choice}`} role="dialog" aria-label={x.title}>
         <div className={o.choiceHead}>
           <KindIcon k={k} size={30} />
           <div>
-            <h2>{x.title || 'Ohne Titel'}</h2>
+            <h2>{f.title || 'Ohne Titel'}</h2>
             <small className="muted">
               {KINDS[k].label}
               {x.project ? ` · im Projekt „${x.project}“${x.visible ? ', für Lernende freigegeben' : ''}` : sharedIn.length > 0 ? ` · schon in ${sharedIn.join(', ')}` : ''}
@@ -626,70 +664,83 @@ function ChoiceModal({ w, x, sharedIn, onClose, onCopy, onShare, onRename }: { w
         </div>
         <div className={o.actions}>
           {edit ? (
-            <a className={o.action} href={edit}>
+            <a className={o.action} href={edit} onClick={go}>
               <Icon name="pen" size={18} />
-              <span>
-                <strong>Bearbeiten</strong>
-                <small>Im Editor öffnen</small>
-              </span>
+              <strong>Bearbeiten</strong>
             </a>
-          ) : (
-            <button className={o.action} onClick={onRename}>
-              <Icon name="pen" size={18} />
-              <span>
-                <strong>Bearbeiten</strong>
-                <small>Titel und Kommentar ändern</small>
-              </span>
-            </button>
-          )}
-          {x.kind === 'blatt' ? (
-            <button className={`${o.action} ${copyOpen ? o.open : ''}`} onClick={() => setCopyOpen((v) => !v)} aria-expanded={copyOpen}>
-              <Icon name="copy" size={18} />
-              <span>
-                <strong>Kopie bearbeiten</strong>
-                <small>Arbeitsblatt, Nachschreibe- oder neue Klausur</small>
-              </span>
-            </button>
-          ) : (
-            <button className={o.action} onClick={onCopy}>
-              <Icon name="copy" size={18} />
-              <span>
-                <strong>{edit ? 'Kopie bearbeiten' : 'Kopie anlegen'}</strong>
-                <small>{edit ? 'Kopie anlegen und im Editor öffnen' : 'Kopie in deinen Materialien'}</small>
-              </span>
-            </button>
-          )}
-          {copyOpen && (
-            <div className={o.sub}>
-              <a href={sheetCopy('blatt')}>
-                Arbeitsblatt kopieren<small>gleicher Inhalt, z. B. für Gruppe B</small>
-              </a>
-              <a href={sheetCopy('nachschreiben')}>
-                Für Nachschreibeklausur kopieren<small>mit der Ersatzklausur in Autogra.fi verbunden</small>
-              </a>
-              <a href={sheetCopy('klausur')}>
-                Für neue Klausur kopieren<small>mit neuer Aufgabe in Autogra.fi</small>
-              </a>
-            </div>
-          )}
-          <button className={`${o.action} ${o.primary}`} onClick={onShare}>
+          ) : view ? (
+            <a className={o.action} href={view.href} target={view.external ? '_blank' : undefined} rel={view.external ? 'noopener noreferrer' : undefined}>
+              <Icon name="eye" size={18} />
+              <strong>{view.label}</strong>
+            </a>
+          ) : null}
+          <button className={`${o.action} ${copyOpen ? o.open : ''}`} onClick={() => (x.kind === 'blatt' ? setCopyOpen((v) => !v) : (go(), onCopy()))} aria-expanded={x.kind === 'blatt' ? copyOpen : undefined}>
+            <Icon name="copy" size={18} />
+            <strong>{edit ? 'Kopie bearbeiten' : 'Kopie anlegen'}</strong>
+          </button>
+          <button className={`${o.action} ${o.primary}`} onClick={() => (go(), onShare())}>
             <Icon name="share" size={18} />
-            <span>
-              <strong>{x.project ? 'In anderes Projekt übernehmen' : 'In Projekt übernehmen'}</strong>
-              <small>Als Kopie, für alle, Gruppen oder Einzelne</small>
-            </span>
+            <strong>{x.project ? 'In anderes Projekt' : 'In Projekt übernehmen'}</strong>
           </button>
         </div>
+        {copyOpen && (
+          <div className={o.sub}>
+            <a href={sheetCopy('blatt')} onClick={go}>
+              Arbeitsblatt kopieren<small>gleicher Inhalt, z. B. für Gruppe B</small>
+            </a>
+            <a href={sheetCopy('nachschreiben')} onClick={go}>
+              Für Nachschreibeklausur kopieren<small>mit der Ersatzklausur in Autogra.fi verbunden</small>
+            </a>
+            <a href={sheetCopy('klausur')} onClick={go}>
+              Für neue Klausur kopieren<small>mit neuer Aufgabe in Autogra.fi</small>
+            </a>
+          </div>
+        )}
+        <div className={o.form}>
+          <label className={o.wide}>
+            <span>Titel</span>
+            <input className="input" value={f.title} maxLength={200} onChange={(e) => setF({ ...f, title: e.target.value })} />
+          </label>
+          <label className={o.wide}>
+            <span>Hinweis für die Lernenden</span>
+            <textarea className="input" rows={2} value={f.note} maxLength={5000} onChange={(e) => setF({ ...f, note: e.target.value })} />
+          </label>
+          <label>
+            <span>Fach</span>
+            <input className="input" value={f.subject} maxLength={60} list="material-faecher" onChange={(e) => setF({ ...f, subject: e.target.value })} />
+            <datalist id="material-faecher">
+              {subjects.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </label>
+          <label>
+            <span>Jahrgang</span>
+            <input className="input" value={f.grade} maxLength={30} list="material-jahrgaenge" onChange={(e) => setF({ ...f, grade: e.target.value })} />
+            <datalist id="material-jahrgaenge">
+              {GRADES.map((g) => (
+                <option key={g} value={g} />
+              ))}
+            </datalist>
+          </label>
+          <div className={o.wide}>
+            <span className={o.formLabel}>Schlagworte</span>
+            <TagEditor compact tags={f.tags} all={allTags} onChange={(tags) => setF({ ...f, tags })} />
+          </div>
+        </div>
         <div className="row">
-          {view && (
-            <a className="btn" href={view.href} target={view.external ? '_blank' : undefined} rel={view.external ? 'noopener noreferrer' : undefined}>
+          {edit && view && (
+            <a className="btn" href={view.href} target={view.external ? '_blank' : undefined} rel={view.external ? 'noopener noreferrer' : undefined} onClick={go}>
               {view.label}
               {view.external ? ' ↗' : ''}
             </a>
           )}
           <span className="grow" />
           <button className="btn" onClick={onClose}>
-            Schließen
+            Abbrechen
+          </button>
+          <button className="btn primary" onClick={close}>
+            {changed ? 'Speichern' : 'Schließen'}
           </button>
         </div>
       </div>

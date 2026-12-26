@@ -51,6 +51,9 @@ export interface MaterialView {
   audience: Audience | null;
   /** kopiert aus diesem Material der „Materialien“ */
   sourceId: number | null;
+  /** Fach und Jahrgang (Materialübersicht, Jo 26. Dezember 2026) */
+  subject: string;
+  grade: string;
   createdAt: number;
 }
 
@@ -86,8 +89,8 @@ export function reaches(m: { visible: boolean; audience: Audience | null }, v: V
   return m.audience.users.includes(v.userId) || (v.groupId !== null && m.audience.groups.includes(v.groupId));
 }
 
-const COLS = ['id', 'kind', 'title', 'url', 'note', 'file_name', 'mime', 'size', 'position', 'visible', 'tags', 'audience', 'source_id', 'created_at'] as const;
-type Row = { id: number; kind: MaterialView['kind']; title: string; url: string | null; note: string; file_name: string | null; mime: string | null; size: number | null; position: number; visible: number; tags: string; audience: string | null; source_id: number | null; created_at: number };
+const COLS = ['id', 'kind', 'title', 'url', 'note', 'file_name', 'mime', 'size', 'position', 'visible', 'tags', 'audience', 'source_id', 'subject', 'grade', 'created_at'] as const;
+type Row = { id: number; kind: MaterialView['kind']; title: string; url: string | null; note: string; file_name: string | null; mime: string | null; size: number | null; position: number; visible: number; tags: string; audience: string | null; source_id: number | null; subject: string; grade: string; created_at: number };
 const view = (r: Row): MaterialView => ({
   id: r.id,
   kind: r.kind,
@@ -102,6 +105,8 @@ const view = (r: Row): MaterialView => ({
   tags: parseTags(r.tags ?? ''),
   audience: parseAudience(r.audience),
   sourceId: r.source_id ?? null,
+  subject: r.subject ?? '',
+  grade: r.grade ?? '',
   createdAt: Number(r.created_at),
 });
 
@@ -145,6 +150,8 @@ export class Materials {
         tags: r.tags ?? '',
         audience: opts.audience ? JSON.stringify(opts.audience) : null,
         source_id: r.id,
+        subject: r.subject ?? '',
+        grade: r.grade ?? '',
         created_by: by,
         created_at: this.now(),
       })
@@ -257,7 +264,7 @@ export class Materials {
     return { ...view(r as unknown as Row), body: r.body ?? '' };
   }
 
-  async update(projectId: number, id: number, patch: { title?: string; note?: string; position?: number; body?: string; visible?: boolean; tags?: string[]; audience?: Audience | null }) {
+  async update(projectId: number, id: number, patch: { title?: string; note?: string; position?: number; body?: string; visible?: boolean; tags?: string[]; audience?: Audience | null; subject?: string; grade?: string }) {
     const set: Record<string, unknown> = {};
     if (patch.tags !== undefined) set.tags = joinTags(patch.tags);
     if (patch.audience !== undefined) set.audience = patch.audience && (patch.audience.groups.length || patch.audience.users.length) ? JSON.stringify(patch.audience) : null;
@@ -269,6 +276,8 @@ export class Materials {
     if (patch.title !== undefined) set.title = patch.title.trim().slice(0, 200) || 'Ohne Titel';
     if (patch.note !== undefined) set.note = patch.note;
     if (patch.position !== undefined) set.position = patch.position;
+    if (patch.subject !== undefined) set.subject = patch.subject.trim().slice(0, 60);
+    if (patch.grade !== undefined) set.grade = patch.grade.trim().slice(0, 30);
     if (!Object.keys(set).length) return;
     const r = await this.db.updateTable('materials').set(set).where('id', '=', id).where('project_id', '=', projectId).executeTakeFirst();
     if (!Number(r.numUpdatedRows)) throw new MaterialError('Material nicht gefunden', 404);

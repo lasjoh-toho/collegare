@@ -412,7 +412,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     return reply.header('content-type', 'application/octet-stream').header('cache-control', 'no-store').send(t);
   });
 
-  const Patch = z.object({ visible: z.boolean().optional(), title: z.string().max(200).optional(), note: z.string().max(5000).optional(), body: z.string().max(4_000_000).optional(), order: z.array(z.number().int()).max(500).optional(), tags: z.array(z.string().max(60)).max(30).optional(), audience: AudienceBody.optional() });
+  const Patch = z.object({ visible: z.boolean().optional(), title: z.string().max(200).optional(), note: z.string().max(5000).optional(), body: z.string().max(4_000_000).optional(), order: z.array(z.number().int()).max(500).optional(), tags: z.array(z.string().max(60)).max(30).optional(), audience: AudienceBody.optional(), subject: z.string().max(60).optional(), grade: z.string().max(30).optional() });
   app.patch<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid', async (req, reply) => {
     const a = await member(req, reply, 'teacher');
     if (!a) return;
@@ -421,7 +421,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     try {
       if (body.data.order) await s.materials.reorder(a.projectId, body.data.order);
       const audience = body.data.audience === undefined ? undefined : await cleanAudience(a.projectId, body.data.audience);
-      await s.materials.update(a.projectId, Number(req.params.mid), { title: body.data.title, note: body.data.note, body: body.data.body, visible: body.data.visible, tags: body.data.tags, audience });
+      await s.materials.update(a.projectId, Number(req.params.mid), { title: body.data.title, note: body.data.note, body: body.data.body, visible: body.data.visible, tags: body.data.tags, audience, subject: body.data.subject, grade: body.data.grade });
       if (body.data.audience !== undefined) await s.audit.append({ actorId: a.userId, action: 'material.audience', projectId: a.projectId, data: { id: Number(req.params.mid), audience: audience ?? 'alle' } });
       if (body.data.visible !== undefined) await s.audit.append({ actorId: a.userId, action: body.data.visible ? 'material.shown' : 'material.hidden', projectId: a.projectId, data: { id: Number(req.params.mid) } });
       return { ok: true };

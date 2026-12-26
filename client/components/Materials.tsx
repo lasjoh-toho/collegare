@@ -31,6 +31,9 @@ export interface Material {
   tags: string[];
   audience: Audience | null;
   sourceId: number | null;
+  /** Fach und Jahrgang (Jo, 26. Dezember 2026) */
+  subject?: string;
+  grade?: string;
   createdAt: number;
 }
 
@@ -462,7 +465,8 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
   const [layout, setLayout] = useState<LyKind>(initialLayout);
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
-  const [note, setNote] = useState('');
+  // Hinweis für die Lernenden erst später an der Karte (Jo, 26. Dezember 2026: nicht schon beim Anlegen fragen)
+  const note = '';
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [visibleRaw, setVisible] = useState(false);
@@ -510,7 +514,6 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
       } else await post(`/api/projects/${projectId}/materials`, { kind, url: url.trim(), title, note, visible });
       setUrl('');
       setTitle('');
-      setNote('');
       setFile(null);
       onAdded();
     } catch (e) {
@@ -523,21 +526,23 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
   const ready = kind === 'page' || kind === 'blatt' || kind === 'layout' || kind === 'uebung' || kind === 'audio' ? true : kind === 'file' ? !!file : kind === 'video' ? !!file || url.trim().startsWith('http') : url.trim().startsWith('http');
   return (
     <section className={`panel ${m.add}`}>
-      <div className="seg" role="group" aria-label="Art">
+      {/* Art über die farbigen Zeichen der Übersicht (Jo, 26. Dezember 2026) */}
+      <div className={m.kindPick} role="radiogroup" aria-label="Art">
         {(
           [
-            ['page', 'Lernseite schreiben'],
-            ['blatt', 'Arbeitsblatt oder Klassenarbeit'],
-            ['layout', 'Fanzine, Broschüre, Poster'],
-            ['uebung', 'Übung'],
-            ['audio', 'Ton aufnehmen'],
-            ['link', 'Webseite verlinken'],
-            ['video', 'Video'],
-            ['file', 'PDF oder Dokument'],
+            ['page', 'page', 'Lernseite'],
+            ['blatt', 'blatt', 'Arbeitsblatt, Klassenarbeit'],
+            ['layout', 'layout', 'Fanzine, Broschüre, Poster'],
+            ['uebung', 'uebung', 'Übung'],
+            ['audio', 'audio', 'Ton'],
+            ['link', 'link', 'Webseite'],
+            ['video', 'video', 'Video'],
+            ['file', 'pdf', 'PDF, Dokument, Bild'],
           ] as const
-        ).map(([k, l]) => (
-          <button key={k} className={`btn ${kind === k ? 'on' : ''}`} onClick={() => (setKind(k), setFile(null))}>
-            {l}
+        ).map(([k, icon, l]) => (
+          <button key={k} role="radio" aria-checked={kind === k} className={`${m.kindBtn} ${kind === k ? m.on : ''}`} onClick={() => (setKind(k), setFile(null))}>
+            <KindIcon k={icon} size={30} />
+            <span>{l}</span>
           </button>
         ))}
       </div>
@@ -592,7 +597,7 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
         {(kind === 'link' || kind === 'video') && (
           <div className="field">
             <label>{kind === 'video' ? 'Adresse (YouTube, Vimeo oder andere Seite)' : 'Adresse der Webseite'}</label>
-            <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" disabled={!!file} />
+            <input value={url} onChange={(e) => setUrl(e.target.value)} disabled={!!file} />
           </div>
         )}
         {(kind === 'video' || kind === 'file') && (
@@ -607,11 +612,7 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
         )}
         <div className="field">
           <label>Titel (optional)</label>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === 'blatt' ? 'z. B. Klausur S 4: Wirtschaft im NS' : kind === 'uebung' ? 'z. B. Vokabeln Unit 3' : kind === 'page' ? 'z. B. Die Inflation 1923' : kind === 'link' ? 'z. B. Lexikonartikel' : 'z. B. Einführungsvideo'} />
-        </div>
-        <div className="field">
-          <label>Hinweis für die Lernenden (optional)</label>
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="z. B. Bis Mittwoch lesen, S. 3–5 reichen" />
+          <input value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
       </div>
       <div className="row">

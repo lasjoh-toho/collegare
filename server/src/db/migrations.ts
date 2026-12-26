@@ -681,6 +681,15 @@ migrations['0030_uebung_kartei'] = {
   },
 };
 
+migrations['0032_material_fach_jahrgang'] = {
+  async up(db) {
+    // Materialien mit Fach und Jahrgang (Wunsch Jo, 26. Dezember 2026), einstellbar beim Klick auf eine Karte.
+    // Nummer 0032, weil 0031 im Zweig der Aufgabenkartei vergeben ist.
+    await db.schema.alterTable('materials').addColumn('subject', 'varchar(60)', (c) => c.notNull().defaultTo('')).execute();
+    await db.schema.alterTable('materials').addColumn('grade', 'varchar(30)', (c) => c.notNull().defaultTo('')).execute();
+  },
+};
+
 class InCodeProvider implements MigrationProvider {
   async getMigrations() {
     return migrations;

@@ -280,6 +280,8 @@ describe('Anmeldung', () => {
     expect((await call('GET', `/api/projects/${w}/materials/suche?q=quellen%20text`, t)).json.ids).toEqual([pg]);
     expect((await call('GET', `/api/projects/${w}/materials/suche?q=nirgends`, t)).json.ids).toEqual([]);
     expect((await call('GET', `/api/projects/${project}/materials/suche?q=text`, anna)).status).toBe(403);
+    expect((await call('PATCH', `/api/projects/${w}/materials/${pg}`, t, { subject: ' Geschichte ', grade: '11' })).status).toBe(200);
+    expect((await call('GET', `/api/projects/${w}/materials`, t)).json.materials[0]).toMatchObject({ subject: 'Geschichte', grade: '11' });
     const alle = (await call('GET', '/api/werkstatt/alle', t)).json;
     expect(alle.werkstatt).toBe(w);
     expect(alle.materials.map((x: J) => [x.id, x.projectId, x.project, x.mine])).toEqual([
