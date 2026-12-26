@@ -333,8 +333,13 @@ export default function UebungPage() {
     });
     setSel(copy.id);
   }
-  function delTask() {
+  /**
+   * Verknüpfung lösen (Jo, 26. Dezember 2026): die Aufgabe verlässt nur diese Übung und bleibt in der Aufgabenkartei;
+   * gelöscht wird dort. Ungespeicherte Änderungen gehen vorher noch an den Server, damit die Kartei den letzten Stand hat.
+   */
+  async function delTask() {
     if (!task || !doc) return;
+    if (saved !== 'ok' && canEdit && body.length) await patch(`/api/projects/${id}/materials/${mid}`, { body }).catch(() => undefined);
     const i = doc.tasks.findIndex((t) => t.id === task.id);
     change((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== task.id) }));
     setSel(doc.tasks[i + 1]?.id ?? doc.tasks[i - 1]?.id ?? null);
@@ -542,8 +547,8 @@ export default function UebungPage() {
                           <button className={`btn icon ${st.mini}`} onClick={dupTask} title="Kopie" aria-label="Kopie">
                             <Icon name="copy" size={15} />
                           </button>
-                          <button className={`btn icon ${st.mini}`} onClick={delTask} title="Aufgabe löschen" aria-label="Aufgabe löschen">
-                            <Icon name="trash" size={15} />
+                          <button className={`btn icon ${st.mini}`} onClick={() => void delTask()} title="Verknüpfung lösen: Die Aufgabe verlässt diese Übung, bleibt aber in deiner Aufgabenkartei. Löschen kannst du sie dort." aria-label="Verknüpfung lösen">
+                            <Icon name="unlink" size={15} />
                           </button>
                         </span>
                       ) : null
@@ -695,7 +700,7 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, edi
         {tab === 'uebung' && (
           <>
             <G label="Ablauf">
-              <select value={doc.layout ?? 'single'} onChange={(e) => change((d) => ({ ...d, layout: e.target.value as 'single' | 'list' | 'stack' }))} aria-label="Ablauf">
+              <select value={doc.layout ?? 'list'} onChange={(e) => change((d) => ({ ...d, layout: e.target.value as 'single' | 'list' | 'stack' }))} aria-label="Ablauf">
                 <option value="single">Eine Aufgabe nach der anderen</option>
                 <option value="list">Alle Aufgaben untereinander</option>
                 <option value="stack">Stapel zum Wiederholen</option>
