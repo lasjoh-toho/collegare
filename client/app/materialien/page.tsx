@@ -36,6 +36,8 @@ const SINCE: [Since, string, number][] = [
   ['year', 'Letztes Jahr', 365],
 ];
 const DAY = 24 * 60 * 60 * 1000;
+/** Seiten zu 40 Einträgen (Jo, 26. Dezember 2026); Suche und Filter gehen über alle Einträge */
+const PAGE = 40;
 // neuer Schlüssel: Standard ist seit 26. Dezember 2026 „Neueste“ (Jo), alte gespeicherte „Eigene Reihenfolge“ gilt nicht mehr
 const SORT_KEY = 'collegare-materialien-sortierung-2';
 
@@ -79,6 +81,7 @@ export default function Materialien() {
   const [since, setSince] = useState<Since>('all');
   const [copies, setCopies] = useState<{ sourceId: number; projectId: number; title: string }[]>([]);
   const [drag, setDrag] = useState<number | null>(null);
+  const [page, setPage] = useState(0);
 
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : String(e));
   /** Eigene Sammlung und das Material aller eigenen Projekte (Jo, 26. Dezember 2026: auch Übungen aus Projekten finden) */
@@ -238,6 +241,11 @@ export default function Materialien() {
     const inner = deep && deepIds ? l.filter((x) => deepIds.includes(x.id) && !meta.includes(x) && !titled.includes(x)) : [];
     return { shown: [...meta, ...titled, ...inner], deepFrom: inner.length ? meta.length + titled.length : -1 };
   }, [list, tag, q, sort, scope, onlyMine, onlyVisible, kinds, since, deep, deepIds]);
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
+  const pageNo = Math.min(page, pages - 1);
+  const visible = shown.slice(pageNo * PAGE, pageNo * PAGE + PAGE);
+  // neue Suche oder neuer Filter: zurück auf Seite 1
+  useEffect(() => setPage(0), [tag, q, sort, scope, onlyMine, onlyVisible, kinds, since, deep]);
   const filtered = !!(tag || q.trim() || scope !== 'all' || onlyMine || onlyVisible || kinds.size || since !== 'all');
   const canMove = sort === 'own' && !filtered;
 
@@ -441,7 +449,8 @@ export default function Materialien() {
         {list && list.length > 0 && shown.length === 0 && <p className="muted">Nichts gefunden.{q.trim() && !deep ? ' Mit „auch im Inhalt“ wird auch im Text der Materialien gesucht.' : ''}</p>}
         <ol className={o.list}>
           {w !== null &&
-            shown.map((x, n) => {
+            visible.map((x, k0) => {
+              const n = pageNo * PAGE + k0;
               const i = list!.indexOf(x);
               const k = kindKey(x);
               const ed = editing === x.id;
@@ -494,6 +503,29 @@ export default function Materialien() {
               );
             })}
         </ol>
+        {pages > 1 && (
+          <nav className={o.pager} aria-label="Seiten">
+            <button className="btn" disabled={pageNo === 0} onClick={() => (setPage(pageNo - 1), scrollTo({ top: 0 }))} aria-label="Vorige Seite">
+              ‹
+            </button>
+            {Array.from({ length: pages }, (_, i) => i)
+              .filter((i) => i === 0 || i === pages - 1 || Math.abs(i - pageNo) <= 2)
+              .map((i, j, arr) => (
+                <span key={i} className={o.pageGroup}>
+                  {j > 0 && i - arr[j - 1] > 1 && <span className="muted">…</span>}
+                  <button className={`btn ${i === pageNo ? 'on' : ''}`} aria-current={i === pageNo ? 'page' : undefined} onClick={() => (setPage(i), scrollTo({ top: 0 }))}>
+                    {i + 1}
+                  </button>
+                </span>
+              ))}
+            <button className="btn" disabled={pageNo === pages - 1} onClick={() => (setPage(pageNo + 1), scrollTo({ top: 0 }))} aria-label="Nächste Seite">
+              ›
+            </button>
+            <span className="muted">
+              {pageNo * PAGE + 1}–{Math.min(shown.length, pageNo * PAGE + PAGE)} von {shown.length}
+            </span>
+          </nav>
+        )}
       </div>
       {sharing && (
         <CopyDialog
