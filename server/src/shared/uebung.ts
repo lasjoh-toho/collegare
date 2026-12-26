@@ -169,8 +169,9 @@ export function blankTask(type: TaskType): Task {
   }
 }
 
+/** Neue Übung ohne vorgegebene Aufgabe (Jo, 26. Dezember 2026: keine Musterfrage); das erste Format wählt die Lehrkraft. */
 export function blankUebung(): UebungDoc {
-  return { format: UEBUNG_FORMAT, intro: '', tasks: [blankTask('choice')], layout: 'single', solution: true };
+  return { format: UEBUNG_FORMAT, intro: '', tasks: [], layout: 'single', solution: true };
 }
 
 export function parseUebung(body: string): UebungDoc {
