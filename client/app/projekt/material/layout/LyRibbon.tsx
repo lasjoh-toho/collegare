@@ -498,6 +498,7 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
             <MI key={w} label={`${w} mm`} on={ds.erase === 'brush' && (ds.eraseW ?? 4) === w} onClick={() => (ed.setDrawStyle({ erase: 'brush', eraseW: w } as never), ed.setTool('eraser'))} stay />
           ))}
         </Drop>
+        <RB big icon="insertgraphic" label="Im Bild" on={ed.paintIn} onClick={() => ed.setPaintIn(!ed.paintIn)} title="Im Bild malen: ein Strich, der auf einem Bild beginnt, gehört zum Bild, wandert mit ihm und endet an seinem Rahmen" />
         <RB
           big
           icon={BRUSH_ICON.brush}
@@ -948,6 +949,10 @@ function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Sch
         <Stack>
           <RB icon="resetattributes" label="Original" disabled={!f.orig} onClick={() => ed.setFrames({ src: f.orig, orig: undefined })} title="Freistellen zurücknehmen" />
           <RB icon="crop" label="Ausschnitt" on={ed.pan === f.id} onClick={() => ed.setPan(ed.pan === f.id ? null : f.id)} title="Bild im Rahmen verschieben (auch Doppelklick)" />
+        </Stack>
+        <Stack>
+          <RB icon={BRUSH_ICON.brush} label="Im Bild malen" on={ed.paintIn} disabled={!f.src || !!f.rot} onClick={() => ed.setPaintIn(!ed.paintIn)} title="Stift, Füller, Pinsel, Textmarker und Spraydose malen ins Bild: die Striche gehören zum Bild, wandern mit und enden am Rahmen. Der Radierer (wie ein Pinsel) nimmt Striche und Bild weg" />
+          <RB icon="delete" label="Malerei weg" disabled={!f.paint?.length} onClick={() => ed.setFrames({ paint: undefined })} title="Alle ins Bild gemalten Striche entfernen (Strg+Z holt sie zurück)" />
         </Stack>
         <RB big icon="delete" label="Löschen" onClick={ed.remove} title="Bildrahmen löschen (Entf)" />
         {ed.outline && f.src?.startsWith('data:image/svg') && (

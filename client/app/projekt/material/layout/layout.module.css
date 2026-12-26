@@ -43,6 +43,7 @@
 .host :global(.ly-box) { position: absolute; overflow: hidden; outline: none; }
 .host :global(.ly-box[contenteditable='true']) { cursor: text; overflow: hidden; box-shadow: 0 0 0 0.3mm color-mix(in srgb, #077568 60%, transparent); background: color-mix(in srgb, #077568 4%, transparent); }
 .host :global(.ly-img) { position: absolute; inset: 0; overflow: hidden; }
+.host :global(.ly-paint) { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .host :global(.ly-img img) { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; pointer-events: none; }
 .host :global(.ly-img-empty) { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font: 3.2mm/1.3 Inter, sans-serif; color: #888; background: repeating-linear-gradient(45deg, #f1f1f1 0 2mm, #e8e8e8 2mm 4mm); }
 .host :global(.ly-shape) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }

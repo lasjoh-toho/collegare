@@ -189,6 +189,9 @@ export type Frame = {
   /** Auswahlwerkzeug (Wunsch Jo, 23. Dezember 2026): sichtbarer Teil (in) und ausgeschnittene Löcher (out), Polygone
    * relativ zum Rahmen wie pts. Nichts wird gelöscht, der Rahmen wird nur maskiert. */
   clip?: { in?: number[]; out?: number[][] };
+  /** Im Bild malen (Wunsch Jo, 26. Dezember 2026): Striche der Zeichenwerkzeuge gehören zum Bildrahmen. x, y, w, h
+   * als Anteil des Bildrahmens (0–1), damit sie mit dem Bild wandern und mitwachsen; der Radierer maskiert beides. */
+  paint?: Frame[];
   layer?: string;
   /** Randspalte für die Elemente einer verbundenen Geschichte: außen, innen, links oder rechts; Breite und Abstand mm */
   aside?: { side: 'out' | 'in' | 'l' | 'r'; w: number; gap: number };

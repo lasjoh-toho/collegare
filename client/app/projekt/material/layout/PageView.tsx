@@ -150,7 +150,21 @@ export type FrameEdit = {
   ref: (el: HTMLDivElement | null) => void;
 };
 
-export const FrameView = memo(function FrameView({ f, d, flow, page, edit, plain }: { f: Frame; d: LayoutDoc; flow: FlowOut | null; page: number; edit: FrameEdit | null; /** Druck, Vorschau: ohne Umfluss-Konturen */ plain?: boolean }) {
+export const FrameView = memo(function FrameView({
+  f,
+  d,
+  flow,
+  page,
+  edit,
+  plain,
+}: {
+  f: Frame;
+  d: LayoutDoc;
+  flow: FlowOut | null;
+  page: number;
+  edit: FrameEdit | null;
+  /** Druck, Vorschau: ohne Umfluss-Konturen */ plain?: boolean;
+}) {
   if (f.guide && plain) return null;
   const flip = f.flipX || f.flipY ? `scale(${f.flipX ? -1 : 1}, ${f.flipY ? -1 : 1})` : '';
   const isText = f.type === 'text';
@@ -197,10 +211,22 @@ export const FrameView = memo(function FrameView({ f, d, flow, page, edit, plain
           );
         })}
         {(flow?.asides?.[f.id] ?? []).map((a) => (
-          <div key={'a' + a.id} className={`${cls} ly-aside`} data-aside={a.id} style={{ ...(st as React.CSSProperties), left: `${a.x}mm`, top: `${a.y}mm`, width: `${a.w}mm` }} dangerouslySetInnerHTML={{ __html: a.html }} />
+          <div
+            key={'a' + a.id}
+            className={`${cls} ly-aside`}
+            data-aside={a.id}
+            style={{ ...(st as React.CSSProperties), left: `${a.x}mm`, top: `${a.y}mm`, width: `${a.w}mm` }}
+            dangerouslySetInnerHTML={{ __html: a.html }}
+          />
         ))}
         {(flow?.foots?.[f.id] ?? []).map((a, k) => (
-          <div key={'f' + a.id} className={`${cls} ly-aside ly-foot ${k === 0 ? 'ly-foot1' : ''}`} data-aside={a.id} style={{ ...(st as React.CSSProperties), left: `${a.x}mm`, top: `${a.y}mm`, width: `${a.w}mm` }} dangerouslySetInnerHTML={{ __html: a.html }} />
+          <div
+            key={'f' + a.id}
+            className={`${cls} ly-aside ly-foot ${k === 0 ? 'ly-foot1' : ''}`}
+            data-aside={a.id}
+            style={{ ...(st as React.CSSProperties), left: `${a.x}mm`, top: `${a.y}mm`, width: `${a.w}mm` }}
+            dangerouslySetInnerHTML={{ __html: a.html }}
+          />
         ))}
         {f.rule &&
           boxes
@@ -212,9 +238,19 @@ export const FrameView = memo(function FrameView({ f, d, flow, page, edit, plain
     );
   } else if (f.type === 'image') {
     inner = f.src ? (
-      <div className="ly-img" style={{ transform: flip || undefined, borderRadius: f.radius ? `${f.radius}mm` : undefined }}>
-        <FxImg f={f} />
-      </div>
+      <>
+        <div className="ly-img" style={{ transform: flip || undefined, borderRadius: f.radius ? `${f.radius}mm` : undefined }}>
+          <FxImg f={f} />
+        </div>
+        {f.paint?.length ? (
+          // Im Bild malen: Striche relativ zum Bildrahmen, ungefiltert über dem Bild, am Rahmen abgeschnitten
+          <div className="ly-paint">
+            {f.paint.map((p) => (
+              <FrameView key={p.id} f={{ ...p, x: p.x * f.w, y: p.y * f.h, w: p.w * f.w, h: p.h * f.h }} d={d} flow={null} page={page} edit={null} plain />
+            ))}
+          </div>
+        ) : null}
+      </>
     ) : (
       <div className="ly-img-empty">Bildrahmen{'\n'}Doppelklick: Bild wählen</div>
     );

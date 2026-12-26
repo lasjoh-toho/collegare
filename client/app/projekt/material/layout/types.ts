@@ -15,6 +15,9 @@ export type Ed = {
   cur: number;
   tool: Tool;
   setTool: (t: Tool) => void;
+  /** Im Bild malen: Striche landen im Bild unter dem Strichanfang statt als eigener Rahmen */
+  paintIn: boolean;
+  setPaintIn: (on: boolean) => void;
   /** Punkte eines Pfads bearbeiten: Rahmen und gewählter Punkt */
   nodeEdit: { fid: string; sel: string[] } | null;
   editNodes: () => void;

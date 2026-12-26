@@ -78,7 +78,7 @@ Die Reiter folgen dem Arbeitsablauf: **Entwurf** zum Konzipieren (Format, Seiten
 **Entwurf → Raster** öffnet die Seitenleiste „Raster“: dort stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite (Ansicht → Lineale); zurück ins Lineal gezogen verschwinden sie.
 
 ## Text, der durch Rahmen läuft
-Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. Jeder Textfluss hat eine eigene Farbe: links oben am Rahmen steht seine Nummer, eine gestrichelte Linie führt vom Ausgang rechts unten zum nächsten Rahmen, der Pfeil daneben springt dorthin (auf anderen Seiten mit Seitenzahl), ein Klick auf die Nummer zurück. Unter **Elemente** stehen die Textflüsse oben als Einträge zum Auf- und Zuklappen. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild einfügen oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den farbigen Reiter **Form**: eine Galerie kleiner Formen (Name beim Darüberfahren) mit Pfeilen, geschwungenen Pfeilen, Sprech- und Denkblasen, Bändern und Symbolen, dazu **Alle Formen** nach Art geordnet, außerdem Kontur und Füllung. Jede Form ist ein Bézier-Pfad und lässt sich mit **Punkte bearbeiten** frei umformen; er erscheint auch, sobald eine Form gewählt ist. Im Reiter **Zeichnen** stehen die Zeichenwerkzeuge: **Stift** (gleichmäßig, bleibt als Pfad bearbeitbar), **Füller** (wird mit Tempo oder Druck dünner und dicker), **Pinsel** (breit und weich), **Textmarker** (durchscheinend) und **Radierer** (über Striche fahren entfernt sie). Mit einem Stift am Tablet zählt der Druck. Die **Spraydose** sprüht Farbtropfen. **Alle Pinsel** öffnet in der Seitenleiste die Vorlagen (Füller, Pinsel, Textmarker, Tusche, Filzstift, Aquarell, drei Sprühdosen) mit Vorschau und Reglern für Breite, Deckkraft, Druck, Glätten und spitze Enden, bei Sprühdosen Dichte, Tropfengröße und wie stark die Tropfen zur Mitte hin dichter liegen. **Als Vorlage sichern** legt das angepasste Werkzeug als eigene Vorlage auf diesem Gerät ab. Jeder Strich behält seine Einstellungen. Farbe und Stärke gelten für die nächsten Striche oder für gewählte. „Form“ und „Pfad“ gibt es dort auch. **Pfad**: Klicken setzt Ecken, Ziehen setzt Kurvenpunkte mit Bézier-Griffen. **Punkte bearbeiten** (im Reiter Form oder Doppelklick auf eine Form) zeigt die Punkte jeder Form, auch von Rechteck, Ellipse und Stern: Punkte und Griffe ziehen (die Griffe bleiben gegenüber, mit Alt getrennt, Alt am Punkt zieht neue Griffe heraus), Klick auf die Linie setzt einen Punkt ein, Doppelklick auf einen Punkt wechselt zwischen Ecke und Kurve, Entf löscht ihn. Esc oder Klick daneben beendet. Jedes Farbmenü hat ein **Farbrad** (Farbton und Sättigung im Kreis, darunter Helligkeit und Deckkraft), ein Feld für den Hex-Wert, die zuletzt benutzten Farben und eine **Pipette**, die Farben irgendwo auf dem Bildschirm aufnimmt (in Chrome und Edge). Füllungen und Seitenhintergrund können auch ein **Verlauf** sein, linear mit Winkel oder kreisförmig: Klick auf den Balken setzt einen Farbstopp, Ziehen verschiebt ihn, Doppelklick entfernt ihn. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
+Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. Jeder Textfluss hat eine eigene Farbe: links oben am Rahmen steht seine Nummer, eine gestrichelte Linie führt vom Ausgang rechts unten zum nächsten Rahmen, der Pfeil daneben springt dorthin (auf anderen Seiten mit Seitenzahl), ein Klick auf die Nummer zurück. Unter **Elemente** stehen die Textflüsse oben als Einträge zum Auf- und Zuklappen. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild einfügen oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den farbigen Reiter **Form**: eine Galerie kleiner Formen (Name beim Darüberfahren) mit Pfeilen, geschwungenen Pfeilen, Sprech- und Denkblasen, Bändern und Symbolen, dazu **Alle Formen** nach Art geordnet, außerdem Kontur und Füllung. Jede Form ist ein Bézier-Pfad und lässt sich mit **Punkte bearbeiten** frei umformen; er erscheint auch, sobald eine Form gewählt ist. Im Reiter **Zeichnen** stehen die Zeichenwerkzeuge: **Stift** (gleichmäßig, bleibt als Pfad bearbeitbar), **Füller** (wird mit Tempo oder Druck dünner und dicker), **Pinsel** (breit und weich), **Textmarker** (durchscheinend) und **Radierer** (über Striche fahren entfernt sie). Mit einem Stift am Tablet zählt der Druck. **Im Bild** (auch im Reiter Bild: **Im Bild malen**) malt in vorhandene Bilder: ein Strich, der auf einem Bild beginnt, gehört zum Bild, endet an dessen Rahmen, wandert und wächst mit ihm und bleibt über den Filtern; der Radierer wie ein Pinsel nimmt Striche und Bild weg, **Malerei weg** entfernt alle Striche. Die **Spraydose** sprüht Farbtropfen. **Alle Pinsel** öffnet in der Seitenleiste die Vorlagen (Füller, Pinsel, Textmarker, Tusche, Filzstift, Aquarell, drei Sprühdosen) mit Vorschau und Reglern für Breite, Deckkraft, Druck, Glätten und spitze Enden, bei Sprühdosen Dichte, Tropfengröße und wie stark die Tropfen zur Mitte hin dichter liegen. **Als Vorlage sichern** legt das angepasste Werkzeug als eigene Vorlage auf diesem Gerät ab. Jeder Strich behält seine Einstellungen. Farbe und Stärke gelten für die nächsten Striche oder für gewählte. „Form“ und „Pfad“ gibt es dort auch. **Pfad**: Klicken setzt Ecken, Ziehen setzt Kurvenpunkte mit Bézier-Griffen. **Punkte bearbeiten** (im Reiter Form oder Doppelklick auf eine Form) zeigt die Punkte jeder Form, auch von Rechteck, Ellipse und Stern: Punkte und Griffe ziehen (die Griffe bleiben gegenüber, mit Alt getrennt, Alt am Punkt zieht neue Griffe heraus), Klick auf die Linie setzt einen Punkt ein, Doppelklick auf einen Punkt wechselt zwischen Ecke und Kurve, Entf löscht ihn. Esc oder Klick daneben beendet. Jedes Farbmenü hat ein **Farbrad** (Farbton und Sättigung im Kreis, darunter Helligkeit und Deckkraft), ein Feld für den Hex-Wert, die zuletzt benutzten Farben und eine **Pipette**, die Farben irgendwo auf dem Bildschirm aufnimmt (in Chrome und Edge). Füllungen und Seitenhintergrund können auch ein **Verlauf** sein, linear mit Winkel oder kreisförmig: Klick auf den Balken setzt einen Farbstopp, Ziehen verschiebt ihn, Doppelklick entfernt ihn. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
 
 **Tabulatoren:** Beim Schreiben steht über dem Textrahmen ein schmales Lineal. Die Tab-Taste setzt einen Tabulator. Ein Klick ins Lineal setzt einen Tabstopp für den Absatz (oder alle markierten). Ein Klick auf den Stopp wechselt zwischen linksbündig, zentriert und rechtsbündig. Ziehen verschiebt ihn, nach unten ziehen entfernt ihn. Ohne eigene Stopps springt der Tabulator alle 12,5 mm weiter. Die Lineale am Seitenrand (zum Herausziehen von Hilfslinien) schaltest du unter **Ansicht → Lineale** ein.
 
@@ -218,6 +218,7 @@ export default function LayoutPage() {
   const [nodeEd, setNodeEd] = useState<{ fid: string; sel: string[] } | null>(null);
   const [drawStyle, setDrawStyleRaw] = useState<DrawStyle>({ stroke: 'ink', sw: 1.5, smooth: true });
   const [pan, setPan] = useState<string | null>(null);
+  const [paintIn, setPaintIn] = useState(false);
   const [cutout, setCutout] = useState<string | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
   const [bentoOpen, setBentoOpen] = useState(false);
@@ -914,6 +915,17 @@ export default function LayoutPage() {
     change((dd) => ({ ...dd, pages: dd.pages.map((pg, k) => (k === pi ? { ...pg, frames: pg.frames.filter((f) => !ids.has(f.id)) } : pg)) }));
   }
   /** Radieren wie mit einem Pinsel: der Umriss des Strichs wird aus Formen, Strichen und Bildern ausgestanzt */
+  /** Bildrahmen, in den ein Strich gemalt wird: oberstes sichtbares, nicht gesperrtes, ungedrehtes Bild am Strichanfang */
+  function paintHost(pi: number, p: [number, number]): Frame | null {
+    const d = docRef.current;
+    if (!d) return null;
+    const fs = stackFrames(d, d.pages[pi].frames).filter((f) => f.type === 'image' && f.src && !f.rot && !f.hidden && !isLocked(d, f) && !layerOf(d, f).hidden);
+    for (let k = fs.length - 1; k >= 0; k--) {
+      const f = fs[k];
+      if (p[0] >= f.x && p[0] <= f.x + f.w && p[1] >= f.y && p[1] <= f.y + f.h) return f;
+    }
+    return null;
+  }
   function eraseStroke(pi: number, pts: [number, number][]) {
     const d = docRef.current;
     if (!d) return;
@@ -2681,7 +2693,13 @@ export default function LayoutPage() {
             blend: bp.multiply ? 'multiply' : undefined,
           });
         }
-        if (f) {
+        const host = f && paintIn ? paintHost(g.pi, g.pts[0]) : null;
+        if (f && host) {
+          // Im Bild malen: Strich relativ zum Bildrahmen speichern, er wandert und wächst mit dem Bild
+          const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+          const rel = { ...f, id: uid(), x: r4((f.x - host.x) / host.w), y: r4((f.y - host.y) / host.h), w: r4(f.w / host.w), h: r4(f.h / host.h), layer: undefined };
+          change((d) => mapFrames(d, (x) => (x.id === host.id ? { ...x, paint: [...(x.paint ?? []), rel] } : x)));
+        } else if (f) {
           // beim Zeichnen nicht jedes Mal den Reiter wechseln: Strich entsteht ohne Auswahl
           const fl = withLayer(f);
           change((d) => ({ ...d, pages: d.pages.map((pg, k) => (k === g.pi ? { ...pg, frames: [...pg.frames, fl] } : pg)) }));
@@ -3048,6 +3066,11 @@ export default function LayoutPage() {
               return fs.length ? { ...p, frames: [...p.frames.filter((f) => !ids.has(f.id)), ...fs.map((f) => ({ ...f, layer: layer === 'base' ? undefined : layer }))] } : p;
             }),
           }));
+        },
+        paintIn,
+        setPaintIn: (on) => {
+          setPaintIn(on);
+          if (on && tool !== 'pencil' && tool !== 'eraser') setTool('pencil');
         },
         replaceImage: () => {
           const f = sel.find((x) => x.type === 'image');
