@@ -66,6 +66,8 @@ export interface Block {
   shadow?: boolean;
   orig?: string;
   origRot?: number;
+  /** Bild kommt von der Kamera (liegt nirgends sonst; Warnung beim Ersetzen) */
+  cam?: boolean;
   free?: boolean;
   /** frei verschobenes Bild liegt vor dem Text und nimmt keinen Platz ein */
   over?: boolean;

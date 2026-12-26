@@ -115,7 +115,7 @@ import { Freisteller } from '@/components/Freisteller';
 import { useGroupFold, useRibbonFit } from '@/lib/ribbonFit';
 import { fromBlatt } from '@/lib/layout';
 import { type BrushMode, type Crop, rotatedSrc, brushCanvas, brushDab, canvasImage, cropImage, imageFilter, kb, loadImage, removeBackground, shrinkImage, srcBytes } from '@/lib/blattImage';
-import { ScanDialog } from '@/components/ScanDialog';
+import { BildQuelle, replaceWarning, type BildInfo } from '@/components/BildQuelle';
 import { useKiHilfe } from '@/components/KiHilfe';
 import { MINDMAP_ICON } from '@/components/ImportDrop';
 import { FoldBtn, RibbonArrows, useRibbonFold } from '@/components/RibbonKit';
@@ -157,7 +157,7 @@ Baustein wählen, „Format übertragen“, dann auf einen anderen Baustein klic
 Vier Felder in den Ecken, die du direkt auf der Seite ausfüllst (oben links steht in der ersten Zeile der Titel). Klick in eine Ecke und schreib; Enter beginnt eine neue Zeile. Im Reiter „Kopf“ setzt du Platzhalter ein, die das Blatt selbst füllt (Titel = Name des Blatts, Name aus der Klassenliste beim Druck, Klasse, Lehrkraft, Datum = Tag des Drucks, Punkte = Linie und Summe der Aufgaben), dazu „Linie“ zum Ausfüllen: drei oder mehr Unterstriche ___ werden zur Linie, so lang wie getippt. „Muster“ füllt alle vier Ecken auf einmal (Standard, Klassenarbeit, Arbeitsblatt, nur Titel, leer). Dort auch Abgrenzung (Linie, Kasten, schlicht), Größe des Titels, QR-Code und Löschen.
 
 ## Aufteilen und mehr
-Aufteilen (unter „Start“ → Im Text, bei Aufgaben unter „Aufgabe“, oder Rechtsklick links): Ein Baustein mit eingefügtem Text wird an der Schreibmarke geteilt, nach Nummern (1., 2), Aufgabe 3:, a); bei Aufgaben fällt die Nummer weg, a) wird Teilaufgabe, Punkte am Zeilenende kommen ins Punktefeld), in einzelne Absätze oder an Überschriften (#). Die Zahl hinter dem Knopf zeigt, wie viele Nummern erkannt wurden. Definitionen (Einfügen → Definitionen, z. B. Operatoren): in jeder Zeile „Begriff: Erklärung“ steht alles bis zum Doppelpunkt fett, die Erklärungen beginnen an einem gemeinsamen Tabulator (so weit eingerückt wie der längste Begriff); Zeilen ohne Doppelpunkt sind Zwischenüberschriften. Die Vorlage „Definitionen“ gibt es auch für Erklärtext und Kasten. „Entwurf“ bestimmt das Aussehen (Blattvorlage, Schrift, Kopf, Wasserzeichen), „Layout“ Seite und Platz (Ränder, Format, Umbrüche, Spalten, Seitenfolge, Anordnen). „Referenzen“: Fußnoten, Randbemerkung, Glossar, Beschriftungen, Definitionen. „Überprüfen“: Rechtschreibung, Wörter, Probleme, Aufgaben ohne Punkte, ausgeblendete Bausteine, Punkte, Textfluss. Einfügen → Bild fragt, woher das Bild kommt: aus den Dateien, von der Kamera oder über seine Adresse im Netz. Form bietet einfache Formen und den Formeneditor; WordArt und Formel öffnen ihre Editoren; Doppelklick auf das Ergebnis bearbeitet es wieder. Nach jedem Einfügen springt das Menüband zu den Einstellungen des neuen Objekts (nach einer Aufgabe zum Reiter „Aufgabe“ mit Teilaufgaben), und das Objekt rückt in den Blick. Fußnote und Randbemerkung stehen unter „Referenz“ (Start und Einfügen); danach öffnet sich der Reiter „Referenzen“. Rückgängig und Wiederholen stehen im Reiter „Start“ ganz links. Korrekturrand und Rand für Notizen gehen links, rechts, innen oder außen; innen/außen wechseln mit der Seite. „Fixieren“ (Reiter des Bausteins, Rechtsklick links) hält einen Baustein oben oder unten auf der Seite, etwa den Notenkasten am Fuß. Unter „Umfluss“ weicht der Text aus, oder der Baustein liegt vor oder hinter dem Text; dann lässt er sich frei schieben, auch über die Seitenzahl. Bild → Anpassen: Farben (Graustufen, Invertieren), Überlagerung (Mischmodus mit dem, was darunter liegt), Tontrennung und Dithering; Bearbeiten: Pinsel zum Aufhellen, Abdunkeln und Verpixeln (Enter übernimmt, Esc bricht ab, Strg+Z nimmt einen Strich zurück). Der QR-Code ist so hoch wie der Kopf. Ob darunter zusätzlich ein Nummerncode steht, stellst du unter Kopf → QR-Code ein (nach Art der Aufgabe: Übung ja, Klausur nein; oder immer/nie) und beim Drucken mit Autogra.fi. Zoom unten rechts; Klick auf die Zahl wechselt zwischen 100 % und eingepasst. Entwurf → Blattvorlage (auch unter „Vorlagen“): Die Blattvorlage „Buchsatz mit Randspalte“ setzt das ganze Blatt in Serifenschrift mit breiter Randspalte; Fußnoten stehen nummeriert neben der Zeile (auch einzeln einschaltbar), Überschriften sind kursiv, ein Zitat wird zum Motto mit Quelle („Motto“ fügt eines ein). „Standard“ stellt alles zurück. Absatzvorlagen (z. B. Einleitung, Kleingedruckt, Mit Randspalte, Zwei Spalten) gelten für jeden Textbaustein; „Format merken“ speichert das Format des gewählten Bausteins als eigene Vorlage (Rechtsklick auf sie löscht sie). Zeichenvorlagen wirken auf den markierten Text: betont, stark, markiert, unterstrichen, in den Rand, als Fußnote, als Begriff. Löschen: das × am Baustein (beim Darüberfahren), „Löschen“ ganz rechts im Reiter des Bausteins oder Rechtsklick auf den Eintrag links. Ausblenden (neben „Löschen“, unter „Aufgabe“ oder Rechtsklick links) nimmt einen Baustein vorübergehend vom Blatt, aus Druck und Ausgabe; links unter „Elemente“ bleibt er ausgegraut und durchgestrichen stehen, „Einblenden“ holt ihn zurück. Wer Text markiert, landet im Reiter „Start“ zum Formatieren. Der QR-Hinweis im Notenkasten steht blass da, solange das Blatt keinen QR-Code hat; gedruckt wird er nur mit QR-Code. Links unter „Elemente“ zeigen gestrichelte Linien, wo eine neue Seite beginnt; ganz oben steht der Kopf mit den Rahmendaten (im Kopf hat jede Zeile beim Darüberfahren einen Griff zum Verschieben in eine andere Ecke und ein × zum Löschen) (× blendet ihn aus, „+ Kopf“ holt ihn zurück). Unterschriften unter Bildern, Diagrammen und Tabellen gestaltest du unter „Referenzen“ → Bildunterschrift (Größe von 70 bis 140 %, Schnitt, Ausrichtung, grau, nummerieren). Eine leere Zeile im Text bleibt stehen.
+Aufteilen (unter „Start“ → Im Text, bei Aufgaben unter „Aufgabe“, oder Rechtsklick links): Ein Baustein mit eingefügtem Text wird an der Schreibmarke geteilt, nach Nummern (1., 2), Aufgabe 3:, a); bei Aufgaben fällt die Nummer weg, a) wird Teilaufgabe, Punkte am Zeilenende kommen ins Punktefeld), in einzelne Absätze oder an Überschriften (#). Die Zahl hinter dem Knopf zeigt, wie viele Nummern erkannt wurden. Definitionen (Einfügen → Definitionen, z. B. Operatoren): in jeder Zeile „Begriff: Erklärung“ steht alles bis zum Doppelpunkt fett, die Erklärungen beginnen an einem gemeinsamen Tabulator (so weit eingerückt wie der längste Begriff); Zeilen ohne Doppelpunkt sind Zwischenüberschriften. Die Vorlage „Definitionen“ gibt es auch für Erklärtext und Kasten. „Entwurf“ bestimmt das Aussehen (Blattvorlage, Schrift, Kopf, Wasserzeichen), „Layout“ Seite und Platz (Ränder, Format, Umbrüche, Spalten, Seitenfolge, Anordnen). „Referenzen“: Fußnoten, Randbemerkung, Glossar, Beschriftungen, Definitionen. „Überprüfen“: Rechtschreibung, Wörter, Probleme, Aufgaben ohne Punkte, ausgeblendete Bausteine, Punkte, Textfluss. Einfügen → Bild und Bild → Ersetzen öffnen ein Fenster mit allen Wegen: vom Gerät (auch Hineinziehen), Einfügen aus der Zwischenablage (Strg+V), aus dem Netz über die Bildadresse, mit der Kamera und aus dem Material des Projekts. Beim Ersetzen warnt es, wenn das alte Bild zugeschnitten, gedreht, freigestellt ist oder von der Kamera kommt; das lässt sich aus dem neuen Bild nicht wiederherstellen, Strg+Z holt das alte zurück. Größe, Rahmen, Helligkeit und Kontrast gelten für das neue Bild weiter. Form bietet einfache Formen und den Formeneditor; WordArt und Formel öffnen ihre Editoren; Doppelklick auf das Ergebnis bearbeitet es wieder. Nach jedem Einfügen springt das Menüband zu den Einstellungen des neuen Objekts (nach einer Aufgabe zum Reiter „Aufgabe“ mit Teilaufgaben), und das Objekt rückt in den Blick. Fußnote und Randbemerkung stehen unter „Referenz“ (Start und Einfügen); danach öffnet sich der Reiter „Referenzen“. Rückgängig und Wiederholen stehen im Reiter „Start“ ganz links. Korrekturrand und Rand für Notizen gehen links, rechts, innen oder außen; innen/außen wechseln mit der Seite. „Fixieren“ (Reiter des Bausteins, Rechtsklick links) hält einen Baustein oben oder unten auf der Seite, etwa den Notenkasten am Fuß. Unter „Umfluss“ weicht der Text aus, oder der Baustein liegt vor oder hinter dem Text; dann lässt er sich frei schieben, auch über die Seitenzahl. Bild → Anpassen: Farben (Graustufen, Invertieren), Überlagerung (Mischmodus mit dem, was darunter liegt), Tontrennung und Dithering; Bearbeiten: Pinsel zum Aufhellen, Abdunkeln und Verpixeln (Enter übernimmt, Esc bricht ab, Strg+Z nimmt einen Strich zurück). Der QR-Code ist so hoch wie der Kopf. Ob darunter zusätzlich ein Nummerncode steht, stellst du unter Kopf → QR-Code ein (nach Art der Aufgabe: Übung ja, Klausur nein; oder immer/nie) und beim Drucken mit Autogra.fi. Zoom unten rechts; Klick auf die Zahl wechselt zwischen 100 % und eingepasst. Entwurf → Blattvorlage (auch unter „Vorlagen“): Die Blattvorlage „Buchsatz mit Randspalte“ setzt das ganze Blatt in Serifenschrift mit breiter Randspalte; Fußnoten stehen nummeriert neben der Zeile (auch einzeln einschaltbar), Überschriften sind kursiv, ein Zitat wird zum Motto mit Quelle („Motto“ fügt eines ein). „Standard“ stellt alles zurück. Absatzvorlagen (z. B. Einleitung, Kleingedruckt, Mit Randspalte, Zwei Spalten) gelten für jeden Textbaustein; „Format merken“ speichert das Format des gewählten Bausteins als eigene Vorlage (Rechtsklick auf sie löscht sie). Zeichenvorlagen wirken auf den markierten Text: betont, stark, markiert, unterstrichen, in den Rand, als Fußnote, als Begriff. Löschen: das × am Baustein (beim Darüberfahren), „Löschen“ ganz rechts im Reiter des Bausteins oder Rechtsklick auf den Eintrag links. Ausblenden (neben „Löschen“, unter „Aufgabe“ oder Rechtsklick links) nimmt einen Baustein vorübergehend vom Blatt, aus Druck und Ausgabe; links unter „Elemente“ bleibt er ausgegraut und durchgestrichen stehen, „Einblenden“ holt ihn zurück. Wer Text markiert, landet im Reiter „Start“ zum Formatieren. Der QR-Hinweis im Notenkasten steht blass da, solange das Blatt keinen QR-Code hat; gedruckt wird er nur mit QR-Code. Links unter „Elemente“ zeigen gestrichelte Linien, wo eine neue Seite beginnt; ganz oben steht der Kopf mit den Rahmendaten (im Kopf hat jede Zeile beim Darüberfahren einen Griff zum Verschieben in eine andere Ecke und ein × zum Löschen) (× blendet ihn aus, „+ Kopf“ holt ihn zurück). Unterschriften unter Bildern, Diagrammen und Tabellen gestaltest du unter „Referenzen“ → Bildunterschrift (Größe von 70 bis 140 %, Schnitt, Ausrichtung, grau, nummerieren). Eine leere Zeile im Text bleibt stehen.
 
 Bilder (Reiter „Bild“, erscheint beim Anklicken eines Bilds): Helligkeit, Kontrast, Graustufen und Rahmen (Linie, runde Ecken, Schatten). „Zuschneiden“ zeigt Griffe am Bild auf der Seite: Ränder wegziehen, Enter oder „Zuschneiden“ übernimmt, Esc bricht ab. „Freistellen“ macht den Hintergrund durchsichtig, der vom Rand her zusammenhängt. „Verkleinern“ macht die Datei kleiner. „Original“ nimmt Zuschneiden, Freistellen und Verkleinern zurück. Ein Bild verschiebst du, indem du es auf der Seite ziehst.
 
@@ -250,7 +250,8 @@ export default function BlattPage() {
   /** Rahmendaten als Eingabefelder */
   const [headOpen, setHeadOpen] = useState(false);
   /** „Bild aufnehmen“ mit dem Scanner aus Autogra.fi (Wunsch Jo, 24. November 2026) */
-  const [scan, setScan] = useState<false | 'new' | 'into'>(false);
+  /** Fenster „Bild einfügen/ersetzen“ (Wunsch Jo, 26. Dezember 2026); into = Bild-Baustein, der das Bild bekommt */
+  const [bildQ, setBildQ] = useState<{ into: string | null } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   /** Kontextmenü „Umwandeln in“ für einen Baustein der linken Leiste */
   const [conv, setConv] = useState<{ bid: string; x: number; y: number } | null>(null);
@@ -848,19 +849,27 @@ export default function BlattPage() {
     }, 120);
     return () => clearTimeout(t);
   });
-  /** „Einfügen → Bild → Aus dem Netz“: der Server holt das Bild, Bildunterschrift mit Quelle */
-  async function imageFromUrl(u: string) {
-    const res = await fetch(href(`/api/bild-holen?url=${encodeURIComponent(u)}`), { credentials: 'include' });
-    if (!res.ok) {
-      const j = (await res.json().catch(() => ({}))) as { error?: string; page?: boolean };
-      throw new Error(j.page ? 'Unter dieser Adresse liegt eine Webseite, kein Bild. Rechtsklick auf das Bild, „Bildadresse kopieren“, und hier einsetzen.' : (j.error ?? `Fehler ${res.status}`));
-    }
-    const { src, ar } = await shrink(await res.blob());
-    const info = await fetch(href(`/api/bild-info?url=${encodeURIComponent(u)}`), { credentials: 'include' })
-      .then((r) => (r.ok ? (r.json() as Promise<{ title?: string; credit?: string; license?: string }>) : null))
-      .catch(() => null);
-    const credit = [info?.credit, info?.license].filter(Boolean).join(', ');
-    add('image', { src, ar, caption: [info?.title, credit && `(${credit})`].filter(Boolean).join(' ') || `Quelle: ${new URL(u).hostname}` });
+  /**
+   * Bild aus dem Fenster „Bild einfügen“: in den Baustein bid (ersetzen) oder als neuer Baustein. Bilder aus dem Netz
+   * bekommen ihre Quelle als Bildunterschrift, Bilder aus dem Material ihren Titel. Beim Ersetzen fallen Original und
+   * Drehung des alten Bilds weg; Größe, Rahmen, Helligkeit und Kontrast bleiben.
+   */
+  async function imageFrom(file: Blob, info: BildInfo, bid: string | null) {
+    const { src, ar } = await shrink(file).catch(() => {
+      throw new Error('Das Bild ließ sich nicht lesen.');
+    });
+    let caption: string | undefined;
+    if (info.url) {
+      const meta = await fetch(href(`/api/bild-info?url=${encodeURIComponent(info.url)}`), { credentials: 'include' })
+        .then((r) => (r.ok ? (r.json() as Promise<{ title?: string; credit?: string; license?: string }>) : null))
+        .catch(() => null);
+      const credit = [meta?.credit, meta?.license].filter(Boolean).join(', ');
+      caption = [meta?.title, credit && `(${credit})`].filter(Boolean).join(' ') || `Quelle: ${new URL(info.url).hostname}`;
+    } else if (info.from === 'material') caption = info.title;
+    const cam = info.from === 'kamera' || undefined;
+    const old = bid && doc ? findBlock(doc.blocks, bid) : null;
+    if (old?.type === 'image') setBlock(old.id, { src, ar, cam, orig: undefined, origRot: undefined, rot: undefined, ...(caption && !old.caption ? { caption } : {}) });
+    else add('image', { src, ar, cam, ...(caption ? { caption } : {}) });
   }
   /** Zahl der Spalten ändern; überzählige Spalten wandern in die letzte, „1“ löst die Spalten auf */
   function setColCount(cid: string, n: number) {
@@ -985,7 +994,7 @@ export default function BlattPage() {
   async function imageInto(file: Blob, bid: string | null) {
     try {
       const { src, ar } = await shrink(file);
-      if (bid && findBlock(doc?.blocks ?? [], bid)?.type === 'image') setBlock(bid, { src, ar });
+      if (bid && findBlock(doc?.blocks ?? [], bid)?.type === 'image') setBlock(bid, { src, ar, cam: undefined, orig: undefined, origRot: undefined, rot: undefined });
       else add('image', { src, ar });
     } catch {
       setError('Das Bild ließ sich nicht lesen.');
@@ -1477,8 +1486,7 @@ export default function BlattPage() {
               redo={redo}
               canUndo={history.current.undo.length > 0}
               canRedo={history.current.redo.length > 0}
-              onNewImage={(f) => void imageInto(f, null)}
-              onImageUrl={imageFromUrl}
+              pickImage={(into) => setBildQ({ into: into && selBlock?.type === 'image' ? selBlock.id : null })}
               move={move}
               remove={remove}
               openPoints={() => setPointsOpen(true)}
@@ -1498,9 +1506,6 @@ export default function BlattPage() {
               duplicate={duplicate}
               toColumns={toColumns}
               unColumns={unColumns}
-              onImage={(f) => void imageInto(f, selBlock?.type === 'image' ? selBlock.id : null)}
-              onScan={() => setScan('into')}
-              onScanNew={() => setScan('new')}
               ensureGlossary={() => change((d) => (walk(d.blocks).some((x) => x.type === 'glossary') ? d : { ...d, blocks: [...d.blocks, newBlock('glossary')] }))}
               onError={setError}
               painter={painter}
@@ -1808,7 +1813,18 @@ export default function BlattPage() {
       )}
       {importOpen === 'pin' && <PinImport projectId={id} pageEmpty onCancel={() => setImportOpen(null)} onPick={(b) => importBoard(b)} />}
       {importOpen === 'slides' && <BentoImport projectId={id} onCancel={() => setImportOpen(null)} onPick={(d, idx) => importSlides(d, idx)} />}
-      {scan && <ScanDialog onClose={() => setScan(false)} onImage={(f) => void imageInto(f, scan === 'into' && selBlock?.type === 'image' ? selBlock.id : null)} />}
+      {bildQ && (() => {
+        const old = bildQ.into && doc ? findBlock(doc.blocks, bildQ.into) : null;
+        return (
+          <BildQuelle
+            projectId={id}
+            replace={!!old?.src}
+            warn={old?.src ? replaceWarning({ cam: !!old.cam, edited: !!old.orig }) : null}
+            onClose={() => setBildQ(null)}
+            onImage={(b, info) => imageFrom(b, info, bildQ.into)}
+          />
+        );
+      })()}
       {pointsOpen && doc && <PointsDialog doc={doc} title={title} setTask={(id, p) => setBlock(id, p)} onLinked={(aid, t) => change((d) => ({ ...d, ag: { ...d.ag, assessment: aid, title: t } }))} onClose={() => setPointsOpen(false)} />}
       {headOpen && doc && <HeadDataDialog doc={doc} title={title} head={{ title: title.trim(), subject: project.settings.subject ?? '', course: project.course.title, teacher: me.name }} setHeader={setHeader} renameSheet={(t) => (setTitle(t), setSaved('dirty'))} onClose={() => setHeadOpen(false)} />}
       {makeupOpen && doc && (
@@ -2612,9 +2628,8 @@ type RibbonProps = {
   redo: () => void;
   canUndo: boolean;
   canRedo: boolean;
-  /** „Einfügen → Bild“: immer ein neues Bild, auch wenn gerade ein Bild gewählt ist */
-  onNewImage: (f: Blob) => void;
-  onImageUrl: (url: string) => Promise<void>;
+  /** Fenster „Bild einfügen“ (into = in den gewählten Bild-Baustein, sonst immer ein neues Bild) */
+  pickImage: (into: boolean) => void;
   move: (id: string, dir: -1 | 1) => void;
   remove: (id: string) => void;
   toggleHidden: (id: string) => void;
@@ -2622,11 +2637,6 @@ type RibbonProps = {
   toColumns: (id: string) => void;
   unColumns: (id: string) => void;
   setColCount: (id: string, n: number) => void;
-  onImage: (f: Blob) => void;
-  /** Scanner öffnen; das Bild kommt über onImage */
-  onScan: () => void;
-  /** Scanner für ein neues Bild (Einfügen → Bild) */
-  onScanNew: () => void;
   ensureGlossary: () => void;
   onError: (m: string) => void;
   /** Format übertragen läuft (sticky: auf mehrere Bausteine) */
@@ -2907,46 +2917,6 @@ function RefDrop({ rich, exec, after }: { rich: boolean; exec: (c: string, v?: s
   );
 }
 
-/** „Einfügen → Bild“ (Wunsch Jo, 13. Dezember 2026): ein Knopf, danach die Wahl woher: Dateien, Kamera oder Adresse im Netz */
-function ImageDrop({ onFile, onScan, onUrl, onError }: { onFile: (f: Blob) => void; onScan: () => void; onUrl: (u: string) => Promise<void>; onError: (m: string) => void }) {
-  const [url, setUrl] = useState('');
-  const [loading, setLoading] = useState(false);
-  // nach dem Einfügen wechselt das Menüband zum Reiter „Bild“, das Menü schließt sich damit von selbst
-  async function load() {
-    const u = url.trim();
-    if (!/^https?:\/\/\S+$/.test(u)) return onError('Bitte die vollständige Adresse des Bilds eingeben (beginnt mit https://).');
-    onError('');
-    setLoading(true);
-    try {
-      await onUrl(u);
-      setUrl('');
-    } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setLoading(false);
-    }
-  }
-  return (
-    <Drop icon={BICON.image} label="Bild" big wide title="Bild einfügen: aus deinen Dateien, mit der Kamera oder aus dem Netz">
-      <MI icon="open" label="Aus den Dateien …" hint="Bild vom Computer oder Handy" onClick={() => void pickFile('image/*').then((f) => f && onFile(f))} />
-      <MI icon="camera" label="Mit der Kamera aufnehmen" hint="Blatt oder Buchseite: Ecken werden erkannt und gerade gezogen" onClick={onScan} />
-      <MH>Aus dem Netz: Adresse des Bilds</MH>
-      <form
-        className={st.urlRow}
-        style={{ padding: '4px 8px 8px' }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void load();
-        }}
-      >
-        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" aria-label="Adresse des Bilds im Netz" style={{ width: 240 }} />
-        <button type="submit" className="btn" disabled={loading || !url.trim()}>
-          {loading ? 'Lädt …' : 'Einfügen'}
-        </button>
-      </form>
-    </Drop>
-  );
-}
 
 /** einfache Formen als kleine Bilder für das Menü „Form“ */
 const SHAPE_SVG: Record<string, string> = {
@@ -3503,7 +3473,7 @@ function Ribbon(props: RibbonProps) {
             </>
             )}
             <Group label="Illustrationen">
-              <ImageDrop onFile={props.onNewImage} onScan={props.onScanNew} onUrl={props.onImageUrl} onError={props.onError} />
+              <RB icon={BICON.image} label="Bild" big onClick={() => props.pickImage(false)} title="Bild einfügen: vom Gerät, eingefügt, aus dem Netz, mit der Kamera oder aus dem Material" />
               <RB icon={BICON.table} label="Tabelle" big onClick={() => props.add('table')} />
               <RB
                 icon={BICON.chart}
@@ -4364,8 +4334,6 @@ function HeadTab(props: RibbonProps) {
 function BlockTab(props: RibbonProps & { b: Block }) {
   const { b, set, doc } = props;
   const labels = taskLabels(doc);
-  const [url, setUrl] = useState('');
-  const [loading, setLoading] = useState(false);
   async function rotate(dir: 1 | -1) {
     let ar = b.ar;
     if (!ar && b.src) ar = await new Promise<number>((res) => {
@@ -4375,33 +4343,6 @@ function BlockTab(props: RibbonProps & { b: Block }) {
       i.src = b.src!;
     });
     set({ rot: ((((Number(b.rot) || 0) + dir * 90) % 360) + 360) % 360, ar });
-  }
-  /** Bild von einer Adresse im Netz: der Server holt es (fremde Seiten geben Bilder dem Browser oft nicht heraus) */
-  async function fromUrl() {
-    const u = url.trim();
-    if (!/^https?:\/\/\S+$/.test(u)) return props.onError('Bitte die vollständige Adresse des Bilds eingeben (beginnt mit https://).');
-    props.onError('');
-    setLoading(true);
-    try {
-      const res = await fetch(href(`/api/bild-holen?url=${encodeURIComponent(u)}`), { credentials: 'include' });
-      if (!res.ok) {
-        const j = (await res.json().catch(() => ({}))) as { error?: string; page?: boolean };
-        throw new Error(j.page ? 'Unter dieser Adresse liegt eine Webseite, kein Bild. Rechtsklick auf das Bild, „Bildadresse kopieren“, und hier einsetzen.' : (j.error ?? `Fehler ${res.status}`));
-      }
-      props.onImage(await res.blob());
-      if (!b.caption) {
-        const info = await fetch(href(`/api/bild-info?url=${encodeURIComponent(u)}`), { credentials: 'include' })
-          .then((r) => (r.ok ? (r.json() as Promise<{ title?: string; credit?: string; license?: string }>) : null))
-          .catch(() => null);
-        const credit = [info?.credit, info?.license].filter(Boolean).join(', ');
-        set({ caption: [info?.title, credit && `(${credit})`].filter(Boolean).join(' ') || `Quelle: ${new URL(u).hostname}` });
-      }
-      setUrl('');
-    } catch (e) {
-      props.onError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setLoading(false);
-    }
   }
   const ruling = (value: Ruling | undefined, onChange: (r: Ruling) => void, withEmpty = true) => (
     <select value={value ?? 'lines'} onChange={(e) => onChange(e.target.value as Ruling)} aria-label="Art der Linien">
@@ -4502,33 +4443,7 @@ function BlockTab(props: RibbonProps & { b: Block }) {
       {b.type === 'image' && (
         <>
           <Group label="Bild">
-            <div className={st.stack}>
-            <label className={st.rb} title="Bild vom Gerät">
-              <Ico n="insertgraphic" size={16} />
-              <span>{b.src ? 'Anderes Bild' : 'Auswählen'}</span>
-              <input type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && props.onImage(e.target.files[0]), (e.target.value = ''))} />
-            </label>
-            <RB icon="camera" label="Aufnehmen" onClick={props.onScan} title="Bild mit der Kamera aufnehmen (Scanner)" />
-            </div>
-            <div className={st.stack}>
-            <RB icon="gallery" label="Aus dem Material" onClick={() => props.setPanel('material')} />
-            <Drop icon="inserthyperlink" label="Aus dem Netz" value={loading ? 'lädt …' : undefined} wide title="Bild über seine Adresse im Netz holen">
-              <MH>Adresse des Bilds</MH>
-              <form
-                className={st.urlRow}
-                style={{ padding: '4px 8px 8px' }}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void fromUrl();
-                }}
-              >
-                <input autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" aria-label="Adresse des Bilds im Netz" style={{ width: 240 }} />
-                <button type="submit" className="btn" disabled={loading || !url.trim()}>
-                  {loading ? 'Lädt …' : 'Laden'}
-                </button>
-              </form>
-            </Drop>
-            </div>
+            <RB big icon="insertgraphic" label={b.src ? 'Ersetzen' : 'Einsetzen'} onClick={() => props.pickImage(true)} title="Bild vom Gerät, eingefügt, aus dem Netz, mit der Kamera oder aus dem Material" />
           </Group>
           <Group label="Größe und Lage">
             <div className={st.rows}>

@@ -922,7 +922,7 @@ function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Sch
     return (
       <>
         <Group label="Bild einfügen">
-          <RB big icon="insertgraphic" label="Vom Gerät" onClick={() => ed.addImage()} title="Bild als neuen Rahmen; auch Hineinziehen oder Strg+V" />
+          <RB big icon="insertgraphic" label="Bild" onClick={() => ed.addImage()} title="Bild als neuen Rahmen: vom Gerät, eingefügt, aus dem Netz, mit der Kamera oder aus dem Material" />
           <ToolBtn ed={ed} big t="image" icon="graphicdialog" label="Bildrahmen" title="Leeren Rahmen aufziehen, das Bild kommt später hinein" />
         </Group>
         <Off>
@@ -937,7 +937,7 @@ function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Sch
   return (
     <>
       <Group label="Bild">
-        <RB big icon="insertgraphic" label="Ersetzen" onClick={() => ed.addImage()} title="Neues Bild für diesen Rahmen" />
+        <RB big icon="insertgraphic" label={f.src ? 'Ersetzen' : 'Einsetzen'} onClick={() => ed.replaceImage()} title="Neues Bild für diesen Rahmen: vom Gerät, eingefügt, aus dem Netz, mit der Kamera oder aus dem Material" />
         <RB big icon={CUTOUT} label="Freistellen" onClick={ed.openCutout} disabled={!f.src} title="Hintergrund und Teile durchsichtig machen: Zauberstab, Pinsel, Rechteck, Ellipse, weiche Kante" />
         <Stack>
           <RB icon="resetattributes" label="Original" disabled={!f.orig} onClick={() => ed.setFrames({ src: f.orig, orig: undefined })} title="Freistellen zurücknehmen" />

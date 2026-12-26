@@ -1,0 +1,25 @@
+.box { width: min(720px, calc(100% - 32px)); }
+.warn { margin: 0; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, #e0a100 16%, var(--bg-elev)); border: 1px solid color-mix(in srgb, #e0a100 55%, transparent); font-size: 13px; }
+.body { display: flex; gap: 12px; min-height: 280px; }
+.wege { display: flex; flex-direction: column; gap: 2px; flex: none; width: 160px; }
+.weg { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.weg:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.weg.on { background: color-mix(in srgb, var(--accent, #3f5f8a) 16%, transparent); font-weight: 600; }
+.pane { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.drop { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 18px; border: 2px dashed var(--line); border-radius: 12px; text-align: center; color: var(--muted, inherit); outline: none; }
+.drop:focus { border-color: var(--accent, #3f5f8a); }
+.drop.over { border-color: var(--accent, #3f5f8a); background: color-mix(in srgb, var(--accent, #3f5f8a) 8%, transparent); }
+.drop kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 12px; }
+.url { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; }
+.mat { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; overflow: auto; max-height: 340px; }
+.thumb { display: flex; flex-direction: column; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }
+.thumb:hover { border-color: var(--accent, #3f5f8a); }
+.thumb img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 5px; background: repeating-conic-gradient(#0001 0 25%, transparent 0 50%) 0 0 / 12px 12px; }
+.thumb span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.err { margin: 0; color: #b3261e; font-size: 13px; }
+@media (max-width: 560px) {
+  .body { flex-direction: column; }
+  .wege { flex-direction: row; width: auto; overflow-x: auto; }
+  .weg span { white-space: nowrap; }
+}

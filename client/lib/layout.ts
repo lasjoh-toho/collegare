@@ -147,6 +147,8 @@ export type Frame = {
   src?: string;
   /** unbearbeitetes Bild vor dem Freistellen */
   orig?: string;
+  /** Bild kommt von der Kamera (liegt nirgends sonst; Warnung beim Ersetzen) */
+  cam?: boolean;
   fit?: 'cover' | 'contain';
   zoom?: number;
   px?: number;

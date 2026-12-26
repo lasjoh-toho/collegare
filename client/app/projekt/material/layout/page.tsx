@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Freisteller } from '@/components/Freisteller';
+import { BildQuelle, replaceWarning, type BildHerkunft } from '@/components/BildQuelle';
 import { Ico } from '@/components/RibbonKit';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
@@ -77,7 +78,7 @@ Die Reiter folgen dem Arbeitsablauf: **Entwurf** zum Konzipieren (Format, Seiten
 **Entwurf → Raster** öffnet die Seitenleiste „Raster“: dort stellst du Spalten, Zeilen, Steg und Ränder ein, dazu ein Grundlinienraster. Rahmen rasten an Spalten, Rändern, Hilfslinien und anderen Rahmen ein (Strg beim Ziehen schaltet das Einrasten aus). Hilfslinien ziehst du aus den Linealen oben und links auf die Seite (Ansicht → Lineale); zurück ins Lineal gezogen verschwinden sie.
 
 ## Text, der durch Rahmen läuft
-Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. Jeder Textfluss hat eine eigene Farbe: links oben am Rahmen steht seine Nummer, eine gestrichelte Linie führt vom Ausgang rechts unten zum nächsten Rahmen, der Pfeil daneben springt dorthin (auf anderen Seiten mit Seitenzahl), ein Klick auf die Nummer zurück. Unter **Elemente** stehen die Textflüsse oben als Einträge zum Auf- und Zuklappen. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild vom Gerät oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den farbigen Reiter **Form**: eine Galerie kleiner Formen (Name beim Darüberfahren) mit Pfeilen, geschwungenen Pfeilen, Sprech- und Denkblasen, Bändern und Symbolen, dazu **Alle Formen** nach Art geordnet, außerdem Kontur und Füllung. Jede Form ist ein Bézier-Pfad und lässt sich mit **Punkte bearbeiten** frei umformen; er erscheint auch, sobald eine Form gewählt ist. Im Reiter **Zeichnen** stehen die Zeichenwerkzeuge: **Stift** (gleichmäßig, bleibt als Pfad bearbeitbar), **Füller** (wird mit Tempo oder Druck dünner und dicker), **Pinsel** (breit und weich), **Textmarker** (durchscheinend) und **Radierer** (über Striche fahren entfernt sie). Mit einem Stift am Tablet zählt der Druck. Die **Spraydose** sprüht Farbtropfen. **Alle Pinsel** öffnet in der Seitenleiste die Vorlagen (Füller, Pinsel, Textmarker, Tusche, Filzstift, Aquarell, drei Sprühdosen) mit Vorschau und Reglern für Breite, Deckkraft, Druck, Glätten und spitze Enden, bei Sprühdosen Dichte, Tropfengröße und wie stark die Tropfen zur Mitte hin dichter liegen. **Als Vorlage sichern** legt das angepasste Werkzeug als eigene Vorlage auf diesem Gerät ab. Jeder Strich behält seine Einstellungen. Farbe und Stärke gelten für die nächsten Striche oder für gewählte. „Form“ und „Pfad“ gibt es dort auch. **Pfad**: Klicken setzt Ecken, Ziehen setzt Kurvenpunkte mit Bézier-Griffen. **Punkte bearbeiten** (im Reiter Form oder Doppelklick auf eine Form) zeigt die Punkte jeder Form, auch von Rechteck, Ellipse und Stern: Punkte und Griffe ziehen (die Griffe bleiben gegenüber, mit Alt getrennt, Alt am Punkt zieht neue Griffe heraus), Klick auf die Linie setzt einen Punkt ein, Doppelklick auf einen Punkt wechselt zwischen Ecke und Kurve, Entf löscht ihn. Esc oder Klick daneben beendet. Jedes Farbmenü hat ein **Farbrad** (Farbton und Sättigung im Kreis, darunter Helligkeit und Deckkraft), ein Feld für den Hex-Wert, die zuletzt benutzten Farben und eine **Pipette**, die Farben irgendwo auf dem Bildschirm aufnimmt (in Chrome und Edge). Füllungen und Seitenhintergrund können auch ein **Verlauf** sein, linear mit Winkel oder kreisförmig: Klick auf den Balken setzt einen Farbstopp, Ziehen verschiebt ihn, Doppelklick entfernt ihn. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
+Ein Klick mit dem Werkzeug **Text** in eine Spalte legt einen Textrahmen in Spaltenbreite an, Ziehen einen beliebigen. Doppelklick in einen Textrahmen: schreiben. Passt der Text nicht, zeigt das rote Plus unten rechts den **Übersatz**. Klick auf das Quadrat unten rechts (oder **Textfluss → In weiterem Rahmen fortsetzen**, unter Einfügen und im farbigen Reiter „Textrahmen“, der erscheint, sobald ein Textrahmen gewählt ist), dann in einen anderen Textrahmen klicken oder einen neuen aufziehen: der Text läuft weiter, auch auf andere Seiten. Jeder Textfluss hat eine eigene Farbe: links oben am Rahmen steht seine Nummer, eine gestrichelte Linie führt vom Ausgang rechts unten zum nächsten Rahmen, der Pfeil daneben springt dorthin (auf anderen Seiten mit Seitenzahl), ein Klick auf die Nummer zurück. Unter **Elemente** stehen die Textflüsse oben als Einträge zum Auf- und Zuklappen. **Textfluss → Durch alle Seiten laufen lassen** legt in jeden Satzspiegel einen Rahmen, alle verbunden; **Hier trennen** beendet die Kette vor dem gewählten Rahmen. **Einfügen → Bild** öffnet den farbigen Reiter **Bild** (Bild einfügen oder leeren Rahmen aufziehen, dazu Filter und Freistellen); er erscheint auch, sobald ein Bild gewählt ist. **Einfügen → Formen** öffnet den farbigen Reiter **Form**: eine Galerie kleiner Formen (Name beim Darüberfahren) mit Pfeilen, geschwungenen Pfeilen, Sprech- und Denkblasen, Bändern und Symbolen, dazu **Alle Formen** nach Art geordnet, außerdem Kontur und Füllung. Jede Form ist ein Bézier-Pfad und lässt sich mit **Punkte bearbeiten** frei umformen; er erscheint auch, sobald eine Form gewählt ist. Im Reiter **Zeichnen** stehen die Zeichenwerkzeuge: **Stift** (gleichmäßig, bleibt als Pfad bearbeitbar), **Füller** (wird mit Tempo oder Druck dünner und dicker), **Pinsel** (breit und weich), **Textmarker** (durchscheinend) und **Radierer** (über Striche fahren entfernt sie). Mit einem Stift am Tablet zählt der Druck. Die **Spraydose** sprüht Farbtropfen. **Alle Pinsel** öffnet in der Seitenleiste die Vorlagen (Füller, Pinsel, Textmarker, Tusche, Filzstift, Aquarell, drei Sprühdosen) mit Vorschau und Reglern für Breite, Deckkraft, Druck, Glätten und spitze Enden, bei Sprühdosen Dichte, Tropfengröße und wie stark die Tropfen zur Mitte hin dichter liegen. **Als Vorlage sichern** legt das angepasste Werkzeug als eigene Vorlage auf diesem Gerät ab. Jeder Strich behält seine Einstellungen. Farbe und Stärke gelten für die nächsten Striche oder für gewählte. „Form“ und „Pfad“ gibt es dort auch. **Pfad**: Klicken setzt Ecken, Ziehen setzt Kurvenpunkte mit Bézier-Griffen. **Punkte bearbeiten** (im Reiter Form oder Doppelklick auf eine Form) zeigt die Punkte jeder Form, auch von Rechteck, Ellipse und Stern: Punkte und Griffe ziehen (die Griffe bleiben gegenüber, mit Alt getrennt, Alt am Punkt zieht neue Griffe heraus), Klick auf die Linie setzt einen Punkt ein, Doppelklick auf einen Punkt wechselt zwischen Ecke und Kurve, Entf löscht ihn. Esc oder Klick daneben beendet. Jedes Farbmenü hat ein **Farbrad** (Farbton und Sättigung im Kreis, darunter Helligkeit und Deckkraft), ein Feld für den Hex-Wert, die zuletzt benutzten Farben und eine **Pipette**, die Farben irgendwo auf dem Bildschirm aufnimmt (in Chrome und Edge). Füllungen und Seitenhintergrund können auch ein **Verlauf** sein, linear mit Winkel oder kreisförmig: Klick auf den Balken setzt einen Farbstopp, Ziehen verschiebt ihn, Doppelklick entfernt ihn. Spalten, Abstand und Innenabstand eines Textrahmens stehen ebenfalls unter **Textrahmen**. Rahmen mit **Umfluss** lassen Text ausweichen.
 
 **Tabulatoren:** Beim Schreiben steht über dem Textrahmen ein schmales Lineal. Die Tab-Taste setzt einen Tabulator. Ein Klick ins Lineal setzt einen Tabstopp für den Absatz (oder alle markierten). Ein Klick auf den Stopp wechselt zwischen linksbündig, zentriert und rechtsbündig. Ziehen verschiebt ihn, nach unten ziehen entfernt ihn. Ohne eigene Stopps springt der Tabulator alle 12,5 mm weiter. Die Lineale am Seitenrand (zum Herausziehen von Hilfslinien) schaltest du unter **Ansicht → Lineale** ein.
 
@@ -96,7 +97,7 @@ Bei **Doppelseiten** (Broschüre) dürfen Rahmen über den Bund laufen, etwa ein
 Schrift, Grad, Zeilenabstand, Laufweite, Wortabstand, Kerning, Ligaturen, Kapitälchen, Versalien, Silbentrennung, Initiale, Einzug, Absatzabstand und Grundlinienraster gelten für den ganzen Text einer Kette. Beim Schreiben wirken Fett, Kursiv, Farbe, Grad und Laufweite auf die Markierung. Typografie steht in der Seitenleiste (Start → Typografie): Schriften nach Gruppen mit Schriftprobe, darunter Abstände, Satz, Absatz und Markierung. Absatzformate stehen unter **Start** ganz links: oben die Formate, die im Dokument schon vorkommen, darunter **Alle Formate**. **Schriften verwalten** (im Schriftmenü und in der Seitenleiste): Schriften in andere oder neue Gruppen einsortieren, Gruppen ordnen, Schriften ausblenden und eigene Schriftdateien (WOFF2, WOFF, TTF, OTF, bis 1,5 MB) hinzufügen. Das gilt für dich in diesem Browser; benutzt du eine eigene Schrift in einem Dokument, kommt die Datei ins Dokument, damit alle anderen sie auch sehen. Achte bei eigenen Schriften auf die Lizenz. Ohne gewählten Textrahmen ist **Typografie** ausgegraut.
 
 ## Bilder und Filter
-Bild einfügen, hineinziehen oder einsetzen (Strg+V). Doppelklick verschiebt den Ausschnitt. Unter **Bild**: Füllen oder ganz zeigen, Zoom, **Freistellen** (Zauberstab, Pinsel, Rechteck, Ellipse, weiche Kante) und Filter für den Fanzine-Look: Graustufen, Tontrennung, Schwellwert, Dithering, Rastern mit Punkten oder Linien, Xerox und Vektorisieren, jeweils in einer Druckfarbe auf durchsichtigem Papier. Mit dem Mischmodus „Multiplizieren“ überlagern sich Farben wie im Risodruck.
+Bild einfügen, hineinziehen oder einsetzen (Strg+V). **Bild** und **Ersetzen** öffnen ein Fenster mit allen Wegen: vom Gerät, Einfügen aus der Zwischenablage, aus dem Netz, mit der Kamera und aus dem Material. Beim Ersetzen warnt es, wenn das alte Bild freigestellt ist oder von der Kamera kommt (Strg+Z holt es zurück); Filter, Ausschnitt und Zoom gelten für das neue Bild weiter. Doppelklick verschiebt den Ausschnitt. Unter **Bild**: Füllen oder ganz zeigen, Zoom, **Freistellen** (Zauberstab, Pinsel, Rechteck, Ellipse, weiche Kante) und Filter für den Fanzine-Look: Graustufen, Tontrennung, Schwellwert, Dithering, Rastern mit Punkten oder Linien, Xerox und Vektorisieren, jeweils in einer Druckfarbe auf durchsichtigem Papier. Mit dem Mischmodus „Multiplizieren“ überlagern sich Farben wie im Risodruck.
 
 ## Zeichnen
 Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt), Linie, Pfeil, Rechteck, Ellipse, Dreieck, Stern. Kontur, Stärke, Strichart und Füllung unter **Zeichnen**; sie gelten für Neues und für das Gewählte.
@@ -161,6 +162,8 @@ export default function LayoutPage() {
   const [doc, setDocRaw] = useState<LayoutDoc | null>(null);
   const [title, setTitle] = useState('');
   const [error, setError] = useState('');
+  /** Fenster „Bild einfügen/ersetzen“ (Wunsch Jo, 26. Dezember 2026); target = Bildrahmen, der das Bild bekommt */
+  const [bildQ, setBildQ] = useState<{ target: string | null } | null>(null);
   const [saved, setSaved] = useState<'ok' | 'dirty' | 'saving'>('ok');
   const [selIds, setSel] = useState<string[]>([]);
   const [cur, setCur] = useState(0);
@@ -1871,13 +1874,14 @@ export default function LayoutPage() {
       URL.revokeObjectURL(url);
     }
   }
-  async function placeImage(file: Blob, pi = cur, at?: [number, number]) {
+  async function placeImage(file: Blob, pi = cur, at?: [number, number], from?: BildHerkunft) {
     try {
       const { src, ar } = await readImage(file);
       const target = imgTarget.current;
       imgTarget.current = null;
       if (target) {
-        change((d) => mapFrames(d, (f) => (f.id === target ? { ...f, src, orig: undefined, fx: undefined } : f)));
+        // Filter, Ausschnitt und Zoom bleiben als Einstellung und gelten für das neue Bild (Jo, 26. Dezember 2026)
+        change((d) => mapFrames(d, (f) => (f.id === target ? { ...f, src, orig: undefined, cam: from === 'kamera' || undefined } : f)));
         return;
       }
       const d = docRef.current!;
@@ -1886,7 +1890,7 @@ export default function LayoutPage() {
       const h = w * ar;
       const x = at ? at[0] - w / 2 : g.l;
       const y = at ? at[1] - h / 2 : g.t;
-      addFrame(pi, { id: uid(), type: 'image', x, y, w, h, src, fit: 'cover' });
+      addFrame(pi, { id: uid(), type: 'image', x, y, w, h, src, fit: 'cover', ...(from === 'kamera' ? { cam: true } : {}) });
       setTab('image');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -2138,7 +2142,7 @@ export default function LayoutPage() {
   }
   function addImage(file?: Blob) {
     if (file) return void placeImage(file);
-    fileIn.current?.click();
+    setBildQ({ target: null });
   }
 
   // ---------- Zeiger auf der Seite ----------
@@ -2528,8 +2532,7 @@ export default function LayoutPage() {
           if (small) (w = 60), (h = 45);
           const f: Frame = { id: uid(), type: 'image', x: x0, y: y0, w, h, fit: 'cover' };
           addFrame(g.pi, f);
-          imgTarget.current = f.id;
-          fileIn.current?.click();
+          setBildQ({ target: f.id });
           setTool('select');
         } else if (g.tool === 'preset') {
           const ar = SHAPE_PRESETS.find((x) => x.id === preset)?.ar ?? 1;
@@ -2620,10 +2623,8 @@ export default function LayoutPage() {
     } else if (h.f.type === 'image' && h.f.pw) {
       setPwEd({ kind: h.f.pw.kind, fid: h.f.id, data: h.f.pw.data });
     } else if (h.f.type === 'image') {
-      if (!h.f.src) {
-        imgTarget.current = h.f.id;
-        fileIn.current?.click();
-      } else setPan(pan === h.f.id ? null : h.f.id);
+      if (!h.f.src) setBildQ({ target: h.f.id });
+      else setPan(pan === h.f.id ? null : h.f.id);
     } else if (h.f.type === 'chart' && h.f.info) setInfoEd({ fid: h.f.id });
     else if (editable(h.f)) startNodes(h.f.id);
   }
@@ -2926,6 +2927,10 @@ export default function LayoutPage() {
         unlink,
         linkAllPages,
         addImage,
+        replaceImage: () => {
+          const f = sel.find((x) => x.type === 'image');
+          setBildQ({ target: f?.id ?? null });
+        },
         openPinImport: () => setPinOpen(true),
         openSlides: () => setBentoOpen(true),
         openMindmap: () => setInfoEd({ fid: null, kind: 'mindmap' }),
@@ -3404,6 +3409,21 @@ export default function LayoutPage() {
       {tplOpen && doc && <TemplatePicker d={doc} cur={cur} onCancel={() => setTplOpen(false)} onPick={applyTemplate} />}
       {bentoOpen && doc && <BentoImport projectId={id} newPageLabel="Jede Folie auf eine neue Seite" onCancel={() => setBentoOpen(false)} onPick={importSlides} />}
       {pwEd && <PwOverlay kind={pwEd.kind} data={pwEd.data} onDone={pwDone} onCancel={() => setPwEd(null)} />}
+      {bildQ && (() => {
+        const old = bildQ.target ? find(bildQ.target)?.f : undefined;
+        return (
+          <BildQuelle
+            projectId={id}
+            replace={!!old?.src}
+            warn={old?.src ? replaceWarning({ cut: !!old.orig, cam: !!old.cam }) : null}
+            onClose={() => setBildQ(null)}
+            onImage={async (b, info) => {
+              imgTarget.current = bildQ.target;
+              await placeImage(b, cur, undefined, info.from);
+            }}
+          />
+        );
+      })()}
       {pinOpen && doc && <PinImport projectId={id} pageEmpty={!doc.pages[cur]?.frames.length} onCancel={() => setPinOpen(false)} onPick={importBoard} />}
       {printing && doc && <PrintSheets d={doc} flow={flow} />}
     </ProjectShell>

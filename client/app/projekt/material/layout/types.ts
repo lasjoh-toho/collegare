@@ -121,6 +121,8 @@ export type Ed = {
   unlink: () => void;
   linkAllPages: () => void;
   addImage: (file?: Blob) => void;
+  /** Fenster „Bild ersetzen“ für den gewählten Bildrahmen */
+  replaceImage: () => void;
   insertShape: (k: 'rect' | 'ellipse' | 'triangle' | 'star' | 'folio') => void;
   addPage: (after: number, dup?: boolean) => void;
   /** Fenster „Aus Pinnwand übernehmen“ */
