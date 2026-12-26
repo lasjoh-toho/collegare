@@ -54,10 +54,14 @@
 .stamp { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 8px; border: 1px dashed color-mix(in srgb, #0f7b6c 50%, var(--line)); background: color-mix(in srgb, #0f7b6c 5%, var(--bg-elev)); max-width: 720px; }
 .stamp h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 6px; }
 .stampRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.stampRow .input { height: 30px; flex: 1 1 220px; }
+.stampRow { align-items: flex-end; }
 
 @media (max-width: 760px) {
   .split { grid-template-columns: minmax(0, 1fr); }
   .right { position: static; }
   .search { min-width: 0; }
 }
+
+.subjectGrade { display: flex; flex-wrap: wrap; gap: 8px; flex: 2 1 320px; }
+.subjectGrade label { display: flex; flex-direction: column; gap: 2px; flex: 1 1 140px; font-size: 11.5px; color: var(--fg-muted); }
+.subjectGrade .input { height: 30px; }

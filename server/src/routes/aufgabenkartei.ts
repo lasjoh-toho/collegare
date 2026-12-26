@@ -12,7 +12,7 @@ import type { Services } from '../services.js';
  *   GET    /api/aufgabenkartei                 eigene Bausteine (beim ersten Aufruf werden alte Übungen eingesammelt)
  *   POST   /api/aufgabenkartei/sammeln         alle eigenen Übungen noch einmal einsammeln
  *   POST   /api/aufgabenkartei/aufgaben        {ids, einsetzen?} Aufgaben zu Bausteinen (Vorschau oder Einsetzen)
- *   PATCH  /api/aufgabenkartei/:id             {tags?, level?, shared?} nur eigene
+ *   PATCH  /api/aufgabenkartei/:id             {tags?, subject?, grade?, shared?} nur eigene
  *   DELETE /api/aufgabenkartei/:id             aus der Kartei nehmen
  */
 export function aufgabenkarteiRoutes(app: FastifyInstance, s: Services) {
@@ -61,7 +61,7 @@ export function aufgabenkarteiRoutes(app: FastifyInstance, s: Services) {
     return { tasks };
   });
 
-  const Meta = z.object({ tags: z.array(z.string().max(60)).max(30).optional(), level: z.string().max(200).optional(), shared: z.boolean().optional() });
+  const Meta = z.object({ tags: z.array(z.string().max(60)).max(30).optional(), subject: z.string().max(200).optional(), grade: z.string().max(200).optional(), shared: z.boolean().optional() });
   app.patch<{ Params: { id: string } }>('/api/aufgabenkartei/:id', async (req, reply) => {
     const sess = await teacher(req, reply);
     if (!sess) return;

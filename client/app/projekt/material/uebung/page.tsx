@@ -41,7 +41,7 @@ Unter „Einfügen“ wählst du das Format einer Aufgabe. Sie erscheint unter d
 **Bild markieren**: Bild einfügen, dann auf dem Bild Rahmen um die Stellen ziehen und benennen. Rahmen in der Mitte verschieben, an den Ecken skalieren. Im Menüband wählst du, ob Lernende die Stellen antippen oder Begriffe und Töne auf die Rahmen ziehen.
 
 ## Aufgabenkartei
-Jede fertige Aufgabe kommt beim Speichern auch einzeln in deine Aufgabenkartei (im Portal unter „Unterrichtsmaterial“). Der Stempel über der Einleitung legt fest, was jede neue Aufgabe mitbekommt: Schlagworte, Lerngruppe (z. B. „Spanisch, 2. Lernjahr“) und ob sie für alle Lehrkräfte frei ist (voreingestellt: nur für dich). Änderst du den Stempel, gilt er ab der nächsten Aufgabe. „Aus der Kartei“ unter „Einfügen“ setzt Aufgaben aus der Kartei als Kopie unter der gewählten Aufgabe ein. Lernende sehen die Kartei nie.
+Jede fertige Aufgabe kommt beim Speichern auch einzeln in deine Aufgabenkartei (im Portal unter „Unterrichtsmaterial“). Der Stempel über der Einleitung legt fest, was jede neue Aufgabe mitbekommt: Schlagworte, Fach und Jahrgang oder Lernjahr (z. B. „Spanisch“, „2. Lernjahr“; eine neue Übung übernimmt Fach und Jahrgang aus dem Material) und ob sie für alle Lehrkräfte frei ist (voreingestellt: nur für dich). Änderst du den Stempel, gilt er ab der nächsten Aufgabe. „Aus der Kartei“ unter „Einfügen“ setzt Aufgaben aus der Kartei als Kopie unter der gewählten Aufgabe ein. Lernende sehen die Kartei nie.
 
 ## Importieren
 „Importieren“ rechts unter „Einfügen“ öffnet ein Fenster: Datei wählen, hineinziehen oder einfügen, oder die Adresse einer Übung eintragen und „Prüfen“. Dateien:  H5P (.h5p), Moodle (GIFT oder Moodle-XML, Export der Fragensammlung), Tabellen (CSV; Quizlet: Export mit Tab) und Übungen aus Collegare. Bei einer Adresse holt Collegare die Seite. Das geht mit LearningApps (Adresse der App, z. B. learningapps.org/1234567 oder der Link zum Teilen) und mit H5P, auch wenn es in eine Seite eingebettet ist (h5p.org, Moodle, WordPress).
@@ -151,14 +151,17 @@ export default function UebungPage() {
   const [round, setRound] = useState(0);
   const [imp, setImp] = useState<ImportState>(null);
   const [picker, setPicker] = useState(false);
+  /** Fach und Jahrgang des Materials: Anfang des Stempels, solange die Übung keinen eigenen hat */
+  const [mat, setMat] = useState<{ subject: string; grade: string }>({ subject: '', grade: '' });
   const hist = useRef<{ undo: U.UebungDoc[]; redo: U.UebungDoc[]; at: number }>({ undo: [], redo: [], at: 0 });
   const areas = useRef(new Map<string, HTMLTextAreaElement>());
 
   useEffect(() => {
     if (!Number.isInteger(id) || !Number.isInteger(mid)) return;
     get<ProjectView>(`/api/projects/${id}`).then(setProject, (e) => setError(String(e.message ?? e)));
-    get<{ page: { title: string; body: string }; canEdit: boolean }>(`/api/projects/${id}/materials/${mid}`).then(
+    get<{ page: { title: string; body: string; subject?: string; grade?: string }; canEdit: boolean }>(`/api/projects/${id}/materials/${mid}`).then(
       (r) => {
+        setMat({ subject: r.page.subject ?? '', grade: r.page.grade ?? '' });
         const d = U.parseUebung(r.page.body);
         setDoc(d);
         setTitle(r.page.title);
@@ -474,7 +477,7 @@ export default function UebungPage() {
             </aside>
             <main className={st.main}>
               <div className={pl.player}>
-                <KarteiStamp meta={U.karteiMeta(doc)} onChange={(kartei) => change((d) => ({ ...d, kartei }))} />
+                <KarteiStamp meta={doc.kartei ? U.karteiMeta(doc) : { tags: [], subject: mat.subject, grade: mat.grade, shared: false }} onChange={(kartei) => change((d) => ({ ...d, kartei }))} />
                 <textarea
                   className={`${st.introEdit}`}
                   value={doc.intro}

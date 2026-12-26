@@ -44,7 +44,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
   async function toKartei(a: { userId: number; projectId: number }, mid: number) {
     try {
       const p = await s.materials.page(a.projectId, mid);
-      if (p?.kind === 'uebung') await s.aufgabenkartei.collect(a.userId, a.projectId, mid, p.title, p.body);
+      if (p?.kind === 'uebung') await s.aufgabenkartei.collect(a.userId, a.projectId, mid, p.title, p.body, { subject: p.subject, grade: p.grade });
     } catch (e) {
       app.log.warn({ err: e, material: mid }, 'Aufgabenkartei: Sammeln fehlgeschlagen');
     }

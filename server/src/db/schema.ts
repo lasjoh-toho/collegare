@@ -166,8 +166,9 @@ export interface UebungBausteineTable {
   material_id: number | null;
   task_id: string | null;
   source_title: Generated<string>;
-  /** Lerngruppe, z. B. „Spanisch, 2. Lernjahr“ */
-  level: Generated<string>;
+  /** Fach und Jahrgang oder Lernjahr, wie an den Materialien (z. B. „Spanisch“, „2. Lernjahr“) */
+  subject: Generated<string>;
+  grade: Generated<string>;
   /** 1 = frei für alle Lehrkräfte dieses Servers (sehen, ausprobieren, als Kopie einsetzen), 0 = nur für mich */
   shared: Generated<number>;
   hidden: Generated<number>;

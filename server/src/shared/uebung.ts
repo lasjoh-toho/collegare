@@ -111,19 +111,21 @@ export interface UebungDoc {
 }
 
 /**
- * Wunsch Jo, 26. Dezember 2026: beim Anlegen der Übung Schlagworte (worum es geht), Lerngruppe (z. B. „Spanisch,
- * 2. Lernjahr“) und ob die Aufgaben für alle Lehrkräfte frei sind (voreingestellt: nicht frei). Wie ein Stempel: jede
+ * Wunsch Jo, 26. Dezember 2026: beim Anlegen der Übung Schlagworte (worum es geht), Fach und Jahrgang oder
+ * Lernjahr (z. B. „Spanisch“, „2. Lernjahr“; dieselben Felder wie an den Materialien) und ob die Aufgaben für alle Lehrkräfte frei sind (voreingestellt: nicht frei). Wie ein Stempel: jede
  * neue Aufgabe bekommt ihn, bis er geändert wird; schon gesammelte behalten ihren.
  */
 export interface KarteiMeta {
   tags: string[];
-  level: string;
+  subject: string;
+  grade: string;
   shared: boolean;
 }
 export function karteiMeta(d: Pick<UebungDoc, 'kartei'>): KarteiMeta {
   const k = d.kartei;
   const tags = Array.isArray(k?.tags) ? [...new Set(k.tags.filter((t): t is string => typeof t === 'string').map((t) => t.replace(/,/g, ' ').trim().slice(0, 40)).filter(Boolean))].slice(0, 20) : [];
-  return { tags, level: typeof k?.level === 'string' ? k.level.trim().slice(0, 100) : '', shared: k?.shared === true };
+  const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  return { tags, subject: str(k?.subject, 60), grade: str(k?.grade, 30), shared: k?.shared === true };
 }
 
 export type RepeatMode = 'now' | 'end' | 'later';

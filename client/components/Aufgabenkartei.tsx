@@ -20,7 +20,8 @@ export interface Baustein {
   prompt: string;
   words: string;
   tags: string[];
-  level: string;
+  subject: string;
+  grade: string;
   shared: boolean;
   mine: boolean;
   ownerName: string;
@@ -36,7 +37,41 @@ export interface Baustein {
 
 export const TYPES: U.TaskType[] = ['choice', 'pairs', 'groups', 'order', 'timeline', 'cloze', 'hotspot'];
 const plain = (s: string) => s.replace(/\*\*?([^*]+)\*\*?/g, '$1').replace(/\s+/g, ' ').trim();
+const distinct = (l: string[]) => [...new Set(l.map((x) => x.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
 const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+
+export type Meta = { tags?: string[]; subject?: string; grade?: string; shared?: boolean };
+
+/** Fach und Jahrgang oder Lernjahr wie an den Materialien; gespeichert beim Verlassen des Feldes */
+function SubjectGrade({ subject, grade, subjects = [], grades = [], onChange }: { subject: string; grade: string; subjects?: string[]; grades?: string[]; onChange: (p: { subject?: string; grade?: string }) => void }) {
+  const [s, setS] = useState(subject);
+  const [g, setG] = useState(grade);
+  useEffect(() => setS(subject), [subject]);
+  useEffect(() => setG(grade), [grade]);
+  const enter = (e: React.KeyboardEvent<HTMLInputElement>) => e.key === 'Enter' && e.currentTarget.blur();
+  return (
+    <span className={k.subjectGrade}>
+      <label>
+        <span>Fach</span>
+        <input className="input" value={s} maxLength={60} list="kartei-faecher" onChange={(e) => setS(e.target.value)} onBlur={() => s.trim() !== subject && onChange({ subject: s.trim() })} onKeyDown={enter} />
+      </label>
+      <label>
+        <span>Jahrgang oder Lernjahr</span>
+        <input className="input" value={g} maxLength={30} list="kartei-jahrgaenge" onChange={(e) => setG(e.target.value)} onBlur={() => g.trim() !== grade && onChange({ grade: g.trim() })} onKeyDown={enter} />
+      </label>
+      <datalist id="kartei-faecher">
+        {subjects.map((x) => (
+          <option key={x} value={x} />
+        ))}
+      </datalist>
+      <datalist id="kartei-jahrgaenge">
+        {grades.map((x) => (
+          <option key={x} value={x} />
+        ))}
+      </datalist>
+    </span>
+  );
+}
 
 export function loadBausteine(): Promise<{ bausteine: Baustein[]; collected: { added: number } | null }> {
   return get('/api/aufgabenkartei');
@@ -53,11 +88,12 @@ export interface Filter {
   types: Set<U.TaskType>;
   tag: string | null;
   source: string;
-  level: string;
+  subject: string;
+  grade: string;
   /** alle, nur eigene oder nur die von anderen Lehrkräften freigegebenen */
   who: 'all' | 'mine' | 'others';
 }
-export const emptyFilter = (): Filter => ({ q: '', types: new Set(), tag: null, source: '', level: '', who: 'all' });
+export const emptyFilter = (): Filter => ({ q: '', types: new Set(), tag: null, source: '', subject: '', grade: '', who: 'all' });
 const sourceKey = (b: Baustein) => (b.materialId ? `${b.materialId}` : `${b.ownerName}|${b.sourceTitle}`);
 
 export function applyFilter(list: Baustein[], f: Filter): Baustein[] {
@@ -66,11 +102,12 @@ export function applyFilter(list: Baustein[], f: Filter): Baustein[] {
     if (f.types.size && !f.types.has(b.type)) return false;
     if (f.tag && !b.tags.includes(f.tag)) return false;
     if (f.source && sourceKey(b) !== f.source) return false;
-    if (f.level && b.level !== f.level) return false;
+    if (f.subject && b.subject !== f.subject) return false;
+    if (f.grade && b.grade !== f.grade) return false;
     if (f.who === 'mine' && !b.mine) return false;
     if (f.who === 'others' && b.mine) return false;
     if (!words.length) return true;
-    const hay = fold(`${b.words} ${b.tags.join(' ')} ${b.level} ${b.sourceTitle} ${b.ownerName} ${U.TASK_LABEL[b.type]}`);
+    const hay = fold(`${b.words} ${b.tags.join(' ')} ${b.subject} ${b.grade} ${b.sourceTitle} ${b.ownerName} ${U.TASK_LABEL[b.type]}`);
     return words.every((w) => hay.includes(w));
   });
 }
@@ -89,9 +126,10 @@ export function FilterBar({ list, f, set }: { list: Baustein[]; f: Filter; set: 
     }
     return [...s.entries()].sort((a, b) => a[1].title.localeCompare(b[1].title, 'de'));
   }, [list]);
-  const levels = useMemo(() => [...new Set(list.map((b) => b.level).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')), [list]);
+  const subjects = useMemo(() => distinct(list.map((b) => b.subject)), [list]);
+  const grades = useMemo(() => distinct(list.map((b) => b.grade)), [list]);
   const others = list.some((b) => !b.mine);
-  const active = !!(f.q || f.types.size || f.tag || f.source || f.level || f.who !== 'all');
+  const active = !!(f.q || f.types.size || f.tag || f.source || f.subject || f.grade || f.who !== 'all');
   return (
     <div className={k.filters}>
       <div className={k.searchRow}>
@@ -99,10 +137,20 @@ export function FilterBar({ list, f, set }: { list: Baustein[]; f: Filter; set: 
           <Icon name="search" size={15} />
           <input value={f.q} onChange={(e) => set({ ...f, q: e.target.value })} placeholder="Wörter aus Aufgabe, Antworten, Schlagworten" aria-label="In der Aufgabenkartei suchen" />
         </span>
-        {levels.length > 0 && (
-          <select className={k.select} value={f.level} onChange={(e) => set({ ...f, level: e.target.value })} aria-label="Lerngruppe">
-            <option value="">Alle Lerngruppen</option>
-            {levels.map((l) => (
+        {subjects.length > 0 && (
+          <select className={k.select} value={f.subject} onChange={(e) => set({ ...f, subject: e.target.value })} aria-label="Fach">
+            <option value="">Alle Fächer</option>
+            {subjects.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+        )}
+        {grades.length > 0 && (
+          <select className={k.select} value={f.grade} onChange={(e) => set({ ...f, grade: e.target.value })} aria-label="Jahrgang oder Lernjahr">
+            <option value="">Alle Jahrgänge</option>
+            {grades.map((l) => (
               <option key={l} value={l}>
                 {l}
               </option>
@@ -190,7 +238,7 @@ export function BausteinList({ list, selected, toggle, current, open }: { list: 
                     <Icon name="image" size={12} />
                   </span>
                 )}
-                {b.level && <span className={k.level}>{b.level}</span>}
+                {(b.subject || b.grade) && <span className={k.level}>{[b.subject, b.grade].filter(Boolean).join(' · ')}</span>}
                 <span>
                   {b.sourceTitle || 'Übung'}
                   {b.mine ? (b.projectTitle ? ` · ${b.projectTitle}` : '') : ` · von ${b.ownerName || 'einer Lehrkraft'}`}
@@ -216,13 +264,11 @@ export function BausteinList({ list, selected, toggle, current, open }: { list: 
 }
 
 /** Vorschau eines Bausteins so, wie Lernende ihn sehen (zum Ausprobieren, nichts wird gespeichert) */
-export function Preview({ b, all, levels, onMeta, children }: { b: Baustein; all?: string[]; levels?: string[]; onMeta?: (p: { tags?: string[]; level?: string; shared?: boolean }) => void; children?: React.ReactNode }) {
+export function Preview({ b, all, subjects, grades, onMeta, children }: { b: Baustein; all?: string[]; subjects?: string[]; grades?: string[]; onMeta?: (p: Meta) => void; children?: React.ReactNode }) {
   const [task, setTask] = useState<U.Task | null>(null);
   const [error, setError] = useState('');
   const [round, setRound] = useState(0);
   const [auto, setAuto] = useState(false);
-  const [level, setLevel] = useState(b.level);
-  useEffect(() => setLevel(b.level), [b.id, b.level]);
   useEffect(() => {
     setTask(null);
     setAuto(false);
@@ -248,17 +294,12 @@ export function Preview({ b, all, levels, onMeta, children }: { b: Baustein; all
       </div>
       <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>
         Aus „{b.sourceTitle || 'Übung'}“{b.mine ? (b.projectTitle ? ` (${b.projectTitle})` : '') : `, freigegeben von ${b.ownerName || 'einer Lehrkraft'}`}, zuletzt geändert am {new Date(b.updatedAt).toLocaleDateString('de-DE')}
-        {!b.mine && b.level ? ` · ${b.level}` : ''}
+        {!b.mine && (b.subject || b.grade) ? ` · ${[b.subject, b.grade].filter(Boolean).join(', ')}` : ''}
       </p>
       {edit && (
         <div className={k.metaEdit}>
           <TagEditor tags={b.tags} all={all ?? []} onChange={(tags) => onMeta({ tags })} compact />
-          <input className="input" list="kartei-lerngruppen" value={level} maxLength={100} placeholder="Lerngruppe, z. B. Spanisch, 2. Lernjahr" aria-label="Lerngruppe" onChange={(e) => setLevel(e.target.value)} onBlur={() => level.trim() !== b.level && onMeta({ level: level.trim() })} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
-          <datalist id="kartei-lerngruppen">
-            {(levels ?? []).map((l) => (
-              <option key={l} value={l} />
-            ))}
-          </datalist>
+          <SubjectGrade key={b.id} subject={b.subject} grade={b.grade} subjects={subjects} grades={grades} onChange={onMeta} />
           <label className={m.check} title="Alle Lehrkräfte dieses Collegare sehen den Baustein, probieren ihn aus und setzen ihn als Kopie in ihre Übungen ein. Lernende sehen die Kartei nie.">
             <input type="checkbox" checked={b.shared} onChange={(e) => onMeta({ shared: e.target.checked })} /> Frei für alle Lehrkräfte
           </label>
@@ -285,8 +326,8 @@ export function Preview({ b, all, levels, onMeta, children }: { b: Baustein; all
   );
 }
 
-/** Schlagworte, Lerngruppe oder Freigabe am Baustein speichern und die Liste nachziehen */
-export async function saveMeta(b: Baustein, p: { tags?: string[]; level?: string; shared?: boolean }, set: (f: (l: Baustein[]) => Baustein[]) => void) {
+/** Schlagworte, Fach, Jahrgang oder Freigabe am Baustein speichern und die Liste nachziehen */
+export async function saveMeta(b: Baustein, p: Meta, set: (f: (l: Baustein[]) => Baustein[]) => void) {
   await patch(`/api/aufgabenkartei/${b.id}`, p);
   set((l) => l.map((x) => (x.id === b.id ? { ...x, ...p } : x)));
 }
@@ -380,12 +421,10 @@ export function KarteiPicker({ onInsert, onClose }: { onInsert: (tasks: U.Task[]
 }
 
 /**
- * Stempel im Übungseditor (Jo, 26. Dezember 2026): Schlagworte, Lerngruppe und „frei für alle Lehrkräfte“. Immer
+ * Stempel im Übungseditor (Jo, 26. Dezember 2026): Schlagworte, Fach, Jahrgang und „frei für alle Lehrkräfte“. Immer
  * sichtbar, solange man Aufgaben anlegt; jede neue Aufgabe bekommt ihn, wie er gerade steht. Voreingestellt: nicht frei.
  */
 export function KarteiStamp({ meta, onChange }: { meta: U.KarteiMeta; onChange: (m: U.KarteiMeta) => void }) {
-  const [level, setLevel] = useState(meta.level);
-  useEffect(() => setLevel(meta.level), [meta.level]);
   return (
     <div className={k.stamp} aria-label="Stempel für die Aufgabenkartei">
       <h3>
@@ -397,7 +436,7 @@ export function KarteiStamp({ meta, onChange }: { meta: U.KarteiMeta; onChange: 
       </h3>
       <div className={k.stampRow}>
         <TagEditor tags={meta.tags} all={[]} onChange={(tags) => onChange({ ...meta, tags })} compact />
-        <input className="input" value={level} maxLength={100} placeholder="Lerngruppe, z. B. Spanisch, 2. Lernjahr" aria-label="Lerngruppe" onChange={(e) => setLevel(e.target.value)} onBlur={() => level.trim() !== meta.level && onChange({ ...meta, level: level.trim() })} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        <SubjectGrade subject={meta.subject} grade={meta.grade} onChange={(p) => onChange({ ...meta, ...p })} />
         <label className={m.check} title="Alle Lehrkräfte dieses Collegare sehen die Aufgaben in ihrer Aufgabenkartei und können sie als Kopie einsetzen. Lernende sehen die Kartei nie.">
           <input type="checkbox" checked={meta.shared} onChange={(e) => onChange({ ...meta, shared: e.target.checked })} /> Frei für alle Lehrkräfte
         </label>

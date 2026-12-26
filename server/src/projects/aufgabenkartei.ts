@@ -10,7 +10,7 @@
  * - Die Übungen selbst bleiben unverändert: die Kartei hält Kopien, nichts in den Übungen verweist auf sie.
  * - „Aus der Kartei nehmen“ blendet den Baustein aus (hidden); er kommt beim nächsten Speichern nicht wieder.
  * - Ältere Übungen werden beim ersten Öffnen der Kartei einmal eingesammelt.
- * - Stempel (Jo, 26. Dezember 2026): Schlagworte, Lerngruppe und „frei für alle Lehrkräfte“ stellt man in der Übung ein.
+ * - Stempel (Jo, 26. Dezember 2026): Schlagworte, Fach, Jahrgang und „frei für alle Lehrkräfte“ stellt man in der Übung ein.
  *   Jede neue Aufgabe bekommt den Stempel, wie er gerade steht, wenn sie in die Kartei kommt. Ändert man ihn
  *   zwischendurch, gilt das für die folgenden Aufgaben; die schon gesammelten behalten ihren und lassen sich einzeln
  *   ändern. Voreingestellt: nicht frei. Freigegeben heißt: alle Lehrkräfte dieses Servers sehen den Baustein, probieren ihn aus und setzen ihn
@@ -29,7 +29,8 @@ export interface Baustein {
   prompt: string;
   words: string;
   tags: string[];
-  level: string;
+  subject: string;
+  grade: string;
   shared: boolean;
   /** eigener Baustein (sonst von einer anderen Lehrkraft freigegeben) */
   mine: boolean;
@@ -78,7 +79,7 @@ export class Aufgabenkartei {
    * Aufgaben einer gespeicherten Übung einsammeln. Fehler hier dürfen das Speichern der Übung nie verhindern; deshalb
    * fängt der Aufrufer sie ab. Antwort: Zahl neuer und erneuerter Bausteine.
    */
-  async collect(ownerId: number, projectId: number, materialId: number, title: string, body: string): Promise<{ added: number; updated: number }> {
+  async collect(ownerId: number, projectId: number, materialId: number, title: string, body: string, material: { subject?: string; grade?: string } = {}): Promise<{ added: number; updated: number }> {
     let doc: U.UebungDoc;
     try {
       doc = U.parseUebung(body);
@@ -89,7 +90,8 @@ export class Aufgabenkartei {
     let updated = 0;
     const now = this.now();
     const src = (title || 'Übung').slice(0, 200);
-    const meta = U.karteiMeta(doc);
+    // ohne eigenen Stempel gelten Fach und Jahrgang des Materials
+    const meta = U.karteiMeta(doc.kartei ? doc : { kartei: { tags: [], subject: material.subject ?? '', grade: material.grade ?? '', shared: false } });
     const stampTags = meta.tags.join(',');
     const shared = meta.shared ? 1 : 0;
     for (const t of doc.tasks) {
@@ -129,7 +131,7 @@ export class Aufgabenkartei {
       if ((await this.count(ownerId)) >= MAX_BLOCKS) break;
       await this.db
         .insertInto('uebung_bausteine')
-        .values({ owner_id: ownerId, type: t.type, task: json, signature: s, words, media, tags: stampTags, level: meta.level, shared, project_id: projectId, material_id: materialId, task_id: tid, source_title: src, created_at: now, updated_at: now })
+        .values({ owner_id: ownerId, type: t.type, task: json, signature: s, words, media, tags: stampTags, subject: meta.subject, grade: meta.grade, shared, project_id: projectId, material_id: materialId, task_id: tid, source_title: src, created_at: now, updated_at: now })
         .execute();
       added++;
     }
@@ -155,14 +157,14 @@ export class Aufgabenkartei {
     if (!teacherProjects.length) return sum;
     const rows = await this.db
       .selectFrom('materials')
-      .select(['id', 'project_id', 'title', 'body'])
+      .select(['id', 'project_id', 'title', 'body', 'subject', 'grade'])
       .where('kind', '=', 'uebung')
       .where('created_by', '=', ownerId)
       .where('project_id', 'in', teacherProjects)
       .orderBy('id')
       .execute();
     for (const r of rows) {
-      const x = await this.collect(ownerId, r.project_id, r.id, r.title, r.body ?? '');
+      const x = await this.collect(ownerId, r.project_id, r.id, r.title, r.body ?? '', { subject: r.subject, grade: r.grade });
       sum.added += x.added;
       sum.updated += x.updated;
     }
@@ -180,7 +182,7 @@ export class Aufgabenkartei {
       .selectFrom('uebung_bausteine as b')
       .leftJoin('projects as p', 'p.id', 'b.project_id')
       .leftJoin('users as u', 'u.id', 'b.owner_id')
-      .select(['b.id', 'b.owner_id', 'b.type', 'b.words', 'b.tags', 'b.level', 'b.shared', 'b.media', 'b.project_id', 'b.material_id', 'b.source_title', 'b.uses', 'b.created_at', 'b.updated_at', 'b.task', 'p.title as project_title', 'p.kind as project_kind', 'u.name as owner_name'])
+      .select(['b.id', 'b.owner_id', 'b.type', 'b.words', 'b.tags', 'b.subject', 'b.grade', 'b.shared', 'b.media', 'b.project_id', 'b.material_id', 'b.source_title', 'b.uses', 'b.created_at', 'b.updated_at', 'b.task', 'p.title as project_title', 'p.kind as project_kind', 'u.name as owner_name'])
       .where('b.hidden', '=', 0)
       .where((e) => e.or([e('b.owner_id', '=', userId), e('b.shared', '=', 1)]))
       .orderBy('b.updated_at', 'desc')
@@ -200,7 +202,8 @@ export class Aufgabenkartei {
         prompt: prompt.slice(0, 500),
         words: r.words,
         tags: tagList(r.tags),
-        level: r.level,
+        subject: r.subject,
+        grade: r.grade,
         shared: !!r.shared,
         mine,
         ownerName: mine ? '' : (r.owner_name ?? ''),
@@ -257,13 +260,13 @@ export class Aufgabenkartei {
     if (!r) throw new UebungError('Baustein nicht gefunden', 404);
   }
 
-  /** Schlagworte, Lerngruppe oder Freigabe an einem einzelnen Baustein ändern */
-  async setMeta(ownerId: number, id: number, patch: { tags?: string[]; level?: string; shared?: boolean }) {
+  /** Schlagworte, Fach, Jahrgang oder Freigabe an einem einzelnen Baustein ändern */
+  async setMeta(ownerId: number, id: number, patch: { tags?: string[]; subject?: string; grade?: string; shared?: boolean }) {
     await this.own(ownerId, id);
-    const m = U.karteiMeta({ kartei: { tags: patch.tags ?? [], level: patch.level ?? '', shared: !!patch.shared } });
+    const m = U.karteiMeta({ kartei: { tags: patch.tags ?? [], subject: patch.subject ?? '', grade: patch.grade ?? '', shared: !!patch.shared } });
     await this.db
       .updateTable('uebung_bausteine')
-      .set({ ...(patch.tags ? { tags: m.tags.join(',') } : {}), ...(patch.level !== undefined ? { level: m.level } : {}), ...(patch.shared !== undefined ? { shared: m.shared ? 1 : 0 } : {}) })
+      .set({ ...(patch.tags ? { tags: m.tags.join(',') } : {}), ...(patch.subject !== undefined ? { subject: m.subject } : {}), ...(patch.grade !== undefined ? { grade: m.grade } : {}), ...(patch.shared !== undefined ? { shared: m.shared ? 1 : 0 } : {}) })
       .where('id', '=', id)
       .execute();
   }

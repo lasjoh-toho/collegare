@@ -1,7 +1,7 @@
 'use client';
 /**
  * Aufgabenkartei der Lehrkräfte (Wunsch Jo, 26. Dezember 2026): alle Aufgaben aus den eigenen Übungen als einzelne
- * Bausteine, dazu die von anderen Lehrkräften frei gegebenen. Suchen, ansehen, ausprobieren, Schlagworte, Lerngruppe
+ * Bausteine, dazu die von anderen Lehrkräften frei gegebenen. Suchen, ansehen, ausprobieren, Schlagworte, Fach, Jahrgang
  * und Freigabe je Baustein ändern, und aus einer Auswahl eine neue Übung anlegen. Einsetzen in eine bestehende Übung
  * geht im Übungseditor unter „Einfügen“ → „Aus der Kartei“.
  */
@@ -36,7 +36,8 @@ export default function Aufgabenkartei() {
 
   const shown = useMemo(() => (list ? applyFilter(list, f) : []), [list, f]);
   const allTags = useMemo(() => [...new Set((list ?? []).flatMap((b) => b.tags))].sort((a, b) => a.localeCompare(b, 'de')), [list]);
-  const levels = useMemo(() => [...new Set((list ?? []).map((b) => b.level).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')), [list]);
+  const subjects = useMemo(() => [...new Set((list ?? []).map((b) => b.subject).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')), [list]);
+  const grades = useMemo(() => [...new Set((list ?? []).map((b) => b.grade).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de', { numeric: true })), [list]);
   const cur = list?.find((b) => b.id === current) ?? null;
   const toggle = (id: number) => setSelected((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])));
   const setL = (fn: (l: Baustein[]) => Baustein[]) => setList((l) => (l ? fn(l) : l));
@@ -60,10 +61,10 @@ export default function Aufgabenkartei() {
     try {
       const order = (list ?? []).filter((b) => selected.has(b.id));
       const tasks = (await fetchTasks(order.map((b) => b.id), true)).map((g) => U.freshTask(g.task));
-      // Stempel der neuen Übung: gemeinsame Schlagworte und Lerngruppe der Auswahl, nicht frei
+      // Stempel der neuen Übung: gemeinsame Schlagworte, Fach und Jahrgang der Auswahl, nicht frei
       const common = order.length ? order[0].tags.filter((t) => order.every((b) => b.tags.includes(t))) : [];
-      const level = order.length && order.every((b) => b.level === order[0].level) ? order[0].level : '';
-      const doc: U.UebungDoc = { ...U.blankUebung(), tasks, kartei: { tags: common, level, shared: false } };
+      const same = (key: 'subject' | 'grade') => (order.length && order.every((b) => b[key] === order[0][key]) ? order[0][key] : '');
+      const doc: U.UebungDoc = { ...U.blankUebung(), tasks, kartei: { tags: common, subject: same('subject'), grade: same('grade'), shared: false } };
       const { projectId } = await get<{ projectId: number }>('/api/werkstatt');
       const { id } = await post<{ id: number }>(`/api/projects/${projectId}/materials/page`, { kind: 'uebung', title: 'Übung aus der Aufgabenkartei', body: JSON.stringify(doc), visible: true });
       location.href = href(`/projekt/material/uebung/?id=${projectId}&m=${id}`);
@@ -110,7 +111,7 @@ export default function Aufgabenkartei() {
         <div style={{ maxWidth: 680 }}>
           <p>Die Aufgabenkartei ist noch leer.</p>
           <p className="muted">
-            Leg unter <a href={href('/materialien/?neu=uebung')}>Materialien</a> eine Übung an. Jede fertige Aufgabe kommt beim Speichern von selbst hierher, mit dem Stempel der Übung (Schlagworte, Lerngruppe, frei oder nicht).
+            Leg unter <a href={href('/materialien/?neu=uebung')}>Materialien</a> eine Übung an. Jede fertige Aufgabe kommt beim Speichern von selbst hierher, mit dem Stempel der Übung (Schlagworte, Fach, Jahrgang, frei oder nicht).
           </p>
         </div>
       )}
@@ -152,9 +153,9 @@ export default function Aufgabenkartei() {
             </div>
             <div className={k.right}>
               {cur ? (
-                <Preview b={cur} all={allTags} levels={levels} onMeta={(p) => void saveMeta(cur, p, setL).catch(fail)} />
+                <Preview b={cur} all={allTags} subjects={subjects} grades={grades} onMeta={(p) => void saveMeta(cur, p, setL).catch(fail)} />
               ) : (
-                <p className="muted">Eine Zeile anklicken, um die Aufgabe so zu sehen und auszuprobieren, wie Lernende sie sehen. Bei eigenen Bausteinen änderst du dort Schlagworte, Lerngruppe und Freigabe.</p>
+                <p className="muted">Eine Zeile anklicken, um die Aufgabe so zu sehen und auszuprobieren, wie Lernende sie sehen. Bei eigenen Bausteinen änderst du dort Schlagworte, Fach, Jahrgang und Freigabe.</p>
               )}
             </div>
           </div>

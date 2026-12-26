@@ -467,26 +467,26 @@ describe('Anmeldung', () => {
     expect((await call('POST', '/api/aufgabenkartei/aufgaben', anna, { ids: [r.bausteine[0].id] })).status).toBe(403);
   });
 
-  it('Aufgabenkartei: Stempel der Übung (Schlagworte, Lerngruppe, frei) und Freigabe für andere Lehrkräfte', async () => {
+  it('Aufgabenkartei: Stempel der Übung (Schlagworte, Fach, Jahrgang, frei) und Freigabe für andere Lehrkräfte', async () => {
     const { at, t, project, ids } = await setup();
     expect((await call('POST', '/api/admin/teachers', at, { login: 'kra', name: 'Herr Kraus', password: 'passwort-456' })).status).toBe(200);
     const t2 = (await call('POST', '/api/auth/login', undefined, { login: 'kra', password: 'passwort-456' })).json.token as string;
     const a = { id: 'a1', type: 'choice', prompt: '¿Cómo es?', options: [{ id: 'o1', text: 'alto', ok: true }, { id: 'o2', text: 'alta', ok: false }] };
     const b = { id: 'b1', type: 'cloze', prompt: 'Completa.', text: 'La casa es [blanca].' };
-    const kartei = { tags: ['Adjectivos'], level: 'Spanisch, 2. Lernjahr', shared: false };
+    const kartei = { tags: ['Adjectivos'], subject: 'Spanisch', grade: '2. Lernjahr', shared: false };
     const ue = (await call('POST', `/api/projects/${project}/materials/page`, t, { kind: 'uebung', title: 'Adjetivos', body: JSON.stringify({ format: 'cg-uebung/1', intro: '', kartei, tasks: [a, b] }) })).json.id as number;
     let list = (await call('GET', '/api/aufgabenkartei', t)).json.bausteine as J[];
     expect(list).toHaveLength(2);
-    expect(list[0]).toMatchObject({ tags: ['Adjectivos'], level: 'Spanisch, 2. Lernjahr', shared: false, mine: true });
+    expect(list[0]).toMatchObject({ tags: ['Adjectivos'], subject: 'Spanisch', grade: '2. Lernjahr', shared: false, mine: true });
     // nicht frei: die andere Lehrkraft sieht nichts
     expect((await call('GET', '/api/aufgabenkartei', t2)).json.bausteine).toHaveLength(0);
     // Stempel auf „frei“ gestellt: gilt für die folgenden Aufgaben, die schon gesammelten behalten ihren
     const c = { id: 'c1', type: 'cloze', prompt: 'Completa.', text: 'El coche es [rojo].' };
-    const stamp = { tags: ['Adjectivos', 'Farben'], level: 'Spanisch, 2. Lernjahr', shared: true };
+    const stamp = { tags: ['Adjectivos', 'Farben'], subject: 'Spanisch', grade: '2. Lernjahr', shared: true };
     await call('PATCH', `/api/projects/${project}/materials/${ue}`, t, { body: JSON.stringify({ format: 'cg-uebung/1', intro: '', kartei: stamp, tasks: [a, b, c] }) });
     let other = (await call('GET', '/api/aufgabenkartei', t2)).json.bausteine as J[];
     expect(other).toHaveLength(1);
-    expect(other[0]).toMatchObject({ mine: false, ownerName: 'Frau Müller', projectTitle: '', materialId: null, level: 'Spanisch, 2. Lernjahr', tags: ['Adjectivos', 'Farben'] });
+    expect(other[0]).toMatchObject({ mine: false, ownerName: 'Frau Müller', projectTitle: '', materialId: null, subject: 'Spanisch', grade: '2. Lernjahr', tags: ['Adjectivos', 'Farben'] });
     // ansehen und einsetzen darf sie, ändern und herausnehmen nicht
     const cId = other[0].id;
     expect((await call('POST', '/api/aufgabenkartei/aufgaben', t2, { ids: [cId], einsetzen: true })).json.tasks[0].task.text).toContain('rojo');
@@ -503,6 +503,12 @@ describe('Anmeldung', () => {
     other = (await call('GET', '/api/aufgabenkartei', t2)).json.bausteine as J[];
     expect(other.map((x) => x.type)).toEqual(['choice']);
     expect(other[0].tags).toEqual(['Adjectivos']);
+    // ohne Stempel: Fach und Jahrgang des Materials
+    const plain = (await call('POST', `/api/projects/${project}/materials/page`, t, { kind: 'uebung', title: 'Ohne', body: JSON.stringify({ format: 'cg-uebung/1', intro: '', tasks: [] }) })).json.id as number;
+    await call('PATCH', `/api/projects/${project}/materials/${plain}`, t, { subject: 'Spanisch', grade: '3. Lernjahr' });
+    await call('PATCH', `/api/projects/${project}/materials/${plain}`, t, { body: JSON.stringify({ format: 'cg-uebung/1', intro: '', tasks: [{ id: 'd1', type: 'cloze', prompt: 'Completa.', text: 'El cielo es [azul].' }] }) });
+    list = (await call('GET', '/api/aufgabenkartei', t)).json.bausteine as J[];
+    expect(list.find((x) => x.words.includes('azul'))).toMatchObject({ subject: 'Spanisch', grade: '3. Lernjahr', shared: false });
     // Lernende nie
     const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0]] })).json.codes as J[];
     const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
