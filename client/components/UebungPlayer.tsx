@@ -995,7 +995,7 @@ function Pairs({ t, a, v, seed, change }: P<'pairs'> & { seed: number }) {
     return { x: Math.max(0, Math.min(w - width, p.x)), y: Math.max(0, p.y) };
   };
   const tidyAt = (k: number) => ({ x: (k % tidyCols) * (pw + gap), y: tidyTop[Math.floor(k / tidyCols)] });
-  const pairAt = (aid: string) => (pos[aid] ? where(aid, pw) : tidyAt(tidy.indexOf(aid)));
+  const pairAt = (aid: string) => (pos[aid] ? where(aid, pairW(aid)) : tidyAt(tidy.indexOf(aid)));
   // so hoch, dass alles darauf passt: Grundraster oder das unterste Kärtchen, wie es tatsächlich liegt
   const [deepest, setDeepest] = useState(0);
   useLayoutEffect(() => {
@@ -1027,7 +1027,14 @@ function Pairs({ t, a, v, seed, change }: P<'pairs'> & { seed: number }) {
     }
     return at;
   };
-  const join = (x: string, y: string, at?: { x: number; y: number }) => {
+  /**
+   * Wie ein Paar klebt (Jo, 26. Dezember 2026: „gerne auch übereinander“): nebeneinander oder übereinander, je nachdem,
+   * ob man das Kärtchen neben oder über/unter das andere gezogen hat; first = welches links bzw. oben liegt.
+   */
+  const [lay, setLay] = useState<Record<string, { col: boolean; bFirst: boolean }>>({});
+  const layOf = (aid: string) => lay[aid] ?? { col: narrow, bFirst: false };
+  const pairW = (aid: string) => (layOf(aid).col ? cw : cw * 2 + tape);
+  const join = (x: string, y: string, at?: { x: number; y: number }, how?: { col: boolean; xFirst: boolean }) => {
     const cx = byId.get(x);
     const cy = byId.get(y);
     if (!cx || !cy || cx.side === cy.side) return false;
@@ -1039,8 +1046,10 @@ function Pairs({ t, a, v, seed, change }: P<'pairs'> & { seed: number }) {
     // das Paar liegt dort, wo das Ziel lag, oder gleich daneben, wenn dort schon etwas liegt
     const sa = sizeOf(aid);
     const sb = sizeOf(bid);
-    const size = narrow ? { w: cw, h: sa.h + sb.h + 6 } : { w: pw, h: Math.max(sa.h, sb.h) };
+    const l = how ? { col: how.col, bFirst: how.xFirst === (x === bid) } : { col: narrow, bFirst: false };
+    const size = l.col ? { w: cw, h: sa.h + sb.h + 6 } : { w: cw * 2 + tape, h: Math.max(sa.h, sb.h) };
     const spot = freeSpot(at ?? where(y, cw), size, [aid, bid]);
+    setLay((o) => ({ ...o, [aid]: l }));
     setPos((p) => ({ ...p, [aid]: spot }));
     setFresh(aid);
     change({ ...a, to });
@@ -1053,7 +1062,8 @@ function Pairs({ t, a, v, seed, change }: P<'pairs'> & { seed: number }) {
     const to = { ...a.to };
     delete to[bid];
     const sa = sizeOf(aid);
-    const spot = freeSpot(narrow ? { x: at.x, y: at.y + sa.h / 2 + 30 } : { x: at.x + cw + tape + 20, y: at.y + 8 }, { w: cw, h: sa.h / (narrow ? 2 : 1) }, [aid], [{ x: at.x, y: at.y, w: cw, h: narrow ? sa.h / 2 : sa.h }]);
+    const col = layOf(aid).col;
+    const spot = freeSpot(col ? { x: at.x, y: at.y + sa.h / 2 + 30 } : { x: at.x + cw + tape + 20, y: at.y + 8 }, { w: cw, h: sa.h / (col ? 2 : 1) }, [aid], [{ x: at.x, y: at.y, w: cw, h: col ? sa.h / 2 : sa.h }]);
     setPos((p) => ({ ...p, [aid]: at, [bid]: spot }));
     change({ ...a, to });
   };
@@ -1065,7 +1075,14 @@ function Pairs({ t, a, v, seed, change }: P<'pairs'> & { seed: number }) {
       const old = isPair ? pairAt(key) : where(key, cw);
       const next = { x: old.x + d.dx, y: old.y + d.dy };
       const onCard = target?.dataset.drop?.startsWith('c:') ? target.dataset.drop.slice(2) : null;
-      if (!isPair && onCard && onCard !== id && join(id, onCard)) return;
+      if (!isPair && onCard && onCard !== id) {
+        // eher darüber/darunter abgelegt als daneben? Dann übereinander kleben
+        const r = target!.getBoundingClientRect();
+        const rx = (d.x - (r.left + r.width / 2)) / r.width;
+        const ry = (d.y - (r.top + r.height / 2)) / r.height;
+        const col = Math.abs(ry) > Math.abs(rx);
+        if (join(id, onCard, undefined, { col, xFirst: col ? ry < 0 : rx < 0 })) return;
+      }
       if (target && board.current?.contains(target)) setPos((p) => ({ ...p, [key]: freeSpot(next, sizeOf(key), [key]) }));
     },
   });
@@ -1098,31 +1115,34 @@ function Pairs({ t, a, v, seed, change }: P<'pairs'> & { seed: number }) {
           );
         })}
         {joinedA.map((aid) => {
-          const ca = byId.get(aid)!;
-          const cb = byId.get(aToB[aid])!;
+          const l = layOf(aid);
+          const ca0 = byId.get(aid)!;
+          const cb0 = byId.get(aToB[aid])!;
+          // ca = das erste (links/oben), cb = das zweite, an dessen Vorderkante der Streifen klebt
+          const [ca, cb] = l.bFirst ? [cb0, ca0] : [ca0, cb0];
           const p = pairAt(aid);
-          const mark = v && v.marks[cb.id] !== undefined ? (v.marks[cb.id] ? st.right : st.wrong) : '';
+          const mark = v && v.marks[cb0.id] !== undefined ? (v.marks[cb0.id] ? st.right : st.wrong) : '';
           return (
             <div
               key={aid}
-              className={`${st.pJoined} ${narrow ? st.pJoinedCol : ''} ${mark} ${drag?.id === 'p:' + aid ? st.pLift : ''}`}
+              className={`${st.pJoined} ${l.col ? st.pJoinedCol : ''} ${mark} ${drag?.id === 'p:' + aid ? st.pLift : ''}`}
               style={{ left: p.x, top: p.y, rotate: `${tilt(aid, 1.5)}deg`, ...moved('p:' + aid) }}
               data-k={aid}
               {...bind('p:' + aid)}
             >
-              <div className={`${st.card} ${st.pCard} ${st.pIn} ${st.sideA}`} style={{ width: cw }}>
+              <div className={`${st.card} ${st.pCard} ${st.pIn} ${side(ca)}`} style={{ width: cw }}>
                 <ItemTile x={ca} />
               </div>
-              <div className={`${st.card} ${st.pCard} ${st.pIn} ${st.sideB}`} style={{ width: cw }}>
+              <div className={`${st.card} ${st.pCard} ${st.pIn} ${side(cb)}`} style={{ width: cw }}>
                 <ItemTile x={cb} />
                 {/* der Streifen klebt über der Fuge, also an der Vorderkante des zweiten Kärtchens */}
-                <button type="button" data-nodrag className={`${st.tape} ${fresh === aid ? st.tapeFresh : ''}`} style={{ rotate: `${(narrow ? 0 : 90) + tilt(cb.id, 7)}deg` }} onClick={() => split(aid)} aria-label={`Klebestreifen abziehen: ${ca.text} und ${cb.text} trennen`} title="Abziehen" />
+                <button type="button" data-nodrag className={`${st.tape} ${fresh === aid ? st.tapeFresh : ''}`} style={{ rotate: `${(l.col ? 0 : 90) + tilt(cb.id, 7)}deg` }} onClick={() => split(aid)} aria-label={`Klebestreifen abziehen: ${ca.text} und ${cb.text} trennen`} title="Abziehen" />
               </div>
             </div>
           );
         })}
       </div>
-      <p className={st.sub}>Zieh ein Kärtchen auf das passende (oder tipp beide nacheinander an), dann kleben sie zusammen. Tipp auf den Klebestreifen, um sie wieder zu trennen.</p>
+      <p className={st.sub}>Zieh ein Kärtchen auf das passende (oder tipp beide nacheinander an), dann kleben sie zusammen: neben das andere gezogen nebeneinander, darüber oder darunter übereinander. Tipp auf den Klebestreifen, um sie wieder zu trennen.</p>
     </div>
   );
 }
