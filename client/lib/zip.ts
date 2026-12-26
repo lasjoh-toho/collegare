@@ -86,3 +86,53 @@ export async function makeZip(entries: ZipEntry[]): Promise<Blob> {
   end.setUint32(16, offset, true);
   return new Blob([...parts, ...central, new Uint8Array(end.buffer)] as BlobPart[], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Lesen (für den Import von H5P-Dateien in Übungen): zentrales Verzeichnis, gespeichert oder DEFLATE
+
+async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
+  const ds = new DecompressionStream('deflate-raw' as CompressionFormat);
+  const buf = await new Response(new Blob([data as BlobPart]).stream().pipeThrough(ds)).arrayBuffer();
+  return new Uint8Array(buf);
+}
+
+/** Alle Dateien eines ZIP-Archivs; Ordner fehlen. Wirft bei kaputten oder verschlüsselten Archiven. */
+export async function readZip(bytes: Uint8Array, maxTotal = 200 * 1024 * 1024): Promise<Map<string, Uint8Array>> {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+    if (v.getUint32(i, true) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error('Keine ZIP-Datei');
+  const count = v.getUint16(eocd + 10, true);
+  let p = v.getUint32(eocd + 16, true);
+  const dec = new TextDecoder();
+  const out = new Map<string, Uint8Array>();
+  let total = 0;
+  for (let n = 0; n < count; n++) {
+    if (v.getUint32(p, true) !== 0x02014b50) throw new Error('ZIP-Verzeichnis beschädigt');
+    const flags = v.getUint16(p + 8, true);
+    const method = v.getUint16(p + 10, true);
+    const csize = v.getUint32(p + 20, true);
+    const usize = v.getUint32(p + 24, true);
+    const nlen = v.getUint16(p + 28, true);
+    const xlen = v.getUint16(p + 30, true);
+    const clen = v.getUint16(p + 32, true);
+    const local = v.getUint32(p + 42, true);
+    const name = dec.decode(bytes.subarray(p + 46, p + 46 + nlen));
+    p += 46 + nlen + xlen + clen;
+    if (name.endsWith('/')) continue;
+    if (flags & 1) throw new Error('Verschlüsselte ZIP-Dateien gehen nicht');
+    total += usize;
+    if (total > maxTotal) throw new Error('Das Archiv ist zu groß');
+    const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+    const raw = bytes.subarray(start, start + csize);
+    if (method === 0) out.set(name, raw);
+    else if (method === 8) out.set(name, await inflateRaw(raw));
+    else throw new Error(`Packverfahren ${method} wird nicht unterstützt`);
+  }
+  return out;
+}

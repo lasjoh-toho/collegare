@@ -3,6 +3,7 @@
  *   GET  /api/bild-holen?url=…                 Bild über den Server (CORS-Umweg) für Bento und die Vorschau
  *   GET  /api/bild-info?url=…&seite=…          Urheber, Lizenz, Ursprungsseite
  *   GET  /api/seite-lesen?url=…                Titel, Autor, Lizenz und Bilder einer Seite (Auswahl „Von einer Seite“)
+ *   GET  /api/uebung-holen?url=…               Übung von einer Adresse (H5P, LearningApps, GIFT …) für den Import
  *   POST /api/projects/:id/notizen/datei       Datei für eine Notiz: rohe Bytes (application/octet-stream, ?scope=&name=)
  *                                              oder JSON {scope, url} (der Server holt das Bild selbst)
  *   GET  /api/projects/:id/notizen/:nid/datei  Datei einer Notiz
@@ -17,6 +18,7 @@ import { Notes, serveMime, sniffNoteFile } from '../projects/notes.js';
 import { SHARED, sharedTarget } from './notes.js';
 import { fetchImage, IMAGE_MAX_BYTES, imageInfo, readPage, type Allowed } from '../projects/webImport.js';
 import { isPublicAddress } from '../pinnwand/fetchMedia.js';
+import { fetchUebung } from '../projects/uebungFetch.js';
 import type { Services } from '../services.js';
 import { mapScopes } from './maps.js';
 
@@ -71,6 +73,15 @@ export function webImageRoutes(app: FastifyInstance, s: Services, allowed: Allow
     if (!limited(req, reply)) return;
     const r = await readPage(String(req.query.url ?? ''), allowed);
     if ('error' in r) return fail(reply, r.error);
+    return r;
+  });
+
+  app.get<{ Querystring: { url?: string } }>('/api/uebung-holen', async (req, reply) => {
+    if (!limited(req, reply)) return;
+    const url = String(req.query.url ?? '').trim();
+    if (!/^https?:\/\//i.test(url)) return fail(reply, 'invalid');
+    const r = await fetchUebung(url, allowed);
+    if ('error' in r) return r.error === 'toolarge' ? reply.code(413).send({ error: 'Unter dieser Adresse liegt mehr als 20 MB.', code: 'toolarge' }) : fail(reply, r.error);
     return r;
   });
 

@@ -14,6 +14,7 @@ import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { AudioChip, UebungPlayer, type SavedTask, type UebungApi } from '@/components/UebungPlayer';
 import { UebungResults } from '@/components/UebungResults';
+import { ImportDialog, importFile, importUrl, type ImportDialogState } from '@/components/UebungImport';
 import { ApiError, get, href, patch, post } from '@/lib/api';
 import { blobToDataUrl } from '@/lib/audio';
 import type { ProjectView } from '@/lib/types';
@@ -37,6 +38,12 @@ Unter „Einfügen“ wählst du das Format einer Aufgabe. Sie erscheint unter d
 **Lückentext**: Text schreiben, ein Wort markieren und „Lücke“ wählen. In eckigen Klammern geht es auch direkt: [Lösung], weitere richtige mit Semikolon [Rom;rom], falsche Vorschläge mit Strich [Rom|Paris|Athen]. Lernende tippen ein, wählen aus einer Liste oder setzen Wörter aus einer Sammlung ein (Menüband „Lückentext“).
 **Zeit- und Zahlenstrahl**: Kärtchen mit ihrem Jahr oder Wert eintragen; Bereich, Striche und Einheit stehen im Menüband. Mit „Stellen vorgeben“ sind die richtigen Stellen auf dem Strahl markiert und Lernende legen die Kärtchen darauf, sonst legen sie frei mit einem Spielraum. Jahre vor Christus als „50 v. Chr.“ oder „-50“.
 **Bild markieren**: Bild einfügen, dann auf dem Bild Rahmen um die Stellen ziehen und benennen. Rahmen in der Mitte verschieben, an den Ecken skalieren. Im Menüband wählst du, ob Lernende die Stellen antippen oder Begriffe und Töne auf die Rahmen ziehen.
+
+## Importieren
+„Importieren“ rechts unter „Einfügen“ öffnet ein Fenster: Datei wählen, hineinziehen oder einfügen, oder die Adresse einer Übung eintragen und „Prüfen“. Dateien:  H5P (.h5p), Moodle (GIFT oder Moodle-XML, Export der Fragensammlung), Tabellen (CSV; Quizlet: Export mit Tab) und Übungen aus Collegare. Bei einer Adresse holt Collegare die Seite. Das geht mit LearningApps (Adresse der App, z. B. learningapps.org/1234567 oder der Link zum Teilen) und mit H5P, auch wenn es in eine Seite eingebettet ist (h5p.org, Moodle, WordPress).
+Von LearningApps werden Paare, Gruppen, Reihenfolgen, Multiple Choice (auch Millionenspiel und Pferderennen), Lückentexte, Quiz mit Eingabe, Zahlenstrahl und Zuordnung auf Bild übernommen; Kreuzworträtsel und „Tabelle ausfüllen“ werden zu Lückentexten. Spiele wie Wortgitter, Schätzen oder Videos mit Einblendungen gehen nicht.
+Vor dem Einfügen zeigt ein Prüfbericht jede Frage: ✓ ganz übernommen, ! mit Abstrichen (z. B. Rückmeldungen oder Tipps fallen weg, Teilpunkte werden zu „richtig“), ✕ nicht übernehmbar (Freitext, Formate, die es hier nicht gibt). Eingefügt wird unter der gewählten Aufgabe; eine leere erste Aufgabe wird ersetzt. Bilder werden verkleinert in die Übung gelegt.
+Tabellen: zwei Spalten werden „Paare zuordnen“ (je höchstens 10 Paare), mehr Spalten „Auswahl“ mit der Frage vorne, dann der richtigen, dann falschen Antworten.
 
 ## Bild und Ton
 Jede Aufgabe und jedes Kärtchen kann ein Bild und einen Ton haben (die kleinen Knöpfe rechts). Bilder kommen vom Gerät, aus der Zwischenablage oder von einer Adresse im Netz; eine kopierte Bildadresse lässt sich auch direkt in ein Kärtchen einfügen. Der Ton öffnet den Audioeditor: aufnehmen, Sounds importieren, schneiden.
@@ -101,6 +108,13 @@ function ImgBtn({ px, onImg, onError, children, cls, title, right }: { px: numbe
 }
 
 type Tab = 'insert' | 'uebung' | 'task';
+type ImportState = ImportDialogState | null;
+
+/** Aufgabe ohne Inhalt (z. B. die erste einer neuen Übung): beim Import ersetzen statt stehen lassen */
+function isBlank(t: U.Task): boolean {
+  const texts = [t.prompt, t.text ?? '', t.img ?? '', t.image ?? '', t.audio ?? '', ...(t.options ?? []).map((o) => o.text + (o.img ?? '')), ...(t.pairs ?? []).flatMap((p) => [p.a.text, p.b.text, p.a.img ?? '', p.b.img ?? '']), ...(t.items ?? []).map((x) => x.text + (x.img ?? '')), ...(t.groups ?? []).flatMap((g) => [g.title, ...g.items.map((x) => x.text)]), ...(t.lineItems ?? []).map((x) => x.text), ...(t.spots ?? []).map((x) => x.label)];
+  return texts.every((x) => !x.trim());
+}
 type AudioTarget = { src: string | null; done: (url: string | null) => void } | null;
 
 export default function UebungPage() {
@@ -124,6 +138,7 @@ export default function UebungPage() {
   const [tab, setTab] = useState<Tab>('insert');
   const [audio, setAudio] = useState<AudioTarget>(null);
   const [round, setRound] = useState(0);
+  const [imp, setImp] = useState<ImportState>(null);
   const hist = useRef<{ undo: U.UebungDoc[]; redo: U.UebungDoc[]; at: number }>({ undo: [], redo: [], at: 0 });
   const areas = useRef(new Map<string, HTMLTextAreaElement>());
 
@@ -294,6 +309,30 @@ export default function UebungPage() {
     change((d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== task.id) }));
     setSel(doc.tasks[i + 1]?.id ?? doc.tasks[i - 1]?.id ?? null);
   }
+  /** Import: Datei oder Adresse aus dem Fenster prüfen, dann den Prüfbericht zeigen */
+  async function runImport(src: File | string) {
+    setImp({ busy: typeof src === 'string' ? 'Die Adresse wird abgerufen und geprüft …' : `„${src.name}“ wird geprüft …` });
+    try {
+      const result = typeof src === 'string' ? await importUrl(src) : await importFile(src);
+      setImp((s) => (s ? { result } : s));
+    } catch (e) {
+      setImp((s) => (s ? { error: e instanceof Error ? e.message : String(e) } : s));
+    }
+  }
+  function insertImported(tasks: U.Task[], intro: string) {
+    if (!tasks.length) return;
+    change((d) => {
+      const keep = d.tasks.length === 1 && isBlank(d.tasks[0]) ? [] : d.tasks;
+      const i = keep.findIndex((x) => x.id === sel);
+      const next = [...keep];
+      next.splice(i < 0 ? next.length : i + 1, 0, ...tasks);
+      return { ...d, intro: !intro ? d.intro : d.intro.trim() ? `${d.intro.trim()}\n\n${intro}` : intro, tasks: next };
+    });
+    setImp(null);
+    setSel(tasks[0].id);
+    setTab('task');
+    setTimeout(() => document.getElementById(`task-${tasks[0].id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  }
   /** Lücke: markiertes Wort im Lückentext in Klammern setzen */
   function makeGap() {
     if (!task || task.type !== 'cloze') return;
@@ -385,7 +424,7 @@ export default function UebungPage() {
       )}
       {doc && editing && (
         <div className={st.shell}>
-          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} change={change} setTask={setTask} addTask={addTask} moveTask={moveTask} dupTask={dupTask} delTask={delTask} makeGap={makeGap} editAudio={editAudio} onError={setError} />
+          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} change={change} setTask={setTask} addTask={addTask} makeGap={makeGap} editAudio={editAudio} onError={setError} onImport={() => setImp({ ask: true })} />
           <div className={st.wrap}>
             <aside className={st.side} aria-label="Aufgaben">
               <div className={st.sideHead}>Aufgaben</div>
@@ -435,6 +474,24 @@ export default function UebungPage() {
                     editAudio={editAudio}
                     areaRef={(el) => (el ? areas.current.set(t.id, el) : areas.current.delete(t.id))}
                     onError={setError}
+                    actions={
+                      t.id === sel ? (
+                        <span className={st.taskActs}>
+                          <button className={`btn icon ${st.mini}`} onClick={() => moveTask(-1)} disabled={i === 0} title="Nach oben" aria-label="Nach oben">
+                            <Icon name="up" size={15} />
+                          </button>
+                          <button className={`btn icon ${st.mini}`} onClick={() => moveTask(1)} disabled={i === doc.tasks.length - 1} title="Nach unten" aria-label="Nach unten">
+                            <Icon name="down" size={15} />
+                          </button>
+                          <button className={`btn icon ${st.mini}`} onClick={dupTask} title="Kopie" aria-label="Kopie">
+                            <Icon name="copy" size={15} />
+                          </button>
+                          <button className={`btn icon ${st.mini}`} onClick={delTask} title="Aufgabe löschen" aria-label="Aufgabe löschen">
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </span>
+                      ) : null
+                    }
                   />
                 ))}
                 <div className={st.addRow}>
@@ -450,6 +507,7 @@ export default function UebungPage() {
           </div>
         </div>
       )}
+      {imp && <ImportDialog state={imp} onFile={runImport} onUrl={runImport} onBack={() => setImp({ ask: true })} onInsert={insertImported} onClose={() => setImp(null)} />}
       {audio && (
         <div className={st.modalBg} role="dialog" aria-modal="true" aria-label="Ton bearbeiten">
           <div className={st.modal}>
@@ -496,12 +554,10 @@ type RibbonProps = {
   change: (f: (d: U.UebungDoc) => U.UebungDoc) => void;
   setTask: (id: string, f: (t: U.Task) => U.Task) => void;
   addTask: (t: U.TaskType) => void;
-  moveTask: (d: number) => void;
-  dupTask: () => void;
-  delTask: () => void;
   makeGap: () => void;
   editAudio: (src: string | null, done: (url: string | null) => void) => void;
   onError: (m: string) => void;
+  onImport: () => void;
 };
 
 function G({ label, children }: { label: string; children: React.ReactNode }) {
@@ -513,9 +569,8 @@ function G({ label, children }: { label: string; children: React.ReactNode }) {
   );
 }
 
-function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, dupTask, delTask, makeGap, editAudio, onError }: RibbonProps) {
+function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, editAudio, onError, onImport }: RibbonProps) {
   const set = (f: (t: U.Task) => U.Task) => task && setTask(task.id, f);
-  const i = task ? doc.tasks.findIndex((t) => t.id === task.id) : -1;
   return (
     <div className={`${rb.ribbon} ${st.ribbonPaper}`} style={{ '--rb': 'var(--ue-color, #0f7b6c)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
       <div className={rb.tabs} role="tablist">
@@ -565,6 +620,14 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
                 Ton
               </button>
             </G>
+            <div className={`${rb.group} ${rb.groupEnd}`}>
+              <div className={rb.groupBody}>
+                <button className={`btn ${rb.big}`} onClick={onImport} title="Übung aus einer Datei oder von einer Adresse übernehmen: LearningApps, H5P, Moodle GIFT/XML, CSV, Quizlet">
+                  <Icon name="upload" size={20} />
+                  Importieren
+                </button>
+              </div>
+            </div>
           </>
         )}
         {tab === 'uebung' && (
@@ -593,34 +656,6 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
         )}
         {tab === 'task' && task && (
           <>
-            <G label="Aufgabe">
-              <button className={`btn ${rb.big}`} onClick={() => moveTask(-1)} disabled={i <= 0}>
-                <Icon name="up" size={18} />
-                Nach oben
-              </button>
-              <button className={`btn ${rb.big}`} onClick={() => moveTask(1)} disabled={i < 0 || i >= doc.tasks.length - 1}>
-                <Icon name="down" size={18} />
-                Nach unten
-              </button>
-              <button className={`btn ${rb.big}`} onClick={dupTask}>
-                <Icon name="copy" size={18} />
-                Kopie
-              </button>
-              <button className={`btn ${rb.big}`} onClick={delTask}>
-                <Icon name="trash" size={18} />
-                Löschen
-              </button>
-            </G>
-            <G label="Bild und Ton">
-              <ImgBtn px={1200} cls={rb.big} onImg={(img) => set((t) => ({ ...t, img }))} onError={onError}>
-                <Icon name="image" size={18} />
-                {task.img ? 'Anderes Bild ▾' : 'Bild ▾'}
-              </ImgBtn>
-              <button className={`btn ${rb.big}`} onClick={() => editAudio(task.audio ?? null, (audio) => set((t) => ({ ...t, audio: audio ?? undefined })))}>
-                <Icon name="mic" size={18} />
-                {task.audio ? 'Ton ändern' : 'Ton'}
-              </button>
-            </G>
             {task.type === 'cloze' && (
               <G label="Lücken">
                 <button className={`btn ${rb.big}`} onClick={makeGap} title="Markiertes Wort (oder das Wort an der Schreibmarke) wird eine Lücke">
@@ -642,33 +677,43 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
             {task.type === 'timeline' && task.line && (
               <>
                 <G label="Strahl">
-                  <select value={task.line.kind ?? 'number'} onChange={(e) => set((t) => convertLine(t, e.target.value as U.LineKind))} aria-label="Art des Strahls">
-                    <option value="year">Zeitstrahl (Jahre)</option>
-                    <option value="date">Zeitstrahl (genaue Daten)</option>
-                    <option value="number">Zahlenstrahl</option>
-                  </select>
-                  <span className={rb.check}>von</span>
-                  <ValueIn value={task.line.min} kind={task.line.kind} width={task.line.kind === 'date' ? 104 : 74} step={task.line.kind === 'date' ? undefined : task.line.step} label="Anfang" onChange={(min) => Number.isFinite(min) && set((t) => ({ ...t, line: { ...t.line!, min } }))} />
-                  <span className={rb.check}>bis</span>
-                  <ValueIn value={task.line.max} kind={task.line.kind} width={task.line.kind === 'date' ? 104 : 74} step={task.line.kind === 'date' ? undefined : task.line.step} label="Ende" onChange={(max) => Number.isFinite(max) && set((t) => ({ ...t, line: { ...t.line!, max } }))} />
-                  {task.line.kind !== 'date' && (
-                    <>
-                      <span className={rb.check}>Striche alle</span>
-                      <ValueIn value={task.line.step} width={56} label="Abstand der Striche" onChange={(step) => step > 0 && set((t) => ({ ...t, line: { ...t.line!, step } }))} />
-                      <input value={task.line.unit ?? ''} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, unit: e.target.value } }))} placeholder="Einheit" aria-label="Einheit" style={{ width: 70 }} />
-                    </>
-                  )}
-                </G>
-                <G label="Lösen">
-                  <label className={rb.check} title="Die richtigen Stellen sind auf dem Strahl markiert; Lernende legen die Kärtchen darauf (wie bei LearningApps). Aus: frei auf den Strahl legen.">
-                    <input type="checkbox" checked={task.line.marks} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, marks: e.target.checked } }))} /> Stellen vorgeben
-                  </label>
-                  {!task.line.marks && (
-                    <>
-                      <span className={rb.check}>Spielraum ±{task.line.kind === 'date' ? ' Tage' : ''}</span>
-                      <ValueIn value={task.line.tol} width={56} label="Spielraum" onChange={(tol) => Number.isFinite(tol) && tol >= 0 && set((t) => ({ ...t, line: { ...t.line!, tol } }))} />
-                    </>
-                  )}
+                  <div className={rb.col}>
+                    <select value={task.line.kind ?? 'number'} onChange={(e) => set((t) => convertLine(t, e.target.value as U.LineKind))} aria-label="Art des Strahls">
+                      <option value="year">Zeitstrahl (Jahre)</option>
+                      <option value="date">Zeitstrahl (genaue Daten)</option>
+                      <option value="number">Zahlenstrahl</option>
+                    </select>
+                    {task.line.kind !== 'date' && <input value={task.line.unit ?? ''} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, unit: e.target.value } }))} placeholder="Einheit" aria-label="Einheit" style={{ width: '100%' }} />}
+                  </div>
+                  <div className={rb.col}>
+                    <span className={rb.row}>
+                      <span className={rb.lab}>von</span>
+                      <ValueIn value={task.line.min} kind={task.line.kind} width={task.line.kind === 'date' ? 104 : 74} step={task.line.kind === 'date' ? undefined : task.line.step} label="Anfang" onChange={(min) => Number.isFinite(min) && set((t) => ({ ...t, line: { ...t.line!, min } }))} />
+                    </span>
+                    <span className={rb.row}>
+                      <span className={rb.lab}>bis</span>
+                      <ValueIn value={task.line.max} kind={task.line.kind} width={task.line.kind === 'date' ? 104 : 74} step={task.line.kind === 'date' ? undefined : task.line.step} label="Ende" onChange={(max) => Number.isFinite(max) && set((t) => ({ ...t, line: { ...t.line!, max } }))} />
+                    </span>
+                  </div>
+                  <div className={rb.col}>
+                    {task.line.kind !== 'date' && (
+                      <span className={rb.row}>
+                        <span className={rb.check}>Striche alle</span>
+                        <ValueIn value={task.line.step} width={56} label="Abstand der Striche" onChange={(step) => step > 0 && set((t) => ({ ...t, line: { ...t.line!, step } }))} />
+                      </span>
+                    )}
+                    <span className={rb.row}>
+                      <label className={rb.check} title="Die richtigen Stellen sind auf dem Strahl markiert; Lernende legen die Kärtchen darauf (wie bei LearningApps). Aus: frei auf den Strahl legen.">
+                        <input type="checkbox" checked={task.line.marks} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, marks: e.target.checked } }))} /> Stellen vorgeben
+                      </label>
+                      {!task.line.marks && (
+                        <>
+                          <span className={rb.check}>±{task.line.kind === 'date' ? ' Tage' : ''}</span>
+                          <ValueIn value={task.line.tol} width={56} label="Spielraum" onChange={(tol) => Number.isFinite(tol) && tol >= 0 && set((t) => ({ ...t, line: { ...t.line!, tol } }))} />
+                        </>
+                      )}
+                    </span>
+                  </div>
                 </G>
               </>
             )}
@@ -688,8 +733,10 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, moveTask, du
               </G>
             )}
             <G label="Rückmeldung">
-              <input value={task.ok ?? ''} onChange={(e) => set((t) => ({ ...t, ok: e.target.value }))} placeholder="wenn richtig: Richtig!" aria-label="Rückmeldung, wenn richtig" style={{ width: 170 }} />
-              <input value={task.bad ?? ''} onChange={(e) => set((t) => ({ ...t, bad: e.target.value }))} placeholder="wenn falsch: z. B. ein Tipp" aria-label="Rückmeldung, wenn falsch" style={{ width: 190 }} />
+              <div className={rb.col}>
+                <input value={task.ok ?? ''} onChange={(e) => set((t) => ({ ...t, ok: e.target.value }))} placeholder="wenn richtig: Richtig!" aria-label="Rückmeldung, wenn richtig" style={{ width: 190 }} />
+                <input value={task.bad ?? ''} onChange={(e) => set((t) => ({ ...t, bad: e.target.value }))} placeholder="wenn falsch: z. B. ein Tipp" aria-label="Rückmeldung, wenn falsch" style={{ width: 190 }} />
+              </div>
             </G>
           </>
         )}
@@ -732,7 +779,9 @@ function ItemEdit({
   onEnter,
   editAudio,
   onError,
+  stacked,
 }: {
+  stacked?: boolean;
   x: U.Media & { text: string; id: string };
   set: (p: Partial<U.Item>) => void;
   remove?: () => void;
@@ -743,7 +792,7 @@ function ItemEdit({
   onError: (m: string) => void;
 }) {
   return (
-    <div className={st.itemEdit} data-item={x.id}>
+    <div className={`${st.itemEdit} ${stacked ? st.itemStacked : ''}`} data-item={x.id}>
       {before}
       <div className={st.itemField}>
         {x.img && (
@@ -782,6 +831,7 @@ function ItemEdit({
         />
         {x.audio && <AudioChip src={x.audio} />}
       </div>
+      <span className={st.itemBtns}>
       <ImgBtn px={600} cls={`icon ${st.mini}`} right onImg={(img) => set({ img })} onError={onError} title={x.img ? 'Anderes Bild' : 'Bild: Datei, Zwischenablage oder Adresse (oder einfügen mit Strg+V)'}>
         <Icon name="image" size={15} />
       </ImgBtn>
@@ -793,6 +843,7 @@ function ItemEdit({
           <Icon name="close" size={15} />
         </button>
       )}
+      </span>
     </div>
   );
 }
@@ -809,7 +860,9 @@ function TaskEdit({
   editAudio,
   areaRef,
   onError,
+  actions,
 }: {
+  actions?: React.ReactNode;
   t: U.Task;
   n: number;
   on: boolean;
@@ -840,6 +893,7 @@ function TaskEdit({
           </span>
           <AutoArea className={st.promptInput} value={t.prompt} placeholder={PROMPT[t.type]} onChange={(e) => set((x) => ({ ...x, prompt: e.target.value }))} />
         </div>
+        {actions}
       </header>
       {(t.img || t.audio) && (
         <div className={pl.taskMedia}>
@@ -947,6 +1001,7 @@ function TaskEdit({
                     key={it.id}
                     x={it}
                     placeholder="Kärtchen"
+                    stacked
                     editAudio={editAudio}
                     onError={onError}
                     set={(q) => set((x) => ({ ...x, groups: x.groups!.map((y) => (y.id === g.id ? { ...y, items: y.items.map((z) => (z.id === it.id ? { ...z, ...q } : z)) } : y)) }))}
