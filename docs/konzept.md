@@ -611,6 +611,10 @@ Lesen/Schreiben dieses einen Produkts über `/api/modules/…`; große Dateien g
 2. **GeoGebra:** Konstruktion oder Funktionsgraph als Produkt, Stand als GeoGebra-Datei in Collegare. Vorher klären:
    Lizenz (für Schulen kostenlos, aber nicht frei; Selbst-Hosten erlaubt?) und Datenschutz (Laden von fremden
    Servern vermeiden, möglichst eigene Kopie der Dateien).
+   **Stand 22. Dezember 2026:** gebaut als Kachel „GeoGebra“ (Schritt Recherche) mit Konstruktionen je Gruppe,
+   Ampel und Zeitplan; GeoGebra kommt vom eigenen Server (Math Apps Bundle, nicht-kommerzielle Lizenz), der Stand liegt
+   als .ggb mit Bild in Collegare (`geogebra_items`), Bilder lassen sich in die Folien einfügen und auffrischen
+   (docs/releases/0.7.57.md). Das Nachrichtenprotokoll ist ein erster Ausschnitt von 8a.4 (`init`, `state`, `mode`).
 
 ## 8b. Mehrere Aufgaben gleichzeitig verfolgen (Lehrkräfte)
 

@@ -59,6 +59,10 @@ const PATHS: Record<string, string> = {
   down: 'M12 5v14M19 12l-7 7-7-7',
   plus: 'M12 5v14M5 12h14',
   chart: 'M3 3v18h18M7 16v-4M11 16V8M15 16v-6M19 16V5',
+  // Achsenkreuz mit Parabel und Punkt (GeoGebra)
+  geogebra: 'M2 18h20M6 3v19M5 4q8 24 16 0M17.6 10.5h.01',
+  // Note (mmmusik)
+  music: 'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   plusCircle: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 8v8M8 12h8',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   parallel: 'M9 3v18M15 3v18',
