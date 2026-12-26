@@ -4,7 +4,8 @@
  * Kärtchen wählen, dann den Platz; Ziehen mit der Maus ist nur eine Abkürzung (WCAG 2.2, 2.5.7). Tastatur: Tab
  * und Enter oder Leertaste, bei „Bild markieren“ Pfeiltasten für das Fadenkreuz.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import * as U from '@/lib/uebung';
 import { Icon } from './Icon';
 import { UebungText as TufteInline } from './UebungText';
@@ -42,7 +43,7 @@ export function AudioChip({ src, label = 'Anhören' }: { src: string; label?: st
 export function ItemView({ x }: { x: U.Media & { text: string } }) {
   return (
     <span className={st.itemInner}>
-      {x.img && <img src={x.img} alt={x.text || 'Bild'} className={st.itemImg} draggable={false} />}
+      {x.img && <ZoomImg src={x.img} alt={x.text || 'Bild'} className={st.itemImg} />}
       {x.text && <span className={st.itemText}>{x.text}</span>}
       {x.audio && <AudioChip src={x.audio} />}
     </span>
@@ -74,7 +75,118 @@ export interface UebungApi {
   karteiHref?: string;
 }
 
-export function UebungPlayer({ doc, round = 0, api, teacher = !api }: { doc: U.UebungDoc; round?: number; api?: UebungApi; teacher?: boolean }) {
+/**
+ * Bilder per Klick vergrößern (Jo, 26. Dezember 2026). Mit der Option „Galerie“ blättert man im großen Bild durch alle
+ * Bilder der Übung; ohne sie zeigt das große Bild nur das eine.
+ */
+const GalleryCtx = createContext<string[] | null>(null);
+const allImages = (doc: U.UebungDoc) => {
+  const out: string[] = [];
+  for (const m of JSON.stringify(doc.tasks).matchAll(/"(?:img|image)":"([^"]+)"/g)) if (!out.includes(m[1])) out.push(m[1]);
+  return out;
+};
+
+function Lightbox({ list, start, onClose }: { list: string[]; start: number; onClose: () => void }) {
+  const [i, setI] = useState(start);
+  const n = list.length;
+  const go = (d: number) => setI((x) => (x + d + n) % n);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.focus();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') (e.stopPropagation(), onClose());
+      else if (n > 1 && e.key === 'ArrowRight') go(1);
+      else if (n > 1 && e.key === 'ArrowLeft') go(-1);
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [n]);
+  const swipe = useRef<number | null>(null);
+  return createPortal(
+    <div
+      ref={box}
+      className={st.zoomBack}
+      role="dialog"
+      aria-modal="true"
+      aria-label={n > 1 ? `Bild ${i + 1} von ${n}` : 'Bild groß'}
+      tabIndex={-1}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onPointerDown={(e) => (swipe.current = e.clientX)}
+      onPointerUp={(e) => {
+        const d = swipe.current === null ? 0 : e.clientX - swipe.current;
+        swipe.current = null;
+        if (n > 1 && Math.abs(d) > 50) go(d < 0 ? 1 : -1);
+      }}
+    >
+      <img src={list[i]} alt="" className={st.zoomImg} draggable={false} />
+      <button type="button" className={st.zoomClose} onClick={onClose} aria-label="Schließen" title="Schließen (Esc)">
+        <Icon name="close" size={18} />
+      </button>
+      {n > 1 && (
+        <>
+          <button type="button" className={`${st.zoomNav} ${st.zoomPrev}`} onClick={() => go(-1)} aria-label="Voriges Bild" title="Voriges Bild (←)">
+            <Icon name="back" size={22} />
+          </button>
+          <button type="button" className={`${st.zoomNav} ${st.zoomNext}`} onClick={() => go(1)} aria-label="Nächstes Bild" title="Nächstes Bild (→)">
+            <Icon name="back" size={22} />
+          </button>
+          <span className={st.zoomCount}>
+            {i + 1} / {n}
+          </span>
+        </>
+      )}
+    </div>,
+    document.body,
+  );
+}
+
+/** Bild mit Lupe: Aufgabenbilder öffnen auf Klick, Bilder auf Kärtchen über die Lupe (der Klick wählt die Karte) */
+export function ZoomImg({ src, alt, className, whole }: { src: string; alt: string; className?: string; whole?: boolean }) {
+  const gallery = useContext(GalleryCtx);
+  const [open, setOpen] = useState(false);
+  const list = gallery && gallery.includes(src) ? gallery : [src];
+  const show = (e: React.SyntheticEvent) => (e.stopPropagation(), e.preventDefault(), setOpen(true));
+  return (
+    <>
+      {whole ? (
+        <button type="button" className={st.zoomWhole} onClick={show} title="Bild vergrößern" aria-label="Bild vergrößern">
+          <img src={src} alt={alt} className={className} draggable={false} />
+        </button>
+      ) : (
+        <span className={st.zoomWrap}>
+          <img src={src} alt={alt} className={className} draggable={false} />
+          <span
+            role="button"
+            tabIndex={0}
+            data-nodrag
+            className={st.zoomBtn}
+            title="Bild vergrößern"
+            aria-label="Bild vergrößern"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={show}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && show(e)}
+          >
+            <Icon name="search" size={13} />
+          </span>
+        </span>
+      )}
+      {open && <Lightbox list={list} start={Math.max(0, list.indexOf(src))} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+export function UebungPlayer(props: { doc: U.UebungDoc; round?: number; api?: UebungApi; teacher?: boolean }) {
+  const { doc } = props;
+  const gallery = useMemo(() => (doc.gallery ? allImages(doc) : null), [doc]);
+  return (
+    <GalleryCtx.Provider value={gallery}>
+      <PlayerInner {...props} />
+    </GalleryCtx.Provider>
+  );
+}
+
+function PlayerInner({ doc, round = 0, api, teacher = !api }: { doc: U.UebungDoc; round?: number; api?: UebungApi; teacher?: boolean }) {
   const [r, setR] = useState(round);
   const tasks = useMemo(() => {
     const list = doc.tasks.filter((t) => !U.problem(t));
@@ -790,7 +902,7 @@ function TaskHead({ t, n, multi }: { t: U.Task; n: number; multi: boolean }) {
       </header>
       {(t.img || t.audio) && (
         <div className={st.taskMedia}>
-          {t.img && <img src={t.img} alt="" className={st.promptImg} />}
+          {t.img && <ZoomImg src={t.img} alt="" className={st.promptImg} whole />}
           {t.audio && <AudioChip src={t.audio} label="Aufgabe anhören" />}
         </div>
       )}
@@ -902,6 +1014,7 @@ function usePointerDrag(opts: { onMove?: (id: string, x: number, y: number) => v
   const swallow = useRef(false);
   const begin = (id: string) => (e: React.PointerEvent) => {
     if (live.current.off || e.button !== 0 || (e.target as HTMLElement).closest('[data-nodrag]')) return;
+    const el = e.currentTarget as Element;
     const sx = e.clientX;
     const sy = e.clientY;
     let on = false;
@@ -910,6 +1023,14 @@ function usePointerDrag(opts: { onMove?: (id: string, x: number, y: number) => v
       const dx = ev.clientX - sx;
       const dy = ev.clientY - sy;
       if (!on && Math.hypot(dx, dy) < 6) return;
+      if (!on) {
+        // ab jetzt gehört der Zeiger dem gezogenen Element, auch wenn er schnell aus ihm (oder aus einem iframe) herausläuft
+        try {
+          el.setPointerCapture(e.pointerId);
+        } catch {
+          /* nicht schlimm */
+        }
+      }
       on = true;
       ev.preventDefault();
       last = { id, dx, dy, x: ev.clientX, y: ev.clientY };
@@ -950,7 +1071,7 @@ function usePointerDrag(opts: { onMove?: (id: string, x: number, y: number) => v
 export function ItemTile({ x }: { x: U.Media & { text: string } }) {
   return (
     <span className={st.tile}>
-      {x.img && <img src={x.img} alt={x.text || 'Bild'} className={st.tileImg} draggable={false} />}
+      {x.img && <ZoomImg src={x.img} alt={x.text || 'Bild'} className={st.tileImg} />}
       {x.audio && (
         <span className={st.tileAudio}>
           <AudioChip src={x.audio} />
@@ -1494,7 +1615,11 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     return () => ro.disconnect();
   }, []);
   const [over, setOver] = useState<number | null>(null);
+  // aktueller Stand für Gedrückthalten der Pfeile (sonst zählte jede Wiederholung vom alten Wert aus)
+  const cur = useRef(a);
+  cur.current = a;
   const put = (id: string, value: number | null, prec?: U.DatePrec) => {
+    const a = cur.current;
     const at = { ...a.at };
     const pr = { ...(a.prec ?? {}) };
     delete pr[id];
@@ -1503,7 +1628,9 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
       at[id] = Math.max(l.min, Math.min(l.max, Math.round(value * 1e6) / 1e6));
       if (prec) pr[id] = prec;
     }
-    change({ ...a, at, prec: pr });
+    const next = { ...a, at, prec: pr };
+    cur.current = next;
+    change(next);
   };
   const valueAt = (clientX: number) => {
     const r = axisRef.current!.getBoundingClientRect();
@@ -1551,18 +1678,20 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
   const pool = items.filter((x) => a.at[x.id] === undefined);
   const shown = (id: string) => (drag?.id === id && over !== null ? over : a.at[id]);
   const card = (x: U.LineItem, onLine: boolean) => {
-    const val = shown(x.id);
-    const showVal = val !== undefined && (onLine || (drag?.id === x.id && over !== null));
+    const active = picked === x.id || drag?.id === x.id;
+    const live = drag?.id === x.id && over !== null ? over : a.at[x.id];
     return (
       <div
         key={x.id}
-        className={`${st.tlCard3} ${onLine ? st.tlOnLine : ''} ${loggedIn(x.id) ? st.tlIn : ''} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)} ${drag?.id === x.id ? st.tlLift : ''}`}
+        data-k={x.id}
+        className={`${st.tlCard3} ${onLine ? st.tlOnLine : ''} ${active ? st.tlActive : ''} ${loggedIn(x.id) ? st.tlIn : ''} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)} ${drag?.id === x.id ? st.tlLift : ''}`}
         style={{ width: cw, ...(onLine ? { left: leftOf[x.id], bottom: laneOf[x.id] * laneH + 12 } : {}), ...moved(x.id) }}
+        onDragStart={(e) => e.preventDefault()}
         {...bind(x.id)}
       >
         <button type="button" className={st.tlFace} aria-pressed={picked === x.id} onClick={() => setPicked(picked === x.id ? null : x.id)} aria-label={`${x.text || `Kärtchen ${num(x.id)}`}${onLine ? `, liegt bei ${fmtAt(x.id)}` : ''}`}>
           <span className={st.tlNum}>{num(x.id)}</span>
-          {x.img && <img src={x.img} alt="" className={st.tlImg3} draggable={false} />}
+          {x.img && <ZoomImg src={x.img} alt="" className={st.tlImg3} />}
           {x.text && <span className={st.tlText3}>{x.text}</span>}
         </button>
         {x.audio && (
@@ -1570,22 +1699,16 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
             <AudioChip src={x.audio} />
           </span>
         )}
-        {showVal && !onLine && <span className={st.tlLive}>{U.fmtValue(val!, l.kind, l.unit)}</span>}
-        {onLine && (
-          <span data-nodrag className={st.tlStep}>
-            {drag?.id === x.id && over !== null ? (
-              <span className={st.tlLive}>{U.fmtValue(over, l.kind, l.unit)}</span>
-            ) : (
-              <YearStep value={a.at[x.id]} prec={a.prec?.[x.id]} kind={l.kind} unit={l.unit} step={unit} stops={dots.length ? dots : undefined} start={start} min={l.min} max={l.max} label={x.text || `Kärtchen ${num(x.id)}`} onChange={(nv, pr) => put(x.id, nv, pr)} />
-            )}
-          </span>
-        )}
+        {/* Eingabefeld unter dem Objekt; die Pfeile daneben erscheinen, wenn es gewählt ist oder gezogen wird (Jo, 26. Dezember 2026) */}
+        <span data-nodrag className={st.tlStep}>
+          <YearStep side value={live} prec={a.prec?.[x.id]} kind={l.kind} unit={l.unit} step={unit} stops={dots.length ? dots : undefined} start={start} min={l.min} max={l.max} label={x.text || `Kärtchen ${num(x.id)}`} onChange={(nv, pr) => put(x.id, nv, pr)} />
+        </span>
       </div>
     );
   };
   return (
     <div className={st.timeline}>
-      <div className={`${st.tlPool} ${picked && a.at[picked] !== undefined ? st.slotReady : ''}`} data-drop="pool" role="group" aria-label="Kärtchen" onClick={() => picked && a.at[picked] !== undefined && (put(picked, null), setPicked(null))}>
+      <div className={`${st.tlPool} ${picked && a.at[picked] !== undefined ? st.slotReady : ''}`} data-drop="pool" role="group" aria-label="Kärtchen" onClick={(e) => picked && a.at[picked] !== undefined && !(e.target as HTMLElement).closest('[data-k]') && (put(picked, null), setPicked(null))}>
         {pool.map((x) => card(x, false))}
         {!pool.length && <span className="muted">{picked ? 'Hierher zurücklegen' : 'Alle Kärtchen liegen am Strahl.'}</span>}
       </div>
@@ -1596,7 +1719,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
           tabIndex={0}
           role="button"
           aria-label={picked ? 'Strahl: gewähltes Kärtchen in die Mitte legen (Enter), dann die Zahl einstellen' : 'Zeitstrahl'}
-          onClick={(e) => picked && (put(picked, valueAt(e.clientX)), setPicked(null))}
+          onClick={(e) => picked && !(e.target as HTMLElement).closest('[data-k]') && (put(picked, valueAt(e.clientX)), setPicked(null))}
           onKeyDown={(e) => {
             if ((e.key === 'Enter' || e.key === ' ') && picked && e.target === e.currentTarget) {
               e.preventDefault();
@@ -1654,7 +1777,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
  * Jahr, Datum oder Wert mit − links und + rechts; Gedrückthalten zählt weiter. Mit stops (vorgegebene Termine)
  * springen − und + von Termin zu Termin. Daten dürfen auch nur Monat und Jahr oder nur das Jahr sein.
  */
-function YearStep({ value, prec, kind, unit, step, stops, start, min, max, label, onChange }: { value: number | undefined; prec?: U.DatePrec; kind?: U.LineKind; unit?: string; step: number; stops?: number[]; start: number; min: number; max: number; label: string; onChange: (v: number | null, prec?: U.DatePrec) => void }) {
+function YearStep({ side, value, prec, kind, unit, step, stops, start, min, max, label, onChange }: { side?: boolean; value: number | undefined; prec?: U.DatePrec; kind?: U.LineKind; unit?: string; step: number; stops?: number[]; start: number; min: number; max: number; label: string; onChange: (v: number | null, prec?: U.DatePrec) => void }) {
   const show = (v: number | undefined, p?: U.DatePrec) => (v === undefined ? '' : U.fmtAnswer(v, kind, p));
   const [txt, setTxt] = useState(show(value, prec));
   useEffect(() => setTxt(show(value, prec)), [value, prec, kind]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1692,9 +1815,9 @@ function YearStep({ value, prec, kind, unit, step, stops, start, min, max, label
   const less = stops ? 'früherer Termin' : `${what} kleiner`;
   const more = stops ? 'späterer Termin' : `${what} größer`;
   return (
-    <span className={`${st.yearStep} ${kind === 'date' ? st.yearStepWide : ''}`}>
-      <button type="button" onPointerDown={press(-1)} onPointerUp={halt} onPointerLeave={halt} onPointerCancel={halt} onClick={(e) => e.detail === 0 && bump(-1)} aria-label={`${label}: ${less}`} title={less}>
-        −
+    <span className={`${st.yearStep} ${kind === 'date' ? st.yearStepWide : ''} ${side ? st.yearSide : ''}`}>
+      <button type="button" onPointerDown={press(-1)} onPointerUp={halt} onPointerLeave={halt} onPointerCancel={halt} onClick={(e) => e.detail === 0 && bump(-1)} aria-label={`${label}: ${less}`} title={less} className={side ? st.sideArrow : undefined}>
+        {side ? <Icon name="back" size={16} /> : '−'}
       </button>
       <input
         value={txt}
@@ -1721,8 +1844,8 @@ function YearStep({ value, prec, kind, unit, step, stops, start, min, max, label
           }
         }}
       />
-      <button type="button" onPointerDown={press(1)} onPointerUp={halt} onPointerLeave={halt} onPointerCancel={halt} onClick={(e) => e.detail === 0 && bump(1)} aria-label={`${label}: ${more}`} title={more}>
-        +
+      <button type="button" onPointerDown={press(1)} onPointerUp={halt} onPointerLeave={halt} onPointerCancel={halt} onClick={(e) => e.detail === 0 && bump(1)} aria-label={`${label}: ${more}`} title={more} className={side ? `${st.sideArrow} ${st.sideRight}` : undefined}>
+        {side ? <Icon name="back" size={16} /> : '+'}
       </button>
     </span>
   );

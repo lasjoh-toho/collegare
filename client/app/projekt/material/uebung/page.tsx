@@ -146,6 +146,8 @@ export default function UebungPage() {
   const [due, setDue] = useState<Record<string, number>>({});
   const [cards, setCards] = useState<string[]>([]);
   const [sel, setSel] = useState<string | null>(null);
+  const [dragTask, setDragTask] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
   const [tab, setTab] = useState<Tab>('insert');
   const [audio, setAudio] = useState<AudioTarget>(null);
   const [round, setRound] = useState(0);
@@ -298,6 +300,21 @@ export default function UebungPage() {
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       el?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
     }, 50);
+  }
+  // Aufgaben in der Liste links per Ziehen sortieren (Wunsch Jo, 26. Dezember 2026)
+  function reorderTask(id: string, target: string, after: boolean) {
+    if (id === target) return;
+    change((x) => {
+      const t = x.tasks.find((y) => y.id === id);
+      if (!t) return x;
+      const rest = x.tasks.filter((y) => y.id !== id);
+      const k = rest.findIndex((y) => y.id === target);
+      if (k < 0) return x;
+      rest.splice(after ? k + 1 : k, 0, t);
+      return { ...x, tasks: rest };
+    });
+    setSel(id);
+    setTimeout(() => document.getElementById(`task-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30);
   }
   function moveTask(d: number) {
     if (!task) return;
@@ -459,7 +476,27 @@ export default function UebungPage() {
                 return (
                   <button
                     key={t.id}
-                    className={`${st.outItem} ${t.id === sel ? st.outOn : ''}`}
+                    className={`${st.outItem} ${t.id === sel ? st.outOn : ''} ${dragTask === t.id ? st.outDragging : ''} ${dropAt?.id === t.id ? (dropAt.after ? st.outDropAfter : st.outDropBefore) : ''}`}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('text/x-cg-task', t.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      setDragTask(t.id);
+                    }}
+                    onDragEnd={() => (setDragTask(null), setDropAt(null))}
+                    onDragOver={(e) => {
+                      if (!dragTask || dragTask === t.id) return;
+                      e.preventDefault();
+                      const r = e.currentTarget.getBoundingClientRect();
+                      const after = e.clientY > r.top + r.height / 2;
+                      if (dropAt?.id !== t.id || dropAt.after !== after) setDropAt({ id: t.id, after });
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (dragTask && dropAt) reorderTask(dragTask, dropAt.id, dropAt.after);
+                      setDragTask(null);
+                      setDropAt(null);
+                    }}
                     onClick={() => {
                       setSel(t.id);
                       document.getElementById(`task-${t.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -707,6 +744,11 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, edi
                   <input type="checkbox" checked={doc.collect !== false} onChange={(e) => change((d) => ({ ...d, collect: e.target.checked }))} /> Für die Lernkartei sammeln
                 </label>
               </div>
+            </G>
+            <G label="Bilder">
+              <label className={rb.check} title="Bilder lassen sich immer per Klick vergrößern. Mit Galerie blättern Lernende im großen Bild durch alle Bilder der Übung.">
+                <input type="checkbox" checked={!!doc.gallery} onChange={(e) => change((d) => ({ ...d, gallery: e.target.checked }))} /> Galerie: durch alle blättern
+              </label>
             </G>
             <G label="Ergebnisse">
               <label className={rb.check} title="Der beste Versuch jeder Person geht als eigene Spalte in die Bewertungen der Moodle-Aktivität">

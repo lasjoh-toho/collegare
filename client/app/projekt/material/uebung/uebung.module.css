@@ -189,3 +189,10 @@
 .groupRows > .groupEdit { min-height: 0; }
 .groupItemsEdit { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; }
 .groupRows > .addGroup { min-height: 0; align-self: flex-start; }
+
+/* Aufgaben links per Ziehen sortieren: Linie zeigt, wo sie landet */
+.outItem { position: relative; cursor: grab; }
+.outDragging { opacity: 0.45; }
+.outDropBefore::before, .outDropAfter::after { content: ''; position: absolute; left: 4px; right: 4px; height: 3px; border-radius: 2px; background: var(--ue-color); }
+.outDropBefore::before { top: -3px; }
+.outDropAfter::after { bottom: -3px; }

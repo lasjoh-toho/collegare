@@ -4,7 +4,7 @@
  * einzelner Baustein. Hier: Liste mit Suche und Filtern, Vorschau wie bei Lernenden und das Fenster „Aus der
  * Aufgabenkartei“ im Übungseditor. Nicht zu verwechseln mit „Meine Lernkartei“ der Lernenden.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { TagEditor } from '@/components/Materials';
 import { AutoPlay, TaskPlay } from '@/components/UebungPlayer';
@@ -424,26 +424,126 @@ export function KarteiPicker({ onInsert, onClose }: { onInsert: (tasks: U.Task[]
  * Stempel im Übungseditor (Jo, 26. Dezember 2026): Schlagworte, Fach, Jahrgang und „frei für alle Lehrkräfte“. Immer
  * sichtbar, solange man Aufgaben anlegt; jede neue Aufgabe bekommt ihn, wie er gerade steht. Voreingestellt: nicht frei.
  */
-export function KarteiStamp({ meta, onChange }: { meta: U.KarteiMeta; onChange: (m: U.KarteiMeta) => void }) {
+/**
+ * Schlagworte wählen (Jo, 26. Dezember 2026): Feld, das eine Auswahl aufklappt, mit Suche, den schon benutzten
+ * Schlagworten der Kartei und „neu anlegen“. Gewählte fliegen an den oberen Rand der Karte (dort mit ×).
+ */
+function TagChooser({ tags, onAdd }: { tags: string[]; onAdd: (t: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [known, setKnown] = useState<string[] | null>(null);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open || known) return;
+    loadBausteine()
+      .then((r) => setKnown(distinct(r.bausteine.flatMap((b) => b.tags))))
+      .catch(() => setKnown([]));
+  }, [open, known]);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('pointerdown', off);
+    return () => document.removeEventListener('pointerdown', off);
+  }, [open]);
+  const f = fold(q.trim());
+  const list = (known ?? []).filter((t) => !tags.includes(t) && (!f || fold(t).includes(f)));
+  const fresh = q.trim() && !tags.some((t) => fold(t) === f) && !(known ?? []).some((t) => fold(t) === f) ? q.replace(/,/g, ' ').trim().slice(0, 40) : '';
+  const add = (t: string) => {
+    onAdd(t);
+    setQ('');
+  };
   return (
-    <div className={k.stamp} aria-label="Stempel für die Aufgabenkartei">
-      <h3>
-        <Icon name="puzzle" size={15} /> Stempel für die Aufgabenkartei
-        <span className="grow" />
-        <a href={href('/aufgabenkartei/')} style={{ fontSize: 12.5, fontWeight: 400 }}>
+    <span className={k.chooser} ref={box}>
+      <input
+        className="input"
+        value={q}
+        placeholder="Schlagwort wählen …"
+        onFocus={() => setOpen(true)}
+        onChange={(e) => (setQ(e.target.value), setOpen(true))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (fresh || list[0])) (e.preventDefault(), add(fresh || list[0]));
+          if (e.key === 'Escape') setOpen(false);
+        }}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+      />
+      <Icon name="chevronDown" size={14} className={k.chooserCaret} />
+      {open && (
+        <span className={k.chooserPop} role="listbox">
+          {fresh && (
+            <button type="button" className={k.chooserNew} onClick={() => add(fresh)}>
+              + „{fresh}“ neu anlegen
+            </button>
+          )}
+          {list.slice(0, 60).map((t) => (
+            <button key={t} type="button" role="option" aria-selected={false} onClick={() => add(t)}>
+              {t}
+            </button>
+          ))}
+          {known === null && <span className="muted">Lade Schlagworte …</span>}
+          {known !== null && !list.length && !fresh && <span className="muted">{q ? 'Nichts gefunden.' : 'Keine weiteren Schlagworte. Tipp ein neues ein.'}</span>}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Stempel-Symbol: Griff, Hals und Stempelplatte */
+const StampIcon = () => (
+  <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3a3 3 0 0 1 3 3c0 1.6-1 2.4-1.5 3.6-.3.7-.5 1.6-.5 2.4h-2c0-.8-.2-1.7-.5-2.4C10 8.4 9 7.6 9 6a3 3 0 0 1 3-3zM5 12h14a1 1 0 0 1 1 1v3H4v-3a1 1 0 0 1 1-1zM6 19h12" />
+  </svg>
+);
+
+/**
+ * Klassifizierung für die Kartei (früher „Stempel“; Jo, 26. Dezember 2026): Stempel-Symbol, alle Felder in einer Zeile
+ * mit der Beschriftung darüber, Schlagworte über eine aufklappende Auswahl; gewählte Schlagworte stehen am oberen Rand
+ * der Karte mit × zum Löschen.
+ */
+export function KarteiStamp({ meta, onChange }: { meta: U.KarteiMeta; onChange: (m: U.KarteiMeta) => void }) {
+  const [flown, setFlown] = useState<string | null>(null);
+  return (
+    <div className={k.stamp} aria-label="Klassifizierung für die Kartei">
+      <div className={k.stampTop}>
+        <h3>
+          <StampIcon /> Klassifizierung für die Kartei
+        </h3>
+        <span className={k.stampTags}>
+          {meta.tags.map((t) => (
+            <span key={t} className={`${m.tag} ${flown === t ? k.tagFly : ''}`}>
+              {t}
+              <button onClick={() => onChange({ ...meta, tags: meta.tags.filter((x) => x !== t) })} aria-label={`Schlagwort ${t} entfernen`} title="Entfernen">
+                <Icon name="close" size={10} />
+              </button>
+            </span>
+          ))}
+        </span>
+        <a href={href('/aufgabenkartei/')} className={k.stampLink}>
           Zur Aufgabenkartei
         </a>
-      </h3>
+      </div>
       <div className={k.stampRow}>
-        <TagEditor tags={meta.tags} all={[]} onChange={(tags) => onChange({ ...meta, tags })} compact />
+        <div className={k.stampField}>
+          <span>Schlagworte</span>
+          <TagChooser
+            tags={meta.tags}
+            onAdd={(t) => {
+              if (!meta.tags.includes(t)) onChange({ ...meta, tags: [...meta.tags, t].slice(0, 20) });
+              setFlown(t);
+            }}
+          />
+        </div>
         <SubjectGrade subject={meta.subject} grade={meta.grade} onChange={(p) => onChange({ ...meta, ...p })} />
-        <label className={m.check} title="Alle Lehrkräfte dieses Collegare sehen die Aufgaben in ihrer Aufgabenkartei und können sie als Kopie einsetzen. Lernende sehen die Kartei nie.">
-          <input type="checkbox" checked={meta.shared} onChange={(e) => onChange({ ...meta, shared: e.target.checked })} /> Frei für alle Lehrkräfte
+        <label className={k.stampField} title="Alle Lehrkräfte dieses Collegare sehen die Aufgaben in ihrer Aufgabenkartei und können sie als Kopie einsetzen. Lernende sehen die Kartei nie.">
+          <span>Freigabe</span>
+          <span className={`${m.check} ${k.stampCheck}`}>
+            <input type="checkbox" checked={meta.shared} onChange={(e) => onChange({ ...meta, shared: e.target.checked })} /> frei für alle Lehrkräfte
+          </span>
         </label>
       </div>
       <small className="muted">
-        Jede neue Aufgabe kommt mit diesem Stempel in deine Aufgabenkartei{meta.shared ? ' und ist dort für alle Lehrkräfte sichtbar' : ', nur für dich'}. Änderst du ihn, gilt das ab der nächsten Aufgabe; die
-        schon gesammelten änderst du einzeln in der Kartei.
+        Jede neue Aufgabe kommt so klassifiziert in deine Aufgabenkartei{meta.shared ? ' und ist dort für alle Lehrkräfte sichtbar' : ', nur für dich'}. Änderst du etwas, gilt das ab der nächsten
+        Aufgabe; die schon gesammelten änderst du einzeln in der Kartei.
       </small>
     </div>
   );

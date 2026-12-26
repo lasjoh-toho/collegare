@@ -106,6 +106,8 @@ export interface UebungDoc {
    * aber nur, wenn „Lösung zeigen“ erlaubt ist, weil das Abspielen die Lösungen zeigt.
    */
   autoplay?: boolean;
+  /** Großes Bild: durch alle Bilder der Übung blättern (Jo, 26. Dezember 2026). Standard: nein, nur das eine Bild */
+  gallery?: boolean;
   /** Stempel für die Aufgabenkartei der Lehrkräfte: bekommt jede neue Aufgabe, bis er geändert wird */
   kartei?: KarteiMeta;
 }

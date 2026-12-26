@@ -65,3 +65,60 @@
 .subjectGrade { display: flex; flex-wrap: wrap; gap: 8px; flex: 2 1 320px; }
 .subjectGrade label { display: flex; flex-direction: column; gap: 2px; flex: 1 1 140px; font-size: 11.5px; color: var(--fg-muted); }
 .subjectGrade .input { height: 30px; }
+
+/* Klassifizierung für die Kartei (Jo, 26. Dezember 2026): eine Zeile Felder, Beschriftung darüber, Schlagworte oben */
+.stamp { max-width: none; }
+.stampTop { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 26px; }
+.stampTop h3 { white-space: nowrap; }
+.stampTags { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
+.stampLink { font-size: 12.5px; margin-left: auto; white-space: nowrap; }
+.stampRow { display: flex; flex-wrap: nowrap; gap: 8px; align-items: flex-end; }
+.stampRow .subjectGrade { flex-wrap: nowrap; flex: 2 1 0; }
+.stampField { display: flex; flex-direction: column; gap: 2px; flex: 1 1 0; min-width: 0; font-size: 11.5px; color: var(--fg-muted); }
+.stampField .input { height: 30px; width: 100%; }
+.stampCheck { height: 30px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--fg); white-space: nowrap; }
+@media (max-width: 720px) { .stampRow, .stampRow .subjectGrade { flex-wrap: wrap; } .stampField { flex-basis: 140px; } }
+.chooser { position: relative; display: block; }
+.chooser .input { padding-right: 26px; }
+.chooserCaret { position: absolute; right: 8px; top: 8px; color: var(--fg-muted); pointer-events: none; }
+.chooserPop { position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; min-width: 100%; max-width: 320px; max-height: 260px; overflow: auto; display: flex; flex-direction: column; padding: 4px; border-radius: 8px; background: var(--bg-elev); border: 1px solid var(--line); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18); }
+.chooserPop button { text-align: left; border: 0; background: none; font: inherit; font-size: 13px; color: var(--fg); padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.chooserPop button:hover { background: color-mix(in srgb, #0f7b6c 10%, transparent); }
+.chooserPop .muted { padding: 6px 8px; font-size: 12.5px; }
+.chooserNew { color: #0f7b6c !important; font-weight: 600; }
+/* gewähltes Schlagwort fliegt von unten an den oberen Rand */
+.tagFly { animation: tagFly 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1); }
+@keyframes tagFly { from { transform: translateY(46px) scale(0.85); opacity: 0.3; } }
+
+/* Wie ein Blatt Ökopapier (Jo, 26. Dezember 2026): genau so breit wie die Aufgabenkarten, eckig, graues Recyclingpapier
+   mit Fasern und Sprenkeln, Schrift blassblau wie ein Stempelabdruck */
+.stamp {
+  --eco-ink: #5f84b3; --eco-ink-soft: rgba(95, 132, 179, 0.75);
+  align-self: stretch; width: 100%; box-sizing: border-box; border: 0; border-radius: 2px; padding: 12px 18px 12px;
+  background-color: #e6e2d6;
+  background-image:
+    radial-gradient(circle at 17% 23%, rgba(90, 80, 60, 0.18) 0 0.6px, transparent 1.2px),
+    radial-gradient(circle at 63% 71%, rgba(90, 80, 60, 0.16) 0 0.7px, transparent 1.3px),
+    radial-gradient(circle at 81% 37%, rgba(60, 70, 90, 0.14) 0 0.5px, transparent 1.1px),
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.13'/%3E%3C/svg%3E");
+  background-size: 37px 41px, 53px 47px, 29px 31px, 200px 200px;
+  box-shadow: 0 10px 22px rgba(45, 36, 26, 0.13), 0 3px 7px rgba(45, 36, 26, 0.08);
+  color: var(--eco-ink);
+}
+.stamp h3 { color: var(--eco-ink); font-weight: 650; letter-spacing: 0.01em; }
+.stamp .stampField, .stamp .subjectGrade label, .stamp small, .stamp :global(.muted) { color: var(--eco-ink-soft) !important; }
+.stamp .stampLink { color: var(--eco-ink); }
+.stamp :global(.input) { background: rgba(255, 255, 255, 0.45); border-color: rgba(95, 132, 179, 0.35); color: #3f6596; }
+.stamp :global(.input)::placeholder { color: rgba(95, 132, 179, 0.55); }
+.stamp .stampCheck { color: var(--eco-ink); }
+.stamp .stampTags > span { background: rgba(95, 132, 179, 0.12); color: #3f6596; border-color: rgba(95, 132, 179, 0.35); }
+:global(:root[data-theme='dark']) .stamp { background-color: #34332f; --eco-ink: #9db8da; --eco-ink-soft: rgba(157, 184, 218, 0.75); }
+:global(:root[data-theme='dark']) .stamp :global(.input) { background: rgba(0, 0, 0, 0.2); color: #b9cde6; }
+.stamp :global(.input) { box-sizing: border-box; width: 100%; }
+.chooserPop { background: #fbfaf5; color: #3f6596; }
+.chooserPop button { color: #3f6596; }
+:global(:root[data-theme='dark']) .chooserPop { background: #2b2a27; }
+:global(:root[data-theme='dark']) .chooserPop button { color: #b9cde6; }
+.stampRow .subjectGrade { display: contents; }
+.stampRow .subjectGrade label { flex: 1 1 0; min-width: 0; }
+@media (max-width: 720px) { .stampRow { flex-wrap: wrap; } .stampField, .stampRow .subjectGrade label { flex: 1 1 calc(50% - 8px); } }
