@@ -3,11 +3,11 @@
  * Menüband des Layout-Editors (Jo: „dazu brauche ich unbedingt mehr Reiter“): Datei, Start, Einfügen, Zeichnen,
  * Typografie, Rahmen, Anordnen, Bild, Seiten, Raster, Ansicht, Druck. Bausteine aus components/RibbonKit.
  */
-import { useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { ColorDrop, Drop, FoldBtn, RibbonArrows, Group, MH, MI, Num, RB, Stack, rk, useRibbonFold } from '@/components/RibbonKit';
 import { PALETTES } from '@/lib/blatt';
 import { LY_FONTS, PAL_KEYS, PAL_LABEL, fontCss, gridLines, layersOf, type Frame, type LayoutDoc, type ImgFx, type PrintOrder, type Story } from '@/lib/layout';
-import { FX_LABEL } from '@/lib/layoutFx';
+import { FX_GROUPS, FX_LABEL } from '@/lib/layoutFx';
 import type { Ed, Tab, Tool } from './types';
 import { useRibbonFit } from '@/lib/ribbonFit';
 import { ImportDrop } from '@/components/ImportDrop';
@@ -962,12 +962,18 @@ function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Sch
         <Num label="Zoom" unit="%" value={f.zoom ?? 100} step={5} min={20} max={800} onChange={(v) => ed.setFrames({ zoom: v === 100 ? undefined : v })} />
       </Group>
       <Group label="Filter">
-        <Drop big icon={FILTER} label="Filter" value={FX_LABEL[m][0]} wide>
-          {(Object.keys(FX_LABEL) as ImgFx['mode'][]).map((k) => (
-            <MI key={k} label={FX_LABEL[k][0]} hint={FX_LABEL[k][1]} on={m === k} onClick={() => setFx({ mode: k, ink: k === 'none' ? fx.ink : (fx.ink ?? (k === 'gray' ? undefined : '#111111')) })} />
+        <Drop big icon={FILTER} label="Filter" value={FX_LABEL[m][0]} wide disabled={!f.src}>
+          <MI label="Ohne Filter" on={m === 'none'} onClick={() => setFx({ mode: 'none' })} />
+          {FX_GROUPS.filter((g) => g.label !== 'Vektor').map((g) => (
+            <Fragment key={g.label}>
+              <MH>{g.label}</MH>
+              {g.modes.map(([k, l]) => (
+                <MI key={k} label={l} hint={FX_LABEL[k][1]} on={m === k} onClick={() => (setFx({ mode: k, ink: fx.ink ?? (k === 'gray' ? undefined : '#111111') }), ed.fxOpen || ed.openFx())} />
+              ))}
+            </Fragment>
           ))}
         </Drop>
-        <RB big icon={SLIDERS} label="Bearbeiten" on={ed.fxOpen && m !== 'trace'} onClick={() => ed.openFx()} disabled={!f.src} title="Seitenleiste Bildbearbeitung: Tonwerte, Helligkeitsverlauf, Abwedeln und Nachbelichten, Schärfe, alle Filter mit Reglern" />
+        <RB big icon={SLIDERS} label="Einstellungen" on={ed.fxOpen && m !== 'trace'} onClick={() => ed.openFx()} disabled={!f.src} title="Seitenleiste Bildbearbeitung: Tonwerte, Helligkeitsverlauf, Abwedeln und Nachbelichten, Schärfe, alle Filter mit Reglern" />
         <RB big icon={VECTOR} label="Vektorisieren" on={ed.fxOpen && m === 'trace'} onClick={() => ed.openFx(true)} disabled={!f.src} title="Bild in Flächen umwandeln, mit Optionen in der Seitenleiste; danach als Formen mit Bézier-Punkten" />
       </Group>
       {monoModes.includes(m) && !(m === 'poster' && fx.color) && (

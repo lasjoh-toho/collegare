@@ -8,7 +8,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Frame, ImgFx } from '@/lib/layout';
-import { FX_LABEL, applyFx, fxActive } from '@/lib/layoutFx';
+import { FX_GROUPS, FX_LABEL, applyFx, fxActive, fxGroupOf } from '@/lib/layoutFx';
+import { Lupe } from './Lupe';
 import { Slider } from './Brushes';
 import st from './layout.module.css';
 
@@ -45,6 +46,7 @@ export function ImageFxPanel({ f, set, onVectorize, onClose }: { f: Frame; set: 
   const [force, setForce] = useState(30);
   const [keep, setKeep] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
+  const [lupe, setLupe] = useState(false);
   const [open, setOpen] = useState<Record<string, boolean>>({ ton: true, verlauf: false, wedeln: false, schaerfe: false, filter: true, vektor: true });
   const tog = (k: string) => () => setOpen((o) => ({ ...o, [k]: !o[k] }));
   const box = useRef<HTMLDivElement>(null);
@@ -136,12 +138,16 @@ export function ImageFxPanel({ f, set, onVectorize, onClose }: { f: Frame; set: 
     }
   }
 
-  const modes = Object.keys(FX_LABEL) as ImgFx['mode'][];
+  const pick = (k: ImgFx['mode']) => set({ mode: k, ink: fx.ink ?? (k === 'gray' ? undefined : '#111111') });
   return (
     <div className={st.brushes}>
+      {lupe && <Lupe fid={f.id} src={url ?? src} onClose={() => setLupe(false)} />}
       <div className={st.layersHead}>
         <b>Bildbearbeitung</b>
         <span style={{ flex: 1 }} />
+        <button type="button" className={`${st.fxLupeBtn} ${lupe ? st.fxOn : ''}`} onClick={() => setLupe((x) => !x)} title="Lupe: erst mit der Zielmarke die Stelle im Bild auf der Seite wählen, dann zeigt ein Fenster sie vergrößert">
+          🔍 Lupe
+        </button>
         <button type="button" className={st.fxReset} onClick={onClose} title="Leiste schließen">
           ×
         </button>
@@ -213,17 +219,33 @@ export function ImageFxPanel({ f, set, onVectorize, onClose }: { f: Frame; set: 
         <Slider label="Schärfen" value={fx.sharp ?? 0} min={0} max={200} step={10} onChange={(v) => set({ sharp: v || undefined })} fmt={pct} />
       </Sec>
 
-      <Sec title="Filter" open={open.filter} toggle={tog('filter')}>
-        <div className={st.fxModes}>
-          {modes.map((k) => (
-            <button key={k} type="button" className={m === k ? st.fxOn : ''} title={FX_LABEL[k][1]} onClick={() => set({ mode: k, ink: k === 'none' ? fx.ink : (fx.ink ?? (k === 'gray' ? undefined : '#111111')) })}>
-              {FX_LABEL[k][0]}
+      <Sec title="Filter" open={open.filter} toggle={tog('filter')} reset={m !== 'none' && m !== 'trace' ? () => set({ mode: 'none' }) : undefined}>
+        {/* erst die Art, dann die Spielart, dann Details und Rastergröße (Jo, 26. Dezember 2026) */}
+        <div className={st.fxGroups}>
+          <button type="button" className={m === 'none' ? st.fxOn : ''} onClick={() => set({ mode: 'none' })}>
+            Ohne
+          </button>
+          {FX_GROUPS.map((g) => (
+            <button key={g.label} type="button" className={fxGroupOf(m) === g ? st.fxOn : ''} onClick={() => fxGroupOf(m) !== g && pick(g.modes[0][0])}>
+              {g.label}
             </button>
           ))}
         </div>
+        {fxGroupOf(m) && fxGroupOf(m)!.modes.length > 1 && (
+          <div className={st.fxModes}>
+            {fxGroupOf(m)!.modes.map(([k, l]) => (
+              <button key={k} type="button" className={m === k ? st.fxOn : ''} title={FX_LABEL[k][1]} onClick={() => pick(k)}>
+                {l}
+              </button>
+            ))}
+          </div>
+        )}
+        {m !== 'none' && <p className={st.fxHint}>{FX_LABEL[m][1]}</p>}
         {m === 'poster' && <Slider label="Stufen" value={fx.levels ?? 4} min={2} max={12} step={1} onChange={(v) => set({ levels: v })} />}
-        {(m === 'threshold' || m === 'fs' || m === 'atkinson' || m === 'xerox' || (m === 'trace' && mono)) && <Slider label="Schwelle" value={fx.thresh ?? (m === 'xerox' ? 120 : 128)} min={1} max={254} step={1} onChange={(v) => set({ thresh: v })} />}
-        {(m === 'halftone' || m === 'lines' || m === 'bayer') && <Slider label="Raster" value={fx.cell ?? (m === 'bayer' ? 2 : 10)} min={m === 'bayer' ? 1 : 3} max={80} step={1} onChange={(v) => set({ cell: v })} fmt={(v) => `${v} px`} />}
+        {(m === 'threshold' || m === 'fs' || m === 'atkinson' || m === 'bayer' || m === 'xerox' || (m === 'trace' && mono)) && <Slider label={m === 'bayer' ? 'Helligkeit' : 'Schwelle'} value={fx.thresh ?? (m === 'xerox' ? 120 : 128)} min={1} max={254} step={1} onChange={(v) => set({ thresh: v })} />}
+        {(m === 'fs' || m === 'atkinson') && <Slider label="Rastergröße" value={fx.cell ?? 1} min={1} max={12} step={1} onChange={(v) => set({ cell: v === 1 ? undefined : v })} fmt={(v) => (v === 1 ? 'fein' : `${v} px`)} />}
+        {m === 'bayer' && <Slider label="Rastergröße" value={fx.cell ?? 2} min={1} max={24} step={1} onChange={(v) => set({ cell: v })} fmt={(v) => `${v} px`} />}
+        {(m === 'halftone' || m === 'lines') && <Slider label="Rastergröße" value={fx.cell ?? 10} min={3} max={80} step={1} onChange={(v) => set({ cell: v })} fmt={(v) => `${v} px`} />}
         {(m === 'halftone' || m === 'lines') && <Slider label="Winkel" value={fx.angle ?? 45} min={0} max={180} step={5} onChange={(v) => set({ angle: v })} fmt={(v) => `${v}°`} />}
         {m === 'xerox' && <Slider label="Körnung" value={fx.noise ?? 35} min={0} max={100} step={5} onChange={(v) => set({ noise: v })} fmt={pct} />}
         <label className={st.brushCheck}>

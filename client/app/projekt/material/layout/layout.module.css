@@ -410,3 +410,19 @@ input.layerName { border: 1px solid var(--line); border-radius: 4px; padding: 1p
 .layerGroupRow .layerCaret { margin-left: -2px; }
 .layerInGroup { padding-left: 22px; }
 .layerGroup { display: flex; flex-direction: column; gap: 1px; }
+
+.fxGroups { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 4px; }
+.fxGroups button { font: inherit; font-size: 11px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); cursor: pointer; }
+.fxHint { margin: 2px 0 4px; font-size: 10.5px; color: var(--fg-muted); }
+.fxLupeBtn { white-space: nowrap; flex: none; font: inherit; font-size: 11px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--fg); cursor: pointer; margin-right: 4px; }
+.lupeAim { position: fixed; z-index: 60; cursor: crosshair; outline: 2px dashed #077568; outline-offset: -2px; background: color-mix(in srgb, #077568 6%, transparent); }
+.lupeMark { position: fixed; z-index: 61; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 2px solid #e11d48; border-radius: 50%; box-shadow: 0 0 0 1px #fff, inset 0 0 0 1px #fff; pointer-events: auto; cursor: move; touch-action: none; }
+.lupeMark::before, .lupeMark::after { content: ''; position: absolute; background: #e11d48; }
+.lupeMark::before { left: 50%; top: -7px; bottom: -7px; width: 2px; margin-left: -1px; }
+.lupeMark::after { top: 50%; left: -7px; right: -7px; height: 2px; margin-top: -1px; }
+.lupeWin { position: fixed; z-index: 62; width: 320px; background: var(--bg-elev); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28); overflow: hidden; }
+.lupeHead { display: flex; align-items: center; gap: 4px; padding: 4px 6px; font-size: 11px; cursor: move; user-select: none; border-bottom: 1px solid var(--line); touch-action: none; }
+.lupeHead button { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--fg); cursor: pointer; }
+.lupeView { position: relative; height: 240px; overflow: hidden; background: repeating-conic-gradient(#e8e8e8 0 25%, #fff 0 50%) 0 0 / 12px 12px; }
+.lupeView img { position: absolute; max-width: none; image-rendering: pixelated; }
+.lupeHint { position: fixed; z-index: 62; padding: 4px 8px; border-radius: 6px; background: #077568; color: #fff; font-size: 12px; pointer-events: none; }

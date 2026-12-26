@@ -195,6 +195,9 @@ export default function LayoutPage() {
   const [infoEd, setInfoEd] = useState<{ fid: string | null; kind?: 'mindmap' } | null>(null);
   const [tab, setTab] = useState<Tab>('insert');
   const [zoom, setZoom] = useState(0);
+  /** Zoom auf eine Seite oder einen Rahmen (zweiter Klick links) und was vorher eingestellt war */
+  const focusRef = useRef<{ key: string; zoom: number; sx: number; sy: number } | null>(null);
+  const thumbArmed = useRef<number | null>(null);
   const [flow, setFlow] = useState<FlowOut | null>(null);
   const [editing, setEditing] = useState<{ fid: string; col: number; pre: string[]; post: string[]; html: { __html: string } } | null>(null);
   const [linkFrom, setLinkFrom] = useState<string | null>(null);
@@ -1893,8 +1896,50 @@ export default function LayoutPage() {
     } else goPage(pi);
   }
   function showFrame(pi: number, fid: string) {
+    // zweiter Klick auf denselben Eintrag: Rahmen bildfüllend, noch einer: zurück (Jo, 26. Dezember 2026)
+    if (mode !== 'sheets' && selIds.length === 1 && selIds[0] === fid) {
+      const f = find(fid)?.f;
+      if (f) return focusOn('f' + fid, pi, { x: f.x, y: f.y, w: f.w, h: f.h });
+    }
     showPage(pi);
     setSel([fid]);
+  }
+  /** Klick auf ein Vorschaubild: erst hin, beim zweiten Klick die Seite bildfüllend, beim dritten zurück */
+  function thumbClick(pi: number) {
+    if (mode !== 'sheets' && pi === cur && (thumbArmed.current === pi || focusRef.current?.key === 'p' + pi)) return focusOn('p' + pi, pi, null);
+    thumbArmed.current = pi;
+    showPage(pi);
+  }
+  /**
+   * Auf einen Bereich zoomen (ganze Seite oder Rahmen), so dass er das Fenster füllt; derselbe Bereich noch einmal
+   * stellt Zoom und Lage von vorher wieder her.
+   */
+  function focusOn(key: string, pi: number, box: { x: number; y: number; w: number; h: number } | null) {
+    const c = canvas.current;
+    const d = docRef.current;
+    if (!c || !d) return;
+    const prev = focusRef.current;
+    if (prev?.key === key) {
+      focusRef.current = null;
+      setZoom(prev.zoom);
+      requestAnimationFrame(() => requestAnimationFrame(() => ((c.scrollLeft = prev.sx), (c.scrollTop = prev.sy))));
+      return;
+    }
+    const b = box ?? { x: 0, y: 0, w: d.w, h: d.h };
+    const r = c.getBoundingClientRect();
+    const nz = Math.max(0.05, Math.min(8, (r.width - 60) / (b.w * MM), (r.height - 60) / (b.h * MM)));
+    focusRef.current = { key, zoom: prev ? prev.zoom : z, sx: prev ? prev.sx : c.scrollLeft, sy: prev ? prev.sy : c.scrollTop };
+    setCur(pi);
+    setZoom(nz);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const pr = pageEls.current.get(pi)?.getBoundingClientRect();
+        if (!pr) return;
+        const cr = c.getBoundingClientRect();
+        c.scrollLeft += pr.left + (b.x + b.w / 2) * MM * nz - (cr.left + cr.width / 2);
+        c.scrollTop += pr.top + (b.y + b.h / 2) * MM * nz - (cr.top + cr.height / 2);
+      }),
+    );
   }
   function linkAllPages() {
     if (!doc) return;
@@ -3187,7 +3232,7 @@ export default function LayoutPage() {
                   rows.map((r) => (
                     <div key={r.join('-')} className={st.thumbPair}>
                       {r.map((i) => (
-                        <button key={doc.pages[i].id} className={`${st.thumb} ${i === cur ? st.thumbOn : ''}`} onClick={() => showPage(i)} title={`Seite ${i + 1}`}>
+                        <button key={doc.pages[i].id} className={`${st.thumb} ${i === cur ? st.thumbOn : ''}`} onClick={() => thumbClick(i)} title={`Seite ${i + 1}; noch ein Klick: Seite bildfüllend, noch einer: zurück`}>
                           <MiniPage d={doc} i={i} width={facing ? 64 : 120} />
                           <span>{i + 1}</span>
                         </button>

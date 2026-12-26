@@ -336,31 +336,48 @@ async function run(src: string, fx: ImgFx): Promise<string> {
     }
     case 'fs':
     case 'atkinson': {
-      const e = Float32Array.from(L);
+      // Rastergröße (Jo, 26. Dezember 2026): Punkte aus s × s Bildpunkten; gerechnet wird auf dem verkleinerten Raster
+      const s = Math.max(1, Math.round(fx.cell ?? 1));
+      const w = Math.ceil(W / s), h = Math.ceil(H / s);
+      const e = new Float32Array(w * h);
+      if (s === 1) e.set(L);
+      else {
+        const cnt = new Float32Array(w * h);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const k = Math.floor(y / s) * w + Math.floor(x / s);
+          e[k] += L[y * W + x];
+          cnt[k]++;
+        }
+        for (let k = 0; k < e.length; k++) e[k] /= cnt[k] || 1;
+      }
       const t = fx.thresh ?? 128;
-      const dark = new Uint8Array(N);
+      const small = new Uint8Array(w * h);
       const kern: [number, number, number][] = fx.mode === 'fs' ? [[1, 0, 7 / 16], [-1, 1, 3 / 16], [0, 1, 5 / 16], [1, 1, 1 / 16]] : [[1, 0, 1 / 8], [2, 0, 1 / 8], [-1, 1, 1 / 8], [0, 1, 1 / 8], [1, 1, 1 / 8], [0, 2, 1 / 8]];
-      for (let y = 0; y < H; y++)
-        for (let x = 0; x < W; x++) {
-          const i = y * W + x;
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x;
           const o = e[i] < t ? 0 : 255;
-          dark[i] = o ? 0 : 1;
+          small[i] = o ? 0 : 1;
           const err = e[i] - o;
-          for (const [dx, dy, w] of kern) {
+          for (const [dx, dy, wt] of kern) {
             const xx = x + dx, yy = y + dy;
-            if (xx >= 0 && xx < W && yy < H) e[yy * W + xx] += err * w;
+            if (xx >= 0 && xx < w && yy < h) e[yy * w + xx] += err * wt;
           }
         }
+      const dark = new Uint8Array(N);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) dark[y * W + x] = small[Math.floor(y / s) * w + Math.floor(x / s)];
       return mono(dark);
     }
     case 'bayer': {
       const B = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21];
       const s = Math.max(1, Math.round((fx.cell ?? 2) / 2));
+      // Schwelle verschiebt das Muster heller oder dunkler
+      const bias = (fx.thresh ?? 128) - 128;
       const dark = new Uint8Array(N);
       for (let y = 0; y < H; y++)
         for (let x = 0; x < W; x++) {
           const i = y * W + x;
-          const tt = ((B[(Math.floor(y / s) % 8) * 8 + (Math.floor(x / s) % 8)] + 0.5) / 64) * 255;
+          const tt = ((B[(Math.floor(y / s) % 8) * 8 + (Math.floor(x / s) % 8)] + 0.5) / 64) * 255 + bias;
           dark[i] = L[i] < tt ? 1 : 0;
         }
       return mono(dark);
@@ -466,6 +483,16 @@ export const FX_LABEL: Record<ImgFx['mode'], [string, string]> = {
   xerox: ['Xerox', 'Kopierer: hart, körnig, Flecken, Streifen'],
   trace: ['Vektorisieren', 'Flächen als Vektoren, scharf in jeder Größe'],
 };
+
+/** Filter nach Art geordnet (Jo, 26. Dezember 2026), mit kurzem Namen innerhalb der Art */
+export const FX_GROUPS: { label: string; modes: [ImgFx['mode'], string][] }[] = [
+  { label: 'Tonwerte', modes: [['gray', 'Graustufen'], ['poster', 'Tontrennung'], ['threshold', 'Schwellwert']] },
+  { label: 'Dither', modes: [['fs', 'Streuung'], ['atkinson', 'Atkinson'], ['bayer', 'Muster']] },
+  { label: 'Rastern', modes: [['halftone', 'Punkte'], ['lines', 'Linien']] },
+  { label: 'Kopierer', modes: [['xerox', 'Xerox']] },
+  { label: 'Vektor', modes: [['trace', 'Vektorisieren']] },
+];
+export const fxGroupOf = (m: ImgFx['mode']) => FX_GROUPS.find((g) => g.modes.some(([k]) => k === m)) ?? null;
 
 /** Schwarze Fläche einer Maske (Fläche füllen) als Formen mit Löchern; Koordinaten in Bildpunkten der Maske */
 export async function traceMask(im: ImageData): Promise<TraceShape[]> {
