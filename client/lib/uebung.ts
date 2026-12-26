@@ -101,6 +101,11 @@ export interface UebungDoc {
   repeatHours?: number;
   /** Lernende dürfen Aufgaben in ihre Lernkartei legen (Standard: ja) */
   collect?: boolean;
+  /**
+   * Lernende dürfen die Übung abspielen: Aufgabe, Pause, Lösung, nächste (Wunsch Jo, 26. Dezember 2026). Standard: ja,
+   * aber nur, wenn „Lösung zeigen“ erlaubt ist, weil das Abspielen die Lösungen zeigt.
+   */
+  autoplay?: boolean;
   /** Stempel für die Aufgabenkartei der Lehrkräfte: bekommt jede neue Aufgabe, bis er geändert wird */
   kartei?: KarteiMeta;
 }
@@ -672,6 +677,8 @@ export function taskSignature(t: Task): string {
   return JSON.stringify(rest).replace(/"id":"[^"]*"/g, '"id":""');
 }
 /** Kopie mit neuen Kennungen (Aufgabe und alle Teile), damit Antworten in der neuen Übung nicht verwechselt werden */
+/** Abspielen anbieten? Lehrkräfte immer, Lernende nur mit „Lösung zeigen“ und eingeschaltetem Abspielen */
+export const autoplayAllowed = (doc: UebungDoc, teacher: boolean) => teacher || (doc.solution !== false && doc.autoplay !== false);
 export function freshTask(t: Task): Task {
   return JSON.parse(JSON.stringify(t).replace(/"id":"[^"]+"/g, () => `"id":"${uid()}"`)) as Task;
 }

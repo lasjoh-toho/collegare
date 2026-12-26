@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { TagEditor } from '@/components/Materials';
-import { TaskPlay } from '@/components/UebungPlayer';
+import { AutoPlay, TaskPlay } from '@/components/UebungPlayer';
 import { ApiError, get, href, patch, post } from '@/lib/api';
 import * as U from '@/lib/uebung';
 import m from '../app/projekt/material/material.module.css';
@@ -220,10 +220,12 @@ export function Preview({ b, all, levels, onMeta, children }: { b: Baustein; all
   const [task, setTask] = useState<U.Task | null>(null);
   const [error, setError] = useState('');
   const [round, setRound] = useState(0);
+  const [auto, setAuto] = useState(false);
   const [level, setLevel] = useState(b.level);
   useEffect(() => setLevel(b.level), [b.id, b.level]);
   useEffect(() => {
     setTask(null);
+    setAuto(false);
     setError('');
     fetchTasks([b.id]).then(
       (r) => (r[0] ? setTask(r[0].task) : setError('Baustein nicht gefunden')),
@@ -237,7 +239,10 @@ export function Preview({ b, all, levels, onMeta, children }: { b: Baustein; all
         <Icon name={b.type} size={16} />
         <strong>{U.TASK_LABEL[b.type]}</strong>
         <span className="grow" />
-        <button className="btn" onClick={() => setRound((r) => r + 1)} title="Antworten zurücksetzen und neu mischen">
+        <button className="btn" onClick={() => setAuto(!auto)} aria-pressed={auto} disabled={!task} title="Aufgabe von selbst ablaufen lassen: erst leer, nach einer Pause mit Lösung, immer wieder">
+          <Icon name={auto ? 'stop' : 'play'} size={14} /> {auto ? 'Selbst lösen' : 'Abspielen'}
+        </button>
+        <button className="btn" onClick={() => (setAuto(false), setRound((r) => r + 1))} title="Antworten zurücksetzen und neu mischen">
           <Icon name="repeat" size={14} /> Neu
         </button>
       </div>
@@ -272,7 +277,7 @@ export function Preview({ b, all, levels, onMeta, children }: { b: Baustein; all
       {!task && !error && <p className="muted">Wird geladen …</p>}
       {task && (
         <div className={`${st.player} ${k.play}`}>
-          <TaskPlay key={`${b.id}-${round}`} t={task} n={1} seed={round + 1} allowSolution onResult={() => {}} />
+          {auto ? <AutoPlay key={b.id} tasks={[task]} /> : <TaskPlay key={`${b.id}-${round}`} t={task} n={1} seed={round + 1} allowSolution onResult={() => {}} />}
         </div>
       )}
       {children}

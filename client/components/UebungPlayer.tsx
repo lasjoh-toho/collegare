@@ -74,7 +74,7 @@ export interface UebungApi {
   karteiHref?: string;
 }
 
-export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?: number; api?: UebungApi }) {
+export function UebungPlayer({ doc, round = 0, api, teacher = !api }: { doc: U.UebungDoc; round?: number; api?: UebungApi; teacher?: boolean }) {
   const [r, setR] = useState(round);
   const tasks = useMemo(() => {
     const list = doc.tasks.filter((t) => !U.problem(t));
@@ -99,6 +99,9 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
   const [waived, setWaived] = useState(false);
   const single = (doc.layout ?? 'single') === 'single';
   const restored = r === round;
+  // Abspielen: Startaufgabe, solange es läuft (null = normal üben). Die Übung darunter bleibt, wie sie war.
+  const [auto, setAuto] = useState<number | null>(null);
+  const canAuto = U.autoplayAllowed(doc, teacher);
   async function send(taskId: string, kind: 'check' | 'solution', a?: U.Answer) {
     if (!api) return;
     setSaveState('saving');
@@ -122,6 +125,18 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
       </div>
     );
   const restart = () => (setResults({}), setIdx(0), setR(r + 1));
+  const autoBtn = canAuto ? (
+    <button className={`btn ${st.autoBtn}`} onClick={() => setAuto(single ? idx : 0)} title="Aufgaben von selbst ablaufen lassen: erst die Aufgabe, nach einer Pause die Lösung, dann die nächste. Nur zum Ansehen, es zählt nicht als Versuch.">
+      <Icon name="play" size={14} /> Abspielen
+    </button>
+  ) : null;
+  const autoView =
+    auto !== null ? (
+      <div className={st.player}>
+        <AutoPlay tasks={tasks} startAt={auto} onClose={() => setAuto(null)} closeLabel="Selbst üben" />
+      </div>
+    ) : null;
+  const hide = auto !== null ? { display: 'none' } : undefined;
   const mode: U.RepeatMode = doc.repeat ?? 'end';
   const hours = U.repeatHours(doc);
   // Stapel nach Stunden: beim Öffnen nur, was fällig ist, und was noch nie geübt wurde
@@ -146,21 +161,24 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
       : undefined;
   if (doc.layout === 'stack')
     return (
-      <div className={`${st.player} ${st.stackMode}`}>
+      <>
+      {autoView}
+      <div className={`${st.player} ${st.stackMode}`} style={hide}>
         {doc.intro.trim() && (
           <div className={st.intro}>
             <TufteInline text={doc.intro} />
           </div>
         )}
-        {api && (
+        {(api || autoBtn) && (
           <div className={st.dots}>
-            {api.karteiHref && doc.collect !== false && (
+            {api?.karteiHref && doc.collect !== false && (
               <a className={`btn ${st.karteiLink}`} href={api.karteiHref}>
                 Meine Lernkartei{cards.length ? ` (${cards.length})` : ''}
               </a>
             )}
             <span className="grow" />
-            <SaveNote api state={saveState} points={points} max={tasks.length} />
+            {autoBtn}
+            <SaveNote api={!!api} state={saveState} points={points} max={tasks.length} />
           </div>
         )}
         {start && !start.length ? (
@@ -196,10 +214,13 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
         />
         )}
       </div>
+      </>
     );
   const shown = single ? [tasks[idx]] : tasks;
   return (
-    <div className={st.player}>
+    <>
+    {autoView}
+    <div className={st.player} style={hide}>
       {doc.intro.trim() && (
         <div className={st.intro}>
           <TufteInline text={doc.intro} />
@@ -224,16 +245,18 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
             </button>
           ))}
           <span className="grow" />
+          {autoBtn}
           <SaveNote api={!!api} state={saveState} points={points} max={tasks.length} />
           <span className="muted">
             {done} von {tasks.length} richtig
           </span>
         </nav>
       )}
-      {!single && api && (
+      {!single && (api || autoBtn) && (
         <div className={st.dots}>
           <span className="grow" />
-          <SaveNote api state={saveState} points={points} max={tasks.length} />
+          {autoBtn}
+          <SaveNote api={!!api} state={saveState} points={points} max={tasks.length} />
         </div>
       )}
       {shown.map((t) => (
@@ -266,6 +289,7 @@ export function UebungPlayer({ doc, round = 0, api }: { doc: U.UebungDoc; round?
         </div>
       )}
     </div>
+    </>
   );
 }
 
@@ -446,6 +470,179 @@ export function StackPlay({
   );
 }
 
+/** Tempo beim Abspielen: Faktor auf die Zeit zum Nachdenken und zum Ansehen der Lösung */
+export const AUTO_TEMPO = { slow: { label: 'Langsam', f: 1.6 }, normal: { label: 'Mittel', f: 1 }, fast: { label: 'Schnell', f: 0.55 } } as const;
+export type AutoTempo = keyof typeof AUTO_TEMPO;
+const TEMPO_KEY = 'cg-uebung-tempo';
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+
+/** Wie lange Aufgabe und Lösung stehen bleiben (ms): wächst mit der Menge an Text, Bilder zählen wie einige Wörter */
+export function autoTimes(t: U.Task, tempo: AutoTempo = 'normal'): { task: number; solution: number } {
+  const words = U.taskWords(t).split(' ').filter(Boolean).length + (t.img || t.image ? 8 : 0);
+  const f = AUTO_TEMPO[tempo].f;
+  return { task: Math.round(clamp(4000 + words * 300, 5000, 25000) * f), solution: Math.round(clamp(3000 + words * 150, 4000, 15000) * f) };
+}
+
+/**
+ * Abspielen (Wunsch Jo, 26. Dezember 2026): Die Aufgaben laufen von selbst ab, ohne dass jemand antwortet. Erst steht
+ * die Aufgabe leer da, nach einer Pause erscheint die Lösung, dann geht es zur nächsten. Geht für eine einzelne Aufgabe
+ * (läuft immer wieder) und für die ganze Kette. Nur zum Ansehen: Es wird nichts gespeichert, es zählt nicht als Versuch,
+ * nicht für Punkte, Wiederholmodi oder Lernkartei. Leertaste hält an, Pfeiltasten gehen einen Schritt zurück oder vor.
+ */
+export function AutoPlay({ tasks, startAt = 0, caption, onClose, closeLabel = 'Beenden' }: { tasks: U.Task[]; startAt?: number; caption?: (t: U.Task) => React.ReactNode; onClose?: () => void; closeLabel?: string }) {
+  const [idx, setIdx] = useState(() => clamp(startAt, 0, Math.max(0, tasks.length - 1)));
+  const [phase, setPhase] = useState<'task' | 'solution'>('task');
+  const [playing, setPlaying] = useState(true);
+  const [ended, setEnded] = useState(false);
+  const [cycle, setCycle] = useState(0);
+  const [onlyOne, setOnlyOne] = useState(tasks.length === 1);
+  const [tempo, setTempoState] = useState<AutoTempo>(() => {
+    try {
+      const x = localStorage.getItem(TEMPO_KEY) as AutoTempo | null;
+      return x && x in AUTO_TEMPO ? x : 'normal';
+    } catch {
+      return 'normal';
+    }
+  });
+  const setTempo = (x: AutoTempo) => {
+    setTempoState(x);
+    try {
+      localStorage.setItem(TEMPO_KEY, x);
+    } catch {}
+  };
+  const t0 = tasks[idx];
+  const t = useMemo(() => (t0 ? U.usable(t0) : undefined), [t0]);
+  const seed = seedOf((t0?.id ?? '') + 'auto' + cycle);
+  const times = t ? autoTimes(t, tempo) : { task: 0, solution: 0 };
+  const ms = phase === 'task' ? times.task : times.solution;
+  // Restzeit merken, damit Anhalten und Weiterlaufen an derselben Stelle fortsetzt
+  const left = useRef(ms);
+  const since = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    left.current = ms;
+  }, [idx, phase, cycle, ms]);
+
+  function forward() {
+    if (ended) return;
+    if (phase === 'task') return setPhase('solution');
+    // am Ende der Kette bleibt die letzte Lösung stehen
+    if (!onlyOne && idx >= tasks.length - 1) return (setPlaying(false), setEnded(true));
+    setPhase('task');
+    if (onlyOne) setCycle((c) => c + 1);
+    else setIdx(idx + 1);
+  }
+  function back() {
+    setEnded(false);
+    if (phase === 'solution') return setPhase('task');
+    if (idx > 0 && !onlyOne) setIdx(idx - 1);
+    setCycle((c) => c + 1);
+  }
+  useEffect(() => {
+    if (!playing || ended || !t) return;
+    since.current = Date.now();
+    const id = window.setTimeout(forward, Math.max(200, left.current));
+    return () => {
+      clearTimeout(id);
+      left.current = Math.max(0, left.current - (Date.now() - since.current));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, ended, idx, phase, cycle, onlyOne, tempo]);
+  function restart() {
+    setIdx(0);
+    setPhase('task');
+    setCycle((c) => c + 1);
+    setEnded(false);
+    setPlaying(true);
+  }
+  function key(e: React.KeyboardEvent) {
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === 'SELECT' || tag === 'INPUT') return;
+    if (e.key === ' ' && tag !== 'BUTTON') (e.preventDefault(), ended ? restart() : setPlaying(!playing));
+    else if (e.key === 'ArrowRight') (e.preventDefault(), forward());
+    else if (e.key === 'ArrowLeft') (e.preventDefault(), back());
+    else if (e.key === 'Escape' && onClose) onClose();
+  }
+  if (!t) return null;
+  const multi = t.type === 'choice' && U.isChoiceMulti(t);
+  const a = phase === 'task' ? U.emptyAnswer(t, seed) : U.solution(t);
+  const v = phase === 'solution' ? U.check(t, a) : null;
+  return (
+    <div className={st.auto} onKeyDown={key} tabIndex={-1} ref={box}>
+      <div className={st.autoBar} role="toolbar" aria-label="Abspielen">
+        <button className="btn" onClick={back} title="Einen Schritt zurück (Pfeil links)" aria-label="Zurück">
+          <Icon name="skipBack" size={15} />
+        </button>
+        <button className={`btn primary ${st.autoMain}`} onClick={() => (ended ? restart() : setPlaying(!playing))} title="Anhalten oder weiterlaufen lassen (Leertaste)">
+          <Icon name={playing && !ended ? 'pause' : ended ? 'repeat' : 'play'} size={15} />
+          {ended ? 'Von vorn' : playing ? 'Anhalten' : 'Weiter'}
+        </button>
+        <button className="btn" onClick={forward} title={phase === 'task' ? 'Lösung gleich zeigen (Pfeil rechts)' : 'Zur nächsten Aufgabe (Pfeil rechts)'} aria-label="Vor">
+          <Icon name="skipNext" size={15} />
+        </button>
+        <span className={st.autoWhere} aria-live="polite">
+          {tasks.length > 1 && `Aufgabe ${idx + 1} von ${tasks.length} · `}
+          {ended ? 'Ende' : phase === 'task' ? 'Aufgabe' : 'Lösung'}
+        </span>
+        <span className="grow" />
+        {tasks.length > 1 && (
+          <label className={st.autoCheck} title="Die Aufgabe immer wieder abspielen, statt zur nächsten zu gehen">
+            <input type="checkbox" checked={onlyOne} onChange={(e) => (setOnlyOne(e.target.checked), setEnded(false))} /> Nur diese Aufgabe
+          </label>
+        )}
+        <select className="input" value={tempo} onChange={(e) => setTempo(e.target.value as AutoTempo)} aria-label="Tempo" title="Wie lange Aufgabe und Lösung stehen bleiben">
+          {(Object.keys(AUTO_TEMPO) as AutoTempo[]).map((x) => (
+            <option key={x} value={x}>
+              {AUTO_TEMPO[x].label}
+            </option>
+          ))}
+        </select>
+        {onClose && (
+          <button className="btn" onClick={onClose} title="Abspielen beenden (Esc)">
+            <Icon name="stop" size={14} /> {closeLabel}
+          </button>
+        )}
+      </div>
+      <div className={st.autoTrack} aria-hidden>
+        <i key={`${idx}-${phase}-${cycle}-${tempo}`} className={phase === 'solution' ? st.autoSol : ''} style={{ animationDuration: `${ms}ms`, animationPlayState: playing && !ended ? 'running' : 'paused' }} />
+      </div>
+      {caption && <div className={st.stackCount}>{caption(t0)}</div>}
+      <section key={`${t.id}-${cycle}`} className={`${st.task} ${phase === 'solution' ? st.autoShowSol : ''}`} data-type={t.type} aria-labelledby={`tp-${t.id}`}>
+        <TaskHead t={t} n={tasks.length > 1 ? idx + 1 : 1} multi={multi} />
+        <div className={st.autoBody}>
+          <TaskBody t={t} a={a} v={v} seed={seed} multi={multi} change={() => {}} />
+        </div>
+        <footer className={st.taskFoot}>
+          {phase === 'solution' ? (
+            <span className={`${st.verdict} ${st.ok}`} role="status">
+              <Icon name="check" size={16} /> So ist es richtig.
+            </span>
+          ) : (
+            <span className={`${st.verdict} muted`} role="status">
+              Zum Nachdenken …
+            </span>
+          )}
+        </footer>
+      </section>
+      {ended && (
+        <div className={st.summary} role="status">
+          <strong>{tasks.length > 1 ? 'Alle Aufgaben abgespielt.' : 'Abgespielt.'}</strong>
+          <span className="grow" />
+          <button className="btn" onClick={restart}>
+            Von vorn
+          </button>
+          {onClose && (
+            <button className="btn primary" onClick={onClose}>
+              {closeLabel}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Knopf an der Aufgabe: in die eigene Lernkartei legen oder herausnehmen */
 export interface KarteiToggle {
   has: boolean;
@@ -507,29 +704,8 @@ export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResul
   const multi = t.type === 'choice' && U.isChoiceMulti(t);
   return (
     <section className={st.task} data-type={t.type} aria-labelledby={`tp-${t.id}`}>
-      <header className={st.taskHead}>
-        <span className={st.num}>{n}</span>
-        <div className={st.prompt} id={`tp-${t.id}`}>
-          {t.prompt.trim() ? <TufteInline text={t.prompt} /> : <span className="muted">{U.TASK_LABEL[t.type]}</span>}
-          {multi && <div className={st.sub}>Mehrere Antworten können richtig sein.</div>}
-        </div>
-      </header>
-      {(t.img || t.audio) && (
-        <div className={st.taskMedia}>
-          {t.img && <img src={t.img} alt="" className={st.promptImg} />}
-          {t.audio && <AudioChip src={t.audio} label="Aufgabe anhören" />}
-        </div>
-      )}
-      <div className={st.taskBody}>
-        {t.type === 'choice' && a.type === 'choice' && <Choice t={t} a={a} v={v} multi={multi} seed={seed} change={change} />}
-        {t.type === 'pairs' && a.type === 'pairs' && <Pairs t={t} a={a} v={v} seed={seed} change={change} />}
-        {t.type === 'groups' && a.type === 'groups' && <Groups t={t} a={a} v={v} seed={seed} change={change} />}
-        {t.type === 'order' && a.type === 'order' && <Order t={t} a={a} v={v} change={change} />}
-        {t.type === 'cloze' && a.type === 'cloze' && <Cloze t={t} a={a} v={v} seed={seed} change={change} />}
-        {t.type === 'timeline' && a.type === 'timeline' && <Timeline t={t} a={a} v={v} seed={seed} change={change} />}
-        {t.type === 'hotspot' && a.type === 'hotspot' && <Hotspot t={t} a={a} v={v} change={change} />}
-        {t.type === 'hotspot' && a.type === 'place' && <PlaceOnImage t={t} a={a} v={v} seed={seed} change={change} />}
-      </div>
+      <TaskHead t={t} n={n} multi={multi} />
+      <TaskBody t={t} a={a} v={v} seed={seed} multi={multi} change={change} />
       <footer className={st.taskFoot}>
         {v && !shownSolution && (
           <span className={`${st.verdict} ${v.ok ? st.ok : st.bad}`} role="status">
@@ -567,6 +743,43 @@ export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResul
         )}
       </footer>
     </section>
+  );
+}
+
+/** Kopf einer Aufgabe: Nummer, Aufgabenstellung, Bild und Ton */
+function TaskHead({ t, n, multi }: { t: U.Task; n: number; multi: boolean }) {
+  return (
+    <>
+      <header className={st.taskHead}>
+        <span className={st.num}>{n}</span>
+        <div className={st.prompt} id={`tp-${t.id}`}>
+          {t.prompt.trim() ? <TufteInline text={t.prompt} /> : <span className="muted">{U.TASK_LABEL[t.type]}</span>}
+          {multi && <div className={st.sub}>Mehrere Antworten können richtig sein.</div>}
+        </div>
+      </header>
+      {(t.img || t.audio) && (
+        <div className={st.taskMedia}>
+          {t.img && <img src={t.img} alt="" className={st.promptImg} />}
+          {t.audio && <AudioChip src={t.audio} label="Aufgabe anhören" />}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Antwortbereich je Format (beim Abspielen nur zum Ansehen) */
+function TaskBody({ t, a, v, seed, multi, change }: { t: U.Task; a: U.Answer; v: U.Verdict | null; seed: number; multi: boolean; change: (a: U.Answer) => void }) {
+  return (
+    <div className={st.taskBody}>
+      {t.type === 'choice' && a.type === 'choice' && <Choice t={t} a={a} v={v} multi={multi} seed={seed} change={change} />}
+      {t.type === 'pairs' && a.type === 'pairs' && <Pairs t={t} a={a} v={v} seed={seed} change={change} />}
+      {t.type === 'groups' && a.type === 'groups' && <Groups t={t} a={a} v={v} seed={seed} change={change} />}
+      {t.type === 'order' && a.type === 'order' && <Order t={t} a={a} v={v} change={change} />}
+      {t.type === 'cloze' && a.type === 'cloze' && <Cloze t={t} a={a} v={v} seed={seed} change={change} />}
+      {t.type === 'timeline' && a.type === 'timeline' && <Timeline t={t} a={a} v={v} seed={seed} change={change} />}
+      {t.type === 'hotspot' && a.type === 'hotspot' && <Hotspot t={t} a={a} v={v} change={change} />}
+      {t.type === 'hotspot' && a.type === 'place' && <PlaceOnImage t={t} a={a} v={v} seed={seed} change={change} />}
+    </div>
   );
 }
 

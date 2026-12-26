@@ -334,3 +334,21 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
   .stackMode .taskFoot .verdict { justify-content: center; }
   .stackMode .taskFoot :global(.grow) { display: none; }
 }
+
+/* Abspielen (26. Dezember 2026): Aufgabe, Pause, Lösung, nächste Aufgabe; nur zum Ansehen */
+.auto { display: flex; flex-direction: column; gap: 10px; outline: none; }
+.autoBar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+.autoBar select { font: inherit; width: auto; padding-top: 4px; padding-bottom: 4px; }
+.autoMain { min-width: 112px; justify-content: center; }
+.autoWhere { margin-left: 6px; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.autoCheck { display: inline-flex; align-items: center; gap: 5px; color: var(--fg-muted); cursor: pointer; }
+.autoTrack { height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ue) 14%, transparent); overflow: hidden; }
+.autoTrack i { display: block; height: 100%; width: 100%; background: var(--ue); transform-origin: left; animation: autoFill linear forwards; }
+.autoTrack i.autoSol { background: var(--state-done); }
+@keyframes autoFill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.autoBody { pointer-events: none; }
+.autoBody .audio { pointer-events: auto; }
+.autoShowSol { animation: autoReveal 0.45s ease-out; }
+@keyframes autoReveal { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--state-done) 60%, transparent); } to { box-shadow: 0 0 0 10px transparent; } }
+@media (prefers-reduced-motion: reduce) { .autoShowSol { animation: none; } }
+.autoBtn { display: inline-flex; align-items: center; gap: 5px; }

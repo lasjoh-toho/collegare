@@ -75,6 +75,9 @@ const PATHS: Record<string, string> = {
   // Audioeditor und Übung (7. Dezember 2026)
   play: 'M6 4l14 8-14 8z',
   stop: 'M6 6h12v12H6z',
+  pause: 'M8 5v14M16 5v14',
+  skipNext: 'M5 5l10 7-10 7zM19 5v14',
+  skipBack: 'M19 5L9 12l10 7zM5 5v14',
   repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3',
   scissors: 'M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12',
   crop: 'M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2',

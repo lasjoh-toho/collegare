@@ -442,7 +442,7 @@ export default function UebungPage() {
       )}
       {doc && !editing && (!canEdit || mode !== 'results') && (canEdit || stand) && (
         <div className={st.scrollArea}>
-          <UebungPlayer key={canEdit ? 'try' : 'learn'} doc={doc} round={round} api={playerApi} />
+          <UebungPlayer key={canEdit ? 'try' : 'learn'} doc={doc} round={round} api={playerApi} teacher={canEdit} />
         </div>
       )}
       {doc && editing && (
@@ -696,6 +696,9 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, edi
               <div className={rb.col}>
                 <label className={rb.check} title="Nach dem Prüfen dürfen Lernende sich die richtige Lösung zeigen lassen">
                   <input type="checkbox" checked={doc.solution !== false} onChange={(e) => change((d) => ({ ...d, solution: e.target.checked }))} /> „Lösung zeigen“ erlauben
+                </label>
+                <label className={rb.check} title={doc.solution === false ? 'Abspielen zeigt die Lösungen, deshalb nur zusammen mit „Lösung zeigen“' : 'Lernende lassen die Aufgaben von selbst ablaufen: Aufgabe, Pause, Lösung, nächste. Zählt nicht als Versuch.'}>
+                  <input type="checkbox" disabled={doc.solution === false} checked={doc.solution !== false && doc.autoplay !== false} onChange={(e) => change((d) => ({ ...d, autoplay: e.target.checked }))} /> „Abspielen“ erlauben
                 </label>
                 <label className={rb.check} title="Lernende legen einzelne Aufgaben in ihre eigene Lernkartei und üben sie dort mit fünf Fächern, bis sie sitzen">
                   <input type="checkbox" checked={doc.collect !== false} onChange={(e) => change((d) => ({ ...d, collect: e.target.checked }))} /> Für die Lernkartei sammeln

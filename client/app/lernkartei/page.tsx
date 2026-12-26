@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { PortalHead, PortalShell } from '@/components/PortalShell';
-import { StackPlay, whenText } from '@/components/UebungPlayer';
+import { AutoPlay, StackPlay, whenText } from '@/components/UebungPlayer';
 import { ApiError, del, get, href, patch, post } from '@/lib/api';
 import * as U from '@/lib/uebung';
 import { useMe, useQuery } from '@/lib/useMe';
@@ -45,7 +45,7 @@ export default function Lernkartei() {
   const [box, setBox] = useState<number | null>(null);
   const [source, setSource] = useState<number | 'all'>('all');
   // laufende Übungsrunde: Karten-ids in der Reihenfolge des Stapels
-  const [session, setSession] = useState<{ ids: number[]; round: number } | null>(null);
+  const [session, setSession] = useState<{ ids: number[]; round: number; watch?: boolean } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : String(e));
 
@@ -72,10 +72,11 @@ export default function Lernkartei() {
   const next = upcoming.length ? Math.min(...upcoming) : null;
   const inBox = (b: number) => mine.filter((c) => (b >= LEARNED ? c.box >= LEARNED : c.box === b));
 
-  function practise(list: Card[]) {
+  /** watch = nur abspielen (Aufgabe, Pause, Lösung): ändert keine Fächer */
+  function practise(list: Card[], watch = false) {
     // niedrigste Fächer zuerst, innerhalb gemischt
     const order = U.shuffled(list, Date.now() % 100000, false).sort((a, b) => a.box - b.box);
-    setSession({ ids: order.map((c) => c.id), round: (session?.round ?? 0) + 1 });
+    setSession({ ids: order.map((c) => c.id), round: (session?.round ?? 0) + 1, watch });
   }
   function answer(c: Card, body: { answer?: U.Answer; helped?: boolean }) {
     post<{ box: number; due: number }>(`/api/lernkartei/${c.id}/antwort`, body).then(
@@ -108,6 +109,20 @@ export default function Lernkartei() {
             Fertig
           </button>
         </PortalHead>
+        {session.watch ? (
+          <div className={`${st.player} ${k.practice}`}>
+            <AutoPlay
+              key={session.round}
+              tasks={tasks}
+              caption={(t) => {
+                const c = byKey.get(t.id);
+                return c ? `${c.title} · ${boxName(c.box)}` : '';
+              }}
+              onClose={() => (setSession(null), setNow(Date.now()))}
+              closeLabel="Zur Lernkartei"
+            />
+          </div>
+        ) : (
         <div className={`${st.player} ${st.stackMode} ${k.practice}`}>
           <StackPlay
             key={session.round}
@@ -129,6 +144,7 @@ export default function Lernkartei() {
             onRestart={() => (setSession(null), setNow(Date.now()))}
           />
         </div>
+        )}
       </PortalShell>
     );
   }
@@ -190,9 +206,14 @@ export default function Lernkartei() {
                 <h2>{boxName(box)}</h2>
                 <span className="grow" />
                 {inBox(box).length > 0 && (
+                  <>
+                  <button className="btn" onClick={() => practise(inBox(box), true)} title="Karten von selbst ablaufen lassen: Aufgabe, Pause, Lösung. Nur zum Ansehen, die Fächer bleiben, wie sie sind.">
+                    <Icon name="play" size={14} /> Abspielen
+                  </button>
                   <button className="btn" onClick={() => practise(inBox(box))}>
                     <Icon name="play" size={14} /> Dieses Fach üben
                   </button>
+                  </>
                 )}
               </div>
               {!inBox(box).length && <p className="muted">Keine Karte in diesem Fach.</p>}
