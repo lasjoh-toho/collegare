@@ -4,7 +4,7 @@
  * Wortgrenze geteilt; der zweite Teil trägt data-cont und setzt im nächsten Feld fort. Rahmen mit Umfluss werden als
  * Floats ausgespart (data-flt, gehören nicht zum Text).
  */
-import { col, fontCss, type Frame, type LayoutDoc, type Story } from './layout';
+import { col, fontCss, layerOf, spreadOverhang, type Frame, type LayoutDoc, type Story } from './layout';
 import { layoutTabs, unwrapTabs, wrapTabs } from './layoutTabs';
 import { asideBox, elNumbers, endnotesHtml, EL_LABEL } from './layoutLink';
 import { wrapStrips } from './wrapContour';
@@ -255,7 +255,8 @@ export function flowAll(d: LayoutDoc, host: HTMLElement): FlowOut {
       const nextStart = ci + 1 < chain.length ? startAt(chain[ci + 1].f.id) : -1;
       const anchors: { id: string; y: number }[] = [];
       const free = !!d.pages[pi].free;
-      const obs = obstacles(d.pages[pi].frames, chainIds);
+      // Umfluss: auch was von der Nachbarseite der Doppelseite herüberragt; der Hintergrund wird überflossen
+      const obs = obstacles([...d.pages[pi].frames, ...spreadOverhang(d, pi)].filter((x) => layerOf(d, x).id !== 'bg'), chainIds);
       for (const b of boxesOf(f)) {
         const el = document.createElement('div');
         el.className = cls;

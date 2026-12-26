@@ -13,7 +13,7 @@ import { Ico } from '@/components/RibbonKit';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch, post, put } from '@/lib/api';
-import { PAL_KEYS, PAL_LABEL, col, gridLines, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, withGroups, pruneGroups, newTextFrame, baseSize, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { PAL_KEYS, PAL_LABEL, col, gridLines, spreadFrames, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, withGroups, pruneGroups, newTextFrame, baseSize, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
 import { contoursOf, contoursToFrame, editable, holesOf, holesRel, isCorner, nearest, nodeKey, nodesD, nodesOf, nodesToFrame, parseKey, splitAt, toggleNode, worldContours, worldNodes, type P as PathPt, type PNode } from '@/lib/layoutPath';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
@@ -679,12 +679,19 @@ export default function LayoutPage() {
    * Liegt die Mitte neben allen Seiten, bleibt der Rahmen auf seiner Seite und rückt so weit zurück, dass mindestens
    * 10 mm von ihm sichtbar bleiben; sonst wäre er unsichtbar und nicht mehr zu greifen.
    */
-  function rehome(pi: number, ids: string[]) {
+  function rehome(_pi: number, ids: string[]) {
+    const d = docRef.current!;
+    const k = MM * z;
+    const rects = [...pageEls.current.entries()].map(([i, el]) => [i, el.getBoundingClientRect()] as const);
+    // Rahmen nach ihrer Seite (über den Bund gezogene liegen auf der Partnerseite)
+    const byPage = new Map<number, string[]>();
+    d.pages.forEach((p, i) => p.frames.forEach((f) => ids.includes(f.id) && byPage.set(i, [...(byPage.get(i) ?? []), f.id])));
+    for (const [pi, list] of byPage) rehomePage(pi, list, rects, k);
+  }
+  function rehomePage(pi: number, ids: string[], rects: (readonly [number, DOMRect])[], k: number) {
     const d = docRef.current!;
     const from = pageEls.current.get(pi)?.getBoundingClientRect();
     if (!from) return;
-    const k = MM * z;
-    const rects = [...pageEls.current.entries()].map(([i, el]) => [i, el.getBoundingClientRect()] as const);
     const moves = new Map<string, { to: number; dx: number; dy: number }>();
     for (const f of d.pages[pi].frames) {
       if (!ids.includes(f.id)) continue;
@@ -844,7 +851,9 @@ export default function LayoutPage() {
     const d = docRef.current;
     if (!d?.layers?.length) return f;
     const ls = layersOf(d);
-    const l = ls.find((x) => x.id === activeLayer) ?? ls[ls.length - 1];
+    const l = ls.find((x) => x.id === activeLayer) ?? ls.find((x) => x.id === 'base')!;
+    // Text gehört auf die Textebene, nicht davor oder dahinter (eigene Ebenen dürfen Text tragen)
+    if (f.type === 'text' && (l.id === 'bg' || l.id === 'fg')) return { ...f, layer: 'base' };
     return { ...f, layer: l.id };
   }
   function createText(pi: number, x: number, y: number, w: number, h: number) {
@@ -2353,15 +2362,17 @@ export default function LayoutPage() {
       const add = e.shiftKey;
       let ids = selIds;
       // Gruppen: ein Klick wählt alle Teile, Alt-Klick nur den getroffenen
-      const pf = docRef.current!.pages[pi].frames;
+      // Doppelseite: ein Rahmen, der von der Nachbarseite herüberragt, wird auf seiner eigenen Seite bewegt
+      const hp = hit.pi;
+      const pf = docRef.current!.pages[hp].frames;
       const unit = e.altKey ? [hit.f.id] : withGroups(pf, [hit.f.id]);
       if (add) ids = selIds.includes(hit.f.id) ? selIds.filter((x) => !unit.includes(x)) : [...new Set([...selIds, ...unit])];
       else if (!selIds.includes(hit.f.id) || (e.altKey && selIds.length > 1)) ids = unit;
       setSel(ids);
-      const movable = ids.map((x) => find(x)).filter((x): x is Hit => !!x && !isLocked(docRef.current!, x.f) && x.pi === pi);
+      const movable = ids.map((x) => find(x)).filter((x): x is Hit => !!x && !isLocked(docRef.current!, x.f) && x.pi === hp);
       if (!movable.length) return;
       snapshot();
-      drag.current = { k: 'move', pi, p0: p, orig: new Map(movable.map((x) => [x.f.id, { x: x.f.x, y: x.f.y }])), cands: cands(pi, new Set(ids)), moved: false };
+      drag.current = { k: 'move', pi: hp, p0: hp === pi ? p : toMM(e, hp), orig: new Map(movable.map((x) => [x.f.id, { x: x.f.x, y: x.f.y }])), cands: cands(hp, new Set(ids)), moved: false };
       return;
     }
     if (!e.shiftKey) setSel([]);
@@ -2980,6 +2991,19 @@ export default function LayoutPage() {
         unlink,
         linkAllPages,
         addImage,
+        toLayer: (layer) => {
+          const ids = new Set(selIds);
+          if (!ids.size) return;
+          // ganz nach vorn innerhalb der neuen Ebene
+          change((dd) => ({
+            ...dd,
+            layers: layersOf(dd),
+            pages: dd.pages.map((p) => {
+              const fs = p.frames.filter((f) => ids.has(f.id));
+              return fs.length ? { ...p, frames: [...p.frames.filter((f) => !ids.has(f.id)), ...fs.map((f) => ({ ...f, layer: layer === 'base' ? undefined : layer }))] } : p;
+            }),
+          }));
+        },
         replaceImage: () => {
           const f = sel.find((x) => x.type === 'image');
           setBildQ({ target: f?.id ?? null });
@@ -3840,12 +3864,13 @@ export default function LayoutPage() {
                 width: `${d.w}mm`,
                 height: `${d.h}mm`,
                 ['--ly-paper' as string]: paperOf(i),
-                // Doppelseite: Papier liegt unter der Zeile, Rahmen dürfen über den Bund auf die Nachbarseite ragen
-                ...(facing && d.facing && i > 0 ? { background: 'transparent', overflow: 'visible', clipPath: i % 2 ? 'polygon(0 0, 300% 0, 300% 100%, 0 100%)' : 'polygon(-200% 0, 100% 0, 100% 100%, -200% 100%)' } : {}),
+                // Doppelseite als Einheit (Jo, 26. Dezember 2026): jede Seite zeigt auch, was von der Nachbarseite über den
+                // Bund ragt, nach Ebenen mit den eigenen Rahmen sortiert (lib/layout.ts spreadFrames)
+                ...(facing && d.facing && i > 0 ? { background: 'transparent' } : {}),
               }}
             >
-              {stackFrames(d, p.frames).map((f) => (
-                <FrameView key={f.id} f={f} d={d} flow={flow} page={i} edit={editing?.fid === f.id ? frameEdit : null} />
+              {spreadFrames(d, i).map(({ f, own, page }) => (
+                <FrameView key={(own ? '' : 'o') + f.id} f={f} d={d} flow={flow} page={own ? i : page} edit={own && editing?.fid === f.id ? frameEdit : null} />
               ))}
             </div>
             {d.team && renderSecMark(i)}

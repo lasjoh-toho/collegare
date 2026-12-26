@@ -135,6 +135,8 @@ export type Ed = {
   delPage: (i: number) => void;
   movePage: (i: number, dir: -1 | 1) => void;
   toPage: (pi: number) => void;
+  /** gewählte Rahmen auf eine Ebene (bg = hinter den Text, base = Textebene, fg = vor den Text) */
+  toLayer: (layer: string) => void;
   goPage: (pi: number) => void;
   openCutout: () => void;
   pan: string | null;

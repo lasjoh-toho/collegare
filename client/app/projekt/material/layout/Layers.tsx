@@ -9,7 +9,7 @@
  */
 import { useState } from 'react';
 import { Ico } from '@/components/RibbonKit';
-import { BASE_LAYER, LAYER_COLORS, layerOf, layersOf, uid, type Frame, type Layer, type LayoutDoc } from '@/lib/layout';
+import { FIXED_LAYERS, normLayers, LAYER_COLORS, layerOf, layersOf, uid, type Frame, type Layer, type LayoutDoc } from '@/lib/layout';
 import st from './layout.module.css';
 
 type Props = {
@@ -43,19 +43,20 @@ export function LayersPanel({ d, cur, sel, active, setActive, change, select, se
   const page = d.pages[cur];
 
   /** Ebenen ändern; beim ersten Mal wird die bisher einzige Ebene festgeschrieben */
-  const setLayers = (fn: (ls: Layer[]) => Layer[]) => change((x) => ({ ...x, layers: fn(x.layers?.length ? x.layers : [BASE_LAYER]) }));
+  const setLayers = (fn: (ls: Layer[]) => Layer[]) => change((x) => ({ ...x, layers: normLayers(fn(layersOf(x))) }));
   const patch = (id: string, p: Partial<Layer>) => setLayers((ls) => ls.map((l) => (l.id === id ? { ...l, ...p } : l)));
   function add() {
     const id = uid();
-    const n = layers.length + 1;
-    setLayers((ls) => [...ls, { id, name: `Ebene ${n}`, color: LAYER_COLORS[(n - 1) % LAYER_COLORS.length] }]);
+    const n = layers.length - 2;
+    // neue Ebene direkt unter dem Vordergrund
+    setLayers((ls) => [...ls.slice(0, -1), { id, name: `Ebene ${n}`, color: LAYER_COLORS[(n - 1) % LAYER_COLORS.length] }, ls[ls.length - 1]]);
     setActive(id);
     setOpen((o) => ({ ...o, [id]: true }));
   }
   function remove(id: string) {
-    if (layers.length < 2) return;
-    const i = layers.findIndex((l) => l.id === id);
-    const to = layers[i > 0 ? i - 1 : 1].id;
+    if (FIXED_LAYERS.has(id)) return;
+    // Rahmen einer gelöschten eigenen Ebene kommen auf die Textebene
+    const to = 'base';
     change((x) => ({
       ...x,
       layers: layersOf(x).filter((l) => l.id !== id),
@@ -65,7 +66,7 @@ export function LayersPanel({ d, cur, sel, active, setActive, change, select, se
   }
   /** Ebene an die Stelle von target (in der Anzeige: darüber) */
   function moveLayer(id: string, target: string) {
-    if (id === target) return;
+    if (id === target || id === 'bg' || id === 'fg') return;
     setLayers((ls) => {
       const a = ls.find((l) => l.id === id)!;
       const rest = ls.filter((l) => l.id !== id);
@@ -78,7 +79,7 @@ export function LayersPanel({ d, cur, sel, active, setActive, change, select, se
   function moveFrame(fid: string | string[], to: { layer: string; above?: string }) {
     const ids = new Set(Array.isArray(fid) ? fid : [fid]);
     change((x) => {
-      const ls = x.layers?.length ? x.layers : [BASE_LAYER];
+      const ls = layersOf(x);
       return {
         ...x,
         layers: ls,
@@ -100,7 +101,7 @@ export function LayersPanel({ d, cur, sel, active, setActive, change, select, se
   }
   function moveSelectionTo(layer: string) {
     const ids = new Set(sel);
-    change((x) => ({ ...x, layers: x.layers?.length ? x.layers : [BASE_LAYER], pages: x.pages.map((p) => ({ ...p, frames: p.frames.map((f) => (ids.has(f.id) ? { ...f, layer } : f)) })) }));
+    change((x) => ({ ...x, layers: layersOf(x), pages: x.pages.map((p) => ({ ...p, frames: p.frames.map((f) => (ids.has(f.id) ? { ...f, layer } : f)) })) }));
   }
 
   const groupName = (gid: string) => d.groups?.[gid] ?? 'Gruppe';
@@ -220,7 +221,7 @@ export function LayersPanel({ d, cur, sel, active, setActive, change, select, se
                   onKeyDown={(e) => (e.key === 'Enter' || e.key === 'Escape') && (e.currentTarget as HTMLInputElement).blur()}
                 />
               ) : (
-                <span className={st.layerName} onDoubleClick={(e) => (e.stopPropagation(), setRename(l.id))} title="Doppelklick: umbenennen">
+                <span className={st.layerName} onDoubleClick={(e) => (e.stopPropagation(), !FIXED_LAYERS.has(l.id) && setRename(l.id))} title={l.id === 'bg' ? 'Hinter dem Text; Text fließt darüber hinweg' : l.id === 'fg' ? 'Vor dem Text' : l.id === 'base' ? 'Die normale Ebene für Text' : 'Doppelklick: umbenennen'}>
                   {l.name}
                 </span>
               )}
@@ -236,8 +237,8 @@ export function LayersPanel({ d, cur, sel, active, setActive, change, select, se
               <button className={st.layerBtn} onClick={(e) => (e.stopPropagation(), patch(l.id, { locked: !l.locked || undefined }))} title={l.locked ? 'Entsperren' : 'Sperren: Rahmen lassen sich nicht wählen'}>
                 <Ico n={l.locked ? LOCK : UNLOCK} size={14} />
               </button>
-              {layers.length > 1 && (
-                <button className={st.layerBtn} onClick={(e) => (e.stopPropagation(), remove(l.id))} title="Ebene löschen; ihre Rahmen kommen auf die Ebene darunter">
+              {!FIXED_LAYERS.has(l.id) && (
+                <button className={st.layerBtn} onClick={(e) => (e.stopPropagation(), remove(l.id))} title="Ebene löschen; ihre Rahmen kommen auf die Textebene">
                   ×
                 </button>
               )}

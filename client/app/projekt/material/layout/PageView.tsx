@@ -1,7 +1,7 @@
 'use client';
 /** Darstellung einer Seite des Layouts (Bildschirm und Druck): Rahmen, Raster, Hilfslinien */
 import { memo, useEffect, useState } from 'react';
-import { col, fontCss, gridLines, pathD, stackFrames, STAR_PTS, type Frame, type LayoutDoc } from '@/lib/layout';
+import { col, fontCss, gridLines, pathD, stackFrames, spreadFrames, STAR_PTS, type Frame, type LayoutDoc } from '@/lib/layout';
 import { boxesOf, storyStyle, type FlowOut } from '@/lib/layoutFlow';
 import { brushPath, paramsOf, softness } from '@/lib/brush';
 import { clipStyle } from '@/lib/layoutCut';
@@ -292,35 +292,14 @@ export function GuidesOverlay({ d, snaps }: { d: LayoutDoc; snaps?: { v: number[
 /** reine Seite (ohne Bedienelemente), z. B. für den Druck */
 export function PlainPage({ d, i, flow }: { d: LayoutDoc; i: number; flow: FlowOut | null }) {
   const p = d.pages[i];
-  // Doppelseiten: Rahmen der Nachbarseite, die über den Bund ragen (z. B. eine Überschrift über zwei Seiten)
-  const over = spreadOverhang(d, i);
+  // Doppelseiten: Rahmen der Nachbarseite, die über den Bund ragen, nach Ebenen mit den eigenen sortiert
   return (
     <div className="ly-page" style={{ width: `${d.w}mm`, height: `${d.h}mm`, ['--ly-paper' as string]: col(p.bg, d.palette) ?? d.palette.paper }}>
-      {stackFrames(d, p.frames).map((f) => (
-        <FrameView key={f.id} f={f} d={d} flow={flow} page={i} edit={null} plain />
-      ))}
-      {over.map((f) => (
-        <FrameView key={'o' + f.id} f={f} d={d} flow={flow} page={i} edit={null} plain />
+      {spreadFrames(d, i).map(({ f, own, page }) => (
+        <FrameView key={(own ? '' : 'o') + f.id} f={f} d={d} flow={flow} page={own ? i : page} edit={null} plain />
       ))}
     </div>
   );
-}
-
-/** Rahmen der Partnerseite einer Doppelseite, die auf diese Seite ragen, in deren Koordinaten */
-export function spreadOverhang(d: LayoutDoc, i: number): Frame[] {
-  if (!d.facing || i === 0) return [];
-  const left = i % 2 === 1;
-  const partner = d.pages[left ? i + 1 : i - 1];
-  if (!partner) return [];
-  return partner.frames
-    .filter((f) => {
-      // grob über das umgebende Rechteck (auch gedreht)
-      const r = Math.abs(((f.rot ?? 0) * Math.PI) / 180);
-      const hw = (Math.abs(f.w * Math.cos(r)) + Math.abs(f.h * Math.sin(r))) / 2;
-      const cx = f.x + f.w / 2;
-      return left ? cx - hw < 0 : cx + hw > d.w;
-    })
-    .map((f) => ({ ...f, x: f.x + (left ? d.w : -d.w) }));
 }
 
 /** kleine Vorschau einer Seite (Seitenleiste, Navigator) */
@@ -329,8 +308,9 @@ export function MiniPage({ d, i, width }: { d: LayoutDoc; i: number; width: numb
   const h = (width * d.h) / d.w;
   return (
     <svg viewBox={`0 0 ${d.w} ${d.h}`} width={width} height={h} style={{ background: col(p.bg, d.palette) ?? d.palette.paper }}>
-      {stackFrames(d, p.frames).map((f) => {
+      {spreadFrames(d, i).map(({ f, own }) => {
         if (f.hidden || f.guide) return null;
+        f = own ? f : { ...f, id: 'o' + f.id };
         const tr = f.rot ? `rotate(${f.rot} ${f.x + f.w / 2} ${f.y + f.h / 2})` : undefined;
         if (f.type === 'image')
           return f.src ? (

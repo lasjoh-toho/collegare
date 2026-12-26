@@ -536,25 +536,80 @@ export const STAR_PTS = Array.from({ length: 10 }, (_, i) => {
 
 // ---------- Ebenen ----------
 export const LAYER_COLORS = ['#3f8fd8', '#e0245e', '#18a058', '#e8a317', '#8a5cf6', '#0ea5a5'];
-export const BASE_LAYER: Layer = { id: 'base', name: 'Ebene 1' };
-export function layersOf(d: Pick<LayoutDoc, 'layers'>): Layer[] {
-  return d.layers?.length ? d.layers : [BASE_LAYER];
+/**
+ * Drei feste Ebenen in jedem Dokument (Jo, 26. Dezember 2026): Hintergrund (hinter dem Text, Text fließt darüber
+ * hinweg), Text (die normale Ebene, früher „Ebene 1“) und Vordergrund (vor dem Text). Eigene Ebenen liegen dazwischen;
+ * Hintergrund bleibt unten, Vordergrund oben, keine der drei lässt sich löschen.
+ */
+export const BG_LAYER: Layer = { id: 'bg', name: 'Hintergrund', color: '#8a8f98' };
+export const BASE_LAYER: Layer = { id: 'base', name: 'Text' };
+export const FG_LAYER: Layer = { id: 'fg', name: 'Vordergrund', color: '#d9541a' };
+export const FIXED_LAYERS = new Set(['bg', 'base', 'fg']);
+/** Ebenenliste mit den drei festen Ebenen in der richtigen Lage */
+export function normLayers(ls: Layer[] | undefined): Layer[] {
+  let out = (ls?.length ? ls : [BASE_LAYER]).map((l) => (l.id === 'base' && (!l.name || l.name === 'Ebene 1') ? { ...l, name: 'Text' } : l));
+  const bg = out.find((l) => l.id === 'bg') ?? BG_LAYER;
+  const fg = out.find((l) => l.id === 'fg') ?? FG_LAYER;
+  out = out.filter((l) => l.id !== 'bg' && l.id !== 'fg');
+  if (!out.some((l) => l.id === 'base')) out.unshift(BASE_LAYER);
+  return [bg, ...out, fg];
 }
-/** Ebene eines Rahmens (unbekannte oder fehlende: unterste) */
+export function layersOf(d: Pick<LayoutDoc, 'layers'>): Layer[] {
+  return normLayers(d.layers);
+}
+/** Ebene eines Rahmens (unbekannte oder fehlende: die Textebene) */
 export function layerOf(d: Pick<LayoutDoc, 'layers'>, f: Frame): Layer {
   const ls = layersOf(d);
-  return ls.find((l) => l.id === f.layer) ?? ls[0];
+  return ls.find((l) => l.id === f.layer) ?? ls.find((l) => l.id === 'base')!;
 }
 /** Rahmen in Zeichenreihenfolge: nach Ebene, innerhalb der Ebene wie gespeichert; ausgeblendete Ebenen fehlen */
 export function stackFrames(d: Pick<LayoutDoc, 'layers'>, frames: Frame[]): Frame[] {
   const ls = layersOf(d);
-  if (ls.length === 1 && !ls[0].hidden) return frames;
   const idx = new Map(ls.map((l, i) => [l.id, i]));
   return frames
     .map((f, i) => ({ f, i, l: idx.get(layerOf(d, f).id) ?? 0 }))
     .filter((x) => !ls[x.l].hidden)
     .sort((a, b) => a.l - b.l || a.i - b.i)
     .map((x) => x.f);
+}
+/** Partnerseite einer Doppelseite (die erste Seite steht allein rechts, dann 2|3, 4|5 …), sonst null */
+export function spreadPartner(d: Pick<LayoutDoc, 'facing' | 'pages'>, i: number): number | null {
+  if (!d.facing || i === 0) return null;
+  const j = i % 2 === 1 ? i + 1 : i - 1;
+  return j >= 1 && j < d.pages.length ? j : null;
+}
+/** Rahmen der Partnerseite, die auf Seite i hinüberragen, in den Koordinaten von i (grob über das umgebende Rechteck) */
+export function spreadOverhang(d: Pick<LayoutDoc, 'facing' | 'pages' | 'w'>, i: number): Frame[] {
+  const j = spreadPartner(d, i);
+  if (j === null) return [];
+  const dx = j > i ? d.w : -d.w;
+  return d.pages[j].frames
+    .filter((f) => {
+      const r = Math.abs(((f.rot ?? 0) * Math.PI) / 180);
+      const hw = (Math.abs(f.w * Math.cos(r)) + Math.abs(f.h * Math.sin(r))) / 2;
+      const cx = f.x + f.w / 2 + dx;
+      return cx - hw < d.w && cx + hw > 0;
+    })
+    .map((f) => ({ ...f, x: f.x + dx }));
+}
+/**
+ * Was auf Seite i zu sehen ist, in Zeichenreihenfolge (Jo, 26. Dezember 2026: Doppelseiten als Einheit): eigene Rahmen
+ * und die von der Partnerseite herüberragenden, gemeinsam nach Ebenen sortiert, innerhalb einer Ebene erst die linke
+ * Seite, dann die rechte. `own` = Rahmen gehört zu dieser Seite; sonst ist x schon in die Koordinaten von i verschoben.
+ */
+export function spreadFrames(d: Pick<LayoutDoc, 'facing' | 'pages' | 'w' | 'layers'>, i: number): { f: Frame; own: boolean; page: number }[] {
+  const j = spreadPartner(d, i);
+  const own = d.pages[i].frames.map((f) => ({ f, own: true, page: i }));
+  if (j === null) return stackFrames(d, d.pages[i].frames).map((f) => ({ f, own: true, page: i }));
+  const over = spreadOverhang(d, i).map((f) => ({ f, own: false, page: j }));
+  const all = j < i ? [...over, ...own] : [...own, ...over];
+  const ls = layersOf(d);
+  const idx = new Map(ls.map((l, k) => [l.id, k]));
+  return all
+    .map((x, k) => ({ x, k, l: idx.get(layerOf(d, x.f).id) ?? 0 }))
+    .filter((y) => !ls[y.l].hidden)
+    .sort((a, b) => a.l - b.l || a.k - b.k)
+    .map((y) => y.x);
 }
 /** gesperrt: Rahmen selbst oder seine Ebene */
 export function isLocked(d: Pick<LayoutDoc, 'layers'>, f: Frame): boolean {

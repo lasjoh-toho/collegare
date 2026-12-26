@@ -891,6 +891,11 @@ function ArrangeTab({ ed }: { ed: Ed }) {
           <RB icon="movedown" label="Eins nach hinten" disabled={!has} onClick={() => ed.order('back')} />
         </Stack>
         <RB big icon="sendtoback" label="Ganz nach hinten" disabled={!has} onClick={() => ed.order('bottom')} />
+        <Stack>
+          <RB icon="sendtoback" label="Hinter den Text" disabled={!has} on={has && ed.sel.every((f) => f.layer === 'bg')} onClick={() => ed.toLayer('bg')} title="Auf die Ebene Hintergrund: der Text läuft darüber hinweg" />
+          <RB icon="bringtofront" label="Vor den Text" disabled={!has} on={has && ed.sel.every((f) => f.layer === 'fg')} onClick={() => ed.toLayer('fg')} title="Auf die Ebene Vordergrund: liegt über dem Text" />
+          <RB icon="resetattributes" label="Auf die Textebene" disabled={!has || ed.sel.every((f) => !f.layer || f.layer === 'base')} onClick={() => ed.toLayer('base')} title="Zurück auf die normale Ebene" />
+        </Stack>
         <Drop big icon="showtwopages" label="Auf Seite" disabled={!has} title="Gewählte Rahmen auf eine andere Seite legen">
           {ed.doc.pages.map((_, i) => (
             <MI key={i} label={`Seite ${i + 1}`} on={i === ed.cur} onClick={() => ed.toPage(i)} />
