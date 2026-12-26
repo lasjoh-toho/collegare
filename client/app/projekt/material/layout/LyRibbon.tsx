@@ -262,6 +262,7 @@ function StartTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
           <RB icon="copy" label="Kopieren" onClick={ed.copy} disabled={!has} />
           <RB icon="duplicatepage" label="Duplizieren" onClick={ed.duplicate} disabled={!has} title="Strg+D" />
         </Stack>
+        <RB big icon="delete" label="Löschen" onClick={ed.remove} disabled={!has} title="Gewählte Rahmen löschen (Entf)" />
       </Group>
       <Group label="Schrift">
         <FontDrop ed={ed} value={s?.font} onPick={(c) => (ed.editing ? ed.styleSel({ fontFamily: fontCss(c) }) : ed.setStory({ font: c }))} big />
@@ -943,6 +944,7 @@ function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Sch
           <RB icon="resetattributes" label="Original" disabled={!f.orig} onClick={() => ed.setFrames({ src: f.orig, orig: undefined })} title="Freistellen zurücknehmen" />
           <RB icon="crop" label="Ausschnitt" on={ed.pan === f.id} onClick={() => ed.setPan(ed.pan === f.id ? null : f.id)} title="Bild im Rahmen verschieben (auch Doppelklick)" />
         </Stack>
+        <RB big icon="delete" label="Löschen" onClick={ed.remove} title="Bildrahmen löschen (Entf)" />
         {ed.outline && f.src?.startsWith('data:image/svg') && (
           <RB big icon={OUTLINE_ICON} label="In Formen" onClick={ed.outline} title="WordArt oder SVG-Bild in bearbeitbare Formen umwandeln: Buchstaben aus der Schriftdatei, Flächen und Linien als Formen mit Bézier-Punkten auf einer neuen Ebene. Das Bild bleibt ausgeblendet darunter" />
         )}

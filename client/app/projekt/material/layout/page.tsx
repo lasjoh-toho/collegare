@@ -672,6 +672,55 @@ export default function LayoutPage() {
     return [(e.clientX - r.left) / (MM * z), (e.clientY - r.top) / (MM * z)];
   };
 
+  /**
+   * Nach dem Verschieben (Jo, 26. Dezember 2026: ein Rahmen verschwand, als er auf die nächste Seite gezogen wurde):
+   * Rahmen, deren Mitte jetzt über einer anderen Seite liegt, wandern auf diese Seite, die Lage auf dem Bildschirm bleibt.
+   * Über dem Bund einer Doppelseite gehört der Rahmen zu der Seite mit seiner Mitte und ragt auf die andere hinüber.
+   * Liegt die Mitte neben allen Seiten, bleibt der Rahmen auf seiner Seite und rückt so weit zurück, dass mindestens
+   * 10 mm von ihm sichtbar bleiben; sonst wäre er unsichtbar und nicht mehr zu greifen.
+   */
+  function rehome(pi: number, ids: string[]) {
+    const d = docRef.current!;
+    const from = pageEls.current.get(pi)?.getBoundingClientRect();
+    if (!from) return;
+    const k = MM * z;
+    const rects = [...pageEls.current.entries()].map(([i, el]) => [i, el.getBoundingClientRect()] as const);
+    const moves = new Map<string, { to: number; dx: number; dy: number }>();
+    for (const f of d.pages[pi].frames) {
+      if (!ids.includes(f.id)) continue;
+      const cx = from.left + (f.x + f.w / 2) * k, cy = from.top + (f.y + f.h / 2) * k;
+      const hit = rects.find(([, r]) => cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom);
+      if (hit && hit[0] !== pi && mayEditPage(hit[0])) moves.set(f.id, { to: hit[0], dx: (from.left - hit[1].left) / k, dy: (from.top - hit[1].top) / k });
+      else if (!hit) {
+        const m = 10;
+        const nx = Math.min(Math.max(f.x, m - f.w), d.w - m), ny = Math.min(Math.max(f.y, m - f.h), d.h - m);
+        if (nx !== f.x || ny !== f.y) moves.set(f.id, { to: pi, dx: nx - f.x, dy: ny - f.y });
+      }
+    }
+    if (!moves.size) return;
+    live((dd) => {
+      const moved: { f: Frame; to: number }[] = [];
+      const pages = dd.pages.map((p, i) => {
+        if (i !== pi) return p;
+        return {
+          ...p,
+          frames: p.frames.flatMap((f) => {
+            const mv = moves.get(f.id);
+            if (!mv) return [f];
+            const nf = { ...f, x: f.x + mv.dx, y: f.y + mv.dy };
+            if (mv.to === pi) return [nf];
+            moved.push({ f: nf, to: mv.to });
+            return [];
+          }),
+        };
+      });
+      for (const { f, to } of moved) pages[to] = { ...pages[to], frames: [...pages[to].frames, f] };
+      return { ...dd, pages };
+    });
+    const target = [...moves.values()].find((m) => m.to !== pi);
+    if (target) setCur(target.to);
+  }
+
   /** Einrastpunkte einer Seite */
   function cands(pi: number, except: Set<string>): Cands {
     const d = docRef.current!;
@@ -2509,6 +2558,10 @@ export default function LayoutPage() {
         }
         const hits = contoursOf(h.f).flatMap((n, ci) => n.map((q, k) => (q.p[0] >= x0 && q.p[0] <= x1 && q.p[1] >= y0 && q.p[1] <= y1 ? nodeKey(ci, k) : null)).filter((x): x is string => !!x));
         setNodeEd((ne) => (ne ? { ...ne, sel: g.add ? [...new Set([...ne.sel, ...hits])] : hits } : ne));
+        return;
+      }
+      if (g.k === 'move' && g.moved) {
+        rehome(g.pi, [...g.orig.keys()]);
         return;
       }
       if (g.k === 'marquee') {
