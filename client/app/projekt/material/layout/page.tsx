@@ -1965,7 +1965,7 @@ export default function LayoutPage() {
    * Auf einen Bereich zoomen (ganze Seite oder Rahmen), so dass er das Fenster füllt; derselbe Bereich noch einmal
    * stellt Zoom und Lage von vorher wieder her.
    */
-  function focusOn(key: string, pi: number, box: { x: number; y: number; w: number; h: number } | null) {
+  function focusOn(key: string, pi: number, box: { x: number; y: number; w: number; h: number } | null, fixZoom?: number) {
     const c = canvas.current;
     const d = docRef.current;
     if (!c || !d) return;
@@ -1980,11 +1980,29 @@ export default function LayoutPage() {
     }
     const b = box ?? { x: 0, y: 0, w: d.w, h: d.h };
     const r = c.getBoundingClientRect();
-    const nz = Math.max(0.05, Math.min(8, (r.width - 60) / (b.w * MM), (r.height - 60) / (b.h * MM)));
+    const nz = fixZoom ?? Math.max(0.05, Math.min(8, (r.width - 60) / (b.w * MM), (r.height - 60) / (b.h * MM)));
     focusRef.current = { key, zoom: prev ? prev.zoom : z, sx: prev ? prev.sx : c.scrollLeft, sy: prev ? prev.sy : c.scrollTop };
     setCur(pi);
     spotAfterZoom.current = { pi, mx: b.x + b.w / 2, my: b.y + b.h / 2 };
     setZoom(nz);
+  }
+  /**
+   * Klickpunkte an den Miniaturen (Jo, 26. Dezember 2026): zwischen zwei Seiten zeigt die Doppelseite in voller
+   * Fensterhöhe, Mitte des oberen Rands zoomt die Seite auf Fensterbreite (oben beginnend). Noch ein Klick: zurück.
+   */
+  function thumbHot(e: React.MouseEvent, pi: number, how: 'spread' | 'width') {
+    e.stopPropagation();
+    const c = canvas.current;
+    const d = docRef.current;
+    if (!c || !d) return;
+    thumbArmed.current = pi;
+    if (how === 'spread') {
+      const nz = Math.max(0.05, Math.min(8, c.clientHeight / (d.h * MM)));
+      return focusOn('sp' + pi, pi, { x: 0, y: 0, w: 2 * d.w, h: d.h }, nz);
+    }
+    const nz = Math.max(0.05, Math.min(8, (c.clientWidth - 24) / (d.w * MM)));
+    const vh = c.clientHeight / (MM * nz);
+    focusOn('pw' + pi, pi, { x: 0, y: 0, w: d.w, h: Math.min(vh, d.h) }, nz);
   }
   function linkAllPages() {
     if (!doc) return;
@@ -3287,9 +3305,19 @@ export default function LayoutPage() {
                   !(view.nav && view.panel === 'left' && doc.pages.length === 1 && mode !== 'sheets') &&
                   rows.map((r) => (
                     <div key={r.join('-')} className={st.thumbPair}>
+                      {r.length === 2 && mode !== 'sheets' && (
+                        <span className={st.hotSpine} role="button" title="Doppelseite in voller Fensterhöhe; noch ein Klick: zurück" onClick={(e) => thumbHot(e, r[0], 'spread')}>
+                          <i />
+                        </span>
+                      )}
                       {r.map((i) => (
                         <button key={doc.pages[i].id} className={`${st.thumb} ${i === cur ? st.thumbOn : ''}`} onClick={(e) => thumbClick(i, e)} title={`Seite ${i + 1}; noch ein Klick: auf die angeklickte Stelle zoomen, noch einer: zurück`}>
                           <MiniPage d={doc} i={i} width={facing ? 64 : 120} />
+                          {mode !== 'sheets' && (
+                            <span className={st.hotTop} role="button" title="Seite auf Fensterbreite; noch ein Klick: zurück" onClick={(e) => thumbHot(e, i, 'width')}>
+                              <i />
+                            </span>
+                          )}
                           <span>{i + 1}</span>
                         </button>
                       ))}
