@@ -218,6 +218,14 @@ describe('Anmeldung', () => {
     const ub = await call('POST', `/api/projects/${project}/materials/page`, t, { kind: 'uebung', title: '', body: ue });
     expect(ub.status).toBe(200);
     expect((await call('GET', `/api/projects/${project}/materials/${ub.json.id}`, anna)).json).toMatchObject({ page: { kind: 'uebung', title: 'Neue Übung', body: ue } });
+    // Größe je Aufgabe statt je Übung: fünf Aufgaben à 1,5 MB (7,5 MB zusammen) gehen, eine mit 3 MB nicht
+    const pad = (n: number, mb: number) => ({ id: 'g' + n, type: 'cloze', prompt: 'x', text: '[a]', img: 'data:image/jpeg;base64,' + 'A'.repeat(mb * 1e6) });
+    const groß = JSON.stringify({ format: 'cg-uebung/1', intro: '', tasks: [1, 2, 3, 4, 5].map((n) => pad(n, 1.5)) });
+    expect((await call('PATCH', `/api/projects/${project}/materials/${ub.json.id}`, t, { body: groß })).status).toBe(200);
+    const zuGroß = JSON.stringify({ format: 'cg-uebung/1', intro: '', tasks: [pad(1, 3)] });
+    const r = await call('PATCH', `/api/projects/${project}/materials/${ub.json.id}`, t, { body: zuGroß });
+    expect(r.status).toBe(400);
+    expect(r.json.error).toMatch(/Aufgabe 1/);
     // Ton: hochladen als WAV, im Audioeditor ersetzen (aus MP3 wird WAV), Lernende dürfen nicht ersetzen
     const mp3 = await fetch(`${base}/api/projects/${project}/materials/file?name=hoer.mp3&title=Hörtext`, { method: 'POST', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/octet-stream' }, body: Buffer.from('ID3 Ton') });
     const aid = ((await mp3.json()) as J).id as number;

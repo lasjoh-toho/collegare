@@ -155,13 +155,31 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     return { ids: await s.materials.search(a.projectId, String(req.query.q ?? '').slice(0, 200)) };
   });
 
-  // Lernseite: bis 4 MB Text (eingebettete Bilder als data:-Adressen eingeschlossen)
-  const PageBody = z.object({ kind: z.enum(['page', 'blatt', 'uebung', 'layout']).default('page'), visible: z.boolean().default(true), title: z.string().max(200).default(''), body: z.string().max(4_000_000).default(''), note: z.string().max(5000).default('') });
-  app.post<{ Params: { id: string } }>('/api/projects/:id/materials/page', async (req, reply) => {
+  // Lernseite: bis 4 MB Text (eingebettete Bilder als data:-Adressen eingeschlossen). Übungen (Jo, 26. Dezember 2026):
+  // Grenze je Aufgabe statt für die ganze Übung, die Übung selbst darf größer werden (Bilder verkleinert der Browser).
+  const PAGE_MAX = 4_000_000;
+  const TASK_MAX = 2_600_000;
+  const UEBUNG_MAX = 12_500_000;
+  const BODY_LIMIT = 16 * 1024 * 1024;
+  function sizeProblem(kind: string, text: string): string | null {
+    if (kind !== 'uebung') return text.length > PAGE_MAX ? 'Zu groß (höchstens 4 MB samt Bildern).' : null;
+    try {
+      const tasks = (JSON.parse(text) as { tasks?: unknown[] }).tasks ?? [];
+      const big = tasks.flatMap((t, i) => (JSON.stringify(t).length > TASK_MAX ? [i + 1] : []));
+      if (big.length) return `Aufgabe ${big.join(', ')} ist zu groß (höchstens 2,5 MB je Aufgabe samt Bildern und Tönen).`;
+    } catch {
+      return 'Die Übung ist ungültig.';
+    }
+    return null;
+  }
+  const PageBody = z.object({ kind: z.enum(['page', 'blatt', 'uebung', 'layout']).default('page'), visible: z.boolean().default(true), title: z.string().max(200).default(''), body: z.string().max(UEBUNG_MAX).default(''), note: z.string().max(5000).default('') });
+  app.post<{ Params: { id: string } }>('/api/projects/:id/materials/page', { bodyLimit: BODY_LIMIT }, async (req, reply) => {
     const a = await member(req, reply, 'teacher');
     if (!a) return;
     const body = PageBody.safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'Seite zu groß oder ungültig' });
+    const big = sizeProblem(body.data.kind, body.data.body);
+    if (big) return reply.code(400).send({ error: big });
     const id = await s.materials.addPage(a.projectId, a.userId, body.data.title, body.data.body, body.data.note, body.data.kind);
     if (!body.data.visible) await s.materials.update(a.projectId, id, { visible: false });
     if (body.data.kind === 'uebung') await toKartei(a, id);
@@ -426,12 +444,17 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     return reply.header('content-type', 'application/octet-stream').header('cache-control', 'no-store').send(t);
   });
 
-  const Patch = z.object({ visible: z.boolean().optional(), title: z.string().max(200).optional(), note: z.string().max(5000).optional(), body: z.string().max(4_000_000).optional(), order: z.array(z.number().int()).max(500).optional(), tags: z.array(z.string().max(60)).max(30).optional(), audience: AudienceBody.optional(), subject: z.string().max(60).optional(), grade: z.string().max(30).optional() });
-  app.patch<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid', async (req, reply) => {
+  const Patch = z.object({ visible: z.boolean().optional(), title: z.string().max(200).optional(), note: z.string().max(5000).optional(), body: z.string().max(UEBUNG_MAX).optional(), order: z.array(z.number().int()).max(500).optional(), tags: z.array(z.string().max(60)).max(30).optional(), audience: AudienceBody.optional(), subject: z.string().max(60).optional(), grade: z.string().max(30).optional() });
+  app.patch<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid', { bodyLimit: BODY_LIMIT }, async (req, reply) => {
     const a = await member(req, reply, 'teacher');
     if (!a) return;
     const body = Patch.safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'Ungültige Änderung' });
+    if (body.data.body !== undefined) {
+      const cur = await s.materials.one(Number(req.params.mid));
+      const big = cur && cur.projectId === a.projectId ? sizeProblem(cur.kind, body.data.body) : null;
+      if (big) return reply.code(400).send({ error: big });
+    }
     try {
       if (body.data.order) await s.materials.reorder(a.projectId, body.data.order);
       const audience = body.data.audience === undefined ? undefined : await cleanAudience(a.projectId, body.data.audience);

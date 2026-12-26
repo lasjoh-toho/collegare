@@ -18,6 +18,7 @@ import { ImportDialog, importFile, importUrl, type ImportDialogState } from '@/c
 import { KarteiPicker, KarteiStamp } from '@/components/Aufgabenkartei';
 import { ApiError, del, get, href, patch, post } from '@/lib/api';
 import { blobToDataUrl } from '@/lib/audio';
+import { bildEinpassen, TASK_MAX, UEBUNG_MAX, uebungEinpassen, taskSize } from '@/lib/uebungBilder';
 import type { ProjectView } from '@/lib/types';
 import * as U from '@/lib/uebung';
 import { useMe, useQuery } from '@/lib/useMe';
@@ -25,7 +26,6 @@ import rb from '@/components/ribbon.module.css';
 import pl from '@/components/uebung.module.css';
 import st from './uebung.module.css';
 
-const MAX = 4_000_000;
 const TYPES: U.TaskType[] = ['choice', 'pairs', 'groups', 'order', 'timeline', 'cloze', 'hotspot'];
 
 const INFO = `## So entsteht eine Übung
@@ -70,29 +70,8 @@ Jeder Versuch der Lernenden wird gespeichert: beim Prüfen und wenn jemand die L
 ## Punkte an Moodle
 Unter „Übung“ im Menüband „Punkte an Moodle senden“ einschalten. Dann bekommt die Übung in den Bewertungen der Moodle-Aktivität eine eigene Spalte (Höchstwert = Zahl der Aufgaben), und jede Verbesserung geht gleich dorthin. In der Ergebnistabelle schickt „An Moodle senden“ geänderte Punkte nach, „Alle erneut senden“ alle. Das geht nur in Projekten, die aus einer Moodle-Aktivität gestartet wurden, und Moodle muss beim Tool den Dienst „IMS LTI Assignment and Grade Services“ anbieten.`;
 
-/** Bild verkleinern (längste Seite px) und als data:-Adresse */
-async function shrink(file: Blob, px = 1000): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((res, rej) => {
-      const i = new Image();
-      i.onload = () => res(i);
-      i.onerror = rej;
-      i.src = url;
-    });
-    const k = Math.min(1, px / Math.max(img.naturalWidth, img.naturalHeight));
-    const c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * k);
-    c.height = Math.round(img.naturalHeight * k);
-    const g = c.getContext('2d')!;
-    g.fillStyle = '#fff';
-    g.fillRect(0, 0, c.width, c.height);
-    g.drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', 0.82);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+/** Bild verkleinern: px ≥ 1000 gilt als Hintergrund (über der Aufgabe, „Bild markieren“), sonst als Kärtchenbild */
+const shrink = (file: Blob, px = 1000) => bildEinpassen(file, px >= 1000 ? 'hintergrund' : 'objekt');
 
 
 /** Bildknopf mit Menü: Datei, Zwischenablage oder Adresse im Netz; das Bild wird verkleinert eingebettet */
@@ -240,9 +219,22 @@ export default function UebungPage() {
   const body = useMemo(() => (doc ? JSON.stringify(doc) : ''), [doc]);
   const save = useCallback(async () => {
     if (!doc || !canEdit) return;
-    if (body.length > MAX) {
-      setError('Die Übung ist zu groß (höchstens 4 MB samt Bildern und Tönen). Bitte Töne kürzen oder Bilder entfernen.');
-      return;
+    // Grenzen je Aufgabe (Jo, 26. Dezember 2026): zu große Bilder werden erst selbst verkleinert, dann gespeichert
+    if (body.length > UEBUNG_MAX || doc.tasks.some((t) => taskSize(t) > TASK_MAX)) {
+      const r = await uebungEinpassen(doc);
+      if (r.changed) {
+        setDoc(r.doc);
+        setSaved('dirty');
+        return;
+      }
+      if (r.tooBig.length) {
+        setError(`${r.tooBig.length === 1 ? 'Aufgabe' : 'Aufgaben'} ${r.tooBig.join(', ')} ${r.tooBig.length === 1 ? 'ist' : 'sind'} zu groß (höchstens ${Math.round(TASK_MAX / 1e6 * 10) / 10} MB je Aufgabe samt Bildern und Tönen). Die Bilder sind schon verkleinert; bitte Töne kürzen oder die Aufgabe teilen.`);
+        return;
+      }
+      if (body.length > UEBUNG_MAX) {
+        setError(`Die ganze Übung ist zu groß (höchstens ${Math.round(UEBUNG_MAX / 1e6)} MB). Bitte in zwei Übungen teilen oder Töne kürzen.`);
+        return;
+      }
     }
     setSaved('saving');
     try {

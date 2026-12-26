@@ -5,6 +5,7 @@
  * Abruf von Adressen über den Server (/api/uebung-holen).
  */
 import { useRef, useState } from 'react';
+import { BILD_MASS, bildEinpassen, type BildArt } from '@/lib/uebungBilder';
 import { href } from '@/lib/api';
 import { fromH5p, fromH5pPackage, fromLearningApp, importText, type LearningAppData, type ImportNote, type ImportResult } from '@/lib/uebungImport';
 import type { Task } from '@/lib/uebung';
@@ -15,29 +16,6 @@ import st from './uebungImport.module.css';
 
 export const IMPORT_ACCEPT = '.h5p,.gift,.txt,.xml,.csv,.tsv,.json';
 
-/** Bild verkleinern (längste Seite px) und als data:-Adresse */
-async function shrinkBlob(file: Blob, px = 1000): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((res, rej) => {
-      const i = new Image();
-      i.onload = () => res(i);
-      i.onerror = rej;
-      i.src = url;
-    });
-    const k = Math.min(1, px / Math.max(img.naturalWidth, img.naturalHeight));
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(img.naturalWidth * k));
-    c.height = Math.max(1, Math.round(img.naturalHeight * k));
-    const g = c.getContext('2d')!;
-    g.fillStyle = '#fff';
-    g.fillRect(0, 0, c.width, c.height);
-    g.drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', 0.82);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 function base64(bytes: Uint8Array): string {
   let s = '';
@@ -46,7 +24,7 @@ function base64(bytes: Uint8Array): string {
 }
 const fromBase64 = (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
 
-/** Bilder aus dem Netz holen und alle Bilder verkleinert einbetten, damit die Übung unter 4 MB bleibt */
+/** Bilder aus dem Netz holen und alle Bilder verkleinert einbetten, passend zu ihrer Sorte (Hintergrund oder Kärtchen) */
 async function embedImages(r: ImportResult): Promise<ImportResult> {
   let lost = 0;
   const todo: Promise<void>[] = [];
@@ -58,12 +36,14 @@ async function embedImages(r: ImportResult): Promise<ImportResult> {
       const v = rec[key];
       if (typeof v !== 'string' || !v) continue;
       const remote = /^https?:\/\//.test(v);
-      if (!remote && !(v.startsWith('data:image/') && v.length > 200_000)) continue;
+      // Hintergrund: Bild über der Aufgabe oder bei „Bild markieren“; sonst Kärtchenbild
+      const art: BildArt = key === 'image' || 'prompt' in rec ? 'hintergrund' : 'objekt';
+      if (!remote && !(v.startsWith('data:image/') && !v.startsWith('data:image/svg') && v.length * 0.75 > BILD_MASS[art].bytes)) continue;
       todo.push(
         (async () => {
           try {
             const blob = remote ? await fetchWebImage(v) : await (await fetch(v)).blob();
-            rec[key] = await shrinkBlob(blob, key === 'image' ? 1200 : 1000);
+            rec[key] = await bildEinpassen(blob, art);
           } catch {
             delete rec[key];
             lost++;
