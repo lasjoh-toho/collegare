@@ -100,7 +100,7 @@ select.gap { padding-right: 18px; }
 .cross { position: absolute; width: 30px; height: 30px; transform: translate(-50%, -50%); pointer-events: none; background: linear-gradient(var(--ue), var(--ue)) center / 2px 100% no-repeat, linear-gradient(var(--ue), var(--ue)) center / 100% 2px no-repeat; }
 
 /* Zeit- und Zahlenstrahl */
-.timeline { display: flex; flex-direction: column; gap: 12px; }
+.timeline { display: flex; flex-direction: column; gap: 8px; }
 .tlArea { padding: 0 34px; overflow-x: auto; }
 
 /* Begriffe und Töne aufs Bild legen */
@@ -438,7 +438,7 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 :global(:root[data-theme='dark']) .tape { background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 252, 235, 0.08)), rgba(220, 210, 170, 0.3); }
 
 /* Zeitstrahl zum Ziehen */
-.tlPool { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 12px; min-height: 80px; border-radius: 4px; border: 1.5px solid transparent; background-color: var(--p-active, #eee); background-image: var(--p-grain); box-shadow: var(--p-press); align-items: flex-start; }
+.tlPool { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px; min-height: 60px; border-radius: 4px; border: 1.5px solid transparent; background-color: var(--p-active, #eee); background-image: var(--p-grain); box-shadow: var(--p-press); align-items: flex-start; }
 .tlScroll { overflow-x: auto; padding: 0 4px 4px; }
 .tlBoard { position: relative; min-width: 520px; padding: 0 30px; border-radius: 6px; border: 1.5px solid transparent; outline: none; }
 .tlBoard:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ue) 45%, transparent); }
@@ -449,11 +449,11 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 .tlFace { position: relative; display: flex; flex-direction: column; align-items: stretch; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: inherit; text-align: center; }
 .tlFace:focus-visible { outline: 3px solid color-mix(in srgb, var(--ue) 55%, transparent); outline-offset: 1px; }
 .tlImg3 { display: block; width: 100%; height: 78px; object-fit: cover; pointer-events: none; }
-.tlText3 { padding: 6px 6px 7px 26px; font-size: 13px; font-weight: 650; line-height: 1.25; white-space: pre-line; overflow-wrap: anywhere; hyphens: auto; min-height: 32px; display: flex; align-items: center; justify-content: center; }
+.tlText3 { padding: 4px 6px 4px 26px; font-size: 13px; font-weight: 650; line-height: 1.25; white-space: pre-line; overflow-wrap: anywhere; hyphens: auto; min-height: 32px; display: flex; align-items: center; justify-content: center; }
 .tlImg3 + .tlText3 { padding-left: 6px; }
 .tlAudio { display: flex; justify-content: center; padding-bottom: 6px; }
-.tlStep { display: flex; justify-content: center; padding: 0 4px 6px; }
-.tlStep .yearStep { height: 30px; gap: 2px; }
+.tlStep { display: flex; justify-content: center; padding: 0 4px 4px; }
+.tlStep .yearStep { height: 28px; gap: 2px; }
 .tlStep .yearStep button { width: 26px; font-size: 16px; }
 .tlStep .yearStep input { width: 56px; font-size: 14px; }
 .tlStep .yearStepWide input { width: 84px; font-size: 12.5px; }
@@ -467,7 +467,7 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 .tlStemIn { background: var(--ue); }
 .tlStem.right { background: var(--state-done) !important; }
 .tlStem.wrong { background: var(--danger) !important; }
-.tlAxisBox { position: relative; height: 54px; }
+.tlAxisBox { position: relative; height: 40px; }
 .tlAxis3 { position: absolute; left: 0; right: 0; top: 6px; height: 5px; border-radius: 3px; background: var(--ue); box-shadow: 0 1px 2px var(--p-sh, rgba(0, 0, 0, 0.2)); }
 .tlAxis3::after { content: ''; position: absolute; right: -12px; top: -6px; border: 8px solid transparent; border-left: 12px solid var(--ue); border-right: 0; }
 .tlTick3 { position: absolute; top: 2px; width: 2px; height: 14px; margin-left: -1px; background: color-mix(in srgb, var(--ue) 70%, var(--fg)); }
@@ -482,3 +482,8 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 .tlRight3::before { content: attr(data-n); }
 @media (max-width: 600px) { .tlBoard { min-width: 0; padding: 0 16px; } .tlScroll { padding: 0; } }
 .tlCross3 { position: absolute; top: -16px; width: 2px; height: 34px; margin-left: -1px; background: var(--ue); pointer-events: none; }
+
+/* ⓘ neben „Prüfen“: Bedienhinweis als kleines Blatt über dem Knopf */
+.hintWrap { position: relative; display: inline-flex; }
+.hintOn { box-shadow: var(--p-press) !important; color: var(--ue) !important; }
+.hintPop { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 20; width: min(340px, 80vw); padding: 10px 12px; border-radius: 3px; background-color: var(--p-sheet, #fff); background-image: var(--p-grain); box-shadow: var(--p-sheet-shadow, 0 6px 18px rgba(0, 0, 0, 0.18)); border-top: 3px solid var(--ue); font-size: 13px; line-height: 1.45; color: var(--fg); cursor: pointer; }

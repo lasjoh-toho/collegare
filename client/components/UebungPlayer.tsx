@@ -675,6 +675,36 @@ function SaveNote({ api, state, points, max }: { api: boolean; state: '' | 'savi
   );
 }
 
+/** Bedienhinweis zur Aufgabe: steht im ⓘ neben „Prüfen“ statt unter der Aufgabe (Jo, 26. Dezember 2026) */
+export function taskHint(t: U.Task): string | null {
+  if (t.type === 'pairs') return 'Zieh ein Kärtchen auf das passende (oder tipp beide nacheinander an), dann kleben sie zusammen: neben das andere gezogen nebeneinander, darüber oder darunter übereinander. Tipp auf den Klebestreifen, um sie wieder zu trennen.';
+  if (t.type === 'groups') return 'Zieh das oberste Kärtchen vom Stapel in seine Gruppe oder tipp es an und dann die Gruppe. „Aufdecken“ zeigt, was schon in einer Gruppe liegt; von dort kannst du ein Kärtchen wieder herausziehen.';
+  if (t.type === 'timeline' && t.line) {
+    const l = t.line;
+    const what = l.kind === 'year' ? 'das Jahr' : l.kind === 'date' ? 'das Datum (auch nur Monat und Jahr oder nur das Jahr)' : 'den Wert';
+    const marks = l.marks ? ' (von Termin zu Termin, die Punkte auf dem Strahl)' : '';
+    const tol = l.tol ? ` Bis ${U.fmtValue(l.tol)}${l.kind === 'date' ? ' Tage' : ''} daneben zählt als richtig.` : '';
+    return `Zieh jedes Kärtchen an seine Stelle auf dem Strahl; beim Ziehen siehst du ${what}. Mit − und + oder durch Eintippen stellst du genau ein${marks}. Du kannst ein Kärtchen auch antippen und dann auf den Strahl tippen; mit der Tastatur: Kärtchen wählen, Strahl wählen, Enter.${tol}`;
+  }
+  return null;
+}
+
+function HintButton({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className={st.hintWrap}>
+      <button type="button" className={`btn icon ${open ? st.hintOn : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="So geht es" title="So geht es">
+        <Icon name="info" size={16} />
+      </button>
+      {open && (
+        <span className={st.hintPop} role="note" onClick={() => setOpen(false)}>
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResult, onSolution, next, nextLabel = 'Weiter →' }: { t: U.Task; n: number; seed: number; allowSolution: boolean; saved?: SavedTask; kartei?: KarteiToggle; onResult: (v: U.Verdict, a: U.Answer) => void; onSolution?: () => void; next?: () => void; nextLabel?: string }) {
   const t = useMemo(() => U.usable(t0), [t0]);
   const [a, setA] = useState<U.Answer>(() => saved?.answer ?? U.emptyAnswer(t, seed));
@@ -731,6 +761,7 @@ export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResul
             Selbst versuchen
           </button>
         )}
+        {taskHint(t) && <HintButton text={taskHint(t)!} />}
         {!v && (
           <button className="btn primary" onClick={doCheck}>
             Prüfen
@@ -1142,7 +1173,6 @@ function Pairs({ t, a, v, seed, change }: P<'pairs'> & { seed: number }) {
           );
         })}
       </div>
-      <p className={st.sub}>Zieh ein Kärtchen auf das passende (oder tipp beide nacheinander an), dann kleben sie zusammen: neben das andere gezogen nebeneinander, darüber oder darunter übereinander. Tipp auf den Klebestreifen, um sie wieder zu trennen.</p>
     </div>
   );
 }
@@ -1246,7 +1276,6 @@ function Groups({ t, a, v, seed, change }: P<'groups'> & { seed: number }) {
           {free.length > 0 && <span className={st.gLeft}>{free.length === 1 ? 'letztes Kärtchen' : `noch ${free.length}`}</span>}
         </div>
       </div>
-      <p className={st.sub}>Zieh das oberste Kärtchen in seine Gruppe oder tipp es an und dann die Gruppe.</p>
     </div>
   );
 }
@@ -1503,7 +1532,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
   const media = items.some((x) => x.img);
   const narrow = w < 520;
   const cw = narrow ? 112 : 136;
-  const laneH = (media ? 150 : 96) + 8;
+  const laneH = (media ? 138 : 74) + 6;
   // abgelegte Kärtchen: nach der Stelle sortiert in Reihen übereinander, damit sich keine verdecken
   const placed = items.filter((x) => a.at[x.id] !== undefined).sort((p, q) => a.at[p.id] - a.at[q.id]);
   const lanes: number[] = [];
@@ -1518,7 +1547,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     laneOf[x.id] = k;
     leftOf[x.id] = left;
   }
-  const standH = lanes.length ? lanes.length * laneH + 18 : 64;
+  const standH = lanes.length ? lanes.length * laneH + 12 : 40;
   const pool = items.filter((x) => a.at[x.id] === undefined);
   const shown = (id: string) => (drag?.id === id && over !== null ? over : a.at[id]);
   const card = (x: U.LineItem, onLine: boolean) => {
@@ -1528,7 +1557,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
       <div
         key={x.id}
         className={`${st.tlCard3} ${onLine ? st.tlOnLine : ''} ${loggedIn(x.id) ? st.tlIn : ''} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)} ${drag?.id === x.id ? st.tlLift : ''}`}
-        style={{ width: cw, ...(onLine ? { left: leftOf[x.id], bottom: laneOf[x.id] * laneH + 18 } : {}), ...moved(x.id) }}
+        style={{ width: cw, ...(onLine ? { left: leftOf[x.id], bottom: laneOf[x.id] * laneH + 12 } : {}), ...moved(x.id) }}
         {...bind(x.id)}
       >
         <button type="button" className={st.tlFace} aria-pressed={picked === x.id} onClick={() => setPicked(picked === x.id ? null : x.id)} aria-label={`${x.text || `Kärtchen ${num(x.id)}`}${onLine ? `, liegt bei ${fmtAt(x.id)}` : ''}`}>
@@ -1579,7 +1608,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
           <div className={st.tlStand} style={{ height: standH }}>
             {placed.map((x) => {
               const cx = (pct(a.at[x.id]) / 100) * w;
-              return <span key={'s' + x.id} className={`${st.tlStem} ${loggedIn(x.id) ? st.tlStemIn : ''} ${markCls(v, x.id)}`} style={{ left: cx, height: laneOf[x.id] * laneH + 18, display: drag?.id === x.id ? 'none' : undefined }} />;
+              return <span key={'s' + x.id} className={`${st.tlStem} ${loggedIn(x.id) ? st.tlStemIn : ''} ${markCls(v, x.id)}`} style={{ left: cx, height: laneOf[x.id] * laneH + 12, display: drag?.id === x.id ? 'none' : undefined }} />;
             })}
             {placed.map((x) => card(x, true))}
           </div>
@@ -1617,10 +1646,6 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
           </div>
         </div>
       </div>
-      <p className={st.sub}>
-        Zieh jedes Kärtchen an seine Stelle auf dem Strahl; beim Ziehen siehst du {l.kind === 'year' ? 'das Jahr' : l.kind === 'date' ? 'das Datum' : 'den Wert'}. Mit − und + stellst du genau ein{dots.length ? ' (von Termin zu Termin)' : ''}. Du kannst ein Kärtchen auch antippen und dann auf den Strahl tippen
-        {l.tol ? ` (bis ${U.fmtValue(l.tol)}${l.kind === 'date' ? ' Tage' : ''} daneben zählt als richtig)` : ''}.
-      </p>
     </div>
   );
 }
