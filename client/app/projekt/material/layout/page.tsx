@@ -1899,6 +1899,23 @@ export default function LayoutPage() {
     setCur(pi);
     pageEls.current.get(pi)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
   }
+  /** Stelle einer Seite (mm) in die Mitte des Fensters rollen; „instant“ bricht ein laufendes weiches Rollen ab */
+  function scrollToSpot(pi: number, mx: number, my: number, behavior: ScrollBehavior) {
+    const c = canvas.current;
+    const d = docRef.current;
+    const pr = pageEls.current.get(pi)?.getBoundingClientRect();
+    if (!c || !d || !pr) return;
+    const cr = c.getBoundingClientRect();
+    c.scrollTo({ left: c.scrollLeft + pr.left + (mx * pr.width) / d.w - (cr.left + cr.width / 2), top: c.scrollTop + pr.top + (my * pr.height) / d.h - (cr.top + cr.height / 2), behavior });
+  }
+  /** Ziel nach einem Zoomwechsel: erst rollen, wenn die Seite im neuen Maßstab gezeichnet ist */
+  const spotAfterZoom = useRef<{ pi: number; mx: number; my: number } | null>(null);
+  useLayoutEffect(() => {
+    const t = spotAfterZoom.current;
+    if (!t) return;
+    spotAfterZoom.current = null;
+    scrollToSpot(t.pi, t.mx, t.my, 'instant');
+  });
   /** Klick links: in den Druckbögen erst zurück zur Arbeitsansicht */
   function showPage(pi: number) {
     if (mode === 'sheets') {
@@ -1917,9 +1934,31 @@ export default function LayoutPage() {
     setSel([fid]);
   }
   /** Klick auf ein Vorschaubild: erst hin, beim zweiten Klick die Seite bildfüllend, beim dritten zurück */
-  function thumbClick(pi: number) {
-    if (mode !== 'sheets' && pi === cur && (thumbArmed.current === pi || focusRef.current?.key === 'p' + pi)) return focusOn('p' + pi, pi, null);
+  function thumbClick(pi: number, e: React.MouseEvent<HTMLButtonElement>) {
+    const d = docRef.current;
+    if (d && mode !== 'sheets' && pi === cur && (thumbArmed.current === pi || focusRef.current?.key === 'p' + pi)) {
+      // Zweiter Klick: auf die angeklickte Stelle der Miniatur zoomen (ein Drittel der Seitenbreite, Seitenverhältnis
+      // des Fensters), noch ein Klick stellt den vorigen Zoom wieder her (Jo, 26. Dezember 2026: „zu ungenau“)
+      const mini = (e.currentTarget.firstElementChild as HTMLElement | null)?.getBoundingClientRect();
+      const c = canvas.current?.getBoundingClientRect();
+      if (!mini || !c || focusRef.current?.key === 'p' + pi) return focusOn('p' + pi, pi, null);
+      const u = Math.max(0, Math.min(1, (e.clientX - mini.left) / mini.width));
+      const v = Math.max(0, Math.min(1, (e.clientY - mini.top) / mini.height));
+      const w = Math.min(d.w, d.w / 3);
+      const h = Math.min(d.h, (w * (c.height - 60)) / Math.max(1, c.width - 60));
+      const x = Math.max(0, Math.min(d.w - w, u * d.w - w / 2));
+      const y = Math.max(0, Math.min(d.h - h, v * d.h - h / 2));
+      return focusOn('p' + pi, pi, { x, y, w, h });
+    }
     thumbArmed.current = pi;
+    // erster Klick: angeklickte Stelle der Miniatur in die Mitte rollen, ohne Zoom (Jo, 26. Dezember 2026)
+    const mini = (e.currentTarget.firstElementChild as HTMLElement | null)?.getBoundingClientRect();
+    if (d && mini && mode !== 'sheets') {
+      setCur(pi);
+      const u = Math.max(0, Math.min(1, (e.clientX - mini.left) / mini.width));
+      const v = Math.max(0, Math.min(1, (e.clientY - mini.top) / mini.height));
+      return scrollToSpot(pi, u * d.w, v * d.h, 'smooth');
+    }
     showPage(pi);
   }
   /**
@@ -1934,7 +1973,9 @@ export default function LayoutPage() {
     if (prev?.key === key) {
       focusRef.current = null;
       setZoom(prev.zoom);
-      requestAnimationFrame(() => requestAnimationFrame(() => ((c.scrollLeft = prev.sx), (c.scrollTop = prev.sy))));
+      const back = () => c.scrollTo({ left: prev.sx, top: prev.sy, behavior: 'instant' });
+      if (prev.zoom === z) back();
+      else requestAnimationFrame(() => requestAnimationFrame(back));
       return;
     }
     const b = box ?? { x: 0, y: 0, w: d.w, h: d.h };
@@ -1942,16 +1983,8 @@ export default function LayoutPage() {
     const nz = Math.max(0.05, Math.min(8, (r.width - 60) / (b.w * MM), (r.height - 60) / (b.h * MM)));
     focusRef.current = { key, zoom: prev ? prev.zoom : z, sx: prev ? prev.sx : c.scrollLeft, sy: prev ? prev.sy : c.scrollTop };
     setCur(pi);
+    spotAfterZoom.current = { pi, mx: b.x + b.w / 2, my: b.y + b.h / 2 };
     setZoom(nz);
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        const pr = pageEls.current.get(pi)?.getBoundingClientRect();
-        if (!pr) return;
-        const cr = c.getBoundingClientRect();
-        c.scrollLeft += pr.left + (b.x + b.w / 2) * MM * nz - (cr.left + cr.width / 2);
-        c.scrollTop += pr.top + (b.y + b.h / 2) * MM * nz - (cr.top + cr.height / 2);
-      }),
-    );
   }
   function linkAllPages() {
     if (!doc) return;
@@ -3255,7 +3288,7 @@ export default function LayoutPage() {
                   rows.map((r) => (
                     <div key={r.join('-')} className={st.thumbPair}>
                       {r.map((i) => (
-                        <button key={doc.pages[i].id} className={`${st.thumb} ${i === cur ? st.thumbOn : ''}`} onClick={() => thumbClick(i)} title={`Seite ${i + 1}; noch ein Klick: Seite bildfüllend, noch einer: zurück`}>
+                        <button key={doc.pages[i].id} className={`${st.thumb} ${i === cur ? st.thumbOn : ''}`} onClick={(e) => thumbClick(i, e)} title={`Seite ${i + 1}; noch ein Klick: auf die angeklickte Stelle zoomen, noch einer: zurück`}>
                           <MiniPage d={doc} i={i} width={facing ? 64 : 120} />
                           <span>{i + 1}</span>
                         </button>
