@@ -3303,10 +3303,22 @@ export default function LayoutPage() {
       {cutF?.src && (
         <Freisteller
           src={cutF.src}
+          target={() => document.querySelector<HTMLElement>(`.ly-frame[data-fid="${cutF.id}"] .ly-img img`)}
+          page={() => document.querySelector<HTMLElement>(`.ly-frame[data-fid="${cutF.id}"]`)?.parentElement}
           onCancel={() => setCutout(null)}
           onApply={(r) => {
             setCutout(null);
-            change((d) => mapFrames(d, (f) => (f.id === cutF.id ? { ...f, src: r.src, orig: f.orig ?? f.src, h: f.fit === 'contain' ? f.h : f.w * r.ar, fit: 'contain' } : f)));
+            change((d) =>
+              mapFrames(d, (f) => {
+                if (f.id !== cutF.id) return f;
+                const base = { ...f, src: r.src, orig: f.orig ?? f.src, fit: 'contain' as const };
+                // füllte das Bild den Rahmen genau aus, bleibt das Motiv an seiner Stelle: der Rahmen schrumpft mit
+                const ar0 = (r.ar * r.trim.w) / r.trim.h;
+                const exact = (f.zoom ?? 100) === 100 && Math.abs(f.h / f.w - ar0) < 0.02 * ar0;
+                if (exact) return { ...base, x: f.x + r.trim.x * f.w, y: f.y + r.trim.y * f.h, w: r.trim.w * f.w, h: r.trim.h * f.h };
+                return { ...base, h: f.fit === 'contain' ? f.h : f.w * r.ar };
+              }),
+            );
           }}
         />
       )}

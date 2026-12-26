@@ -2109,7 +2109,7 @@ function ImageTools({ b, set, crop, setCrop, onError, brush, setBrush }: { b: Bl
         <div className={st.stack}>
         <RB icon="insertframe" label="Zuschneiden" disabled={!b.src || !!work} on={crop === b.id} onClick={() => setCrop(crop === b.id ? null : b.id)} title="Ränder auf der Seite wegziehen; Enter übernimmt, Esc bricht ab" />
         <Drop icon="rect" label="Freistellen" value={work === 'frei' ? 'läuft …' : undefined} disabled={!b.src || !!work} title="Hintergrund oder andere Teile des Bildes durchsichtig machen">
-          <MI label="Mit Werkzeugen …" hint="Zauberstab, Pinsel, Rechteck, Ellipse, weiche Kante" onClick={() => void rotatedSrc(b.src!, rot).then(setCut, (e) => onError(String(e)))} />
+          <MI label="Mit Werkzeugen …" hint="direkt auf dem Bild: Zauberstab, Farbbereich, Pinsel, Rechteck, Ellipse, weiche Kante" onClick={() => void rotatedSrc(b.src!, rot).then(setCut, (e) => onError(String(e)))} />
           <MH>Hintergrund sofort entfernen</MH>
           <MI label="genau" hint="nur fast gleiche Farbe wie am Rand" onClick={() => void run('frei', () => removeBackground(b.src!, rot, 18))} />
           <MI label="mittel" hint="für Fotos vor hellem Hintergrund" onClick={() => void run('frei', () => removeBackground(b.src!, rot, 36))} />
@@ -2134,6 +2134,8 @@ function ImageTools({ b, set, crop, setCrop, onError, brush, setBrush }: { b: Bl
       {cut && (
         <Freisteller
           src={cut}
+          target={() => document.querySelector<HTMLElement>(`[data-bid="${b.id}"] img`)}
+          page={() => document.querySelector<HTMLElement>(`[data-bid="${b.id}"]`)?.closest<HTMLElement>('.bl-page')}
           onCancel={() => setCut(null)}
           onApply={(r) => {
             setCut(null);
