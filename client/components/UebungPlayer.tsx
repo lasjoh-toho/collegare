@@ -4,7 +4,7 @@
  * Kärtchen wählen, dann den Platz; Ziehen mit der Maus ist nur eine Abkürzung (WCAG 2.2, 2.5.7). Tastatur: Tab
  * und Enter oder Leertaste, bei „Bild markieren“ Pfeiltasten für das Fadenkreuz.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as U from '@/lib/uebung';
 import { Icon } from './Icon';
 import { UebungText as TufteInline } from './UebungText';
@@ -852,108 +852,381 @@ function Pool({ children, label, drop }: { children: React.ReactNode; label: str
   );
 }
 
+/**
+ * Ziehen mit Maus, Finger und Stift (Pointer Events, geht anders als HTML-Ziehen auch auf dem Handy). Ein Tippen ohne
+ * Bewegung bleibt ein Klick, damit „antippen, dann Platz antippen“ und die Tastatur weiter gehen (WCAG 2.2, 2.5.7).
+ * Abgelegt wird auf dem Element unter dem Finger mit data-drop.
+ */
+interface DragNow {
+  id: string;
+  dx: number;
+  dy: number;
+  x: number;
+  y: number;
+}
+function usePointerDrag(opts: { onMove?: (id: string, x: number, y: number) => void; onDrop: (id: string, target: HTMLElement | null, d: DragNow) => void; off?: boolean }) {
+  const [drag, setDrag] = useState<DragNow | null>(null);
+  const live = useRef(opts);
+  live.current = opts;
+  const swallow = useRef(false);
+  const begin = (id: string) => (e: React.PointerEvent) => {
+    if (live.current.off || e.button !== 0 || (e.target as HTMLElement).closest('[data-nodrag]')) return;
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let on = false;
+    let last: DragNow = { id, dx: 0, dy: 0, x: sx, y: sy };
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - sx;
+      const dy = ev.clientY - sy;
+      if (!on && Math.hypot(dx, dy) < 6) return;
+      on = true;
+      ev.preventDefault();
+      last = { id, dx, dy, x: ev.clientX, y: ev.clientY };
+      setDrag(last);
+      live.current.onMove?.(id, ev.clientX, ev.clientY);
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      if (!on) return;
+      swallow.current = true;
+      setTimeout(() => (swallow.current = false), 0);
+      setDrag(null);
+      if (ev.type === 'pointercancel') return;
+      const under = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+      live.current.onDrop(id, under?.closest<HTMLElement>('[data-drop]') ?? null, { ...last, x: ev.clientX, y: ev.clientY });
+    };
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+  const bind = (id: string) => ({
+    onPointerDown: begin(id),
+    onClickCapture: (e: React.MouseEvent) => {
+      if (swallow.current) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    },
+  });
+  /** Verschiebung des gerade gezogenen Elements; es lässt Klicks durch, damit darunter das Ziel gefunden wird */
+  const moved = (id: string): React.CSSProperties | undefined => (drag?.id === id ? { translate: `${drag.dx}px ${drag.dy}px`, zIndex: 60, pointerEvents: 'none' } : undefined);
+  return { drag, bind, moved };
+}
+
+/** Kärtchen hochkant: Bild oder Ton oben, darunter der Text (Jo, 26. Dezember 2026) */
+export function ItemTile({ x }: { x: U.Media & { text: string } }) {
+  return (
+    <span className={st.tile}>
+      {x.img && <img src={x.img} alt={x.text || 'Bild'} className={st.tileImg} draggable={false} />}
+      {x.audio && (
+        <span className={st.tileAudio}>
+          <AudioChip src={x.audio} />
+        </span>
+      )}
+      {x.text && <span className={st.tileText}>{x.text}</span>}
+    </span>
+  );
+}
+
+/** leicht schräg wie von Hand gelegt, für jede Karte immer gleich */
+const tilt = (id: string, max = 3) => ((seedOf(id) % 1000) / 1000 - 0.5) * 2 * max;
+
+/**
+ * Paare zusammenfügen (Jo, 26. Dezember 2026): alle Kärtchen liegen lose auf einer Fläche. Zieht man eines auf sein
+ * Gegenstück (oder tippt beide nacheinander an), kleben sie mit einem Streifen Klebefilm zusammen; Antippen des
+ * Streifens zieht ihn wieder ab. Kärtchen und Paare lassen sich frei auf der Fläche verschieben.
+ * Linke Kärtchen sind weiß, rechte cremefarben wie Karteikarten, damit man sieht, was zusammenpassen kann.
+ */
 function Pairs({ t, a, v, seed, change }: P<'pairs'> & { seed: number }) {
-  const { picked, setPicked, drag, drop } = usePick();
   const pairs = t.pairs!;
-  const rights = useMemo(() => U.shuffled(pairs.map((p) => p.b), seed, false), [pairs, seed]);
-  const lefts = useMemo(() => (t.shuffle === false ? pairs.map((p) => p.a) : U.shuffled(pairs.map((p) => p.a), seed + 1, false)), [pairs, seed, t.shuffle]);
-  const placedAt = (leftId: string) => Object.keys(a.to).find((b) => a.to[b] === leftId);
-  const place = (bId: string, leftId: string | null) => {
+  const board = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(720);
+  useEffect(() => {
+    const el = board.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth || 720));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const cards = useMemo(() => U.shuffled([...pairs.map((p) => ({ ...p.a, side: 'a' as const })), ...pairs.map((p) => ({ ...p.b, side: 'b' as const }))], seed, false), [pairs, seed]);
+  const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
+  const [picked, setPicked] = useState<string | null>(null);
+  /** von Hand verschobene Stellen (Kärtchen oder Paar, Schlüssel = linkes Kärtchen) */
+  const [pos, setPos] = useState<Record<string, { x: number; y: number }>>({});
+  const [fresh, setFresh] = useState<string | null>(null);
+  const narrow = w < 560;
+  const media = cards.some((c) => c.img);
+  const cw = narrow ? 128 : 160;
+  const gap = 12;
+  const tape = 10;
+  const pw = narrow ? cw : cw * 2 + tape;
+  const cellH = media ? (narrow ? 170 : 190) : narrow ? 78 : 84;
+  const pairH = narrow ? cellH * 2 - 20 : cellH;
+  const bToA = a.to;
+  const aToB = useMemo(() => Object.fromEntries(Object.entries(bToA).map(([b, x]) => [x, b])), [bToA]);
+  const joinedA = pairs.map((p) => p.a.id).filter((id) => aToB[id]);
+  // Paare ohne eigene Stelle (gespeichert, Lösung, „Nochmal“) liegen ordentlich oben
+  const tidy = joinedA.filter((id) => !pos[id]);
+  const tidyCols = Math.max(1, Math.floor((w + gap) / (pw + gap)));
+  // jede ordentliche Reihe so hoch wie ihr höchstes Paar
+  const tidyTop: number[] = [0];
+  for (let r = 0; r * tidyCols < tidy.length; r++) {
+    const img = tidy.slice(r * tidyCols, r * tidyCols + tidyCols).some((aid) => byId.get(aid)?.img || byId.get(aToB[aid])?.img);
+    tidyTop.push(tidyTop[r] + (img ? (narrow ? pairH : 150) : narrow ? 2 * 60 + 6 : 64) + gap);
+  }
+  const tidyH = tidyTop[tidyTop.length - 1];
+  const loose = cards.filter((c) => (c.side === 'a' ? !aToB[c.id] : !bToA[c.id]));
+  const cols = Math.max(2, Math.floor(w / (cw + gap * 2)));
+  const cellW = w / cols;
+  // jede Reihe so hoch wie ihr höchstes Kärtchen (mit Bild höher)
+  const rowTop: number[] = [0];
+  for (let r = 0; r * cols < cards.length; r++) rowTop.push(rowTop[r] + (cards.slice(r * cols, r * cols + cols).some((c) => c.img) ? cellH : narrow ? 78 : 84));
+  const home = (i: number, id: string) => {
+    const r = U.rng(seedOf(id) + seed);
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    return { x: col * cellW + (cellW - cw) / 2 + (r() - 0.5) * Math.max(0, cellW - cw) * 0.5, y: tidyH + rowTop[row] + 6 + r() * 10 };
+  };
+  const homes = new Map(cards.map((c, i) => [c.id, home(i, c.id)]));
+  const where = (id: string, width: number) => {
+    const p = pos[id] ?? homes.get(id)!;
+    return { x: Math.max(0, Math.min(w - width, p.x)), y: Math.max(0, p.y) };
+  };
+  const tidyAt = (k: number) => ({ x: (k % tidyCols) * (pw + gap), y: tidyTop[Math.floor(k / tidyCols)] });
+  const pairAt = (aid: string) => (pos[aid] ? where(aid, pw) : tidyAt(tidy.indexOf(aid)));
+  // so hoch, dass alles darauf passt: Grundraster oder das unterste Kärtchen, wie es tatsächlich liegt
+  const [deepest, setDeepest] = useState(0);
+  useLayoutEffect(() => {
+    const els = [...(board.current?.querySelectorAll<HTMLElement>('[data-k]') ?? [])];
+    const d = Math.max(0, ...els.map((el) => el.offsetTop + el.offsetHeight));
+    if (Math.abs(d - deepest) > 2) setDeepest(d);
+  });
+  const height = Math.max(tidyH + (loose.length ? rowTop[rowTop.length - 1] : 0) + 20, deepest + 16, 120);
+
+  // freie Stelle in der Nähe suchen, damit sich Kärtchen und Paare nicht verdecken (Maße aus dem Bild)
+  type Box = { x: number; y: number; w: number; h: number };
+  const boxes = (skip: string[]): Box[] =>
+    [...(board.current?.querySelectorAll<HTMLElement>('[data-k]') ?? [])].filter((el) => !skip.includes(el.dataset.k!)).map((el) => ({ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }));
+  const sizeOf = (k: string): { w: number; h: number } => {
+    const el = board.current?.querySelector<HTMLElement>(`[data-k="${k}"]`);
+    return el ? { w: el.offsetWidth, h: el.offsetHeight } : { w: cw, h: 60 };
+  };
+  const freeSpot = (at: { x: number; y: number }, size: { w: number; h: number }, skip: string[], extra: Box[] = []) => {
+    const others = [...boxes(skip), ...extra];
+    const hit = (x: number, y: number) => others.some((r) => x < r.x + r.w + 6 && x + size.w + 6 > r.x && y < r.y + r.h + 6 && y + size.h + 6 > r.y);
+    for (let rad = 0; rad < 1500; rad += 14) {
+      const steps = rad ? Math.max(8, Math.round((2 * Math.PI * rad) / 18)) : 1;
+      for (let i = 0; i < steps; i++) {
+        const ang = (i / steps) * 2 * Math.PI;
+        const x = Math.max(0, Math.min(w - size.w, at.x + rad * Math.cos(ang)));
+        const y = Math.max(0, at.y + rad * Math.sin(ang));
+        if (!hit(x, y)) return { x, y };
+      }
+    }
+    return at;
+  };
+  const join = (x: string, y: string, at?: { x: number; y: number }) => {
+    const cx = byId.get(x);
+    const cy = byId.get(y);
+    if (!cx || !cy || cx.side === cy.side) return false;
+    const aid = cx.side === 'a' ? x : y;
+    const bid = cx.side === 'a' ? y : x;
     const to = { ...a.to };
-    for (const k of Object.keys(to)) if (leftId && to[k] === leftId) delete to[k];
-    if (leftId) to[bId] = leftId;
-    else delete to[bId];
+    for (const k of Object.keys(to)) if (k === bid || to[k] === aid) delete to[k];
+    to[bid] = aid;
+    // das Paar liegt dort, wo das Ziel lag, oder gleich daneben, wenn dort schon etwas liegt
+    const sa = sizeOf(aid);
+    const sb = sizeOf(bid);
+    const size = narrow ? { w: cw, h: sa.h + sb.h + 6 } : { w: pw, h: Math.max(sa.h, sb.h) };
+    const spot = freeSpot(at ?? where(y, cw), size, [aid, bid]);
+    setPos((p) => ({ ...p, [aid]: spot }));
+    setFresh(aid);
+    change({ ...a, to });
+    return true;
+  };
+  const split = (aid: string) => {
+    const bid = aToB[aid];
+    if (!bid) return;
+    const at = pairAt(aid);
+    const to = { ...a.to };
+    delete to[bid];
+    const sa = sizeOf(aid);
+    const spot = freeSpot(narrow ? { x: at.x, y: at.y + sa.h / 2 + 30 } : { x: at.x + cw + tape + 20, y: at.y + 8 }, { w: cw, h: sa.h / (narrow ? 2 : 1) }, [aid], [{ x: at.x, y: at.y, w: cw, h: narrow ? sa.h / 2 : sa.h }]);
+    setPos((p) => ({ ...p, [aid]: at, [bid]: spot }));
     change({ ...a, to });
   };
-  const free = rights.filter((b) => !a.to[b.id]);
+  const { drag, bind, moved } = usePointerDrag({
+    onDrop: (id, target, d) => {
+      setPicked(null);
+      const isPair = id.startsWith('p:');
+      const key = isPair ? id.slice(2) : id;
+      const old = isPair ? pairAt(key) : where(key, cw);
+      const next = { x: old.x + d.dx, y: old.y + d.dy };
+      const onCard = target?.dataset.drop?.startsWith('c:') ? target.dataset.drop.slice(2) : null;
+      if (!isPair && onCard && onCard !== id && join(id, onCard)) return;
+      if (target && board.current?.contains(target)) setPos((p) => ({ ...p, [key]: freeSpot(next, sizeOf(key), [key]) }));
+    },
+  });
+  const tap = (id: string) => {
+    if (!picked || picked === id) return setPicked(picked === id ? null : id);
+    if (join(picked, id)) setPicked(null);
+    else setPicked(id);
+  };
+  const side = (c: { side: 'a' | 'b' }) => (c.side === 'a' ? st.sideA : st.sideB);
   return (
-    <div className={st.pairs}>
-      <div className={st.pairRows}>
-        {lefts.map((l) => {
-          const bId = placedAt(l.id);
-          const b = bId ? rights.find((x) => x.id === bId) : null;
+    <div className={st.pairsBoard}>
+      <div ref={board} className={st.pairCanvas} style={{ height }} data-drop="board">
+        {loose.map((c) => {
+          const p = where(c.id, cw);
           return (
-            <div key={l.id} className={st.pairRow}>
-              <div className={`${st.card} ${st.fixed}`}>
-                <ItemView x={l} />
+            <button
+              key={c.id}
+              type="button"
+              className={`${st.card} ${st.pCard} ${side(c)} ${picked === c.id ? st.cardPicked : ''} ${picked && picked !== c.id && byId.get(picked)?.side !== c.side ? st.pReady : ''} ${markCls(v, c.id)}`}
+              style={{ left: p.x, top: p.y, width: cw, rotate: `${tilt(c.id)}deg`, ...moved(c.id) }}
+              aria-pressed={picked === c.id}
+              aria-label={`${c.text || 'Kärtchen'}${picked && picked !== c.id ? ': daran kleben' : ''}`}
+              data-drop={`c:${c.id}`}
+              data-k={c.id}
+              onClick={() => tap(c.id)}
+              {...bind(c.id)}
+            >
+              <ItemTile x={c} />
+            </button>
+          );
+        })}
+        {joinedA.map((aid) => {
+          const ca = byId.get(aid)!;
+          const cb = byId.get(aToB[aid])!;
+          const p = pairAt(aid);
+          const mark = v && v.marks[cb.id] !== undefined ? (v.marks[cb.id] ? st.right : st.wrong) : '';
+          return (
+            <div
+              key={aid}
+              className={`${st.pJoined} ${narrow ? st.pJoinedCol : ''} ${mark} ${drag?.id === 'p:' + aid ? st.pLift : ''}`}
+              style={{ left: p.x, top: p.y, rotate: `${tilt(aid, 1.5)}deg`, ...moved('p:' + aid) }}
+              data-k={aid}
+              {...bind('p:' + aid)}
+            >
+              <div className={`${st.card} ${st.pCard} ${st.pIn} ${st.sideA}`} style={{ width: cw }}>
+                <ItemTile x={ca} />
               </div>
-              <span className={st.link} aria-hidden>
-                ↔
-              </span>
-              <div
-                className={`${st.slot} ${picked && picked !== bId ? st.slotReady : ''}`}
-                {...drop((id) => place(id, l.id))}
-                onClick={() => picked && picked !== bId && (place(picked, l.id), setPicked(null))}
-              >
-                {b ? (
-                  <Card x={b} id={b.id} picked={picked} setPicked={setPicked} drag={drag} cls={markCls(v, b.id)} />
-                ) : (
-                  <button type="button" className={st.slotBtn} disabled={!picked} onClick={(e) => (e.stopPropagation(), picked && (place(picked, l.id), setPicked(null)))}>
-                    {picked ? 'Hierher legen' : 'frei'}
-                  </button>
-                )}
+              <div className={`${st.card} ${st.pCard} ${st.pIn} ${st.sideB}`} style={{ width: cw }}>
+                <ItemTile x={cb} />
+                {/* der Streifen klebt über der Fuge, also an der Vorderkante des zweiten Kärtchens */}
+                <button type="button" data-nodrag className={`${st.tape} ${fresh === aid ? st.tapeFresh : ''}`} style={{ rotate: `${(narrow ? 0 : 90) + tilt(cb.id, 7)}deg` }} onClick={() => split(aid)} aria-label={`Klebestreifen abziehen: ${ca.text} und ${cb.text} trennen`} title="Abziehen" />
               </div>
             </div>
           );
         })}
       </div>
-      <Pool label="Kärtchen zum Zuordnen" drop={drop((id) => place(id, null))}>
-        {free.map((b) => (
-          <Card key={b.id} x={b} id={b.id} picked={picked} setPicked={setPicked} drag={drag} />
-        ))}
-        {picked && a.to[picked] && (
-          <button type="button" className={st.slotBtn} onClick={() => (place(picked, null), setPicked(null))}>
-            Zurücklegen
-          </button>
-        )}
-        {!free.length && !picked && <span className="muted">Alle Kärtchen liegen.</span>}
-      </Pool>
+      <p className={st.sub}>Zieh ein Kärtchen auf das passende (oder tipp beide nacheinander an), dann kleben sie zusammen. Tipp auf den Klebestreifen, um sie wieder zu trennen.</p>
     </div>
   );
 }
 
+/** wo die Gruppen um den Stapel liegen: zwei links und rechts, drei darüber, sonst in den Ecken und an den Seiten */
+const RING: Record<number, string[]> = {
+  4: ['tl', 'tr', 'bl', 'br'],
+  5: ['tl', 't', 'tr', 'bl', 'br'],
+  6: ['tl', 't', 'tr', 'bl', 'b', 'br'],
+  7: ['tl', 't', 'tr', 'l', 'r', 'bl', 'br'],
+  8: ['tl', 't', 'tr', 'l', 'r', 'bl', 'b', 'br'],
+};
+
+/**
+ * Gruppen zuordnen (Jo, 26. Dezember 2026, wie bei LearningApps): die Kärtchen liegen als Stapel, nur das oberste ist
+ * zu sehen. Bei zwei Gruppen liegt der Stapel zwischen ihnen (links und rechts), bei drei unter den drei Spalten, bei
+ * mehr in der Mitte mit den Gruppen in den Ecken und an den Seiten. Abgelegte Kärtchen bilden in jeder Gruppe einen
+ * kleinen Stapel; „Aufdecken“ fächert ihn auf, nach dem Prüfen ist er immer aufgefächert.
+ */
 function Groups({ t, a, v, seed, change }: P<'groups'> & { seed: number }) {
-  const { picked, setPicked, drag, drop } = usePick();
-  const all = useMemo(() => U.shuffled(t.groups!.flatMap((g) => g.items), seed, false), [t, seed]);
+  const groups = t.groups!;
+  const n = groups.length;
+  const all = useMemo(() => U.shuffled(groups.flatMap((g) => g.items), seed, false), [groups, seed]);
+  const byId = useMemo(() => new Map(all.map((x) => [x.id, x])), [all]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   const place = (id: string, gid: string | null) => {
     const to = { ...a.to };
+    delete to[id];
     if (gid) to[id] = gid;
-    else delete to[id];
     change({ ...a, to });
+    setPicked(null);
   };
+  const { bind, moved } = usePointerDrag({
+    onDrop: (id, target) => {
+      const g = target?.dataset.drop;
+      if (g === 'stack') place(id, null);
+      else if (g?.startsWith('g:')) place(id, g.slice(2));
+    },
+  });
   const free = all.filter((x) => !a.to[x.id]);
+  const top = free[0];
+  const shape = n === 2 ? st.gTwo : n === 3 ? st.gThree : n <= 8 ? st.gRing : st.gMany;
+  const area = (i: number) => (n === 2 ? ['a', 'b'][i] : n === 3 ? ['a', 'b', 'c'][i] : (RING[n]?.[i] ?? 'auto'));
+  const pickedPlaced = picked && a.to[picked];
   return (
     <div className={st.groupsPlay}>
-      <Pool label="Kärtchen zum Sortieren" drop={drop((id) => place(id, null))}>
-        {free.map((x) => (
-          <Card key={x.id} x={x} id={x.id} picked={picked} setPicked={setPicked} drag={drag} />
-        ))}
-        {picked && a.to[picked] && (
-          <button type="button" className={st.slotBtn} onClick={() => (place(picked, null), setPicked(null))}>
-            Zurücklegen
-          </button>
-        )}
-        {!free.length && !picked && <span className="muted">Alle Kärtchen liegen.</span>}
-      </Pool>
-      <div className={st.groupCols}>
-        {t.groups!.map((g) => (
-          <div key={g.id} className={`${st.groupBox} ${picked ? st.slotReady : ''}`} {...drop((id) => place(id, g.id))} onClick={() => picked && (place(picked, g.id), setPicked(null))}>
-            <div className={st.groupTitle}>{g.title || 'Gruppe'}</div>
-            <div className={st.groupItems}>
-              {all
-                .filter((x) => a.to[x.id] === g.id)
-                .map((x) => (
-                  <span key={x.id} onClick={(e) => e.stopPropagation()}>
-                    <Card x={x} id={x.id} picked={picked} setPicked={setPicked} drag={drag} cls={markCls(v, x.id)} />
-                  </span>
-                ))}
+      <div className={`${st.gBoard} ${shape}`}>
+        {groups.map((g, i) => {
+          const inside = Object.keys(a.to)
+            .filter((id) => a.to[id] === g.id && byId.has(id))
+            .map((id) => byId.get(id)!);
+          const fan = !!v || open[g.id];
+          const ready = picked && a.to[picked] !== g.id;
+          const title = g.title || `Gruppe ${i + 1}`;
+          return (
+            <div key={g.id} className={`${st.gZone} ${ready ? st.slotReady : ''}`} style={{ gridArea: area(i), ['--gi' as string]: i }} data-drop={`g:${g.id}`} onClick={() => picked && ready && place(picked, g.id)}>
+              <button type="button" className={st.gTitle} aria-disabled={!ready} onClick={(e) => (e.stopPropagation(), picked && ready && place(picked, g.id))} aria-label={ready ? `In „${title}“ legen` : `${title}, ${inside.length} Kärtchen`}>
+                {title}
+              </button>
+              {inside.length > 0 && (
+                <div className={fan ? st.gFan : st.gPile} onClick={(e) => e.stopPropagation()}>
+                  {(fan ? inside : inside.slice(-4)).map((x, k, arr) => {
+                    const isTop = k === arr.length - 1;
+                    return (
+                      <button
+                        key={x.id}
+                        type="button"
+                        className={`${st.card} ${st.gCard} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)}`}
+                        style={fan ? moved(x.id) : { rotate: `${tilt(x.id, 4)}deg`, translate: `${(k - arr.length + 1) * 3}px ${(k - arr.length + 1) * 4}px`, ...(isTop ? moved(x.id) : { pointerEvents: 'none' }) }}
+                        tabIndex={fan || isTop ? 0 : -1}
+                        aria-hidden={!fan && !isTop}
+                        aria-pressed={picked === x.id}
+                        onClick={() => setPicked(picked === x.id ? null : x.id)}
+                        {...bind(x.id)}
+                      >
+                        <ItemTile x={x} />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {inside.length > 1 && !v && (
+                <button type="button" className={st.gCount} onClick={(e) => (e.stopPropagation(), setOpen((o) => ({ ...o, [g.id]: !o[g.id] })))} aria-expanded={!!open[g.id]}>
+                  {open[g.id] ? 'Zusammenschieben' : `${inside.length} Kärtchen aufdecken`}
+                </button>
+              )}
             </div>
-            <button type="button" className={st.slotBtn} disabled={!picked} onClick={(e) => (e.stopPropagation(), picked && (place(picked, g.id), setPicked(null)))}>
-              {picked ? `In „${g.title || 'Gruppe'}“ legen` : 'Kärtchen wählen, dann hier ablegen'}
+          );
+        })}
+        <div className={`${st.gStack} ${free.length > 1 ? st.gStack2 : ''} ${free.length > 2 ? st.gStack3 : ''} ${pickedPlaced ? st.slotReady : ''} ${!top && !pickedPlaced ? st.gStackEmpty : ''}`} style={{ gridArea: 's' }} data-drop="stack" onClick={() => pickedPlaced && place(picked!, null)}>
+          {top ? (
+            <span className={st.gDeck}>
+            <button key={top.id} type="button" className={`${st.card} ${st.gTop} ${picked === top.id ? st.cardPicked : ''}`} style={moved(top.id)} aria-pressed={picked === top.id} onClick={(e) => (e.stopPropagation(), pickedPlaced ? place(picked!, null) : setPicked(picked === top.id ? null : top.id))} {...bind(top.id)}>
+              <ItemTile x={top} />
             </button>
-          </div>
-        ))}
+            </span>
+          ) : (
+            <span className={st.gEmpty}>{pickedPlaced ? 'Zurück auf den Stapel' : 'Alle Kärtchen liegen.'}</span>
+          )}
+          {free.length > 0 && <span className={st.gLeft}>{free.length === 1 ? 'letztes Kärtchen' : `noch ${free.length}`}</span>}
+        </div>
       </div>
+      <p className={st.sub}>Zieh das oberste Kärtchen in seine Gruppe oder tipp es an und dann die Gruppe.</p>
     </div>
   );
 }
@@ -1144,24 +1417,34 @@ function Hotspot({ t, a, v, change }: P<'hotspot'>) {
   );
 }
 
-/** Zeit- oder Zahlenstrahl: Kärtchen wählen, dann eine Stelle (Markierung oder frei auf dem Strahl) */
 /**
- * Zeit- und Zahlenstrahl (Jo, 8. Dezember 2026, nach seiner Skizze): Kärtchen oben nebeneinander, darunter je ein
- * Jahresfeld mit − und +, der Strahl unten. Mit „Stellen vorgeben“ zeigt der Strahl die Termine als Punkte (das Jahr
- * erscheint beim Darüberfahren oder mit der Tastatur); trifft ein Kärtchen genau einen Termin, ist es eingeloggt und
- * bekommt einen Punkt. Kärtchen lassen sich auch auf den Strahl ziehen oder antippen und dann einen Punkt antippen.
+ * Zeit- und Zahlenstrahl. Oben liegen die Kärtchen, darunter der Strahl (Jos Skizze vom 8. Dezember 2026). Seit dem
+ * 26. Dezember 2026 (Jo, wie bei LearningApps): Kärtchen werden auf den Strahl gezogen; beim Ziehen zeigt das Kärtchen
+ * die Zahl an der Stelle und ändert sie mit. Abgelegte Kärtchen stehen über ihrer Stelle (bei Gedränge übereinander)
+ * und lassen sich weiterschieben oder mit − und + genau einstellen; zurück in die Ablage nimmt sie wieder herunter.
+ * Mit „Stellen vorgeben“ rasten sie an den Terminen (Punkten) ein. Ohne Ziehen: antippen, dann auf den Strahl tippen;
+ * mit der Tastatur Kärtchen wählen, Strahl wählen und Enter, dann die Zahl im Feld ändern.
  */
 function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
-  const { picked, setPicked, drag } = usePick();
   const l = t.line!;
   const items = useMemo(() => U.shuffled(t.lineItems!, seed, false), [t.lineItems, seed]);
+  const [picked, setPicked] = useState<string | null>(null);
   const pct = (x: number) => ((x - l.min) / (l.max - l.min)) * 100;
   const tickList = U.tickMarks(l);
   const unit = l.kind === 'year' || l.kind === 'date' ? 1 : Math.max(l.tol || 0, l.step / 10);
   const snapTo = (x: number) => Math.max(l.min, Math.min(l.max, Math.round((x - l.min) / unit) * unit + l.min));
   const dots = l.marks ? [...new Set(t.lineItems!.map((x) => x.value))].sort((p, q) => p - q) : [];
+  const start = snapTo((l.min + l.max) / 2);
+  const axisRef = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(600);
+  useEffect(() => {
+    const el = axisRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth || 600));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [over, setOver] = useState<number | null>(null);
-  const line = useRef<HTMLDivElement>(null);
   const put = (id: string, value: number | null, prec?: U.DatePrec) => {
     const at = { ...a.at };
     const pr = { ...(a.prec ?? {}) };
@@ -1174,107 +1457,148 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     change({ ...a, at, prec: pr });
   };
   const valueAt = (clientX: number) => {
-    const r = line.current!.getBoundingClientRect();
+    const r = axisRef.current!.getBoundingClientRect();
     const x = snapTo(l.min + ((clientX - r.left) / r.width) * (l.max - l.min));
     if (!dots.length) return x;
-    // mit vorgegebenen Terminen: zum nächsten Punkt
     return dots.reduce((best, d) => (Math.abs(d - x) < Math.abs(best - x) ? d : best), dots[0]);
   };
+  /** liegt der Finger über dem Strahl (mit etwas Spielraum darüber und darunter)? */
+  const overLine = (x: number, y: number) => {
+    const r = axisRef.current?.parentElement?.getBoundingClientRect();
+    return !!r && x >= r.left - 20 && x <= r.right + 20 && y >= r.top - 10 && y <= r.bottom + 30;
+  };
+  const { drag, bind, moved } = usePointerDrag({
+    onMove: (_id, x, y) => setOver(overLine(x, y) ? valueAt(x) : null),
+    onDrop: (id, target, d) => {
+      setOver(null);
+      setPicked(null);
+      if (target?.dataset.drop === 'pool') return put(id, null);
+      if (overLine(d.x, d.y)) put(id, valueAt(d.x));
+    },
+  });
   const num = (id: string) => items.findIndex((x) => x.id === id) + 1;
   const loggedIn = (id: string) => a.at[id] !== undefined && !a.prec?.[id] && dots.includes(a.at[id]);
-  const fmt = (x: number) => U.fmtValue(x, l.kind, l.unit);
   const fmtAt = (id: string) => U.fmtAnswer(a.at[id], l.kind, a.prec?.[id], l.unit);
-  // Zeiträume: Ende je Termin (für den Balken und die Anzeige)
   const untilOf = (d: number) => t.lineItems!.find((x) => x.value === d && x.until !== undefined)?.until;
+  const media = items.some((x) => x.img);
+  const narrow = w < 520;
+  const cw = narrow ? 112 : 136;
+  const laneH = (media ? 150 : 96) + 8;
+  // abgelegte Kärtchen: nach der Stelle sortiert in Reihen übereinander, damit sich keine verdecken
+  const placed = items.filter((x) => a.at[x.id] !== undefined).sort((p, q) => a.at[p.id] - a.at[q.id]);
+  const lanes: number[] = [];
+  const laneOf: Record<string, number> = {};
+  const leftOf: Record<string, number> = {};
+  for (const x of placed) {
+    const cx = (pct(a.at[x.id]) / 100) * w;
+    const left = Math.max(-16, Math.min(w - cw + 16, cx - cw / 2));
+    let k = lanes.findIndex((r) => r + 6 <= left);
+    if (k < 0) k = lanes.push(-Infinity) - 1;
+    lanes[k] = left + cw;
+    laneOf[x.id] = k;
+    leftOf[x.id] = left;
+  }
+  const standH = lanes.length ? lanes.length * laneH + 18 : 64;
+  const pool = items.filter((x) => a.at[x.id] === undefined);
+  const shown = (id: string) => (drag?.id === id && over !== null ? over : a.at[id]);
+  const card = (x: U.LineItem, onLine: boolean) => {
+    const val = shown(x.id);
+    const showVal = val !== undefined && (onLine || (drag?.id === x.id && over !== null));
+    return (
+      <div
+        key={x.id}
+        className={`${st.tlCard3} ${onLine ? st.tlOnLine : ''} ${loggedIn(x.id) ? st.tlIn : ''} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)} ${drag?.id === x.id ? st.tlLift : ''}`}
+        style={{ width: cw, ...(onLine ? { left: leftOf[x.id], bottom: laneOf[x.id] * laneH + 18 } : {}), ...moved(x.id) }}
+        {...bind(x.id)}
+      >
+        <button type="button" className={st.tlFace} aria-pressed={picked === x.id} onClick={() => setPicked(picked === x.id ? null : x.id)} aria-label={`${x.text || `Kärtchen ${num(x.id)}`}${onLine ? `, liegt bei ${fmtAt(x.id)}` : ''}`}>
+          <span className={st.tlNum}>{num(x.id)}</span>
+          {x.img && <img src={x.img} alt="" className={st.tlImg3} draggable={false} />}
+          {x.text && <span className={st.tlText3}>{x.text}</span>}
+        </button>
+        {x.audio && (
+          <span className={st.tlAudio}>
+            <AudioChip src={x.audio} />
+          </span>
+        )}
+        {showVal && !onLine && <span className={st.tlLive}>{U.fmtValue(val!, l.kind, l.unit)}</span>}
+        {onLine && (
+          <span data-nodrag className={st.tlStep}>
+            {drag?.id === x.id && over !== null ? (
+              <span className={st.tlLive}>{U.fmtValue(over, l.kind, l.unit)}</span>
+            ) : (
+              <YearStep value={a.at[x.id]} prec={a.prec?.[x.id]} kind={l.kind} unit={l.unit} step={unit} stops={dots.length ? dots : undefined} start={start} min={l.min} max={l.max} label={x.text || `Kärtchen ${num(x.id)}`} onChange={(nv, pr) => put(x.id, nv, pr)} />
+            )}
+          </span>
+        )}
+      </div>
+    );
+  };
   return (
     <div className={st.timeline}>
-      <div className={st.tlCards}>
-        {items.map((x) => {
-          const val = a.at[x.id];
-          return (
-            <div key={x.id} className={`${st.tlItem} ${loggedIn(x.id) ? st.tlIn : ''} ${val !== undefined ? st.tlSet : ''}`}>
-              <button type="button" className={`${st.tlCard2} ${x.img ? '' : st.tlNoImg} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)}`} aria-pressed={picked === x.id} onClick={() => setPicked(picked === x.id ? null : x.id)} {...drag(x.id)}>
-                <span className={st.tlNum}>{num(x.id)}</span>
-                {x.img && <img src={x.img} alt="" className={st.tlImg} draggable={false} />}
-                {(x.text || x.audio) && (
-                  <span className={st.tlText}>
-                    {x.text}
-                    {x.audio && <AudioChip src={x.audio} />}
-                  </span>
-                )}
-              </button>
-              <YearStep value={val} prec={a.prec?.[x.id]} kind={l.kind} unit={l.unit} step={unit} stops={dots.length ? dots : undefined} start={snapTo((l.min + l.max) / 2)} min={l.min} max={l.max} label={x.text || `Kärtchen ${num(x.id)}`} onChange={(nv, pr) => put(x.id, nv, pr)} />
-              <span className={st.tlDot} aria-hidden />
-            </div>
-          );
-        })}
+      <div className={`${st.tlPool} ${picked && a.at[picked] !== undefined ? st.slotReady : ''}`} data-drop="pool" role="group" aria-label="Kärtchen" onClick={() => picked && a.at[picked] !== undefined && (put(picked, null), setPicked(null))}>
+        {pool.map((x) => card(x, false))}
+        {!pool.length && <span className="muted">{picked ? 'Hierher zurücklegen' : 'Alle Kärtchen liegen am Strahl.'}</span>}
       </div>
-      <div className={st.tlArea}>
+      <div className={st.tlScroll}>
         <div
-          ref={line}
-          className={`${st.tlLine2} ${picked ? st.slotReady : ''}`}
+          className={`${st.tlBoard} ${picked ? st.slotReady : ''}`}
+          data-drop="line"
+          tabIndex={0}
+          role="button"
+          aria-label={picked ? 'Strahl: gewähltes Kärtchen in die Mitte legen (Enter), dann die Zahl einstellen' : 'Zeitstrahl'}
           onClick={(e) => picked && (put(picked, valueAt(e.clientX)), setPicked(null))}
-          onDragOver={(e) => {
-            if (!e.dataTransfer.types.includes('text/x-cg-item')) return;
-            e.preventDefault();
-            setOver(valueAt(e.clientX));
-          }}
-          onDragLeave={() => setOver(null)}
-          onDrop={(e) => {
-            const id = e.dataTransfer.getData('text/x-cg-item');
-            if (!id) return;
-            e.preventDefault();
-            put(id, valueAt(e.clientX));
-            setOver(null);
-            setPicked(null);
+          onKeyDown={(e) => {
+            if ((e.key === 'Enter' || e.key === ' ') && picked && e.target === e.currentTarget) {
+              e.preventDefault();
+              put(picked, a.at[picked] ?? (dots.length ? dots[0] : start));
+              setPicked(null);
+            }
           }}
         >
-          <span className={st.tlAxis2} />
-          {tickList.map((x) => (
-            <span key={x.v} className={st.tlTick2} style={{ left: `${pct(x.v)}%` }}>
-              {x.label && <span className={st.tlTickLabel2}>{x.label}</span>}
-            </span>
-          ))}
-          {dots.map((d) => {
-            const u = untilOf(d);
-            return u !== undefined && <span key={'r' + d} className={st.tlRange} style={{ left: `${pct(d)}%`, width: `${pct(Math.min(l.max, u)) - pct(d)}%` }} />;
-          })}
-          {l.unit && <span className={st.tlUnit2}>{l.unit}</span>}
-          {dots.map((d, i) => {
-            const taken = items.some((x) => a.at[x.id] === d);
-            return (
-              <button
-                key={d}
-                type="button"
-                className={`${st.tlTermin} ${taken ? st.tlTaken : ''}`}
-                style={{ left: `${pct(d)}%` }}
-                data-label={U.fmtRange(d, untilOf(d), l.kind, l.unit)}
-                aria-label={`Termin ${i + 1}: ${U.fmtRange(d, untilOf(d), l.kind, l.unit)}${picked ? ', hier ablegen' : ''}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (picked) (put(picked, d), setPicked(null));
-                }}
-              />
-            );
-          })}
-          {items
-            .filter((x) => a.at[x.id] !== undefined)
-            .map((x) => (
-              <span key={x.id} className={`${st.tlMark} ${loggedIn(x.id) ? st.tlMarkIn : ''} ${markCls(v, x.id)}`} style={{ left: `${pct(a.at[x.id])}%` }} title={`${x.text}: ${fmtAt(x.id)}`}>
-                {num(x.id)}
+          <div className={st.tlStand} style={{ height: standH }}>
+            {placed.map((x) => {
+              const cx = (pct(a.at[x.id]) / 100) * w;
+              return <span key={'s' + x.id} className={`${st.tlStem} ${loggedIn(x.id) ? st.tlStemIn : ''} ${markCls(v, x.id)}`} style={{ left: cx, height: laneOf[x.id] * laneH + 18, display: drag?.id === x.id ? 'none' : undefined }} />;
+            })}
+            {placed.map((x) => card(x, true))}
+          </div>
+          <div ref={axisRef} className={st.tlAxisBox}>
+            <span className={st.tlAxis3} />
+            {tickList.map((x) => (
+              <span key={x.v} className={st.tlTick3} style={{ left: `${pct(x.v)}%` }}>
+                {x.label && <span className={st.tlTickLabel3}>{x.label}</span>}
               </span>
             ))}
-          {v && t.lineItems!.filter((x) => v.marks[x.id] === false).map((x) => <span key={x.id} className={st.tlRight2} style={{ left: `${pct(x.value)}%` }} title={`${x.text}: ${U.fmtRange(x.value, x.until, l.kind, l.unit)}`} />)}
-          {over !== null && (
-            <span className={st.tlCross2} style={{ left: `${pct(over)}%` }}>
-              <span>{U.fmtValue(over, l.kind)}</span>
-            </span>
-          )}
+            {dots.map((d) => {
+              const u = untilOf(d);
+              return u !== undefined && <span key={'r' + d} className={st.tlRange3} style={{ left: `${pct(d)}%`, width: `${pct(Math.min(l.max, u)) - pct(d)}%` }} />;
+            })}
+            {l.unit && <span className={st.tlUnit3}>{l.unit}</span>}
+            {dots.map((d, i) => {
+              const taken = items.some((x) => a.at[x.id] === d);
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  className={`${st.tlTermin3} ${taken ? st.tlTaken : ''}`}
+                  style={{ left: `${pct(d)}%` }}
+                  data-label={U.fmtRange(d, untilOf(d), l.kind, l.unit)}
+                  aria-label={`Termin ${i + 1}: ${U.fmtRange(d, untilOf(d), l.kind, l.unit)}${picked ? ', hier ablegen' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (picked) (put(picked, d), setPicked(null));
+                  }}
+                />
+              );
+            })}
+            {v && t.lineItems!.filter((x) => v.marks[x.id] === false).map((x) => <span key={x.id} className={st.tlRight3} style={{ left: `${pct(x.value)}%` }} title={`${x.text}: ${U.fmtRange(x.value, x.until, l.kind, l.unit)}`} data-n={num(x.id)} />)}
+            {over !== null && <span className={st.tlCross3} style={{ left: `${pct(over)}%` }} />}
+          </div>
         </div>
       </div>
       <p className={st.sub}>
-        {dots.length ? 'Mit − und + springst du von Termin zu Termin (die Punkte auf dem Strahl), oder du tippst ' : 'Stell bei jedem Kärtchen mit − und + ein oder tipp '}
-        {l.kind === 'year' ? 'das Jahr' : l.kind === 'date' ? 'das Datum (auch nur Monat und Jahr oder nur das Jahr)' : 'den Wert'} ein. Du kannst ein Kärtchen auch antippen und dann auf den Strahl tippen
+        Zieh jedes Kärtchen an seine Stelle auf dem Strahl; beim Ziehen siehst du {l.kind === 'year' ? 'das Jahr' : l.kind === 'date' ? 'das Datum' : 'den Wert'}. Mit − und + stellst du genau ein{dots.length ? ' (von Termin zu Termin)' : ''}. Du kannst ein Kärtchen auch antippen und dann auf den Strahl tippen
         {l.tol ? ` (bis ${U.fmtValue(l.tol)}${l.kind === 'date' ? ' Tage' : ''} daneben zählt als richtig)` : ''}.
       </p>
     </div>

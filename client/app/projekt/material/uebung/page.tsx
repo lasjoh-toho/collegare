@@ -1046,7 +1046,7 @@ function TaskEdit({
           </div>
         )}
         {t.type === 'groups' && (
-          <div className={pl.groupCols}>
+          <div className={st.groupRows}>
             {(t.groups ?? []).map((g, gi) => (
               <div key={g.id} className={`${pl.groupBox} ${st.groupEdit}`} id={`g-${g.id}`}>
                 <div className={st.groupHead}>
@@ -1057,12 +1057,12 @@ function TaskEdit({
                     </button>
                   )}
                 </div>
+                <div className={st.groupItemsEdit}>
                 {g.items.map((it, ii) => (
                   <ItemEdit
                     key={it.id}
                     x={it}
                     placeholder="Kärtchen"
-                    stacked
                     editAudio={editAudio}
                     onError={onError}
                     set={(q) => set((x) => ({ ...x, groups: x.groups!.map((y) => (y.id === g.id ? { ...y, items: y.items.map((z) => (z.id === it.id ? { ...z, ...q } : z)) } : y)) }))}
@@ -1078,6 +1078,7 @@ function TaskEdit({
                     }
                   />
                 ))}
+                </div>
                 <button className={st.addBtn} onClick={() => set((x) => ({ ...x, groups: x.groups!.map((y) => (y.id === g.id ? { ...y, items: [...y.items, blank()] } : y)) }))}>
                   + Kärtchen
                 </button>

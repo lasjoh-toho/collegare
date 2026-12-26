@@ -352,3 +352,133 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 @keyframes autoReveal { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--state-done) 60%, transparent); } to { box-shadow: 0 0 0 10px transparent; } }
 @media (prefers-reduced-motion: reduce) { .autoShowSol { animation: none; } }
 .autoBtn { display: inline-flex; align-items: center; gap: 5px; }
+
+/*
+ * Kärtchen hochkant (Jo, 26. Dezember 2026): Bild oder Ton oben, darunter der Text, wie ein kleines Blatt.
+ * Gilt für Gruppen, Paare und Zeitstrahl.
+ */
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; min-width: 0; text-align: center; }
+.tileImg { display: block; width: 100%; max-height: 120px; object-fit: contain; border-radius: 2px; background: var(--p-sheet, #fff); pointer-events: none; }
+.tileAudio .audio { width: 40px; height: 40px; }
+.tileText { font-size: 14px; line-height: 1.3; font-weight: 550; white-space: pre-wrap; overflow-wrap: anywhere; hyphens: auto; }
+
+/* Gruppen: Flächen um den Stapel */
+.gBoard { display: grid; gap: 10px; min-height: 300px; }
+.gTwo { grid-template-columns: minmax(0, 1fr) minmax(150px, 0.8fr) minmax(0, 1fr); grid-template-areas: 'a s b'; }
+.gThree { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: 'a b c' 's s s'; grid-template-rows: minmax(190px, auto) auto; }
+.gRing { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: 'tl t tr' 'l s r' 'bl b br'; grid-template-rows: minmax(150px, auto) minmax(170px, auto) minmax(150px, auto); }
+.gMany { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.gMany .gStack { grid-column: 1 / -1; grid-row: 1; }
+.gZone {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 8px 12px; min-height: 150px; border-radius: 4px; cursor: pointer;
+  border: 1.5px solid transparent; background-color: color-mix(in srgb, var(--gc) 16%, var(--p-active, #eee)); background-image: var(--p-grain); box-shadow: var(--p-press, inset 0 1px 3px rgba(0, 0, 0, 0.15));
+  --gc: hsl(calc(80 + var(--gi) * 47) 45% 50%);
+}
+.gTwo .gZone, .gThree .gZone { min-height: 220px; }
+.gTitle { hyphens: auto; border: 0; background: none; font: inherit; font-size: 17px; font-weight: 650; color: color-mix(in srgb, var(--gc) 55%, var(--fg)); cursor: pointer; padding: 2px 6px; text-align: center; overflow-wrap: anywhere; }
+.gTitle[aria-disabled='true'] { cursor: default; }
+.gPile { position: relative; display: grid; place-items: center; width: min(100%, 150px); margin-top: 6px; }
+.gPile > * { grid-area: 1 / 1; }
+.gFan { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; width: 100%; }
+.gCard { width: 100%; justify-content: center; padding: 8px; font-size: 13px; touch-action: none; user-select: none; background-color: var(--p-sheet, #fff); }
+.gCard .tileImg { max-height: 74px; }
+.gCard .tileText { font-size: 13px; }
+.gCount { border: 0; background: none; font: inherit; font-size: 12px; color: var(--fg-muted); cursor: pointer; padding: 2px 6px; margin-top: auto; }
+.gCount:hover { color: var(--ue); }
+/* der Stapel: oben die nächste Karte, darunter schauen weitere hervor */
+.gStack { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px 8px; min-height: 160px; border-radius: 4px; border: 1.5px solid transparent; }
+.gDeck { position: relative; display: grid; place-items: center; width: min(180px, 100%); }
+.gStack .gDeck::before, .gStack .gDeck::after { content: ''; position: absolute; inset: 4px 2px; height: auto; width: auto; border-radius: 4px; background: var(--p-surface, #fff); box-shadow: var(--p-raise); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+.gStack2 .gDeck::before { opacity: 1; transform: translate(4px, 5px) rotate(3deg); }
+.gStack3 .gDeck::after { opacity: 1; transform: translate(-4px, 7px) rotate(-4deg); }
+.gTop { position: relative; z-index: 1; width: min(180px, 100%); min-height: 76px; justify-content: center; padding: 10px; touch-action: none; user-select: none; background-color: var(--p-sheet, #fff); animation: gIn 0.25s ease-out; }
+.gTop .tileText { font-size: 15px; }
+@keyframes gIn { from { transform: translateY(-6px) scale(0.97); opacity: 0.5; } }
+.gLeft { position: relative; z-index: 1; font-size: 12px; color: var(--fg-muted); }
+.gStackEmpty { min-height: 0 !important; padding: 6px; }
+.gEmpty { font-size: 13px; color: var(--fg-muted); text-align: center; }
+@media (max-width: 600px) {
+  .gBoard { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; grid-template-areas: none !important; grid-template-rows: none !important; }
+  .gThree { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .gZone { grid-area: auto !important; min-height: 130px !important; }
+  .gStack { grid-row: auto !important; grid-column: 1 / -1 !important; order: 99; position: sticky; bottom: 0; z-index: 2; background: color-mix(in srgb, var(--p-bg, #eee) 85%, transparent); backdrop-filter: blur(3px); min-height: 130px; }
+  .gTitle { font-size: 15px; }
+}
+
+/* Paare: lose Kärtchen auf einer Fläche, zusammengeklebt mit Klebefilm */
+.pairsBoard { display: flex; flex-direction: column; gap: 8px; }
+.pairCanvas { position: relative; width: 100%; border-radius: 4px; background-color: var(--p-active, #eee); background-image: var(--p-grain); box-shadow: var(--p-press, inset 0 1px 3px rgba(0, 0, 0, 0.15)); overflow: hidden; transition: height 0.2s; }
+.pCard { position: absolute; justify-content: center; padding: 10px 8px; touch-action: none; user-select: none; transition: box-shadow 0.12s, left 0.25s, top 0.25s; }
+.sideA { background-color: var(--p-sheet, #fff) !important; }
+.sideB { background-color: color-mix(in srgb, #f3df9a 34%, var(--p-sheet, #fff)) !important; }
+:global(:root[data-theme='dark']) .sideB { background-color: color-mix(in srgb, #b89a3a 20%, var(--p-sheet)) !important; }
+.pReady { box-shadow: var(--p-raise), 0 0 0 2px color-mix(in srgb, var(--ue) 40%, transparent); }
+.pJoined { position: absolute; display: flex; align-items: stretch; gap: 10px; touch-action: none; user-select: none; cursor: grab; transition: left 0.25s, top 0.25s; filter: drop-shadow(0 4px 6px rgba(45, 36, 26, 0.16)); }
+.pJoinedCol { flex-direction: column; gap: 6px; }
+.pJoined.pLift { cursor: grabbing; filter: drop-shadow(0 10px 14px rgba(45, 36, 26, 0.28)); transition: none; }
+.pIn { position: relative; box-shadow: none !important; pointer-events: none; overflow: visible; }
+.pJoined.right .pIn { border-color: var(--state-done); }
+.pJoined.wrong .pIn { border-color: var(--danger); }
+.pJoined.right, .pJoined.wrong { background: none !important; }
+/* Klebefilm: halbdurchsichtig, matt glänzend, mit gezackten Enden, über der Fuge */
+.tape {
+  position: absolute; left: -5px; top: 50%; width: 58px; height: 24px; margin: -12px 0 0 -29px; padding: 0; border: 0; cursor: pointer; z-index: 2; pointer-events: auto;
+  background:
+    linear-gradient(100deg, rgba(255, 255, 255, 0) 20%, rgba(255, 255, 255, 0.55) 38%, rgba(255, 255, 255, 0) 52%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 250, 225, 0.2) 45%, rgba(215, 205, 165, 0.4)), rgba(240, 230, 185, 0.72);
+  box-shadow: 0 1px 3px rgba(60, 50, 30, 0.28);
+  clip-path: polygon(0 4%, 4% 0, 8% 6%, 12% 0, 88% 0, 92% 6%, 96% 0, 100% 5%, 98% 50%, 100% 95%, 96% 100%, 92% 94%, 88% 100%, 12% 100%, 8% 94%, 4% 100%, 0 96%, 2% 50%);
+  backdrop-filter: blur(0.6px) saturate(1.1);
+}
+.pJoinedCol .tape { left: 50%; top: -3px; }
+.tape:hover { background-color: rgba(245, 238, 205, 0.75); }
+.tape:focus-visible { outline: 2px solid var(--ue); outline-offset: 2px; }
+.tapeFresh { animation: tapeOn 0.35s ease-out; }
+@keyframes tapeOn { from { transform: scale(1.5) translateY(-10px); opacity: 0; } }
+:global(:root[data-theme='dark']) .tape { background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 252, 235, 0.08)), rgba(220, 210, 170, 0.3); }
+
+/* Zeitstrahl zum Ziehen */
+.tlPool { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 12px; min-height: 80px; border-radius: 4px; border: 1.5px solid transparent; background-color: var(--p-active, #eee); background-image: var(--p-grain); box-shadow: var(--p-press); align-items: flex-start; }
+.tlScroll { overflow-x: auto; padding: 0 4px 4px; }
+.tlBoard { position: relative; min-width: 520px; padding: 0 30px; border-radius: 6px; border: 1.5px solid transparent; outline: none; }
+.tlBoard:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ue) 45%, transparent); }
+.tlStand { position: relative; transition: height 0.2s; }
+.tlCard3 { position: relative; display: flex; flex-direction: column; align-items: stretch; border-radius: 3px; background-color: var(--p-sheet, #fff); background-image: var(--p-grain); box-shadow: var(--p-sheet-shadow, 0 2px 6px rgba(0, 0, 0, 0.12)); border: 2px solid transparent; touch-action: none; user-select: none; cursor: grab; }
+.tlOnLine { position: absolute; transition: left 0.2s, bottom 0.2s; }
+.tlLift { cursor: grabbing; transition: none; box-shadow: 0 14px 26px rgba(45, 36, 26, 0.3); }
+.tlFace { position: relative; display: flex; flex-direction: column; align-items: stretch; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: inherit; text-align: center; }
+.tlFace:focus-visible { outline: 3px solid color-mix(in srgb, var(--ue) 55%, transparent); outline-offset: 1px; }
+.tlImg3 { display: block; width: 100%; height: 78px; object-fit: cover; pointer-events: none; }
+.tlText3 { padding: 6px 6px 7px 26px; font-size: 13px; font-weight: 650; line-height: 1.25; white-space: pre-line; overflow-wrap: anywhere; hyphens: auto; min-height: 32px; display: flex; align-items: center; justify-content: center; }
+.tlImg3 + .tlText3 { padding-left: 6px; }
+.tlAudio { display: flex; justify-content: center; padding-bottom: 6px; }
+.tlStep { display: flex; justify-content: center; padding: 0 4px 6px; }
+.tlStep .yearStep { height: 30px; gap: 2px; }
+.tlStep .yearStep button { width: 26px; font-size: 16px; }
+.tlStep .yearStep input { width: 56px; font-size: 14px; }
+.tlStep .yearStepWide input { width: 84px; font-size: 12.5px; }
+.tlLive { display: inline-block; margin: 0 auto 6px; padding: 3px 10px; border-radius: 6px; background: var(--ue); color: #fff; font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; text-align: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2); }
+.tlStep .tlLive { margin-bottom: 0; line-height: 24px; }
+.tlCard3.tlIn { border-color: var(--ue); }
+.tlCard3.right { border-color: var(--state-done); }
+.tlCard3.wrong { border-color: var(--danger); }
+.tlStem { position: absolute; bottom: 0; width: 2px; margin-left: -1px; background: color-mix(in srgb, var(--ue) 55%, var(--line)); transition: left 0.2s, height 0.2s; }
+.tlStem::after { content: ''; position: absolute; bottom: -5px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: inherit; }
+.tlStemIn { background: var(--ue); }
+.tlStem.right { background: var(--state-done) !important; }
+.tlStem.wrong { background: var(--danger) !important; }
+.tlAxisBox { position: relative; height: 54px; }
+.tlAxis3 { position: absolute; left: 0; right: 0; top: 6px; height: 5px; border-radius: 3px; background: var(--ue); box-shadow: 0 1px 2px var(--p-sh, rgba(0, 0, 0, 0.2)); }
+.tlAxis3::after { content: ''; position: absolute; right: -12px; top: -6px; border: 8px solid transparent; border-left: 12px solid var(--ue); border-right: 0; }
+.tlTick3 { position: absolute; top: 2px; width: 2px; height: 14px; margin-left: -1px; background: color-mix(in srgb, var(--ue) 70%, var(--fg)); }
+.tlTickLabel3 { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--fg-muted); white-space: nowrap; }
+.tlUnit3 { position: absolute; right: -28px; top: 20px; font-size: 12px; color: var(--fg-muted); }
+.tlRange3 { position: absolute; top: 3px; height: 11px; border-radius: 5px; background: color-mix(in srgb, var(--ue) 25%, transparent); pointer-events: none; }
+.tlTermin3 { position: absolute; top: 1px; width: 15px; height: 15px; margin-left: -7.5px; padding: 0; border-radius: 50%; border: 2.5px solid var(--ue); background: var(--p-sheet, #fff); cursor: pointer; z-index: 2; }
+.tlTermin3:hover, .tlTermin3:focus-visible { transform: scale(1.25); outline: none; }
+.tlTermin3::after { content: attr(data-label); position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); padding: 3px 7px; border-radius: 6px; background: #2b2b2b; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.tlTermin3:hover::after, .tlTermin3:focus-visible::after { opacity: 1; }
+.tlRight3 { position: absolute; top: -2px; width: 18px; height: 20px; margin-left: -9px; border: 2px solid var(--state-done); border-radius: 4px; background: color-mix(in srgb, var(--state-done) 20%, var(--p-sheet, #fff)); pointer-events: none; font-size: 10px; font-weight: 700; color: var(--state-done); display: grid; place-items: center; }
+.tlRight3::before { content: attr(data-n); }
+@media (max-width: 600px) { .tlBoard { min-width: 0; padding: 0 16px; } .tlScroll { padding: 0; } }
+.tlCross3 { position: absolute; top: -16px; width: 2px; height: 34px; margin-left: -1px; background: var(--ue); pointer-events: none; }
