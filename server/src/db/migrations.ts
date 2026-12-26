@@ -700,7 +700,8 @@ migrations['0031_aufgabenkartei'] = {
       .addColumn('material_id', 'integer')
       .addColumn('task_id', 'varchar(40)')
       .addColumn('source_title', 'varchar(200)', (c) => c.notNull().defaultTo(''))
-      .addColumn('level', 'varchar(100)', (c) => c.notNull().defaultTo(''))
+      .addColumn('subject', 'varchar(60)', (c) => c.notNull().defaultTo(''))
+      .addColumn('grade', 'varchar(30)', (c) => c.notNull().defaultTo(''))
       .addColumn('shared', 'integer', (c) => c.notNull().defaultTo(0))
       .addColumn('hidden', 'integer', (c) => c.notNull().defaultTo(0))
       .addColumn('uses', 'integer', (c) => c.notNull().defaultTo(0))
@@ -710,6 +711,15 @@ migrations['0031_aufgabenkartei'] = {
     await db.schema.createIndex('uebung_bausteine_omt').on('uebung_bausteine').columns(['owner_id', 'material_id', 'task_id']).execute();
     await db.schema.createIndex('uebung_bausteine_os').on('uebung_bausteine').columns(['owner_id', 'signature']).execute();
     await db.schema.createIndex('uebung_bausteine_sh').on('uebung_bausteine').columns(['shared', 'hidden']).execute();
+  },
+};
+
+migrations['0032_material_fach_jahrgang'] = {
+  async up(db) {
+    // Materialien mit Fach und Jahrgang (Wunsch Jo, 26. Dezember 2026), einstellbar beim Klick auf eine Karte.
+    // Nummer 0032, weil 0031 im Zweig der Aufgabenkartei vergeben ist.
+    await db.schema.alterTable('materials').addColumn('subject', 'varchar(60)', (c) => c.notNull().defaultTo('')).execute();
+    await db.schema.alterTable('materials').addColumn('grade', 'varchar(30)', (c) => c.notNull().defaultTo('')).execute();
   },
 };
 

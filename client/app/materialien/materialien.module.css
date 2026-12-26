@@ -60,3 +60,22 @@
   .meta { padding-left: 0; }
 }
 .meta input { width: 120px; }
+/* Projekt rechts in der Zeile, vor dem × (Jo, 26. Dezember 2026); Auge zeigt, ob Lernende es sehen */
+.project { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 34%; padding: 2px 8px; border-radius: 5px; font-size: 12.5px; color: var(--fg); background: var(--bg-sunken); border: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hiddenProject { color: var(--fg-muted); border-style: dashed; background: transparent; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.pager .btn { min-width: 32px; justify-content: center; border-radius: 5px; }
+.pageGroup { display: inline-flex; align-items: center; gap: 4px; }
+/* Fenster der Karte: Aktionen nebeneinander, darunter die Einstellungen (Jo, 26. Dezember 2026) */
+.choice { width: min(620px, calc(100vw - 32px)); }
+.actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.actions .action { flex-direction: column; justify-content: center; gap: 6px; padding: 10px 8px; text-align: center; }
+.form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.form label, .form > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.form label > span, .formLabel { font-size: 12px; color: var(--fg-muted); }
+.form textarea { resize: vertical; font: inherit; }
+.wide { grid-column: 1 / -1; }
+@media (max-width: 520px) {
+  .actions { grid-template-columns: 1fr; }
+  .form { grid-template-columns: 1fr; }
+}

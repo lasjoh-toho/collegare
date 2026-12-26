@@ -121,6 +121,24 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     return { copies: copies.map((c) => ({ ...c, title: title.get(c.projectId) ?? '' })) };
   });
 
+  /**
+   * Alle Materialien der Lehrkraft für die Materialübersicht (Jo, 26. Dezember 2026): die eigene Sammlung und das
+   * Material aller Projekte, in denen sie Lehrkraft ist, mit Projekt und „eigene“ (selbst angelegt).
+   */
+  app.get('/api/werkstatt/alle', async (req, reply) => {
+    const sess = requireSession(req, reply);
+    if (!sess) return;
+    if (sess.projectId !== null) return reply.code(403).send({ error: 'Nur im Portal' });
+    const w = await s.projects.werkstatt(sess.userId);
+    const projects = [{ id: w, title: '' }, ...(await s.projects.listFor(sess.userId)).filter((p) => p.role === 'teacher' && p.id !== w)];
+    const mine = await s.materials.authoredBy(projects.map((p) => p.id), sess.userId);
+    const out = [];
+    for (const p of projects) {
+      for (const m of await s.materials.list(p.id)) out.push({ ...m, projectId: p.id, project: p.id === w ? null : p.title, mine: p.id === w || mine.has(m.id) });
+    }
+    return { werkstatt: w, materials: out };
+  });
+
   // Dateien kommen als rohe Bytes (Name und Titel in der Adresse), ohne Multipart-Abhängigkeit
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 200 * 1024 * 1024 }, (_req, body, done) => done(null, body));
 
@@ -408,7 +426,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     return reply.header('content-type', 'application/octet-stream').header('cache-control', 'no-store').send(t);
   });
 
-  const Patch = z.object({ visible: z.boolean().optional(), title: z.string().max(200).optional(), note: z.string().max(5000).optional(), body: z.string().max(4_000_000).optional(), order: z.array(z.number().int()).max(500).optional(), tags: z.array(z.string().max(60)).max(30).optional(), audience: AudienceBody.optional() });
+  const Patch = z.object({ visible: z.boolean().optional(), title: z.string().max(200).optional(), note: z.string().max(5000).optional(), body: z.string().max(4_000_000).optional(), order: z.array(z.number().int()).max(500).optional(), tags: z.array(z.string().max(60)).max(30).optional(), audience: AudienceBody.optional(), subject: z.string().max(60).optional(), grade: z.string().max(30).optional() });
   app.patch<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid', async (req, reply) => {
     const a = await member(req, reply, 'teacher');
     if (!a) return;
@@ -417,7 +435,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     try {
       if (body.data.order) await s.materials.reorder(a.projectId, body.data.order);
       const audience = body.data.audience === undefined ? undefined : await cleanAudience(a.projectId, body.data.audience);
-      await s.materials.update(a.projectId, Number(req.params.mid), { title: body.data.title, note: body.data.note, body: body.data.body, visible: body.data.visible, tags: body.data.tags, audience });
+      await s.materials.update(a.projectId, Number(req.params.mid), { title: body.data.title, note: body.data.note, body: body.data.body, visible: body.data.visible, tags: body.data.tags, audience, subject: body.data.subject, grade: body.data.grade });
       if (body.data.body !== undefined) await toKartei(a, Number(req.params.mid));
       if (body.data.audience !== undefined) await s.audit.append({ actorId: a.userId, action: 'material.audience', projectId: a.projectId, data: { id: Number(req.params.mid), audience: audience ?? 'alle' } });
       if (body.data.visible !== undefined) await s.audit.append({ actorId: a.userId, action: body.data.visible ? 'material.shown' : 'material.hidden', projectId: a.projectId, data: { id: Number(req.params.mid) } });

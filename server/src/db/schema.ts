@@ -406,6 +406,9 @@ export interface MaterialsTable {
   audience: string | null;
   /** Herkunft: Material aus den „Materialien“ der Lehrkraft, aus dem dieses kopiert wurde */
   source_id: number | null;
+  /** Fach und Jahrgang, frei eingegeben (z. B. „Geschichte“, „11“) */
+  subject: Generated<string>;
+  grade: Generated<string>;
   created_by: number;
   created_at: Ms;
 }
