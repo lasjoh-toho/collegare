@@ -12,7 +12,7 @@ import { Icon } from './Icon';
 import { ThemeSwitch } from './ThemeSwitch';
 import ps from './portal.module.css';
 
-export type PortalPage = 'overview' | 'new' | 'tools' | 'materials' | 'kartei' | 'teachers' | 'frame' | 'moodle' | 'apps' | 'ki' | 'admin' | `class-${number}`;
+export type PortalPage = 'overview' | 'new' | 'tools' | 'materials' | 'aufgaben' | 'kartei' | 'teachers' | 'frame' | 'moodle' | 'apps' | 'ki' | 'admin' | `class-${number}`;
 
 export function PortalShell({ me, active, children }: { me: Me; active: PortalPage; children: React.ReactNode }) {
   const teacher = me.teacher || me.admin;
@@ -100,6 +100,8 @@ export function PortalShell({ me, active, children }: { me: Me; active: PortalPa
               <div className={ps.section}>Unterrichtsmaterial</div>
               {item('tools', '/werkzeuge/', 'tools', 'Werkzeuge')}
               {item('materials', '/materialien/', 'library', 'Materialien')}
+              {/* Aufgabenkartei der Lehrkräfte (Jo, 26. Dezember 2026): Aufgaben aus Übungen als einzelne Bausteine */}
+              {item('aufgaben', '/aufgabenkartei/', 'puzzle', 'Aufgabenkartei')}
               {courses.length > 0 && <div className={ps.section}>Klassen</div>}
               {courses.map((c) => item(`class-${c.id}`, `/?klasse=${c.id}`, 'users', c.title + (c.moodle ? ' (Moodle)' : ''), counts.get(c.id) ?? 0))}
             </>

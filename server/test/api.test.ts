@@ -410,6 +410,96 @@ describe('Anmeldung', () => {
     expect((await call('POST', `/api/projects/${project}/materials/${ue}/kartei`, anna, { taskId: 'c1' })).status).toBe(403);
   });
 
+  it('Aufgabenkartei: Aufgaben aus Übungen als eigene Bausteine, Übungen bleiben unverändert', async () => {
+    const { t, project, ids } = await setup();
+    const me = (await call('GET', '/api/me', t)).json;
+    const choice = { id: 'c1', type: 'choice', prompt: 'Wann?', options: [{ id: 'o1', text: '1918', ok: true }, { id: 'o2', text: '1923', ok: false }] };
+    const cloze = { id: 'z1', type: 'cloze', prompt: 'Ergänze.', text: 'Rom liegt in [Italien].' };
+    const unfinished = { id: 'u1', type: 'choice', prompt: '', options: [] };
+    // ältere Übung, angelegt bevor es die Kartei gab
+    const oldBody = JSON.stringify({ format: 'cg-uebung/1', intro: '', tasks: [choice, unfinished] });
+    const old = await s.materials.addPage(project, me.id ?? me.userId, 'Alt', oldBody, '', 'uebung');
+    // neue Übung: beim Speichern gesammelt
+    const ue = (await call('POST', `/api/projects/${project}/materials/page`, t, { kind: 'uebung', title: 'Daten', body: JSON.stringify({ format: 'cg-uebung/1', intro: '', tasks: [cloze] }) })).json.id as number;
+    let r = (await call('GET', '/api/aufgabenkartei', t)).json;
+    expect(r.collected).toMatchObject({ added: 1 });
+    expect(r.bausteine.map((b: J) => b.type).sort()).toEqual(['choice', 'cloze']);
+    // die alte Übung ist unverändert
+    expect((await call('GET', `/api/projects/${project}/materials/${old}`, t)).json.page.body).toBe(oldBody);
+    // dieselbe Aufgabe mit anderen Kennungen in einer weiteren Übung: kein zweiter Baustein
+    const copy = { ...choice, id: 'x9', options: [{ id: 'p1', text: '1918', ok: true }, { id: 'p2', text: '1923', ok: false }] };
+    await call('PATCH', `/api/projects/${project}/materials/${ue}`, t, { body: JSON.stringify({ format: 'cg-uebung/1', intro: '', tasks: [cloze, copy] }) });
+    r = (await call('GET', '/api/aufgabenkartei', t)).json;
+    expect(r.collected).toBeNull();
+    expect(r.bausteine).toHaveLength(2);
+    // Aufgabe in der Übung geändert: der Baustein wird erneuert, nicht verdoppelt
+    await call('PATCH', `/api/projects/${project}/materials/${ue}`, t, { body: JSON.stringify({ format: 'cg-uebung/1', intro: '', tasks: [{ ...cloze, text: 'Rom liegt in [Italien] am [Tiber].' }, copy] }) });
+    r = (await call('GET', '/api/aufgabenkartei', t)).json;
+    expect(r.bausteine).toHaveLength(2);
+    const z = r.bausteine.find((b: J) => b.type === 'cloze');
+    expect(z.words).toContain('Tiber');
+    expect(z.sourceTitle).toBe('Daten');
+    // Vorschau, Einsetzen zählt mit, Schlagworte
+    const got = (await call('POST', '/api/aufgabenkartei/aufgaben', t, { ids: [z.id], einsetzen: true })).json.tasks;
+    expect(got[0].task.text).toContain('Tiber');
+    expect((await call('PATCH', `/api/aufgabenkartei/${z.id}`, t, { tags: ['Geographie', ' Rom '] })).status).toBe(200);
+    r = (await call('GET', '/api/aufgabenkartei', t)).json;
+    expect(r.bausteine.find((b: J) => b.id === z.id)).toMatchObject({ uses: 1, tags: ['Geographie', 'Rom'] });
+    // aus der Kartei genommen: kommt beim nächsten Speichern und Einsammeln nicht wieder
+    expect((await call('DELETE', `/api/aufgabenkartei/${z.id}`, t)).status).toBe(200);
+    await call('PATCH', `/api/projects/${project}/materials/${ue}`, t, { title: 'Daten 2' });
+    await call('POST', '/api/aufgabenkartei/sammeln', t);
+    r = (await call('GET', '/api/aufgabenkartei', t)).json;
+    expect(r.bausteine.map((b: J) => b.type)).toEqual(['choice']);
+    // nur die eigene Lehrkraft; Lernende und andere Lehrkräfte kommen nicht heran
+    const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0]] })).json.codes as J[];
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
+    expect((await call('GET', '/api/aufgabenkartei', anna)).status).toBe(403);
+    expect((await call('POST', '/api/aufgabenkartei/aufgaben', anna, { ids: [r.bausteine[0].id] })).status).toBe(403);
+  });
+
+  it('Aufgabenkartei: Stempel der Übung (Schlagworte, Lerngruppe, frei) und Freigabe für andere Lehrkräfte', async () => {
+    const { at, t, project, ids } = await setup();
+    expect((await call('POST', '/api/admin/teachers', at, { login: 'kra', name: 'Herr Kraus', password: 'passwort-456' })).status).toBe(200);
+    const t2 = (await call('POST', '/api/auth/login', undefined, { login: 'kra', password: 'passwort-456' })).json.token as string;
+    const a = { id: 'a1', type: 'choice', prompt: '¿Cómo es?', options: [{ id: 'o1', text: 'alto', ok: true }, { id: 'o2', text: 'alta', ok: false }] };
+    const b = { id: 'b1', type: 'cloze', prompt: 'Completa.', text: 'La casa es [blanca].' };
+    const kartei = { tags: ['Adjectivos'], level: 'Spanisch, 2. Lernjahr', shared: false };
+    const ue = (await call('POST', `/api/projects/${project}/materials/page`, t, { kind: 'uebung', title: 'Adjetivos', body: JSON.stringify({ format: 'cg-uebung/1', intro: '', kartei, tasks: [a, b] }) })).json.id as number;
+    let list = (await call('GET', '/api/aufgabenkartei', t)).json.bausteine as J[];
+    expect(list).toHaveLength(2);
+    expect(list[0]).toMatchObject({ tags: ['Adjectivos'], level: 'Spanisch, 2. Lernjahr', shared: false, mine: true });
+    // nicht frei: die andere Lehrkraft sieht nichts
+    expect((await call('GET', '/api/aufgabenkartei', t2)).json.bausteine).toHaveLength(0);
+    // Stempel auf „frei“ gestellt: gilt für die folgenden Aufgaben, die schon gesammelten behalten ihren
+    const c = { id: 'c1', type: 'cloze', prompt: 'Completa.', text: 'El coche es [rojo].' };
+    const stamp = { tags: ['Adjectivos', 'Farben'], level: 'Spanisch, 2. Lernjahr', shared: true };
+    await call('PATCH', `/api/projects/${project}/materials/${ue}`, t, { body: JSON.stringify({ format: 'cg-uebung/1', intro: '', kartei: stamp, tasks: [a, b, c] }) });
+    let other = (await call('GET', '/api/aufgabenkartei', t2)).json.bausteine as J[];
+    expect(other).toHaveLength(1);
+    expect(other[0]).toMatchObject({ mine: false, ownerName: 'Frau Müller', projectTitle: '', materialId: null, level: 'Spanisch, 2. Lernjahr', tags: ['Adjectivos', 'Farben'] });
+    // ansehen und einsetzen darf sie, ändern und herausnehmen nicht
+    const cId = other[0].id;
+    expect((await call('POST', '/api/aufgabenkartei/aufgaben', t2, { ids: [cId], einsetzen: true })).json.tasks[0].task.text).toContain('rojo');
+    // in eine eigene Übung eingesetzt: kein zweiter Baustein bei der anderen Lehrkraft
+    const w2 = (await call('GET', '/api/werkstatt', t2)).json.projectId as number;
+    await call('POST', `/api/projects/${w2}/materials/page`, t2, { kind: 'uebung', title: 'Mía', body: JSON.stringify({ format: 'cg-uebung/1', intro: '', tasks: [{ ...c, id: 'neu1' }] }) });
+    expect((await call('GET', '/api/aufgabenkartei', t2)).json.bausteine.filter((x: J) => x.mine)).toHaveLength(0);
+    expect((await call('PATCH', `/api/aufgabenkartei/${cId}`, t2, { tags: ['x'] })).status).toBe(404);
+    expect((await call('DELETE', `/api/aufgabenkartei/${cId}`, t2)).status).toBe(404);
+    // eine ältere Aufgabe einzeln frei geben, die neue einzeln wieder privat
+    const aId = list.find((x) => x.type === 'choice')!.id;
+    expect((await call('PATCH', `/api/aufgabenkartei/${aId}`, t, { shared: true })).status).toBe(200);
+    expect((await call('PATCH', `/api/aufgabenkartei/${cId}`, t, { shared: false })).status).toBe(200);
+    other = (await call('GET', '/api/aufgabenkartei', t2)).json.bausteine as J[];
+    expect(other.map((x) => x.type)).toEqual(['choice']);
+    expect(other[0].tags).toEqual(['Adjectivos']);
+    // Lernende nie
+    const codes = (await call('POST', `/api/projects/${project}/access-codes`, t, { userIds: [ids[0]] })).json.codes as J[];
+    const anna = (await call('POST', '/api/access/redeem', undefined, { code: codes[0].code, name: codes[0].name })).json.token as string;
+    expect((await call('POST', '/api/aufgabenkartei/aufgaben', anna, { ids: [other[0].id] })).status).toBe(403);
+  });
+
   it('sperrt nach zu vielen Fehlversuchen', async () => {
     await admin();
     for (let i = 0; i < 10; i++) expect((await call('POST', '/api/auth/login', undefined, { login: 'admin', password: 'falsch' })).status).toBe(401);

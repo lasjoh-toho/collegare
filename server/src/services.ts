@@ -34,6 +34,7 @@ import { RateLimiter } from './security/rateLimiter.js';
 import { ModelCards } from './ai/modelCards.js';
 import { UebungResults } from './projects/uebungResults.js';
 import { UebungKartei } from './projects/uebungKartei.js';
+import { Aufgabenkartei } from './projects/aufgabenkartei.js';
 
 export interface Config {
   databaseUrl: string;
@@ -75,6 +76,8 @@ export interface Services {
   /** Ergebnisse der Übungen (Versuche, Ergebnistabelle, Punkte an Moodle) */
   uebungResults: UebungResults;
   uebungKartei: UebungKartei;
+  /** Aufgabenkartei der Lehrkräfte: Aufgaben aus Übungen als einzelne Bausteine */
+  aufgabenkartei: Aufgabenkartei;
   chat: Chat;
   /** Hintergrundbilder der Mindmaps: <DATA_DIR>/mindmap/<Projekt>/<Bereich>/… */
   mapFiles: NoteFiles;
@@ -139,6 +142,7 @@ export async function createServices(config: Config, now: () => number = Date.no
     materials: new Materials(db, now),
     uebungResults,
     uebungKartei: new UebungKartei(db, uebungResults, now),
+    aufgabenkartei: new Aufgabenkartei(db, now),
     chat: new Chat(db, now, new NoteFiles(dataDir, 'chat')),
     mapFiles: new NoteFiles(dataDir, 'mindmap'),
     notes: new Notes(db, now, new NoteFiles(dataDir)),

@@ -681,6 +681,38 @@ migrations['0030_uebung_kartei'] = {
   },
 };
 
+migrations['0031_aufgabenkartei'] = {
+  async up(db) {
+    // Aufgabenkartei der Lehrkräfte (Wunsch Jo, 26. Dezember 2026): jede Aufgabe einer Übung auch als eigener Baustein.
+    // Die Übungen selbst bleiben, wie sie sind; hier liegen Kopien. shared = 1: frei für alle Lehrkräfte dieses Servers.
+    const long = isMysql(db) ? sql`longtext` : sql`text`;
+    await db.schema
+      .createTable('uebung_bausteine')
+      .addColumn('id', 'integer', (c) => c.primaryKey().autoIncrement())
+      .addColumn('owner_id', 'integer', (c) => c.notNull())
+      .addColumn('type', 'varchar(12)', (c) => c.notNull())
+      .addColumn('task', long, (c) => c.notNull())
+      .addColumn('signature', 'varchar(64)', (c) => c.notNull())
+      .addColumn('words', 'text', (c) => c.notNull())
+      .addColumn('tags', 'varchar(500)', (c) => c.notNull().defaultTo(''))
+      .addColumn('media', 'integer', (c) => c.notNull().defaultTo(0))
+      .addColumn('project_id', 'integer')
+      .addColumn('material_id', 'integer')
+      .addColumn('task_id', 'varchar(40)')
+      .addColumn('source_title', 'varchar(200)', (c) => c.notNull().defaultTo(''))
+      .addColumn('level', 'varchar(100)', (c) => c.notNull().defaultTo(''))
+      .addColumn('shared', 'integer', (c) => c.notNull().defaultTo(0))
+      .addColumn('hidden', 'integer', (c) => c.notNull().defaultTo(0))
+      .addColumn('uses', 'integer', (c) => c.notNull().defaultTo(0))
+      .addColumn('created_at', 'bigint', (c) => c.notNull())
+      .addColumn('updated_at', 'bigint', (c) => c.notNull())
+      .execute();
+    await db.schema.createIndex('uebung_bausteine_omt').on('uebung_bausteine').columns(['owner_id', 'material_id', 'task_id']).execute();
+    await db.schema.createIndex('uebung_bausteine_os').on('uebung_bausteine').columns(['owner_id', 'signature']).execute();
+    await db.schema.createIndex('uebung_bausteine_sh').on('uebung_bausteine').columns(['shared', 'hidden']).execute();
+  },
+};
+
 class InCodeProvider implements MigrationProvider {
   async getMigrations() {
     return migrations;

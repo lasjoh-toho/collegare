@@ -15,6 +15,7 @@ import { Topbar } from '@/components/Topbar';
 import { AudioChip, UebungPlayer, type SavedTask, type UebungApi } from '@/components/UebungPlayer';
 import { UebungResults } from '@/components/UebungResults';
 import { ImportDialog, importFile, importUrl, type ImportDialogState } from '@/components/UebungImport';
+import { KarteiPicker, KarteiStamp } from '@/components/Aufgabenkartei';
 import { ApiError, del, get, href, patch, post } from '@/lib/api';
 import { blobToDataUrl } from '@/lib/audio';
 import type { ProjectView } from '@/lib/types';
@@ -38,6 +39,9 @@ Unter „Einfügen“ wählst du das Format einer Aufgabe. Sie erscheint unter d
 **Lückentext**: Text schreiben, ein Wort markieren und „Lücke“ wählen. In eckigen Klammern geht es auch direkt: [Lösung], weitere richtige mit Semikolon [Rom;rom], falsche Vorschläge mit Strich [Rom|Paris|Athen]. Lernende tippen ein, wählen aus einer Liste oder setzen Wörter aus einer Sammlung ein (Menüband „Lückentext“).
 **Zeit- und Zahlenstrahl**: Kärtchen mit ihrem Jahr oder Wert eintragen; Bereich, Striche und Einheit stehen im Menüband. Mit „Stellen vorgeben“ sind die richtigen Stellen auf dem Strahl markiert und Lernende legen die Kärtchen darauf, sonst legen sie frei mit einem Spielraum. Jahre vor Christus als „50 v. Chr.“ oder „-50“.
 **Bild markieren**: Bild einfügen, dann auf dem Bild Rahmen um die Stellen ziehen und benennen. Rahmen in der Mitte verschieben, an den Ecken skalieren. Im Menüband wählst du, ob Lernende die Stellen antippen oder Begriffe und Töne auf die Rahmen ziehen.
+
+## Aufgabenkartei
+Jede fertige Aufgabe kommt beim Speichern auch einzeln in deine Aufgabenkartei (im Portal unter „Unterrichtsmaterial“). Der Stempel über der Einleitung legt fest, was jede neue Aufgabe mitbekommt: Schlagworte, Lerngruppe (z. B. „Spanisch, 2. Lernjahr“) und ob sie für alle Lehrkräfte frei ist (voreingestellt: nur für dich). Änderst du den Stempel, gilt er ab der nächsten Aufgabe. „Aus der Kartei“ unter „Einfügen“ setzt Aufgaben aus der Kartei als Kopie unter der gewählten Aufgabe ein. Lernende sehen die Kartei nie.
 
 ## Importieren
 „Importieren“ rechts unter „Einfügen“ öffnet ein Fenster: Datei wählen, hineinziehen oder einfügen, oder die Adresse einer Übung eintragen und „Prüfen“. Dateien:  H5P (.h5p), Moodle (GIFT oder Moodle-XML, Export der Fragensammlung), Tabellen (CSV; Quizlet: Export mit Tab) und Übungen aus Collegare. Bei einer Adresse holt Collegare die Seite. Das geht mit LearningApps (Adresse der App, z. B. learningapps.org/1234567 oder der Link zum Teilen) und mit H5P, auch wenn es in eine Seite eingebettet ist (h5p.org, Moodle, WordPress).
@@ -146,6 +150,7 @@ export default function UebungPage() {
   const [audio, setAudio] = useState<AudioTarget>(null);
   const [round, setRound] = useState(0);
   const [imp, setImp] = useState<ImportState>(null);
+  const [picker, setPicker] = useState(false);
   const hist = useRef<{ undo: U.UebungDoc[]; redo: U.UebungDoc[]; at: number }>({ undo: [], redo: [], at: 0 });
   const areas = useRef(new Map<string, HTMLTextAreaElement>());
 
@@ -346,6 +351,11 @@ export default function UebungPage() {
     setTab('task');
     setTimeout(() => document.getElementById(`task-${tasks[0].id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
+  /** Aus der Aufgabenkartei (26. Dezember 2026): Kopien unter der gewählten Aufgabe einsetzen */
+  function insertFromKartei(tasks: U.Task[]) {
+    setPicker(false);
+    insertImported(tasks, '');
+  }
   /** Lücke: markiertes Wort im Lückentext in Klammern setzen */
   function makeGap() {
     if (!task || task.type !== 'cloze') return;
@@ -437,7 +447,7 @@ export default function UebungPage() {
       )}
       {doc && editing && (
         <div className={st.shell}>
-          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} change={change} setTask={setTask} addTask={addTask} makeGap={makeGap} editAudio={editAudio} onError={setError} onImport={() => setImp({ ask: true })} />
+          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} change={change} setTask={setTask} addTask={addTask} makeGap={makeGap} editAudio={editAudio} onError={setError} onImport={() => setImp({ ask: true })} onKartei={() => setPicker(true)} />
           <div className={st.wrap}>
             <aside className={st.side} aria-label="Aufgaben">
               <div className={st.sideHead}>Aufgaben</div>
@@ -464,6 +474,7 @@ export default function UebungPage() {
             </aside>
             <main className={st.main}>
               <div className={pl.player}>
+                <KarteiStamp meta={U.karteiMeta(doc)} onChange={(kartei) => change((d) => ({ ...d, kartei }))} />
                 <textarea
                   className={`${st.introEdit}`}
                   value={doc.intro}
@@ -520,6 +531,7 @@ export default function UebungPage() {
           </div>
         </div>
       )}
+      {picker && <KarteiPicker onInsert={insertFromKartei} onClose={() => setPicker(false)} />}
       {imp && <ImportDialog state={imp} onFile={runImport} onUrl={runImport} onBack={() => setImp({ ask: true })} onInsert={insertImported} onClose={() => setImp(null)} />}
       {audio && (
         <div className={st.modalBg} role="dialog" aria-modal="true" aria-label="Ton bearbeiten">
@@ -571,6 +583,7 @@ type RibbonProps = {
   editAudio: (src: string | null, done: (url: string | null) => void) => void;
   onError: (m: string) => void;
   onImport: () => void;
+  onKartei: () => void;
 };
 
 function G({ label, children }: { label: string; children: React.ReactNode }) {
@@ -582,7 +595,7 @@ function G({ label, children }: { label: string; children: React.ReactNode }) {
   );
 }
 
-function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, editAudio, onError, onImport }: RibbonProps) {
+function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, editAudio, onError, onImport, onKartei }: RibbonProps) {
   const set = (f: (t: U.Task) => U.Task) => task && setTask(task.id, f);
   return (
     <div className={`${rb.ribbon} ${st.ribbonPaper}`} style={{ '--rb': 'var(--ue-color, #0f7b6c)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
@@ -635,6 +648,10 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, edi
             </G>
             <div className={`${rb.group} ${rb.groupEnd}`}>
               <div className={rb.groupBody}>
+                <button className={`btn ${rb.big}`} onClick={onKartei} title="Aufgaben aus deiner Aufgabenkartei und den frei gegebenen anderer Lehrkräfte als Kopie einsetzen">
+                  <Icon name="puzzle" size={20} />
+                  Aus der Kartei
+                </button>
                 <button className={`btn ${rb.big}`} onClick={onImport} title="Übung aus einer Datei oder von einer Adresse übernehmen: LearningApps, H5P, Moodle GIFT/XML, CSV, Quizlet">
                   <Icon name="upload" size={20} />
                   Importieren

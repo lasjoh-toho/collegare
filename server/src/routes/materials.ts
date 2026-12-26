@@ -37,6 +37,19 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     return groups.length || users.length ? { groups, users } : null;
   }
 
+  /**
+   * Aufgabenkartei (26. Dezember 2026): nach dem Speichern einer Übung ihre Aufgaben als Bausteine der Lehrkraft
+   * sammeln. Ein Fehler dabei darf das Speichern nicht scheitern lassen.
+   */
+  async function toKartei(a: { userId: number; projectId: number }, mid: number) {
+    try {
+      const p = await s.materials.page(a.projectId, mid);
+      if (p?.kind === 'uebung') await s.aufgabenkartei.collect(a.userId, a.projectId, mid, p.title, p.body);
+    } catch (e) {
+      app.log.warn({ err: e, material: mid }, 'Aufgabenkartei: Sammeln fehlgeschlagen');
+    }
+  }
+
   const fail = (reply: FastifyReply, e: unknown) => {
     if (e instanceof MaterialError || e instanceof UebungError) return reply.code(e.status).send({ error: e.message });
     throw e;
@@ -133,6 +146,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     if (!body.success) return reply.code(400).send({ error: 'Seite zu groß oder ungültig' });
     const id = await s.materials.addPage(a.projectId, a.userId, body.data.title, body.data.body, body.data.note, body.data.kind);
     if (!body.data.visible) await s.materials.update(a.projectId, id, { visible: false });
+    if (body.data.kind === 'uebung') await toKartei(a, id);
     await s.audit.append({ actorId: a.userId, action: 'material.added', projectId: a.projectId, data: { id, kind: body.data.kind } });
     return { id };
   });
@@ -404,6 +418,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
       if (body.data.order) await s.materials.reorder(a.projectId, body.data.order);
       const audience = body.data.audience === undefined ? undefined : await cleanAudience(a.projectId, body.data.audience);
       await s.materials.update(a.projectId, Number(req.params.mid), { title: body.data.title, note: body.data.note, body: body.data.body, visible: body.data.visible, tags: body.data.tags, audience });
+      if (body.data.body !== undefined) await toKartei(a, Number(req.params.mid));
       if (body.data.audience !== undefined) await s.audit.append({ actorId: a.userId, action: 'material.audience', projectId: a.projectId, data: { id: Number(req.params.mid), audience: audience ?? 'alle' } });
       if (body.data.visible !== undefined) await s.audit.append({ actorId: a.userId, action: body.data.visible ? 'material.shown' : 'material.hidden', projectId: a.projectId, data: { id: Number(req.params.mid) } });
       return { ok: true };

@@ -1,0 +1,63 @@
+/*
+ * Aufgabenkartei der Lehrkräfte (26. Dezember 2026): Zeilen wie in der Materialübersicht (kleine Radien, farbiger
+ * Rand links in der Farbe der Übungen), Vorschau rechts wie bei Lernenden.
+ */
+.filters { display: flex; flex-direction: column; gap: 8px; }
+.searchRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.search { display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; height: 32px; min-width: 260px; flex: 1 1 260px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-elev); color: var(--fg-muted); }
+.search:focus-within { border-color: var(--accent); }
+.search input { border: 0; outline: none; background: transparent; font: inherit; color: var(--fg); flex: 1; min-width: 0; }
+.select { height: 32px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-elev); color: var(--fg); font: inherit; font-size: 13px; padding: 0 6px; max-width: 260px; }
+.filterRow { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px 0 6px; border-radius: 5px; border: 1px solid var(--line); background: var(--bg-elev); color: var(--fg-muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.chip:hover { color: var(--fg); }
+.chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }
+.sep { width: 1px; height: 18px; background: var(--line); margin: 0 3px; }
+.reset { border: 0; background: none; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; padding: 0 4px; }
+
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.left { min-width: 0; }
+.right { min-width: 0; position: sticky; top: 12px; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.item {
+  display: flex; align-items: flex-start; gap: 8px; padding: 7px 10px; cursor: pointer;
+  background: var(--bg-elev); border-radius: 6px; box-shadow: var(--shadow), 0 0 0 1px var(--line);
+  border-left: 3px solid #0f7b6c;
+}
+.item:hover { box-shadow: var(--shadow), 0 0 0 1px color-mix(in srgb, #0f7b6c 45%, var(--line)); }
+.item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.item.current { background: color-mix(in srgb, #0f7b6c 9%, var(--bg-elev)); }
+.item > input { margin-top: 5px; flex: none; }
+.type { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; color: #0f7b6c; }
+.text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.prompt { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.words { font-size: 12.5px; color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; font-size: 12px; color: var(--fg-muted); }
+.meta > span { display: inline-flex; align-items: center; gap: 3px; }
+.level { color: var(--fg); font-weight: 600; }
+.free { color: #0f7b6c; }
+
+.preview { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 8px; background: var(--bg-elev); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.previewHead { display: flex; align-items: center; gap: 8px; color: #0f7b6c; }
+.previewHead strong { color: var(--fg); }
+.metaEdit { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 6px; background: var(--bg-sunken); }
+.metaEdit .input { height: 30px; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.play { padding: 0; max-height: 62vh; overflow: auto; }
+
+.picker { width: min(1100px, calc(100vw - 32px)); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 10px; border-radius: 8px; }
+.picker .split { overflow: auto; min-height: 0; flex: 1; }
+.pickerHead { display: flex; align-items: center; gap: 8px; }
+.pickerHead h2 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.pickerFoot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; }
+
+.stamp { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 8px; border: 1px dashed color-mix(in srgb, #0f7b6c 50%, var(--line)); background: color-mix(in srgb, #0f7b6c 5%, var(--bg-elev)); max-width: 720px; }
+.stamp h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.stampRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.stampRow .input { height: 30px; flex: 1 1 220px; }
+
+@media (max-width: 760px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .right { position: static; }
+  .search { min-width: 0; }
+}

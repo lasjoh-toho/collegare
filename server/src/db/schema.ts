@@ -145,6 +145,38 @@ export interface UebungDueTable {
   due_at: Ms;
 }
 
+/**
+ * Aufgabenkartei der Lehrkräfte: Aufgaben aus Übungen als einzelne Bausteine (Kopien). Herkunft = Übung und Aufgabe,
+ * aus der der Baustein beim Speichern gesammelt wurde; hidden = aus der Kartei genommen (kommt nicht wieder).
+ */
+export interface UebungBausteineTable {
+  id: Generated<number>;
+  owner_id: number;
+  type: string;
+  /** Aufgabe als JSON (cg-uebung/1, eine Aufgabe) */
+  task: string;
+  /** SHA-256 des Inhalts ohne Kennungen: gleiche Bausteine nur einmal */
+  signature: string;
+  /** sichtbarer Text zum Suchen */
+  words: string;
+  /** Schlagworte, durch Komma getrennt */
+  tags: Generated<string>;
+  media: Generated<number>;
+  project_id: number | null;
+  material_id: number | null;
+  task_id: string | null;
+  source_title: Generated<string>;
+  /** Lerngruppe, z. B. „Spanisch, 2. Lernjahr“ */
+  level: Generated<string>;
+  /** 1 = frei für alle Lehrkräfte dieses Servers (sehen, ausprobieren, als Kopie einsetzen), 0 = nur für mich */
+  shared: Generated<number>;
+  hidden: Generated<number>;
+  /** wie oft in eine Übung eingesetzt */
+  uses: Generated<number>;
+  created_at: Ms;
+  updated_at: Ms;
+}
+
 /** Lernkartei der Lernenden: gesammelte Aufgaben mit Fach (Leitner) und nächster Fälligkeit */
 export interface UebungCardsTable {
   id: Generated<number>;
@@ -516,6 +548,7 @@ export interface Database {
   uebung_sent: UebungSentTable;
   uebung_due: UebungDueTable;
   uebung_cards: UebungCardsTable;
+  uebung_bausteine: UebungBausteineTable;
   projects: ProjectsTable;
   groups: GroupsTable;
   group_members: GroupMembersTable;

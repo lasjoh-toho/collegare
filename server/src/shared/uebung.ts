@@ -101,6 +101,24 @@ export interface UebungDoc {
   repeatHours?: number;
   /** Lernende dürfen Aufgaben in ihre Lernkartei legen (Standard: ja) */
   collect?: boolean;
+  /** Stempel für die Aufgabenkartei der Lehrkräfte: bekommt jede neue Aufgabe, bis er geändert wird */
+  kartei?: KarteiMeta;
+}
+
+/**
+ * Wunsch Jo, 26. Dezember 2026: beim Anlegen der Übung Schlagworte (worum es geht), Lerngruppe (z. B. „Spanisch,
+ * 2. Lernjahr“) und ob die Aufgaben für alle Lehrkräfte frei sind (voreingestellt: nicht frei). Wie ein Stempel: jede
+ * neue Aufgabe bekommt ihn, bis er geändert wird; schon gesammelte behalten ihren.
+ */
+export interface KarteiMeta {
+  tags: string[];
+  level: string;
+  shared: boolean;
+}
+export function karteiMeta(d: Pick<UebungDoc, 'kartei'>): KarteiMeta {
+  const k = d.kartei;
+  const tags = Array.isArray(k?.tags) ? [...new Set(k.tags.filter((t): t is string => typeof t === 'string').map((t) => t.replace(/,/g, ' ').trim().slice(0, 40)).filter(Boolean))].slice(0, 20) : [];
+  return { tags, level: typeof k?.level === 'string' ? k.level.trim().slice(0, 100) : '', shared: k?.shared === true };
 }
 
 export type RepeatMode = 'now' | 'end' | 'later';
@@ -643,3 +661,40 @@ export function ticks(min: number, max: number, step: number): number[] {
   for (let v = first; v <= max + 1e-9; v += st) out.push(Math.round(v * 1e6) / 1e6);
   return out;
 }
+
+/**
+ * Aufgabenkartei der Lehrkräfte (Wunsch Jo, 26. Dezember 2026): jede Aufgabe einer Übung ist zugleich ein eigener
+ * Baustein. Diese Helfer sind für Server (Sammeln, Suche) und Editor (Einsetzen) dieselben.
+ */
+/** Inhalt der Aufgabe ohne ihre Kennung: gleiche Bausteine erkennt man daran, auch wenn sie kopiert wurden */
+export function taskSignature(t: Task): string {
+  const { id: _id, ...rest } = t;
+  return JSON.stringify(rest).replace(/"id":"[^"]*"/g, '"id":""');
+}
+/** Kopie mit neuen Kennungen (Aufgabe und alle Teile), damit Antworten in der neuen Übung nicht verwechselt werden */
+export function freshTask(t: Task): Task {
+  return JSON.parse(JSON.stringify(t).replace(/"id":"[^"]+"/g, () => `"id":"${uid()}"`)) as Task;
+}
+/** sichtbarer Text einer Aufgabe zum Suchen (ohne Bilder und Töne), höchstens max Zeichen */
+export function taskWords(t: Task, max = 2000): string {
+  const out: string[] = [t.prompt];
+  const it = (x?: { text: string }) => x && out.push(x.text);
+  t.options?.forEach(it);
+  t.pairs?.forEach((p) => (it(p.a), it(p.b)));
+  t.groups?.forEach((g) => (out.push(g.title), g.items.forEach(it)));
+  t.items?.forEach(it);
+  t.lineItems?.forEach(it);
+  t.spots?.forEach((s) => out.push(s.label));
+  if (t.text) out.push(t.text.replace(/[[\]|;]/g, ' '));
+  if (t.ok) out.push(t.ok);
+  if (t.bad) out.push(t.bad);
+  return out
+    .join(' ')
+    .replace(/data:[^\s"]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([.,;:!?])/g, '$1')
+    .trim()
+    .slice(0, max);
+}
+/** Bild oder Ton in der Aufgabe (Liste der Kartei zeigt dann ein Zeichen) */
+export const taskHasMedia = (t: Task) => /"(img|audio|image)":"data:/.test(JSON.stringify(t));
