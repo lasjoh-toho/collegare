@@ -876,13 +876,35 @@ export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResul
   const multi = t.type === 'choice' && U.isChoiceMulti(t);
   return (
     <section className={st.task} data-type={t.type} aria-labelledby={`tp-${t.id}`}>
-      {onStart && (
-        <button className={st.startBtn} onClick={onStart} title="Ab dieser Aufgabe im Vollbild üben. Das Vollbild bleibt, bis du es beendest." aria-label={`Aufgabe ${n} im Vollbild starten`}>
-          <Icon name="play" size={14} /> Start
-        </button>
-      )}
-      <TaskHead t={t} n={n} multi={multi} />
+      {/* ⓘ, Prüfen und Start rechts in der Zeile der Aufgabenstellung (Jo, 26. Dezember 2026) */}
+      <TaskHead
+        t={t}
+        n={n}
+        multi={multi}
+        actions={
+          <>
+            {kartei && <KarteiButton k={kartei} />}
+            {taskHint(t) && <HintButton text={taskHint(t)!} />}
+            {!v && (
+              <button className="btn primary" onClick={doCheck}>
+                Prüfen
+              </button>
+            )}
+            {v && next && (
+              <button className="btn primary" onClick={next}>
+                {nextLabel}
+              </button>
+            )}
+            {onStart && (
+              <button className={`btn ${st.startBtn}`} onClick={onStart} title="Ab dieser Aufgabe im Vollbild üben. Das Vollbild bleibt, bis du es beendest." aria-label={`Aufgabe ${n} im Vollbild starten`}>
+                <Icon name="fullscreen" size={14} />
+              </button>
+            )}
+          </>
+        }
+      />
       <TaskBody t={t} a={a} v={v} seed={seed} multi={multi} change={change} />
+      {(v || shownSolution) && (
       <footer className={st.taskFoot}>
         {v && !shownSolution && (
           <span className={`${st.verdict} ${v.ok ? st.ok : st.bad}`} role="status">
@@ -892,7 +914,6 @@ export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResul
         )}
         {shownSolution && <span className={st.verdict}>So wäre es richtig.</span>}
         <span className="grow" />
-        {kartei && <KarteiButton k={kartei} />}
         {v && !v.ok && !shownSolution && (
           <button className="btn" onClick={retry}>
             Nochmal
@@ -908,24 +929,14 @@ export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResul
             Selbst versuchen
           </button>
         )}
-        {taskHint(t) && <HintButton text={taskHint(t)!} />}
-        {!v && (
-          <button className="btn primary" onClick={doCheck}>
-            Prüfen
-          </button>
-        )}
-        {v && next && (
-          <button className="btn primary" onClick={next}>
-            {nextLabel}
-          </button>
-        )}
       </footer>
+      )}
     </section>
   );
 }
 
 /** Kopf einer Aufgabe: Nummer, Aufgabenstellung, Bild und Ton */
-function TaskHead({ t, n, multi }: { t: U.Task; n: number; multi: boolean }) {
+function TaskHead({ t, n, multi, actions }: { t: U.Task; n: number; multi: boolean; actions?: React.ReactNode }) {
   return (
     <>
       <header className={st.taskHead}>
@@ -934,6 +945,7 @@ function TaskHead({ t, n, multi }: { t: U.Task; n: number; multi: boolean }) {
           {t.prompt.trim() ? <TufteInline text={t.prompt} /> : <span className="muted">{U.TASK_LABEL[t.type]}</span>}
           {multi && <div className={st.sub}>Mehrere Antworten können richtig sein.</div>}
         </div>
+        {actions && <div className={st.headActions}>{actions}</div>}
       </header>
       {(t.img || t.audio) && (
         <div className={st.taskMedia}>
@@ -1718,7 +1730,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     laneOf[x.id] = k;
     leftOf[x.id] = left;
   }
-  const standH = lanes.length ? lanes.length * laneH + 26 : 40;
+  const standH = lanes.length ? lanes.length * laneH + 26 : 18;
   const pool = items.filter((x) => a.at[x.id] === undefined);
   const shown = (id: string) => (drag?.id === id && over !== null ? over : a.at[id]);
   const card = (x: U.LineItem, onLine: boolean) => {

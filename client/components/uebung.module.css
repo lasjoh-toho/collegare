@@ -545,9 +545,6 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 
 /* Startknopf je Aufgabe oben in der Ecke, echtes Vollbild (Jo, 26. Dezember 2026) */
 .task { position: relative; }
-.startBtn { position: absolute; top: 10px; right: 10px; z-index: 3; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border: 0; border-radius: 14px; font: inherit; font-size: 12.5px; font-weight: 650; color: #fff; background: var(--tt, var(--ue)); box-shadow: var(--p-raise, 0 2px 5px rgba(0, 0, 0, 0.2)); cursor: pointer; opacity: 0.9; }
-.startBtn:hover, .startBtn:focus-visible { opacity: 1; }
-.task:has(.startBtn) .taskHead { padding-right: 84px; }
 .fullOff { display: contents; }
 .fullBox { position: fixed; inset: 0; z-index: 900; overflow: auto; background: #e8e2d5; }
 :global(:root[data-theme="dark"]) .fullBox { background: #23221f; }
@@ -565,3 +562,14 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 .yearSide .sideRight { left: auto; right: -28px; }
 .yearSide .sideArrow :global(svg) { width: 13px; height: 13px; }
 .tlPool { padding-bottom: 22px; }
+
+/* Knöpfe rechts in der Zeile der Aufgabenstellung (Jo, 26. Dezember 2026) */
+.headActions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.headActions .hintPop { bottom: auto; top: calc(100% + 8px); }
+.startBtn { width: 34px; padding: 0; display: inline-grid; place-items: center; }
+@media (max-width: 600px) { .taskHead { flex-wrap: wrap; } .headActions { width: 100%; } }
+/* Zeitstrahl als unterer Rand der Karte: weniger Luft darüber und darunter */
+.timeline { gap: 4px; }
+.task:has(.timeline):not(:has(.taskFoot)) { padding-bottom: 10px; }
+.tlAxisBox { height: 30px; }
+.tlScroll { padding-bottom: 0; overflow-y: hidden; }
