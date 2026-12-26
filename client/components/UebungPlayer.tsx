@@ -1615,6 +1615,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     return () => ro.disconnect();
   }, []);
   const [over, setOver] = useState<number | null>(null);
+  const [lift, setLift] = useState<number | null>(null);
   // aktueller Stand für Gedrückthalten der Pfeile (sonst zählte jede Wiederholung vom alten Wert aus)
   const cur = useRef(a);
   cur.current = a;
@@ -1644,9 +1645,16 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     return !!r && x >= r.left - 20 && x <= r.right + 20 && y >= r.top - 10 && y <= r.bottom + 30;
   };
   const { drag, bind, moved } = usePointerDrag({
-    onMove: (_id, x, y) => setOver(overLine(x, y) ? valueAt(x) : null),
+    onMove: (id, x, y) => {
+      const on = overLine(x, y);
+      setOver(on ? valueAt(x) : null);
+      // Unterkante des gezogenen Kärtchens: dort beginnt die gepunktete Linie zum Strahl
+      const el = on ? document.querySelector<HTMLElement>(`[data-tl="${id}"]`) : null;
+      setLift(el ? el.getBoundingClientRect().bottom : null);
+    },
     onDrop: (id, target, d) => {
       setOver(null);
+      setLift(null);
       setPicked(null);
       if (target?.dataset.drop === 'pool') return put(id, null);
       if (overLine(d.x, d.y)) put(id, valueAt(d.x));
@@ -1684,13 +1692,13 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
       <div
         key={x.id}
         data-k={x.id}
+        data-tl={x.id}
         className={`${st.tlCard3} ${onLine ? st.tlOnLine : ''} ${active ? st.tlActive : ''} ${loggedIn(x.id) ? st.tlIn : ''} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)} ${drag?.id === x.id ? st.tlLift : ''}`}
         style={{ width: cw, ...(onLine ? { left: leftOf[x.id], bottom: laneOf[x.id] * laneH + 12 } : {}), ...moved(x.id) }}
         onDragStart={(e) => e.preventDefault()}
         {...bind(x.id)}
       >
         <button type="button" className={st.tlFace} aria-pressed={picked === x.id} onClick={() => setPicked(picked === x.id ? null : x.id)} aria-label={`${x.text || `Kärtchen ${num(x.id)}`}${onLine ? `, liegt bei ${fmtAt(x.id)}` : ''}`}>
-          <span className={st.tlNum}>{num(x.id)}</span>
           {x.img && <ZoomImg src={x.img} alt="" className={st.tlImg3} />}
           {x.text && <span className={st.tlText3}>{x.text}</span>}
         </button>
@@ -1764,8 +1772,11 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
                 />
               );
             })}
-            {v && t.lineItems!.filter((x) => v.marks[x.id] === false).map((x) => <span key={x.id} className={st.tlRight3} style={{ left: `${pct(x.value)}%` }} title={`${x.text}: ${U.fmtRange(x.value, x.until, l.kind, l.unit)}`} data-n={num(x.id)} />)}
-            {over !== null && <span className={st.tlCross3} style={{ left: `${pct(over)}%` }} />}
+            {v && t.lineItems!.filter((x) => v.marks[x.id] === false).map((x) => <span key={x.id} className={st.tlRight3} style={{ left: `${pct(x.value)}%` }} title={`${x.text}: ${U.fmtRange(x.value, x.until, l.kind, l.unit)}`} />)}
+            {over !== null && lift === null && <span className={st.tlCross3} style={{ left: `${pct(over)}%` }} />}
+            {over !== null && lift !== null && axisRef.current && (
+              <span className={st.tlDragLine} style={{ left: `${pct(over)}%`, height: Math.max(0, axisRef.current.getBoundingClientRect().top + 9 - lift) }} />
+            )}
           </div>
         </div>
       </div>

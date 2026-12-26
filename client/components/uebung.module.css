@@ -449,7 +449,7 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 .tlFace { position: relative; display: flex; flex-direction: column; align-items: stretch; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: inherit; text-align: center; }
 .tlFace:focus-visible { outline: 3px solid color-mix(in srgb, var(--ue) 55%, transparent); outline-offset: 1px; }
 .tlImg3 { display: block; width: 100%; height: 78px; object-fit: cover; pointer-events: none; }
-.tlText3 { padding: 4px 6px 4px 26px; font-size: 13px; font-weight: 650; line-height: 1.25; white-space: pre-line; overflow-wrap: anywhere; hyphens: auto; min-height: 32px; display: flex; align-items: center; justify-content: center; }
+.tlText3 { padding: 4px 6px; font-size: 13px; font-weight: 650; line-height: 1.25; white-space: pre-line; overflow-wrap: anywhere; hyphens: auto; min-height: 32px; display: flex; align-items: center; justify-content: center; }
 .tlImg3 + .tlText3 { padding-left: 6px; }
 .tlAudio { display: flex; justify-content: center; padding-bottom: 6px; }
 .tlStep { display: flex; justify-content: center; padding: 0 4px 4px; }
@@ -519,3 +519,15 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 .zoomWrap:has(> .itemImg) { width: fit-content; }
 .zoomWrap + .tlText3 { padding-left: 6px; }
 .tlFace .zoomWrap { width: 100%; }
+
+/* Fein gepunktete Linien vom Kärtchen zum Strahl (Jo, 26. Dezember 2026): im Hintergrund; beim Ziehen vorne, dickere Punkte */
+.tlStem { width: 2px; margin-left: -1px; z-index: 0; color: color-mix(in srgb, var(--ue) 60%, var(--line)); background: radial-gradient(circle, currentColor 0.9px, transparent 1.1px) center top / 2px 5px repeat-y !important; }
+.tlStem::after { width: 8px; height: 8px; left: -3px; bottom: -4px; background: currentColor; }
+.tlStemIn { color: var(--ue); }
+.tlStem.right { color: var(--state-done); }
+.tlStem.wrong { color: var(--danger); }
+.tlOnLine { z-index: 1; }
+.tlDragLine { position: absolute; bottom: calc(100% - 9px); width: 6px; margin-left: -3px; z-index: 70; pointer-events: none; color: var(--ue); background: radial-gradient(circle, currentColor 2.2px, transparent 2.6px) center bottom / 6px 9px repeat-y; }
+.tlDragLine::after { content: ''; position: absolute; left: -2px; bottom: -5px; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+/* keine Nummern auf den Kärtchen (Jo): die richtige Stelle zeigt ein Haken, der Name steht im Tooltip */
+.tlRight3::before { content: '✓'; }
