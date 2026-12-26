@@ -650,6 +650,37 @@ migrations['0029_geogebra'] = {
   },
 };
 
+migrations['0030_uebung_kartei'] = {
+  async up(db) {
+    // Wiederholmodi im Stapel und Lernkartei der Lernenden (Wunsch Jo, 25. Dezember 2026). Nummer 0030, weil 0029 im
+    // GeoGebra-Zweig vergeben ist.
+    const long = isMysql(db) ? sql`longtext` : sql`text`;
+    await db.schema
+      .createTable('uebung_due')
+      .addColumn('material_id', 'integer', (c) => c.notNull())
+      .addColumn('user_id', 'integer', (c) => c.notNull())
+      .addColumn('task_id', 'varchar(40)', (c) => c.notNull())
+      .addColumn('due_at', 'bigint', (c) => c.notNull())
+      .addPrimaryKeyConstraint('uebung_due_pk', ['material_id', 'user_id', 'task_id'])
+      .execute();
+    await db.schema
+      .createTable('uebung_cards')
+      .addColumn('id', 'integer', (c) => c.primaryKey().autoIncrement())
+      .addColumn('user_id', 'integer', (c) => c.notNull())
+      .addColumn('project_id', 'integer', (c) => c.notNull())
+      .addColumn('material_id', 'integer', (c) => c.notNull())
+      .addColumn('task_id', 'varchar(40)', (c) => c.notNull())
+      .addColumn('task', long, (c) => c.notNull())
+      .addColumn('title', 'varchar(200)', (c) => c.notNull())
+      .addColumn('box', 'integer', (c) => c.notNull())
+      .addColumn('due_at', 'bigint', (c) => c.notNull())
+      .addColumn('added_at', 'bigint', (c) => c.notNull())
+      .addColumn('updated_at', 'bigint', (c) => c.notNull())
+      .execute();
+    await db.schema.createIndex('uebung_cards_umt').on('uebung_cards').columns(['user_id', 'material_id', 'task_id']).unique().execute();
+  },
+};
+
 class InCodeProvider implements MigrationProvider {
   async getMigrations() {
     return migrations;
@@ -657,7 +688,8 @@ class InCodeProvider implements MigrationProvider {
 }
 
 export async function migrate(db: Kysely<any>): Promise<void> {
-  const migrator = new Migrator({ db, provider: new InCodeProvider() });
+  // Zweige mit eigenen Nummern (0029 GeoGebra, 0030 Lernkartei) können in beliebiger Folge zusammenkommen
+  const migrator = new Migrator({ db, provider: new InCodeProvider(), allowUnorderedMigrations: true });
   const { error, results } = await migrator.migrateToLatest();
   if (error) {
     const failed = results?.find((r) => r.status === 'Error');

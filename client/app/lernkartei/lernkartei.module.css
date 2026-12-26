@@ -1,0 +1,37 @@
+/* Lernkartei (25. Dezember 2026): Fächer wie ein Karteikasten, Karten als Papier wie in den Übungen */
+.wrap { max-width: 980px; display: flex; flex-direction: column; gap: 18px; }
+.empty { max-width: 640px; display: flex; flex-direction: column; gap: 6px; }
+.empty p { margin: 0; }
+.source { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.box {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 12px 10px; border-radius: 10px; text-align: left; cursor: pointer;
+  border: 1px solid var(--ui-border); background: var(--ui-surface, var(--bg-elev)); color: var(--ui-text, var(--fg)); font: inherit;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.box:hover { border-color: color-mix(in srgb, #0f7b6c 50%, var(--ui-border)); }
+.boxOn { box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.22); border-color: #0f7b6c; }
+.boxDone strong { color: var(--state-done); }
+.box strong { font-size: 14px; }
+.count { font-size: 13px; }
+.box small { color: var(--ui-muted, var(--fg-muted)); font-size: 11.5px; }
+/* kleiner Kartenstapel im Fach: so viele Blätter, wie Karten drin sind (höchstens vier) */
+.pile { position: relative; width: 44px; height: 30px; margin-bottom: 6px; }
+.pile i { position: absolute; inset: 0; border-radius: 3px; background: #fbf8f1; border: 1px solid rgba(0, 0, 0, 0.14); border-top: 3px solid #0f7b6c; opacity: 0; }
+.pile i:nth-child(2) { transform: translate(4px, -4px); }
+.pile i:nth-child(3) { transform: translate(8px, -8px); }
+.pile i:nth-child(4) { transform: translate(12px, -12px); }
+.pile[data-n='0'] i:first-child { opacity: 0.35; border-style: dashed; border-top-width: 1px; }
+.pile[data-n='1'] i:nth-child(-n + 1), .pile[data-n='2'] i:nth-child(-n + 2), .pile[data-n='3'] i:nth-child(-n + 3), .pile[data-n='4'] i { opacity: 1; }
+.boxDone .pile i { border-top-color: var(--state-done); }
+:root[data-theme='dark'] .pile i { background: #3a3f46; border-color: rgba(255, 255, 255, 0.12); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .pile i { background: #3a3f46; border-color: rgba(255, 255, 255, 0.12); } }
+.list { display: flex; flex-direction: column; gap: 6px; }
+.listHead { display: flex; align-items: center; gap: 10px; }
+.listHead h2 { margin: 0; font-size: 16px; }
+.row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--ui-border); background: var(--ui-surface, var(--bg-elev)); }
+.prompt { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60ch; }
+.practice { padding-top: 0; }
+@media (max-width: 760px) {
+  .boxes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
