@@ -96,6 +96,18 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     return { projects: out };
   });
 
+  /** Kopien der eigenen Materialien in eigenen Projekten (Materialübersicht, Filter „Meine freigegebenen“) */
+  app.get('/api/werkstatt/uebernommen', async (req, reply) => {
+    const sess = requireSession(req, reply);
+    if (!sess) return;
+    if (sess.projectId !== null) return reply.code(403).send({ error: 'Nur im Portal' });
+    const w = await s.projects.werkstatt(sess.userId);
+    const mine = (await s.projects.listFor(sess.userId)).filter((p) => p.role === 'teacher' && p.id !== w);
+    const copies = await s.materials.copiesOf(w, mine.map((p) => p.id));
+    const title = new Map(mine.map((p) => [p.id, p.title]));
+    return { copies: copies.map((c) => ({ ...c, title: title.get(c.projectId) ?? '' })) };
+  });
+
   // Dateien kommen als rohe Bytes (Name und Titel in der Adresse), ohne Multipart-Abhängigkeit
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 200 * 1024 * 1024 }, (_req, body, done) => done(null, body));
 
@@ -103,6 +115,13 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     const a = await member(req, reply, 'member');
     if (!a) return;
     return { materials: await s.materials.list(a.projectId, await viewer(a)), canEdit: a.role === 'teacher' };
+  });
+
+  /** Suche im Inhalt der Materialien (Lehrkräfte): Antwort sind die passenden Kennungen */
+  app.get<{ Params: { id: string }; Querystring: { q?: string } }>('/api/projects/:id/materials/suche', async (req, reply) => {
+    const a = await member(req, reply, 'teacher');
+    if (!a) return;
+    return { ids: await s.materials.search(a.projectId, String(req.query.q ?? '').slice(0, 200)) };
   });
 
   // Lernseite: bis 4 MB Text (eingebettete Bilder als data:-Adressen eingeschlossen)

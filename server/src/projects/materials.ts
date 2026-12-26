@@ -152,6 +152,51 @@ export class Materials {
     return Number(res.insertId);
   }
 
+  /**
+   * Übernommene Kopien (Materialübersicht, Jo 25. Dezember 2026, Filter „Meine freigegebenen“): welche Materialien
+   * eines Projekts (der Werkstatt) in welchen der angegebenen Projekte als Kopie liegen.
+   */
+  async copiesOf(projectId: number, intoProjects: number[]): Promise<{ sourceId: number; projectId: number; id: number }[]> {
+    if (!intoProjects.length) return [];
+    const rows = await this.db
+      .selectFrom('materials as c')
+      .innerJoin('materials as src', 'src.id', 'c.source_id')
+      .select(['c.id as id', 'c.project_id as projectId', 'c.source_id as sourceId'])
+      .where('src.project_id', '=', projectId)
+      .where('c.project_id', 'in', intoProjects)
+      .execute();
+    return rows.map((r) => ({ id: r.id, projectId: r.projectId, sourceId: Number(r.sourceId) }));
+  }
+
+  /**
+   * Volltextsuche in den Materialien eines Projekts (Materialübersicht, „auch im Inhalt suchen“): jedes Wort muss in
+   * Titel, Hinweis, Schlagworten, Adresse, Dateiname oder Inhalt (Lernseite, Blatt, Übung, Layout) vorkommen.
+   */
+  async search(projectId: number, q: string): Promise<number[]> {
+    const words = q
+      .toLowerCase()
+      .replace(/[%_\\]/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 8);
+    if (!words.length) return [];
+    let qb = this.db.selectFrom('materials').select('id').where('project_id', '=', projectId);
+    for (const w of words) {
+      const like = `%${w}%`;
+      qb = qb.where((eb) =>
+        eb.or([
+          eb(eb.fn('lower', ['title']), 'like', like),
+          eb(eb.fn('lower', ['note']), 'like', like),
+          eb(eb.fn('lower', ['tags']), 'like', like),
+          eb(eb.fn('lower', ['url']), 'like', like),
+          eb(eb.fn('lower', ['file_name']), 'like', like),
+          eb(eb.fn('lower', ['body']), 'like', like),
+        ]),
+      );
+    }
+    return (await qb.execute()).map((r) => r.id);
+  }
+
   private async nextPosition(projectId: number) {
     const r = await this.db.selectFrom('materials').select((eb) => eb.fn.max('position').as('m')).where('project_id', '=', projectId).executeTakeFirst();
     return Number(r?.m ?? -1) + 1;

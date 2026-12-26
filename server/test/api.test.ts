@@ -274,6 +274,12 @@ describe('Anmeldung', () => {
     expect((await call('GET', `/api/projects/${project}/materials`, ben)).json.materials).toHaveLength(0);
     expect((await call('GET', `/api/projects/${project}/materials/${cp.json.id}`, ben)).status).toBe(404);
     expect((await call('GET', `/api/projects/${project}/materials/${cp.json.id}`, clara)).json.page).toMatchObject({ body: 'Text' });
+    // Materialübersicht: übernommene Kopien und Suche im Inhalt
+    expect((await call('GET', '/api/werkstatt/uebernommen', t)).json.copies).toEqual([{ id: cp.json.id, projectId: project, sourceId: pg, title: expect.any(String) }]);
+    expect((await call('GET', `/api/projects/${w}/materials/suche?q=tex`, t)).json.ids).toEqual([pg]);
+    expect((await call('GET', `/api/projects/${w}/materials/suche?q=quellen%20text`, t)).json.ids).toEqual([pg]);
+    expect((await call('GET', `/api/projects/${w}/materials/suche?q=nirgends`, t)).json.ids).toEqual([]);
+    expect((await call('GET', `/api/projects/${project}/materials/suche?q=text`, anna)).status).toBe(403);
     // Lernende kommen nicht in die Werkstatt, und ins fremde Projekt kopiert niemand
     expect((await call('GET', `/api/projects/${w}/materials`, anna)).status).toBe(403);
     expect((await call('POST', `/api/projects/${w}/materials/${pg}/kopieren`, t, { to: w + 1000 })).status).toBe(403);

@@ -79,6 +79,44 @@ export const kindLabel = (x: Material) =>
                   ? 'Ton'
                   : 'Dokument';
 
+/**
+ * Art eines Materials als Schlüssel für Farbe und Zeichen (Materialübersicht, Jo 25. Dezember 2026: vorne ein
+ * farbcodiertes Zeichen statt Text). Die Bezeichnung steht im Tooltip und in den Typ-Filtern, die so zur Legende werden.
+ */
+export type KindKey = 'page' | 'blatt' | 'uebung' | 'layout' | 'link' | 'video' | 'pdf' | 'image' | 'audio' | 'doc';
+export const kindKey = (x: Material): KindKey =>
+  x.kind === 'file'
+    ? x.mime === 'application/pdf'
+      ? 'pdf'
+      : (x.mime ?? '').startsWith('image/')
+        ? 'image'
+        : (x.mime ?? '').startsWith('audio/')
+          ? 'audio'
+          : (x.mime ?? '').startsWith('video/')
+            ? 'video'
+            : 'doc'
+    : x.kind;
+export const KINDS: Record<KindKey, { label: string; icon: string; color: string }> = {
+  page: { label: 'Lernseite', icon: 'doc', color: '#2b579a' },
+  blatt: { label: 'Arbeitsblatt', icon: 'pen', color: '#217346' },
+  uebung: { label: 'Übung', icon: 'puzzle', color: '#7a4fb5' },
+  layout: { label: 'Layout', icon: 'grid', color: '#b0407a' },
+  link: { label: 'Webseite', icon: 'globe', color: '#2f7f9e' },
+  video: { label: 'Video', icon: 'video', color: '#c8551f' },
+  pdf: { label: 'PDF', icon: 'clip', color: '#b3261e' },
+  image: { label: 'Bild', icon: 'image', color: '#5f8a1e' },
+  audio: { label: 'Ton', icon: 'wave', color: '#a87a00' },
+  doc: { label: 'Dokument', icon: 'download', color: '#5f6b7a' },
+};
+export function KindIcon({ k, size = 26 }: { k: KindKey; size?: number }) {
+  const d = KINDS[k];
+  return (
+    <span className={m.kindIcon} style={{ background: d.color, width: size, height: size }} title={d.label} aria-label={d.label} role="img">
+      <Icon name={d.icon} size={Math.round(size * 0.58)} />
+    </span>
+  );
+}
+
 /** Kurztext, für wen ein Material freigegeben ist */
 export function audienceText(a: Audience | null, t: Pick<Target, 'groups' | 'members'> | null): string {
   if (!a) return 'für alle Lernenden';
@@ -220,7 +258,7 @@ export function OpenButtons({ projectId, x, canEdit, open, onToggle }: { project
 }
 
 /** Schlagworte: Chips mit ×, neues Schlagwort mit Eingabe und Enter (oder Komma) */
-export function TagEditor({ tags, all, onChange }: { tags: string[]; all: string[]; onChange: (tags: string[]) => void }) {
+export function TagEditor({ tags, all, onChange, compact = false }: { tags: string[]; all: string[]; onChange: (tags: string[]) => void; compact?: boolean }) {
   const [text, setText] = useState('');
   const add = (value = text) => {
     const more = value.split(',').map((t) => t.trim()).filter(Boolean);
@@ -241,7 +279,7 @@ export function TagEditor({ tags, all, onChange }: { tags: string[]; all: string
         className={m.tagInput}
         value={text}
         list="material-schlagworte"
-        placeholder={tags.length ? '+ Schlagwort' : '+ Schlagwort, z. B. Einführung'}
+        placeholder={tags.length || compact ? '+ Schlagwort' : '+ Schlagwort, z. B. Einführung'}
         onChange={(e) => (e.target.value.includes(',') ? add(e.target.value) : setText(e.target.value))}
         onKeyDown={(e) => e.key === 'Enter' && add()}
         onBlur={() => add()}
