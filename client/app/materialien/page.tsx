@@ -36,7 +36,12 @@ const SINCE: [Since, string, number][] = [
   ['year', 'Letztes Jahr', 365],
 ];
 const DAY = 24 * 60 * 60 * 1000;
-const SORT_KEY = 'collegare-materialien-sortierung';
+// neuer Schlüssel: Standard ist seit 26. Dezember 2026 „Neueste“ (Jo), alte gespeicherte „Eigene Reihenfolge“ gilt nicht mehr
+const SORT_KEY = 'collegare-materialien-sortierung-2';
+
+/** Material aus der eigenen Sammlung (project null) oder aus einem Projekt, in dem die Person Lehrkraft ist */
+type Row = Material & { projectId: number; project: string | null; mine: boolean };
+type Scope = 'all' | 'with' | 'without';
 
 export default function Materialien() {
   const [me] = useMe();
@@ -52,29 +57,33 @@ export default function Materialien() {
   const [agPick, setAgPick] = useState('neu');
   const [w, setW] = useState<number | null>(null);
   const [maxMb, setMaxMb] = useState(50);
-  const [list, setList] = useState<Material[] | null>(null);
+  const [list, setList] = useState<Row[] | null>(null);
   const [targets, setTargets] = useState<Target[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState<{ text: string; projectId: number } | null>(null);
   const [adding, setAdding] = useState(false);
-  const [sort, setSort] = useState<Sort>('own');
+  const [sort, setSort] = useState<Sort>('new');
   const [tag, setTag] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const [sharing, setSharing] = useState<Material | null>(null);
+  const [sharing, setSharing] = useState<Row | null>(null);
   // Materialübersicht (Jo, 25. Dezember 2026): Klick auf eine Zeile öffnet die Auswahl, Stift bearbeitet Titel und Kommentar
-  const [chosen, setChosen] = useState<Material | null>(null);
+  const [chosen, setChosen] = useState<Row | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [deep, setDeep] = useState(false);
   const [deepIds, setDeepIds] = useState<number[] | null>(null);
-  const [onlyShared, setOnlyShared] = useState(false);
+  // Filter (Jo, 26. Dezember 2026): mit Projekt, ohne Projekt, eigene, für Lernende freigegeben
+  const [scope, setScope] = useState<Scope>('all');
+  const [onlyMine, setOnlyMine] = useState(false);
+  const [onlyVisible, setOnlyVisible] = useState(false);
   const [kinds, setKinds] = useState<Set<KindKey>>(new Set());
   const [since, setSince] = useState<Since>('all');
   const [copies, setCopies] = useState<{ sourceId: number; projectId: number; title: string }[]>([]);
   const [drag, setDrag] = useState<number | null>(null);
 
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : String(e));
-  const load = async (id = w) => {
-    if (id !== null) await get<{ materials: Material[] }>(`/api/projects/${id}/materials`).then((r) => setList(r.materials), fail);
+  /** Eigene Sammlung und das Material aller eigenen Projekte (Jo, 26. Dezember 2026: auch Übungen aus Projekten finden) */
+  const load = async (_id?: number) => {
+    await get<{ materials: Row[] }>('/api/werkstatt/alle').then((r) => setList(r.materials), fail);
   };
 
   useEffect(() => {
@@ -102,7 +111,15 @@ export default function Materialien() {
   useEffect(() => {
     const needle = q.trim();
     if (!deep || !needle || w === null) return setDeepIds(null);
-    const t = setTimeout(() => void get<{ ids: number[] }>(`/api/projects/${w}/materials/suche?q=${encodeURIComponent(needle)}`).then((r) => setDeepIds(r.ids), fail), 250);
+    const pids = [...new Set((list ?? []).map((x) => x.projectId))];
+    const t = setTimeout(
+      () =>
+        void Promise.all(pids.map((pid) => get<{ ids: number[] }>(`/api/projects/${pid}/materials/suche?q=${encodeURIComponent(needle)}`).then((r) => r.ids, () => [] as number[]))).then(
+          (r) => setDeepIds(r.flat()),
+          fail,
+        ),
+      250,
+    );
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deep, q, w, list]);
@@ -132,7 +149,7 @@ export default function Materialien() {
     };
     void (async () => {
       try {
-        let all = await sheets(w, '', list);
+        let all = await sheets(w, '', list.filter((x) => x.projectId === w));
         for (const t of targets.length ? targets : await loadTargets().catch(() => [] as Target[])) {
           if (t.id === w) continue;
           const mats = await get<{ materials: Material[] }>(`/api/projects/${t.id}/materials`).then((r) => r.materials, () => [] as Material[]);
@@ -203,7 +220,10 @@ export default function Materialien() {
   const { shown, deepFrom } = useMemo(() => {
     let l = [...(list ?? [])];
     if (tag) l = l.filter((x) => x.tags.includes(tag));
-    if (onlyShared) l = l.filter((x) => sharedIn.has(x.id));
+    if (scope === 'with') l = l.filter((x) => x.project !== null);
+    if (scope === 'without') l = l.filter((x) => x.project === null);
+    if (onlyMine) l = l.filter((x) => x.mine);
+    if (onlyVisible) l = l.filter((x) => x.project !== null && x.visible);
     if (kinds.size) l = l.filter((x) => kinds.has(kindKey(x)));
     const days = SINCE.find((s) => s[0] === since)?.[2] ?? 0;
     if (days) l = l.filter((x) => x.createdAt >= Date.now() - days * DAY);
@@ -212,13 +232,13 @@ export default function Materialien() {
     if (sort === 'kind') l.sort((a, b) => kindLabel(a).localeCompare(kindLabel(b), 'de') || a.title.localeCompare(b.title, 'de'));
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return { shown: l, deepFrom: -1 };
-    const has = (text: string) => words.every((w) => text.toLowerCase().includes(w));
+    const has = (text: string) => words.every((wd) => text.toLowerCase().includes(wd));
     const meta = l.filter((x) => has(x.tags.join(' ') + ' ' + x.note));
     const titled = l.filter((x) => !meta.includes(x) && has(x.title + ' ' + x.tags.join(' ') + ' ' + x.note));
     const inner = deep && deepIds ? l.filter((x) => deepIds.includes(x.id) && !meta.includes(x) && !titled.includes(x)) : [];
     return { shown: [...meta, ...titled, ...inner], deepFrom: inner.length ? meta.length + titled.length : -1 };
-  }, [list, tag, q, sort, onlyShared, sharedIn, kinds, since, deep, deepIds]);
-  const filtered = !!(tag || q.trim() || onlyShared || kinds.size || since !== 'all');
+  }, [list, tag, q, sort, scope, onlyMine, onlyVisible, kinds, since, deep, deepIds]);
+  const filtered = !!(tag || q.trim() || scope !== 'all' || onlyMine || onlyVisible || kinds.size || since !== 'all');
   const canMove = sort === 'own' && !filtered;
 
   function pickSort(s: Sort) {
@@ -230,40 +250,41 @@ export default function Materialien() {
 
   /** Eigene Reihenfolge durch Ziehen einer Zeile (ersetzt die Pfeile, die Zeile hat nur noch Stift und ×) */
   async function moveTo(from: number, to: number) {
-    if (!list || w === null || from === to) return;
+    if (!list || from === to || list[from].projectId !== list[to].projectId) return;
     const next = [...list];
     const [x] = next.splice(from, 1);
     next.splice(to, 0, x);
     setList(next);
-    await patch(`/api/projects/${w}/materials/${x.id}`, { order: next.map((y) => y.id) }).catch(fail);
+    await patch(`/api/projects/${x.projectId}/materials/${x.id}`, { order: next.filter((y) => y.projectId === x.projectId).map((y) => y.id) }).catch(fail);
   }
 
-  async function setTags(x: Material, tags: string[]) {
-    if (w === null) return;
+  async function setTags(x: Row, tags: string[]) {
     setList((l) => l?.map((y) => (y.id === x.id ? { ...y, tags } : y)) ?? l);
-    await patch(`/api/projects/${w}/materials/${x.id}`, { tags }).catch(fail);
+    await patch(`/api/projects/${x.projectId}/materials/${x.id}`, { tags }).catch(fail);
   }
 
-  async function saveText(x: Material, title: string, note: string) {
+  async function saveText(x: Row, title: string, note: string) {
     setEditing(null);
     title = title.trim() || x.title;
-    if (w === null || (title === x.title && note === x.note)) return;
+    if (title === x.title && note === x.note) return;
     setList((l) => l?.map((y) => (y.id === x.id ? { ...y, title, note } : y)) ?? l);
-    await patch(`/api/projects/${w}/materials/${x.id}`, { title, note }).catch(fail);
+    await patch(`/api/projects/${x.projectId}/materials/${x.id}`, { title, note }).catch(fail);
   }
 
-  async function remove(x: Material) {
-    if (w === null || !confirm(`„${x.title}“ aus deinen Materialien löschen? Kopien in Projekten bleiben erhalten.`)) return;
-    await del(`/api/projects/${w}/materials/${x.id}`).then(() => load(), fail);
+  async function remove(x: Row) {
+    const ask = x.project ? `„${x.title}“ aus dem Projekt „${x.project}“ löschen? Lernende sehen es dann dort nicht mehr.` : `„${x.title}“ aus deinen Materialien löschen? Kopien in Projekten bleiben erhalten.`;
+    if (!confirm(ask)) return;
+    await del(`/api/projects/${x.projectId}/materials/${x.id}`).then(() => (load(), loadCopies()), fail);
   }
 
   /** „Kopie bearbeiten“: Kopie in den eigenen Materialien anlegen und gleich im Editor öffnen */
-  async function editCopy(x: Material) {
-    if (w === null) return;
+  async function editCopy(x: Row) {
+    const pid = x.projectId;
     try {
-      const r = await post<{ id: number }>(`/api/projects/${w}/materials/${x.id}/kopieren`, { to: w, visible: true });
-      await patch(`/api/projects/${w}/materials/${r.id}`, { title: `${x.title} (Kopie)`.slice(0, 200) });
-      const url = editUrl(w, { ...x, id: r.id });
+      // die Kopie bleibt, wo das Original liegt; im Projekt zuerst unsichtbar für Lernende
+      const r = await post<{ id: number }>(`/api/projects/${pid}/materials/${x.id}/kopieren`, { to: pid, visible: pid === w, audience: x.audience });
+      await patch(`/api/projects/${pid}/materials/${r.id}`, { title: `${x.title} (Kopie)`.slice(0, 200) });
+      const url = editUrl(pid, { ...x, id: r.id });
       if (url) location.href = url;
       else {
         setChosen(null);
@@ -363,8 +384,24 @@ export default function Materialien() {
               </div>
             </div>
             <div className={o.filterRow} role="group" aria-label="Filter">
-              <button className={`${o.chip} ${onlyShared ? o.on : ''}`} onClick={() => setOnlyShared((v) => !v)} title="Nur Materialien, die du schon in ein Projekt übernommen hast">
-                <Icon name="share" size={13} /> Meine freigegebenen
+              <div className="seg" role="group" aria-label="Projekt">
+                {(
+                  [
+                    ['all', 'Alle', 'Deine Sammlung und das Material deiner Projekte'],
+                    ['with', 'Mit Projekt', 'Material, das in einem deiner Projekte liegt'],
+                    ['without', 'Ohne Projekt', 'Nur deine eigene Sammlung'],
+                  ] as const
+                ).map(([k, l, t]) => (
+                  <button key={k} className={`btn ${scope === k ? 'on' : ''}`} onClick={() => setScope(k)} title={t}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+              <button className={`${o.chip} ${onlyMine ? o.on : ''}`} onClick={() => setOnlyMine((v) => !v)} aria-pressed={onlyMine} title="Nur Material, das du selbst angelegt hast">
+                <Icon name="pen" size={13} /> Eigene
+              </button>
+              <button className={`${o.chip} ${onlyVisible ? o.on : ''}`} onClick={() => setOnlyVisible((v) => !v)} aria-pressed={onlyVisible} title="Nur Material in Projekten, das die Lernenden dort sehen">
+                <Icon name="eye" size={13} /> Für Lernende freigegeben
               </button>
               <span className={o.sep} />
               {presentKinds.map((k) => (
@@ -387,7 +424,7 @@ export default function Materialien() {
                 </button>
               ))}
               {filtered && (
-                <button className={o.reset} onClick={() => (setTag(null), setQ(''), setOnlyShared(false), setKinds(new Set()), setSince('all'))}>
+                <button className={o.reset} onClick={() => (setTag(null), setQ(''), setScope('all'), setOnlyMine(false), setOnlyVisible(false), setKinds(new Set()), setSince('all'))}>
                   Filter zurücksetzen
                 </button>
               )}
@@ -421,7 +458,7 @@ export default function Materialien() {
                   draggable={canMove && !ed}
                   onDragStart={() => setDrag(i)}
                   onDragEnd={() => setDrag(null)}
-                  onDragOver={(e) => canMove && drag !== null && e.preventDefault()}
+                  onDragOver={(e) => canMove && drag !== null && list![drag].projectId === x.projectId && e.preventDefault()}
                   onDrop={() => (drag !== null && void moveTo(drag, i), setDrag(null))}
                 >
                   {n === deepFrom && <span className={o.deepLabel}>Im Inhalt gefunden</span>}
@@ -438,6 +475,11 @@ export default function Materialien() {
                       </>
                     )}
                     {!ed && <span className="grow" />}
+                    {x.project !== null && (
+                      <span className={`${o.project} ${x.visible ? '' : o.hiddenProject}`} title={x.visible ? `Im Projekt „${x.project}“, für Lernende freigegeben` : `Im Projekt „${x.project}“, für Lernende noch unsichtbar`}>
+                        <Icon name={x.visible ? 'eye' : 'eyeOff'} size={13} /> {x.project}
+                      </span>
+                    )}
                     <button className={o.del} onClick={() => remove(x)} title="Löschen" aria-label="Löschen">
                       <Icon name="close" size={14} />
                     </button>
@@ -453,19 +495,19 @@ export default function Materialien() {
             })}
         </ol>
       </div>
-      {sharing && w !== null && (
+      {sharing && (
         <CopyDialog
-          werkstatt={w}
+          werkstatt={sharing.projectId}
           item={sharing}
           targets={targets}
           onClose={() => setSharing(null)}
-          onDone={(text, projectId) => (setSharing(null), setNotice({ text, projectId }), loadCopies())}
+          onDone={(text, projectId) => (setSharing(null), setNotice({ text, projectId }), loadCopies(), void load())}
           onError={fail}
         />
       )}
-      {chosen && w !== null && (
+      {chosen && (
         <ChoiceModal
-          w={w}
+          w={chosen.projectId}
           x={chosen}
           sharedIn={sharedIn.get(chosen.id) ?? []}
           onClose={() => setChosen(null)}
@@ -526,7 +568,7 @@ function EditText({ x, onSave, onCancel }: { x: Material; onSave: (title: string
  * Auswahl nach Klick auf eine Zeile (Jo, 25. Dezember 2026): Bearbeiten, Kopie bearbeiten, in Projekt übernehmen.
  * Arbeitsblätter bieten beim Kopieren die drei Wege aus dem Blatt-Editor (mit Autogra.fi verbunden).
  */
-function ChoiceModal({ w, x, sharedIn, onClose, onCopy, onShare, onRename }: { w: number; x: Material; sharedIn: string[]; onClose: () => void; onCopy: () => void; onShare: () => void; onRename: () => void }) {
+function ChoiceModal({ w, x, sharedIn, onClose, onCopy, onShare, onRename }: { w: number; x: Row; sharedIn: string[]; onClose: () => void; onCopy: () => void; onShare: () => void; onRename: () => void }) {
   const [copyOpen, setCopyOpen] = useState(false);
   const edit = editUrl(w, x);
   const view = viewLink(w, x);
@@ -546,7 +588,7 @@ function ChoiceModal({ w, x, sharedIn, onClose, onCopy, onShare, onRename }: { w
             <h2>{x.title || 'Ohne Titel'}</h2>
             <small className="muted">
               {KINDS[k].label}
-              {sharedIn.length > 0 && ` · schon in ${sharedIn.join(', ')}`}
+              {x.project ? ` · im Projekt „${x.project}“${x.visible ? ', für Lernende freigegeben' : ''}` : sharedIn.length > 0 ? ` · schon in ${sharedIn.join(', ')}` : ''}
             </small>
           </div>
         </div>
@@ -601,7 +643,7 @@ function ChoiceModal({ w, x, sharedIn, onClose, onCopy, onShare, onRename }: { w
           <button className={`${o.action} ${o.primary}`} onClick={onShare}>
             <Icon name="share" size={18} />
             <span>
-              <strong>In Projekt übernehmen</strong>
+              <strong>{x.project ? 'In anderes Projekt übernehmen' : 'In Projekt übernehmen'}</strong>
               <small>Als Kopie, für alle, Gruppen oder Einzelne</small>
             </span>
           </button>

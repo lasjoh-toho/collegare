@@ -168,6 +168,13 @@ export class Materials {
     return rows.map((r) => ({ id: r.id, projectId: r.projectId, sourceId: Number(r.sourceId) }));
   }
 
+  /** Kennungen der Materialien in diesen Projekten, die die Person selbst angelegt hat (Filter „Eigene“) */
+  async authoredBy(projectIds: number[], userId: number): Promise<Set<number>> {
+    if (!projectIds.length) return new Set();
+    const rows = await this.db.selectFrom('materials').select('id').where('project_id', 'in', projectIds).where('created_by', '=', userId).execute();
+    return new Set(rows.map((r) => r.id));
+  }
+
   /**
    * Volltextsuche in den Materialien eines Projekts (Materialübersicht, „auch im Inhalt suchen“): jedes Wort muss in
    * Titel, Hinweis, Schlagworten, Adresse, Dateiname oder Inhalt (Lernseite, Blatt, Übung, Layout) vorkommen.

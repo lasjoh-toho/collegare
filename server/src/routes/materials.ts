@@ -108,6 +108,24 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     return { copies: copies.map((c) => ({ ...c, title: title.get(c.projectId) ?? '' })) };
   });
 
+  /**
+   * Alle Materialien der Lehrkraft für die Materialübersicht (Jo, 26. Dezember 2026): die eigene Sammlung und das
+   * Material aller Projekte, in denen sie Lehrkraft ist, mit Projekt und „eigene“ (selbst angelegt).
+   */
+  app.get('/api/werkstatt/alle', async (req, reply) => {
+    const sess = requireSession(req, reply);
+    if (!sess) return;
+    if (sess.projectId !== null) return reply.code(403).send({ error: 'Nur im Portal' });
+    const w = await s.projects.werkstatt(sess.userId);
+    const projects = [{ id: w, title: '' }, ...(await s.projects.listFor(sess.userId)).filter((p) => p.role === 'teacher' && p.id !== w)];
+    const mine = await s.materials.authoredBy(projects.map((p) => p.id), sess.userId);
+    const out = [];
+    for (const p of projects) {
+      for (const m of await s.materials.list(p.id)) out.push({ ...m, projectId: p.id, project: p.id === w ? null : p.title, mine: p.id === w || mine.has(m.id) });
+    }
+    return { werkstatt: w, materials: out };
+  });
+
   // Dateien kommen als rohe Bytes (Name und Titel in der Adresse), ohne Multipart-Abhängigkeit
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 200 * 1024 * 1024 }, (_req, body, done) => done(null, body));
 
