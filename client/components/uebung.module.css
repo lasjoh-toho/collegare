@@ -531,3 +531,14 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 .tlDragLine::after { content: ''; position: absolute; left: -2px; bottom: -5px; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
 /* keine Nummern auf den Kärtchen (Jo): die richtige Stelle zeigt ein Haken, der Name steht im Tooltip */
 .tlRight3::before { content: '✓'; }
+
+/* Gruppen: die gerade aktuelle Karte groß, nach dem Einsortieren schrumpft sie auf Stapelgröße (Jo, 26. Dezember 2026) */
+.gDeck { width: min(250px, 100%); }
+.gTop { width: min(250px, 100%); min-height: 120px; padding: 14px; }
+.gTop .tileImg { max-height: 170px; }
+.gTop .tileText { font-size: 19px; }
+.gStack { min-height: 210px; }
+.gPile > :last-child { animation: gShrink 0.35s cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes gShrink { from { transform: scale(1.6); box-shadow: 0 16px 30px rgba(45, 36, 26, 0.25); } }
+@media (max-width: 600px) { .gDeck, .gTop { width: min(200px, 100%); } .gTop .tileText { font-size: 17px; } .gTop .tileImg { max-height: 130px; } }
+.gCard .zoomBtn { width: 18px; height: 18px; right: 2px; top: 2px; }
