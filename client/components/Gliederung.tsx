@@ -15,6 +15,7 @@
 import { createPortal } from 'react-dom';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { get, post, put as putApi } from '@/lib/api';
+import { TakeSource, TakeTarget, allOf, type TakeMark } from './TakeOver';
 import { isChatDrag, readChatDrop } from '@/lib/chatDrag';
 import {
   addItem,
@@ -1075,13 +1076,27 @@ function Parallel(ctx: LineCtx) {
   );
   const dzA = useDrops(ctx, 'praes');
   const dzB = useDrops(ctx, 'ausarb');
-  const [knobMenu, setKnobMenu] = useState<string | null>(null);
-  useEffect(() => {
-    if (!knobMenu) return;
-    const off = (e: PointerEvent) => !(e.target as Element).closest?.(`.${g.knobPt}`) && setKnobMenu(null);
-    addEventListener('pointerdown', off);
-    return () => removeEventListener('pointerdown', off);
-  }, [knobMenu]);
+  /** Übernahme über den Knubbel: Ziel-Linie, Zwilling, Text der bestehenden Seite, Markierungen */
+  const [taking, setTaking] = useState<{ key: string; kind: LineKind; twin: LinePoint; body: string | null; marks: TakeMark[] } | null>(null);
+  const docsUrl = (k: LineKind) => `/api/projects/${ctx.docs?.project}/documents?linie=${k}${ctx.docs?.scope ? `&bereich=${encodeURIComponent(ctx.docs.scope)}` : ''}`;
+  const startTaking = (kind: LineKind, twin: LinePoint) => {
+    setTaking({ key: twin.key, kind, twin, body: null, marks: [] });
+    setUnfolded((u) => new Set(u).add(twin.key));
+    const from: LineKind = kind === 'praes' ? 'ausarb' : 'praes';
+    if (!ctx.docs?.project) return setTaking((t) => t && { ...t, body: '' });
+    get<{ docs: { sectionId: string; body: string | null }[] }>(docsUrl(from))
+      .then((r) => r.docs.filter((d) => d.sectionId === sectionOf(twin) && d.body?.trim()).map((d) => d.body!.trim()).join('\n\n'))
+      .catch(() => '')
+      .then((body) => setTaking((t) => (t && t.key === twin.key ? { ...t, body } : t)));
+  };
+  const stopTaking = () => {
+    if (taking) setUnfolded((u) => {
+      const n = new Set(u);
+      n.delete(taking.key);
+      return n;
+    });
+    setTaking(null);
+  };
   // Hauptpunkt vor der Zeile i in einer Linie (für Ablegen auf der Linie in einer Lücke oder über dem ersten Punkt)
   const prevOf = (side: 'left' | 'right', i: number) => {
     for (let k = i - 1; k >= 0; k--) if (rows[k][side]) return '^' + rows[k][side]!.id;
@@ -1119,11 +1134,27 @@ function Parallel(ctx: LineCtx) {
     if (JSON.stringify(next) !== JSON.stringify(arcs)) setArcs(next);
   });
   void tick;
+  /** Punkt in die andere Linie übernehmen, auf Wunsch mit Text für die neue Seite */
+  const takeOver = async (kind: LineKind, twin: LinePoint, text: string | null) => {
+    const from: LineKind = kind === 'praes' ? 'ausarb' : 'praes';
+    const l = copyPoint(lines, from, twin.id);
+    const np = allPoints(l[kind].points).find((x) => x.key === twin.key && !x.removed);
+    if (!(await put(l)) || !np || !text?.trim() || !ctx.docs?.project) return;
+    const { project, scope } = ctx.docs;
+    type D = { id: number; sectionId: string; body: string | null; rev: number };
+    try {
+      await post(`/api/projects/${project}/documents/sync`, { scope, line: kind });
+      const target = (await get<{ docs: D[] }>(docsUrl(kind))).docs.find((d) => d.sectionId === sectionOf(np));
+      if (target && !target.body?.trim()) await putApi(`/api/documents/${target.id}/text`, { body: text.trim() + '\n', rev: target.rev });
+    } catch {
+      ctx.show?.('Der Punkt ist übernommen, der Text aber nicht. Bitte noch einmal über die Karte versuchen.');
+    }
+  };
   /**
    * Knubbel (Jo, 27. Dezember 2026): steht ein Punkt nur in der anderen Linie, liegt hier auf der Linie ein kleiner,
-   * blasser Kreis; beim Darüberfahren zeigt eine Linie den Zwilling. Klick: „Titel und Überschriften übernehmen“
-   * (Punkt mit Unterpunkten, gleicher Schlüssel), in der Ausarbeitung auch „Komplett übernehmen“ (dazu der Text der
-   * Präsentation). Eine hineingezogene Notiz kommt gleich als Objekt an den neuen Punkt.
+   * blasser Kreis; beim Darüberfahren zeigt eine Linie den Zwilling. Klick klappt die bestehende Seite auf, auf dieser
+   * Seite fragt ein Feld, was übernommen wird (Markieren drüben, „Alles“, „Nur Titel und Überschriften“). Eine
+   * hineingezogene Notiz kommt gleich als Objekt an den neuen Punkt.
    */
   const knob = (kind: LineKind, twin: LinePoint) => {
     const from: LineKind = kind === 'praes' ? 'ausarb' : 'praes';
@@ -1132,26 +1163,7 @@ function Parallel(ctx: LineCtx) {
       return { l, id: allPoints(l[kind].points).find((x) => x.key === twin.key && !x.removed)?.id ?? null };
     };
     const key = 'knob' + twin.id;
-    const open = knobMenu === twin.id;
-    /** Titel, Unterpunkte und den Text der Präsentation in die Ausarbeitung */
-    const complete = async () => {
-      const { l, id } = take();
-      if (!(await put(l)) || !id || !ctx.docs?.project) return;
-      const { project, scope } = ctx.docs;
-      const q = (k: LineKind) => `/api/projects/${project}/documents?linie=${k}${scope ? `&bereich=${encodeURIComponent(scope)}` : ''}`;
-      type D = { id: number; sectionId: string; body: string | null; rev: number };
-      try {
-        const src = (await get<{ docs: D[] }>(q('praes'))).docs.filter((d) => d.sectionId === sectionOf(twin) && d.body?.trim());
-        const text = src.map((d) => d.body!.trim()).join('\n\n');
-        if (!text) return;
-        await post(`/api/projects/${project}/documents/sync`, { scope, line: 'ausarb' });
-        const np = allPoints(l.ausarb.points).find((x) => x.id === id)!;
-        const target = (await get<{ docs: D[] }>(q('ausarb'))).docs.find((d) => d.sectionId === sectionOf(np));
-        if (target && !target.body?.trim()) await putApi(`/api/documents/${target.id}/text`, { body: text + '\n', rev: target.rev });
-      } catch {
-        /* der Punkt ist übernommen; der Text lässt sich auch über die Karte holen */
-      }
-    };
+    const open = taking?.key === twin.key;
     return (
       <li className={`${g.point} ${g.knobPt}`}>
         <div
@@ -1177,23 +1189,11 @@ function Parallel(ctx: LineCtx) {
             type="button"
             className={`${g.stop} ${g.knobStop}`}
             disabled={!editable}
-            onClick={() => setKnobMenu(open ? null : twin.id)}
+            onClick={() => (open ? stopTaking() : startTaking(kind, twin))}
             title={kind === 'praes' ? 'Noch nicht in der Präsentation' : 'Noch nicht in der Ausarbeitung'}
             aria-label={kind === 'praes' ? 'In die Präsentation übernehmen' : 'In die Ausarbeitung übernehmen'}
             aria-expanded={open}
           />
-          {open && (
-            <span className={`panel ${g.knobMenu}`} role="menu">
-              <button type="button" className="btn" role="menuitem" onClick={() => (setKnobMenu(null), void put(take().l))}>
-                Titel und Überschriften übernehmen
-              </button>
-              {kind === 'ausarb' && (
-                <button type="button" className="btn" role="menuitem" onClick={() => (setKnobMenu(null), void complete())}>
-                  Komplett übernehmen
-                </button>
-              )}
-            </span>
-          )}
         </div>
       </li>
     );
@@ -1244,6 +1244,35 @@ function Parallel(ctx: LineCtx) {
             {(['praes', 'ausarb'] as const).map((k) => {
               const p = k === 'praes' ? r.left : r.right;
               const twin = k === 'praes' ? r.right : r.left;
+              const tk = taking && taking.key === (r.left ?? r.right)!.key ? taking : null;
+              const bridgeEl = (
+                <div key="b" className={g.bridge}>
+                  {tk && <span className={`${g.takeArrow} ${tk.kind === 'praes' ? g.toLeft : ''}`} style={{ ['--metro' as string]: LINE_COLOR[tk.kind] }} aria-label={`Kopieren in die ${LINE_LABEL[tk.kind]}`} />}
+                </div>
+              );
+              if (tk && p && k !== tk.kind)
+                return [
+                  <div key={k} className={`${k === 'praes' ? g.left : g.right} ${g.textCell}`} style={{ ['--metro' as string]: LINE_COLOR[k] }}>
+                    {tk.body === null ? <p className="muted">Lädt …</p> : <TakeSource body={tk.body} title={titleOf(map, p)} marks={tk.marks} onMarks={(marks) => setTaking({ ...tk, marks })} />}
+                  </div>,
+                  ...(k === 'praes' ? [bridgeEl] : []),
+                ];
+              if (tk && !p)
+                return [
+                  <div key={k} className={`${k === 'praes' ? g.left : g.right} ${g.textCell}`} style={{ ['--metro' as string]: LINE_COLOR[k] }}>
+                    <TakeTarget
+                      kind={k}
+                      body={tk.body ?? ''}
+                      marks={tk.marks}
+                      onMarks={(marks) => setTaking({ ...tk, marks })}
+                      allMarks={() => allOf(tk.body ?? '')}
+                      onTitles={() => (setTaking(null), void takeOver(k, tk.twin, null))}
+                      onTake={(text) => (setTaking(null), void takeOver(k, tk.twin, text))}
+                      onCancel={stopTaking}
+                    />
+                  </div>,
+                  ...(k === 'praes' ? [bridgeEl] : []),
+                ];
               const cellEl = (
                 <div key={k} className={`${k === 'praes' ? g.left : g.right} ${g.textCell}`} style={{ ['--metro' as string]: LINE_COLOR[k] }}>
                   {p ? (
@@ -1252,15 +1281,15 @@ function Parallel(ctx: LineCtx) {
                     <div className={g.cardMissing}>
                       <span>Noch nicht in der {LINE_LABEL[k]}.</span>
                       {editable && twin && (
-                        <button type="button" className="btn" onClick={() => void put(copyPoint(lines, k === 'praes' ? 'ausarb' : 'praes', twin.id))}>
-                          Titel und Überschriften übernehmen
+                        <button type="button" className="btn" onClick={() => startTaking(k, twin)}>
+                          Übernehmen …
                         </button>
                       )}
                     </div>
                   )}
                 </div>
               );
-              return k === 'praes' ? [cellEl, <div key="b" className={g.bridge} />] : cellEl;
+              return k === 'praes' ? [cellEl, bridgeEl] : cellEl;
             })}
           </div>
         )}

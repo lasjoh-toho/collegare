@@ -1695,9 +1695,13 @@ Vorder- und Rückseite einer Karte.** Das ersetzt den Abgleich je Absatz aus 8f.
   zusammen (Mittelspalte 28 px statt 64 px).
 - Alle Kreise sind geschlossene Ringe, auch bei Punkten ohne Karte; nichts an der Linie ist gestrichelt.
 - Fehlt ein Punkt in einer Linie, liegt dort in der Ansicht mit beiden Linien ein kleiner, blasser Knubbel in deren
-  Farbe. Beim Darüberfahren zeigt eine Linie den Zwilling. Ein Klick öffnet ein Menü: „Titel und Überschriften
-  übernehmen“ (Punkt mit Unterpunkten); auf der Linie der Ausarbeitung auch „Komplett übernehmen“ (dazu der Text der
-  Präsentation als Anfang der Ausarbeitung). Eine hineingezogene Notiz hängt als Objekt daran (Ort 4 an der Linie).
+  Farbe. Beim Darüberfahren zeigt eine Linie den Zwilling. Ein Klick klappt die bestehende Seite auf; auf der leeren
+  Seite fragt ein Feld, was übernommen wird. Drüben markiert man mehrere Stellen (Klick = ganzes Stück, zweiter Klick =
+  weg, Wischen = Teil, Wischen in eine Markierung = sie wächst); ein Pfeil in der Mitte zeigt die Richtung, das leere
+  Feld füllt sich von oben nach unten, jede Markierung eine Zeile mit ihrer Formatierung. Schnellwege „Alles“ und „Nur
+  Titel und Überschriften“; erst „Übernehmen“ legt die Seite an. Eine hineingezogene Notiz hängt als Objekt daran.
+- Klick auf einen bestehenden Punkt: In der Ansicht mit beiden Linien klappt die Karte unter der Zeile auf, beide
+  Seiten nebeneinander; in der Ansicht mit einer Linie springt die Kartenspalte zur Karte.
 
 ### 8m.5 Stufen
 

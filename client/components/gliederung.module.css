@@ -242,7 +242,8 @@
 .knobStop:disabled { cursor: default; }
 .knobLink { display: none; }
 .row:has(.knobPt .head:hover) .knobLink, .row:has(.knobStop[aria-expanded='true']) .knobLink { display: block; }
-.knobMenu { position: absolute; z-index: 7; top: calc(100% - 2px); inset-inline-start: 4px; display: flex; flex-direction: column; gap: 2px; padding: 4px; min-width: 230px; direction: ltr; }
+/* (Menü am Knubbel entfällt) */
+.knobMenu { display: none; position: absolute; z-index: 7; top: calc(100% - 2px); inset-inline-start: 4px; display: flex; flex-direction: column; gap: 2px; padding: 4px; min-width: 230px; direction: ltr; }
 .knobMenu :global(.btn) { justify-content: flex-start; height: 30px; font-size: 13px; }
 .knobPt { z-index: 3; }
 .parallel .flipOnly { display: none; }
@@ -252,3 +253,18 @@
 .cardRow .right.textCell { padding-right: 0; }
 .cardMissing { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--fg-muted); font-size: 13px; }
 .stopOpen[aria-expanded='true'] { background: color-mix(in srgb, var(--metro) 30%, #fff); }
+/* Übernehmen über den Knubbel (Jo, 27. Dezember 2026) */
+.takeCard { padding: 16px 20px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper, #fffff8); color: var(--ink, #111); font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; font-size: 16px; line-height: 1.5; }
+.takeTitle { margin: 0 0 8px; font-style: italic; font-weight: 400; font-size: 1.2rem; }
+.takeBox { border: 0; padding: 0; background: none; min-height: 0; cursor: text; user-select: text; }
+.takeBox > *, .takeBox li { cursor: pointer; }
+.takeBox [data-take] { outline: 2px solid color-mix(in srgb, var(--metro) 60%, transparent); outline-offset: 2px; border-radius: 4px; }
+.takeTarget { border-style: solid; border-color: color-mix(in srgb, var(--metro) 45%, var(--line)); font-family: inherit; font-size: 14px; }
+.takeAsk { margin: 0 0 8px; color: var(--fg-muted); }
+.takeQuick, .takeBtns { display: flex; flex-wrap: wrap; gap: 6px; }
+.takeBtns { margin-top: 12px; }
+.takePreview { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; font-size: 16px; animation: takeIn .2s ease-out; }
+@keyframes takeIn { from { opacity: .4; } }
+.takeArrow { position: sticky; top: 40%; display: block; margin: 40px auto 0; width: 22px; height: 22px; border-radius: 50%; background: var(--metro); }
+.takeArrow::after { content: ''; position: absolute; inset: 0; margin: auto; width: 0; height: 0; border-block: 5px solid transparent; border-inline-start: 7px solid #fff; transform: translateX(1px); }
+.takeArrow.toLeft::after { border-inline-start: 0; border-inline-end: 7px solid #fff; transform: translateX(-1px); }
