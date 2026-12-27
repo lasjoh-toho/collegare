@@ -276,9 +276,10 @@
 .cardTab:last-child { border-left: 0; border-radius: 0 0 10px 0; }
 .cardTab:hover { color: var(--fg); }
 .cardTab.on { background: var(--paper, #fffff8); color: var(--fg); font-weight: 600; }
-.kit { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper, #fffff8); min-height: 120px; align-content: start; }
-.kit > p { grid-column: 1 / -1; margin: 0; font-size: 13px; }
-.kitItem { margin: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-elev); font-size: 12px; cursor: grab; }
-.kitItem img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 5px; background: var(--bg-sunken); }
-.kitItem figcaption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
-.kitKind { align-self: flex-start; padding: 1px 7px; border: 1px solid var(--line); border-radius: 10px; color: var(--fg-muted); font-size: 11px; }
+.kit { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper, #fffff8); min-height: 120px; }
+.kit > p { margin: 0; font-size: 13px; }
+/* Zubehör in Zeilen über die ganze Breite (Jo, 27. Dezember 2026) */
+.kitItem { margin: 0; display: flex; align-items: center; gap: 10px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-elev); font-size: 13px; cursor: grab; }
+.kitItem img { flex: none; width: 56px; height: 42px; object-fit: cover; border-radius: 5px; background: var(--bg-sunken); }
+.kitItem figcaption { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.kitKind { flex: none; min-width: 52px; text-align: center; padding: 1px 7px; border: 1px solid var(--line); border-radius: 10px; color: var(--fg-muted); font-size: 11px; }

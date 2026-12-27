@@ -1703,6 +1703,10 @@ Vorder- und Rückseite einer Karte.** Das ersetzt den Abgleich je Absatz aus 8f.
 - Klick auf einen bestehenden Punkt: In der Ansicht mit beiden Linien klappt die Karte unter der Zeile auf, beide
   Seiten nebeneinander; in der Ansicht mit einer Linie springt die Kartenspalte zur Karte.
 
+- Trennmarke (Jo, 27. Dezember 2026): unten im Einfügen-Menü. Sie teilt das Thema einer Seite, etwa in zwei Folien,
+  während die andere Seite eine Karte bleibt; gestrichelte waagerechte Linie quer über die Karte („Teil 2“ …),
+  gespeichert als Zeile `---`, im Lesetext unsichtbar. Folienvorschläge (Stufe 3) machen aus jedem Teil eine Folie.
+
 ### 8m.5 Stufen
 
 1. Karte mit zwei Seiten, Schreiben ohne Leiste, Ausklammern, Knubbel, Linien (gebaut, 27. Dezember 2026).

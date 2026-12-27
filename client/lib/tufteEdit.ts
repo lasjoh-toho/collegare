@@ -127,7 +127,9 @@ function inline(s: string, notes = true): string {
   return out;
 }
 
-const blockStart = /^(#{1,3} |> ?|[-*] |\d+[.)] |!\[|```)/;
+const blockStart = /^(#{1,3} |> ?|[-*] |\d+[.)] |!\[|```|---$)/;
+/** Trennmarke: das Thema der Karte teilt sich hier, etwa in zwei Folien (Jo, 27. Dezember 2026) */
+export const SPLIT_HTML = '<hr class="ed-split" contenteditable="false" title="Trennmarke: hier teilt sich das Thema">';
 
 /** Markdown der Lernseite → Inhalt des Editierfelds */
 export function tufteToEdit(src: string): string {
@@ -181,6 +183,11 @@ export function tufteToEdit(src: string): string {
         items.push(`<li>${inline(item)}</li>`);
       }
       out.push(`<${ordered ? 'ol' : 'ul'}>${items.join('')}</${ordered ? 'ol' : 'ul'}>`);
+      continue;
+    }
+    if (t === '---') {
+      out.push(SPLIT_HTML);
+      i++;
       continue;
     }
     const para: string[] = [t];
@@ -260,6 +267,11 @@ export function editToTufte(root: Node): string {
       flushRun();
       const src = n.dataset.src ?? '';
       if (safeUrl(src, true)) blocks.push(`![${n.dataset.full ? '!' : ''}${(n.dataset.cap ?? '').replace(/[[\]]/g, '')}](${src})`);
+      return;
+    }
+    if (tag === 'HR') {
+      flushRun();
+      blocks.push('---');
       return;
     }
     if (n.classList.contains('ed-video')) {

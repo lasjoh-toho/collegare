@@ -159,7 +159,7 @@ function inline(s: string, ctx: Ctx, notes = true): string {
   return out;
 }
 
-const blockStart = /^(#{1,3} |> ?|[-*] |\d+[.)] |!\[|```)/;
+const blockStart = /^(#{1,3} |> ?|[-*] |\d+[.)] |!\[|```|---$)/;
 
 /** Markdown der Lernseite zu HTML (für die Anzeige im Tufte-Stil). */
 export function renderTufte(src: string): string {
@@ -239,6 +239,11 @@ export function renderTufte(src: string): string {
         items.push(`<li>${inline(item, ctx)}</li>`);
       }
       out.push(`<${ordered ? 'ol' : 'ul'}>${items.join('')}</${ordered ? 'ol' : 'ul'}>`);
+      continue;
+    }
+    // Trennmarke einer Karte (Thema geteilt, z. B. zwei Folien): im Lesetext unsichtbar
+    if (t === '---') {
+      i++;
       continue;
     }
     // Absatz bis zur Leerzeile oder zum nächsten Block

@@ -183,3 +183,9 @@
 .noteForm { overflow: hidden; animation: noteOpen .2s ease-out both; }
 @keyframes noteOpen { from { max-height: 0; opacity: 0; padding-top: 0; } to { max-height: 140px; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .noteForm { animation: none; } }
+/* Trennmarke: gestrichelte waagerechte Linie quer über die Karte (Jo, 27. Dezember 2026) */
+.insFoot { display: flex; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.card :global(hr.ed-split) { position: relative; margin: 1em 0 1em -22px; width: calc(100% / 0.6 + 44px); box-sizing: border-box; border: 0; border-top: 2px dashed color-mix(in srgb, var(--line-color, var(--fg-muted)) 70%, transparent); overflow: visible; cursor: default; }
+.card :global([role='textbox']) { counter-reset: cgsplit 1; }
+.card :global(hr.ed-split) { counter-increment: cgsplit; }
+.card :global(hr.ed-split)::after { content: 'Teil ' counter(cgsplit); position: absolute; right: 22px; top: -9px; padding: 0 6px; background: var(--paper, #fffff8); color: var(--fg-muted); font-family: var(--font, system-ui); font-size: 11px; }

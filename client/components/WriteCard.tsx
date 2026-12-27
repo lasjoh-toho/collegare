@@ -13,7 +13,7 @@
 import { clipboardImage, fetchWebImage } from './ImageMenu';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { RichText, type EditorApi } from './RichText';
-import { editToTufte, glossHtml, imageHtml, noteHtml, tufteToEdit, videoHtml } from '@/lib/tufteEdit';
+import { SPLIT_HTML, editToTufte, glossHtml, imageHtml, noteHtml, tufteToEdit, videoHtml } from '@/lib/tufteEdit';
 import { videoEmbed } from '@/lib/tufte';
 import { API_URL, BASE_PATH, ApiError, get, post } from '@/lib/api';
 import { isChatDrag, readChatDrop } from '@/lib/chatDrag';
@@ -872,6 +872,12 @@ function InsertPanel({ api, close, praes, onImage, onScan, onError, onNote }: { 
           </button>
         </form>
       )}
+      {/* unten im Einfügen-Menü: Trennmarke (Jo, 27. Dezember 2026) */}
+      <div className={w.insFoot}>
+        <button type="button" className={`btn ${w.insItem}`} title="Hier teilt sich das Thema, zum Beispiel in zwei Folien" onClick={done(() => api.insertHtml(SPLIT_HTML, true))}>
+          ┄ Trennmarke setzen
+        </button>
+      </div>
     </>
   );
 }
