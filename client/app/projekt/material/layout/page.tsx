@@ -65,7 +65,8 @@ type ColorTarget = 'draw' | 'fill' | 'stroke';
 import './fonts';
 import st from './layout.module.css';
 
-const MAX = 4_000_000;
+/** höchstens 12 MB samt Bildern (Jo, 27. Dezember 2026; Server und MariaDB-Paketgrenze 16 MB) */
+const MAX = 12_500_000;
 const de1 = (n: number) => String(n).replace('.', ',');
 
 const INFO = `## Der Layout-Editor
@@ -569,7 +570,7 @@ export default function LayoutPage() {
   const body = useMemo(() => (doc ? JSON.stringify(doc) : ''), [doc]);
   const save = useCallback(async () => {
     if (!doc || !canEdit) return;
-    if (body.length > MAX) return setError('Das Layout ist zu groß (höchstens 4 MB samt Bildern). Bitte Bilder unter „Bild“ verkleinern oder entfernen.');
+    if (body.length > MAX) return setError('Das Layout ist zu groß (höchstens 12 MB samt Bildern). Bitte Bilder unter „Bild“ verkleinern oder entfernen.');
     setSaved('saving');
     try {
       if (doc.team || team) {

@@ -160,8 +160,11 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
   const PAGE_MAX = 4_000_000;
   const TASK_MAX = 2_600_000;
   const UEBUNG_MAX = 12_500_000;
+  // Layout (Jo, 27. Dezember 2026: 4 MB „äußerst geizig“): 12 MB samt Bildern, unter der Paketgrenze von MariaDB (16 MB)
+  const LAYOUT_MAX = 12_500_000;
   const BODY_LIMIT = 16 * 1024 * 1024;
   function sizeProblem(kind: string, text: string): string | null {
+    if (kind === 'layout') return text.length > LAYOUT_MAX ? 'Das Layout ist zu groß (höchstens 12 MB samt Bildern).' : null;
     if (kind !== 'uebung') return text.length > PAGE_MAX ? 'Zu groß (höchstens 4 MB samt Bildern).' : null;
     try {
       const tasks = (JSON.parse(text) as { tasks?: unknown[] }).tasks ?? [];
@@ -217,12 +220,12 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
    */
   const Ids = z.array(z.string().max(40)).max(2000);
   const TeamSave = z.object({
-    body: z.string().max(4_000_000),
+    body: z.string().max(LAYOUT_MAX),
     touched: z.array(z.string().max(40)).max(100).default([]),
     diff: z.object({ pages: Ids, order: z.boolean(), meta: z.boolean(), gone: Ids.optional() }).optional(),
     title: z.string().max(200).optional(),
   });
-  app.put<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/gemeinsam', async (req, reply) => {
+  app.put<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid/gemeinsam', { bodyLimit: BODY_LIMIT }, async (req, reply) => {
     const a = await member(req, reply, 'member');
     if (!a) return;
     const body = TeamSave.safeParse(req.body);
@@ -249,7 +252,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
       const diff = body.data.diff ? { ...body.data.diff, pages: body.data.diff.pages.filter((x) => !held.has(x)) } : undefined;
       const merged = mergeTeam(stored, next, { role: r.role, sections: r.sections, teacher, touched: body.data.touched, diff });
       const out = JSON.stringify(merged);
-      if (out.length > 4_000_000) return reply.code(400).send({ error: 'Das Layout ist zu groß (höchstens 4 MB samt Bildern).' });
+      if (out.length > LAYOUT_MAX) return reply.code(400).send({ error: 'Das Layout ist zu groß (höchstens 12 MB samt Bildern).' });
       await s.materials.update(a.projectId, mid, { body: out, title: r.role === 'redaktion' ? body.data.title : undefined });
       return { body: out };
     } catch (e) {
