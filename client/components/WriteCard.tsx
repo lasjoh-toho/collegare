@@ -127,6 +127,7 @@ export function WriteCard({
   onCommentState,
   flip,
   onBracket,
+  joined,
 }: {
   doc: WriteDoc;
   meId: number;
@@ -155,6 +156,8 @@ export function WriteCard({
   flip?: FlipCtl;
   /** „Ausklammern“: markierte Stelle (als Markdown) an die Karte geben; cut nimmt sie hier heraus */
   onBracket?: (md: string, cut: () => void) => void;
+  /** an den Titel der Gliederung angesetzt: ohne eigenen Titel und obere Kante (Jo, 27. Dezember 2026) */
+  joined?: boolean;
 }) {
   const [postit, setPostit] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
@@ -487,12 +490,12 @@ export function WriteCard({
   }
 
   return (
-    <article ref={card} className={`${w.card} ${doc.doneAt ? w.done : ''} ${focused ? w.focus : ''}`} data-doc={doc.id}>
+    <article ref={card} className={`${w.card} ${joined ? w.joined : ''} ${doc.doneAt ? w.done : ''} ${focused ? w.focus : ''}`} data-doc={doc.id}>
       <header className={w.head}>
         {flip && <FlipDot flip={flip} />}
         <h3 className={w.title}>{doc.title}</h3>
         <div className={w.meta}>
-          {doc.doneAt ? <span className={w.doneChip}>✓ fertig</span> : owner && <span>{owner}</span>}
+          {doc.doneAt ? <span className={w.doneChip}>✓ fertig</span> : owner && !joined && <span>{owner}</span>}
           {status && <span className={`${w.state} ${state === 'error' ? w.err : ''}`}>{status}</span>}
           <span className={w.menuWrap}>
             <button className={`btn icon ${w.more}`} onClick={() => setMenu(!menu)} aria-label="Weitere Aktionen" aria-expanded={menu} title="Weitere Aktionen">

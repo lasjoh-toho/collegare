@@ -190,3 +190,8 @@
 .card :global(hr.ed-split) { counter-increment: cgsplit; }
 .card :global(hr.ed-split)::after { content: 'Teil ' counter(cgsplit); position: absolute; right: 22px; top: -9px; padding: 0 6px; background: var(--paper, #fffff8); color: var(--fg-muted); font-family: var(--font, system-ui); font-size: 11px; }
 .insFoot :global(.btn) { height: 30px; padding: 0 12px; font-size: 13px; color: var(--fg-muted); }
+/* an den Titel der Gliederung angesetzt: die Zeile mit dem Titel ist der Kopf der Karte (Jo, 27. Dezember 2026) */
+.joined { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; padding-top: 4px; }
+.joined .title { visibility: hidden; height: 0; }
+.joined .head { margin-bottom: 0; min-height: 0; }
+.joined .head { margin-top: -2px; }

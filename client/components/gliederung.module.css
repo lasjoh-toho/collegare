@@ -270,10 +270,13 @@
 .takeArrow.toLeft::after { border-inline-start: 0; border-inline-end: 7px solid #fff; transform: translateX(-1px); }
 /* Karte mit zwei Schaltern am unteren Rand: Text / Zubehör (Jo, 27. Dezember 2026) */
 .cardTabs { display: flex; flex-direction: column; }
-.cardTabRow { display: grid; grid-template-columns: 1fr 1fr; margin: -1px 18px 0; position: relative; z-index: 1; }
+.cardTabs { position: relative; }
+.cardTabRow { display: grid; grid-template-columns: 1fr 1fr; margin: -1px 0 0; position: relative; z-index: 1; }
+/* keine Einkerbung: die Schalter gehen über die ganze Breite und schließen die Karte unten ab */
+.cardTabs:has(> .cardTabRow) article { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .cardTab { height: 26px; border: 1px solid var(--line); border-top: 0; background: var(--bg-sunken); color: var(--fg-muted); font: inherit; font-size: 12.5px; cursor: pointer; }
-.cardTab:first-child { border-radius: 0 0 0 10px; }
-.cardTab:last-child { border-left: 0; border-radius: 0 0 10px 0; }
+.cardTab:first-child { border-radius: 0 0 0 12px; }
+.cardTab:last-child { border-left: 0; border-radius: 0 0 12px 0; }
 .cardTab:hover { color: var(--fg); }
 .cardTab.on { background: var(--paper, #fffff8); color: var(--fg); font-weight: 600; }
 .kit { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper, #fffff8); min-height: 120px; }
@@ -292,3 +295,34 @@
 .extraOn::after { content: ''; position: absolute; left: 17px; top: 50%; transform: translateY(-50%); border-block: 5px solid transparent; border-inline-end: 7px solid #2b579a; }
 .cardPlusRow { grid-template-columns: 44px; justify-content: center; }
 .cardPlusRow .cardPlus { border-left: 1px solid var(--line); border-radius: 0 0 10px 10px; font-size: 16px; line-height: 1; }
+/* aufgeklappte Karte: die Zeile mit dem Titel wird ihr Kopf, der Titel erscheint nicht doppelt */
+.openL > .left, .openR > .right { position: relative; }
+.openL > .left::before, .openR > .right::before {
+  content: ''; position: absolute; top: 2px; bottom: 0; z-index: 0; pointer-events: none;
+  background: var(--paper, #fffff8); border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0;
+}
+.openL > .left::before { left: 0; right: 30px; }
+.openR > .right::before { left: 30px; right: 0; }
+.openL > .left > *, .openR > .right > * { position: relative; z-index: 1; }
+.openL + .cardRow .left.textCell, .openR + .cardRow .right.textCell { padding-top: 0; }
+.openL .head:hover, .openR .head:hover { background: none; }
+/* aufgeklappt: die Knöpfe der Punktzeile gehören zur Karte; nach oben oben in der Mitte, nach unten unten in der Mitte */
+.openL > .left .actions, .openR > .right .actions { display: inline-flex; }
+.openL > .left .actions :global(.btn.icon[aria-label='Nach oben']), .openR > .right .actions :global(.btn.icon[aria-label='Nach oben']) {
+  position: absolute; top: -8px; left: calc(50% - 27px); z-index: 4; border: 1px solid var(--line); border-radius: 50%; background: var(--paper, #fffff8);
+}
+.openR > .right .actions :global(.btn.icon[aria-label='Nach oben']) { left: calc(50% + 3px); }
+.openL > .left .actions :global(.btn.icon[aria-label='Nach unten']), .openR > .right .actions :global(.btn.icon[aria-label='Nach unten']) { display: none; }
+.cardDown { position: absolute; bottom: 14px; left: calc(50% - 12px); z-index: 4; width: 24px; height: 24px; border: 1px solid var(--line); border-radius: 50%; background: var(--paper, #fffff8); }
+.cardTabs:has(> .cardTabRow) .cardDown { bottom: 14px; }
+.cardAdd { position: absolute; right: 10px; bottom: 10px; z-index: 4; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 50%; background: var(--paper, #fffff8); }
+.cardTabs:has(> .cardTabRow) .cardAdd { bottom: 36px; }
+.cardTabs:not(:has(> .cardTabRow)) .cardDown { bottom: -12px; }
+.addModal { width: min(520px, 94vw); display: flex; flex-direction: column; gap: 10px; }
+.addModal h2 { margin: 0; font-size: 17px; }
+.addList { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.addRow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-elev); color: var(--fg); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.addRow:hover:not(:disabled) { border-color: var(--fg-muted); }
+.addRow:disabled { opacity: .6; cursor: default; }
+.addTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.addBtns { display: flex; gap: 6px; }
