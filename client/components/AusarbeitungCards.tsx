@@ -563,7 +563,7 @@ export function AusarbeitungCards({
                         onComment={comment}
                         onCommentState={commentState}
                         flip={flip}
-                        onBracket={(!teacher || inTest) && !twin.doneAt && !twins?.readOnly ? (md, cut) => setBracketAsk({ base: d, side: other, md, cut }) : undefined}
+                        onBracket={other === 'praes' && (!teacher || inTest) && !twin.doneAt && !twins?.readOnly ? (md, cut) => setBracketAsk({ base: d, side: other, md, cut }) : undefined}
                       />
                     </div>
                   );
@@ -598,7 +598,7 @@ export function AusarbeitungCards({
                     <WriteCard
                       doc={d}
                       flip={flip}
-                      onBracket={pairOn && sec.id !== OUTSIDE && canEdit(d) ? (md, cut) => setBracketAsk({ base: d, side: kind, md, cut }) : undefined}
+                      onBracket={kind === 'praes' && pairOn && sec.id !== OUTSIDE && canEdit(d) ? (md, cut) => setBracketAsk({ base: d, side: kind, md, cut }) : undefined}
                       meId={me.id}
                       kind={kind}
                       canEdit={canEdit(d)}
@@ -656,24 +656,12 @@ export function AusarbeitungCards({
             <h2>Ausklammern</h2>
             <blockquote className={s.bracketQuote}>{bracketAsk.md.length > 280 ? bracketAsk.md.slice(0, 280) + ' …' : bracketAsk.md}</blockquote>
             <p>
-              {bracketAsk.side === 'praes' ? (
-                <>
-                  Wer sehen will, wie die Folie danach wirkt, klammert die Stelle besser direkt{' '}
-                  <a href={`${BASE_PATH}/projekt/folien/?id=${id}`}>in den Folien</a> aus.
-                </>
-              ) : (
-                <>
-                  Wer sehen will, wie der Text danach wirkt, klammert die Stelle besser direkt{' '}
-                  <a href={`${BASE_PATH}/projekt/ausarbeitung/?id=${id}&ansicht=lesen`}>in der Webseite</a> aus.
-                </>
-              )}
+              Die Stelle verschwindet von der Folie und steht danach auf der Rückseite der Karte, also in der Broschüre. Wer sehen
+              will, wie die Folie danach wirkt, klammert sie besser direkt <a href={`${BASE_PATH}/projekt/folien/?id=${id}`}>in den Folien</a> aus.
             </p>
             <div className={s.bracketBtns}>
               <button className="btn primary" onClick={() => void bracketDo(true)}>
-                {bracketAsk.side === 'praes' ? 'Auf der Folie weglassen, in der Broschüre behalten' : 'In der Broschüre weglassen, auf die Folie nehmen'}
-              </button>
-              <button className="btn" onClick={() => void bracketDo(false)}>
-                Auf beiden Seiten behalten
+                Auf der Folie weglassen, in der Broschüre behalten
               </button>
               <button className="btn" onClick={() => setBracketAsk(null)}>
                 Abbrechen

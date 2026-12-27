@@ -1670,10 +1670,9 @@ Vorder- und Rückseite einer Karte.** Das ersetzt den Abgleich je Absatz aus 8f.
 - Keine Werkzeugleiste (Abweichung von der Regel „Menüband über der Ansicht“ nur für das Schreiben in Karten). Ein
   **Doppelklick** öffnet die Bausteine zum Einfügen, in Gruppen (Text, Rand bzw. Vortrag, Karte). **Markieren** zeigt
   Formate, „Referenz“ (Begriff, Randnotiz, Link) und „Ausklammern“.
-- **Ausklammern:** Eine markierte Stelle der Vorderseite wird auf der Folie weggelassen und in der Broschüre behalten,
-  eine der Rückseite umgekehrt. Ein Dialog empfiehlt, das lieber direkt in den Folien bzw. in der Webseite zu tun, wenn
-  man die Wirkung sehen will (mit Link), und bietet sonst „weglassen und auf der anderen Seite behalten“ oder „auf
-  beiden Seiten behalten“.
+- **Ausklammern** gilt nur für den Text der Folie, also die Vorderseite (Jo): Die markierte Stelle verschwindet von der
+  Folie und steht danach auf der Rückseite (Broschüre). Ein Dialog empfiehlt, das lieber direkt in den Folien zu tun,
+  wenn man die Wirkung sehen will (mit Link). In Bento kommt dasselbe später direkt am Folientext (Stufe 3).
 - Der farbige Punkt am Titel zeigt die Seite (rot vorne, blau hinten) und dreht die Karte um; ist die andere Seite noch
   leer, ist der äußere Ring blass.
 

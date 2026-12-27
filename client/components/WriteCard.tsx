@@ -397,7 +397,7 @@ export function WriteCard({
         {onBracket && (
           <>
             <span className={w.sep} aria-hidden="true" />
-            <button type="button" className="btn" onClick={bracket} title={praes ? 'Auf der Folie weglassen, in der Broschüre behalten' : 'In der Broschüre weglassen, auf der Folie zeigen'}>
+            <button type="button" className="btn" onClick={bracket} title="Auf der Folie weglassen, in der Broschüre behalten">
               Ausklammern
             </button>
           </>
