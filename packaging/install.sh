@@ -96,7 +96,13 @@ APP_PATH="${APP_PATH:-/}"
 DEST="$PREFIX/releases/$VERSION"
 if [ "$SRC" != "$(readlink -f "$DEST" 2>/dev/null || echo "$DEST")" ]; then
   rm -rf "$DEST" && mkdir -p "$DEST"
-  cp -a "$SRC/server" "$SRC/client" "$SRC/office" "$SRC/node" "$SRC/VERSION" "$DEST/"
+  TEILE=("$SRC/server" "$SRC/client" "$SRC/office" "$SRC/node" "$SRC/VERSION")
+  # Kommt das Paket aus `collegare aktualisieren` (Arbeitsordner, der danach gelöscht wird), werden die Dateien als
+  # Hardlinks übernommen statt ein zweites Mal kopiert. Ein von Hand entpacktes Paket wird weiter kopiert.
+  case "$SRC" in
+    "$PREFIX"/.neu.*/*|/var/tmp/collegare.*/*) cp -al "${TEILE[@]}" "$DEST/" 2>/dev/null || { rm -rf "$DEST" && mkdir -p "$DEST" && cp -a "${TEILE[@]}" "$DEST/"; } ;;
+    *) cp -a "${TEILE[@]}" "$DEST/" ;;
+  esac
   [ -f "$SRC/BASE" ] && cp "$SRC/BASE" "$DEST/" || true
   [ -f "$SRC/LICENSE" ] && cp "$SRC/LICENSE" "$SRC/LIZENZEN.md" "$DEST/" || true
   # Installer mit ablegen, damit `collegare adresse` die Einrichtung ohne neues Paket wiederholen kann

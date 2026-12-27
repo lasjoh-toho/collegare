@@ -27,6 +27,14 @@ PREFIX=/opt/collegare
 ENVF=/etc/collegare/collegare.env
 
 die() { echo "$*" >&2; exit 1; }
+# Ordner aus der installierten Version übernehmen: als Hardlinks (Sekunden statt Minuten, kein zusätzlicher Platz).
+# Erlaubt, weil Versionsordner nie verändert, sondern immer als Ganzes ersetzt werden. Klappt das nicht
+# (andere Platte), wird wie bisher kopiert.
+uebernehmen() {
+  local von="$1" nach="$2"
+  cp -al "$von" "$nach" 2>/dev/null && return 0
+  rm -rf "$nach" && cp -a "$von" "$nach"
+}
 has_tty() { { : </dev/tty; } 2>/dev/null; }
 need_root() { [ "$(id -u)" = 0 ] || die "Bitte als root aufrufen (z. B. mit sudo)."; }
 installed() { cat "$PREFIX/current/VERSION" 2>/dev/null || echo "keine"; }
@@ -50,7 +58,7 @@ embeds() {
     d="client/$pfad/$stand"
     if [ -d "$PREFIX/current/$d" ]; then
       echo "== $name $stand bleibt"
-      mkdir -p "$dest/client/$pfad" && cp -a "$PREFIX/current/$d" "$dest/$d"
+      mkdir -p "$dest/client/$pfad" && uebernehmen "$PREFIX/current/$d" "$dest/$d"
     else
       e="collegare-$v-eingebettet-$name.tar.gz"
       echo "== Lade $name $stand …"
@@ -68,7 +76,9 @@ fetch_and_install() {
   [ -n "$v" ] || v="$(latest)"
   [ -n "$v" ] || die "Keine Version auf GitHub gefunden."
   local pkg="collegare-$v-linux-x64.tar.gz" base="https://github.com/$REPO/releases/download/v$v" slim="" kern="" rb=""
-  TMPD="$(mktemp -d /var/tmp/collegare.XXXXXX)"
+  # Arbeitsordner unter $PREFIX, damit er auf derselben Platte liegt wie die Versionen (Hardlinks statt Kopien)
+  mkdir -p "$PREFIX"
+  TMPD="$(mktemp -d "$PREFIX/.neu.XXXXXX")"
   trap 'rm -rf "$TMPD"' EXIT
   local tmp="$TMPD"
   # Kleines Update-Paket, wenn Node und OnlyOffice gleich bleiben (BASE der installierten Version = BASE der neuen)
@@ -93,8 +103,8 @@ fetch_and_install() {
     local oo; oo="$(sed -n 's/^office=//p' "$tmp/collegare-$v/BASE")"
     [ -d "$PREFIX/current/office/$oo" ] || die "OnlyOffice-Dateien fehlen in der installierten Version. Vollständig: sudo COLLEGARE_VOLL=1 collegare aktualisieren"
     echo "== Übernehme Node und OnlyOffice aus der installierten Version …"
-    cp -a "$PREFIX/current/node" "$tmp/collegare-$v/node"
-    mkdir -p "$tmp/collegare-$v/office" && cp -a "$PREFIX/current/office/$oo" "$tmp/collegare-$v/office/$oo"
+    uebernehmen "$PREFIX/current/node" "$tmp/collegare-$v/node"
+    mkdir -p "$tmp/collegare-$v/office" && uebernehmen "$PREFIX/current/office/$oo" "$tmp/collegare-$v/office/$oo"
   fi
   [ -n "$kern" ] && embeds "$v" "$base" "$tmp/collegare-$v"
   # Rückfragen (Name, Passwort) kommen vom Terminal, auch wenn dieses Skript über curl | bash läuft
