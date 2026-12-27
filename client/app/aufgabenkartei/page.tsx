@@ -2,7 +2,7 @@
 /**
  * Aufgabenkartei der Lehrkräfte (Wunsch Jo, 26. Dezember 2026): alle Aufgaben aus den eigenen Übungen als einzelne
  * Bausteine, dazu die von anderen Lehrkräften frei gegebenen. Suchen, ansehen, ausprobieren, Schlagworte, Fach, Jahrgang
- * und Freigabe je Baustein ändern, und aus einer Auswahl eine neue Übung anlegen. Einsetzen in eine bestehende Übung
+ * und Freigabe je Baustein ändern, und aus einer Auswahl eine neue Übungsreihe anlegen. Einsetzen in eine bestehende Übung
  * geht im Übungseditor unter „Einfügen“ → „Aus der Kartei“.
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -55,7 +55,19 @@ export default function Aufgabenkartei() {
     }
     setBusy(false);
   }
-  /** neue Übung in den eigenen Materialien aus der Auswahl (Kopien mit neuen Kennungen), dann im Editor öffnen */
+  /** „Übung erstellen“ (Jo, 26. Dezember 2026): leere Übung in den eigenen Materialien, gleich im Übungseditor */
+  async function blankNew() {
+    setBusy(true);
+    try {
+      const { projectId } = await get<{ projectId: number }>('/api/werkstatt');
+      const { id } = await post<{ id: number }>(`/api/projects/${projectId}/materials/page`, { kind: 'uebung', title: 'Neue Übung', body: JSON.stringify(U.blankUebung()), visible: true });
+      location.href = href(`/projekt/material/uebung/?id=${projectId}&m=${id}`);
+    } catch (e) {
+      fail(e);
+      setBusy(false);
+    }
+  }
+  /** neue Übungsreihe in den eigenen Materialien aus der Auswahl (Kopien mit neuen Kennungen), dann im Editor öffnen */
   async function newUebung() {
     setBusy(true);
     try {
@@ -66,7 +78,7 @@ export default function Aufgabenkartei() {
       const same = (key: 'subject' | 'grade') => (order.length && order.every((b) => b[key] === order[0][key]) ? order[0][key] : '');
       const doc: U.UebungDoc = { ...U.blankUebung(), tasks, kartei: { tags: common, subject: same('subject'), grade: same('grade'), shared: false } };
       const { projectId } = await get<{ projectId: number }>('/api/werkstatt');
-      const { id } = await post<{ id: number }>(`/api/projects/${projectId}/materials/page`, { kind: 'uebung', title: 'Übung aus der Aufgabenkartei', body: JSON.stringify(doc), visible: true });
+      const { id } = await post<{ id: number }>(`/api/projects/${projectId}/materials/page`, { kind: 'uebung', title: 'Neue Übungsreihe', body: JSON.stringify(doc), visible: true });
       location.href = href(`/projekt/material/uebung/?id=${projectId}&m=${id}`);
     } catch (e) {
       fail(e);
@@ -101,6 +113,9 @@ export default function Aufgabenkartei() {
         title="Aufgabenkartei"
         sub="Jede Aufgabe deiner Übungen liegt hier auch einzeln: suchen, ausprobieren und in andere Übungen einsetzen. Dazu kommen Aufgaben, die andere Lehrkräfte frei gegeben haben. Lernende sehen die Aufgabenkartei nicht."
       >
+        <button className="btn primary" disabled={busy} onClick={() => void blankNew()} title="Leere Übung anlegen und im Übungseditor öffnen">
+          <Icon name="plus" size={15} /> Übung erstellen
+        </button>
         <button className="btn" disabled={busy} onClick={() => void collectAgain()} title="Alle deine Übungen noch einmal durchgehen und neue oder geänderte Aufgaben aufnehmen">
           <Icon name="repeat" size={15} /> Aus meinen Übungen einsammeln
         </button>
@@ -111,7 +126,7 @@ export default function Aufgabenkartei() {
         <div style={{ maxWidth: 680 }}>
           <p>Die Aufgabenkartei ist noch leer.</p>
           <p className="muted">
-            Leg unter <a href={href('/materialien/?neu=uebung')}>Materialien</a> eine Übung an. Jede fertige Aufgabe kommt beim Speichern von selbst hierher, mit dem Stempel der Übung (Schlagworte, Fach, Jahrgang, frei oder nicht).
+            Erstelle oben eine Übung. Jede fertige Aufgabe kommt beim Speichern von selbst hierher, mit dem Stempel der Übung (Schlagworte, Fach, Jahrgang, frei oder nicht).
           </p>
         </div>
       )}
@@ -142,8 +157,8 @@ export default function Aufgabenkartei() {
                 </button>
               </>
             )}
-            <button className="btn primary" disabled={!selected.size || busy} onClick={() => void newUebung()} title="Neue Übung in deinen Materialien mit Kopien der ausgewählten Aufgaben">
-              <Icon name="plus" size={14} /> Neue Übung daraus
+            <button className="btn primary" disabled={!selected.size || busy} onClick={() => void newUebung()} title="Neue Übungsreihe in deinen Materialien mit Kopien der ausgewählten Aufgaben, geöffnet im Übungseditor">
+              <Icon name="plus" size={14} /> Neue Übungsreihe
             </button>
           </div>
           <div className={k.split}>
