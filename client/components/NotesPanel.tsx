@@ -301,6 +301,9 @@ export async function mediaRules(projectId: number): Promise<MediaRules> {
   return { photo: r.formats.foto, images: r.formats.bild, audio: r.formats.ton, video: r.formats.video, mb: r.mb, quotaMb: r.quotaMb, used: r.used };
 }
 
+/** Urheber bei einem Foto mit der eigenen Kamera: braucht keine weitere Quellenangabe */
+const OWN_PHOTO = 'Eigenes Foto';
+
 /** Adresse im Text einer Notiz: die Notiz wird unter „Link“ verbucht (Wunsch Jo, 27. Dezember 2026) */
 const URL_IN_TEXT = /https?:\/\/[^\s<>"')\]]+/i;
 
@@ -411,9 +414,14 @@ function Editor({
   const body = useRef<HTMLTextAreaElement>(null);
   const fileIn = useRef<HTMLInputElement>(null);
   const matIn = useRef<HTMLInputElement>(null);
-  function pickFile(accept: string) {
+  /** Foto mit der Kamera (ohne Scanner): zählt wie ein Scannerfoto, nicht als Bild vom Gerät */
+  const camera = useRef(false);
+  function pickFile(accept: string, cam = false) {
     const el = fileIn.current;
     if (!el) return;
+    camera.current = cam;
+    if (cam) el.setAttribute('capture', 'environment');
+    else el.removeAttribute('capture');
     el.accept = accept;
     el.value = '';
     el.click();
@@ -425,6 +433,7 @@ function Editor({
     if (x.kind === 'hand') return setScan(true);
     if (x.kind === 'image' && x.start === 'page') return pageImages?.();
     if (x.kind === 'image' && x.start === 'file') return pickFile('image/*');
+    if (x.kind === 'image' && x.start === 'camera') return pickFile('image/*', true);
     if ((x.kind === 'audio' || x.kind === 'video') && x.start === 'file') return pickFile([media.audio ? 'audio/*,.m4a,.mp3,.ogg,.wav' : '', media.video ? 'video/*' : ''].filter(Boolean).join(','));
     if (x.kind === 'audio' || x.kind === 'video') return setRec(x.kind);
     if (x.kind === 'link' || x.kind === 'image') {
@@ -475,6 +484,10 @@ function Editor({
     setErr('');
     const k = kindForFile(f, draft.kind);
     if (!k) return setErr('Als Material gehen Bilder, Ton und Video. Andere Dateien gehören ins Material der Lehrkraft oder in die Ausarbeitung.');
+    if (camera.current && f.type.startsWith('image/')) {
+      if (f.size > media.mb.foto * 1024 * 1024) return setErr(`Das Foto ist größer als ${media.mb.foto} MB.`);
+      return pickImage(f, { ...draft, kind: 'image', credit: draft.credit || OWN_PHOTO }, 'foto');
+    }
     if ((k === 'image' || k === 'hand') && !media.images) return setErr('Bilder vom Gerät sind in diesem Projekt ausgeschaltet. Fotos gehen mit „Foto aufnehmen“.');
     if (k === 'audio' && !media.audio) return setErr('Ton ist in diesem Projekt ausgeschaltet.');
     if (k === 'video' && !media.video) return setErr('Videos lassen sich hier nicht hochladen. Ein Link auf ein Video geht.');
@@ -749,7 +762,7 @@ function Editor({
       )}
       <div className={c.foot}>
         <button type="button" className={`btn icon ${c.plus} ${extras ? 'on' : ''}`} onClick={() => setExtras(true)} title="Hinzufügen: Foto, Bild, Ton, Video, Link, Quelle, Daten (was im Projekt erlaubt ist)" aria-label="Hinzufügen">
-          <Icon name="plus" size={18} />
+          <Icon name="plus" size={22} />
         </button>
         {draft.kind !== 'note' && kindSelect}
         <span className="grow" />
@@ -796,7 +809,7 @@ function Table({ rows }: { rows: string[][] }) {
 /** Braucht die Notiz eine Quellenangabe? Eigene Gedanken, Aufnahmen und Handschrift nicht */
 const needsSource = (n: Note) => n.kind === 'source' || n.kind === 'link' || n.kind === 'image' || n.kind === 'data' || (n.kind === 'video' && !n.file);
 /** Hat sie eine? Bilder: Ursprungsseite und Urheber oder Lizenz; sonst Fundstelle oder Link */
-const hasSource = (n: Note) => (n.kind === 'image' ? !!(n.origin && (n.credit || n.license)) : !!(n.source.trim() || n.url || n.origin));
+const hasSource = (n: Note) => (n.kind === 'image' ? !!(n.origin && (n.credit || n.license)) || n.credit === OWN_PHOTO : !!(n.source.trim() || n.url || n.origin));
 const host = (u: string) => {
   try {
     return new URL(u).hostname.replace(/^www\./, '');
@@ -1512,7 +1525,7 @@ export function NotesPanel({
               (adding ? (
                 <div className={`${c.note} ${c.editing}`}>{addEditor}</div>
               ) : (
-                <button className={c.addBig} onClick={() => openAdd()}>
+                <button className={`${c.addBig} ${c.addSticky}`} onClick={() => openAdd()}>
                   <span aria-hidden>+</span> Neue Notiz
                 </button>
               ))}

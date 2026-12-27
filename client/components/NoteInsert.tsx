@@ -13,7 +13,7 @@ export type InsertChoice =
   | { kind: 'note' | 'source' | 'data' }
   | { kind: 'link'; start: 'url' }
   | { kind: 'hand'; start: 'scan' }
-  | { kind: 'image'; start: 'file' | 'url' }
+  | { kind: 'image'; start: 'file' | 'url' | 'camera' }
   | { kind: 'image'; start: 'page' }
   | { kind: 'audio'; start: 'audio' | 'file' }
   | { kind: 'video'; start: 'video' | 'file' };
@@ -41,18 +41,27 @@ export function NoteInsert({ media, onPick, onClose, inNote = false }: { media: 
 
   const items: Item[] = [
     { key: 'note', icon: 'pen', label: 'Notiz', hint: 'Gedanke, Frage, Absprache', pick: { kind: 'note' } },
-    ...(media.photo ? [{ key: 'foto', icon: 'camera', label: 'Foto', hint: 'Blatt, Buchseite, Tafelbild mit dem Dokumentenscanner', pick: { kind: 'hand', start: 'scan' } as InsertChoice }] : []),
-    ...(media.images
+    // Bild zuerst, darin Adresse, Datei, Foto, Scan (Wunsch Jo, 27. Dezember 2026); Scan = Dokumentenscanner aus Autogra.fi
+    ...(media.photo || media.images
       ? [
           {
             key: 'bild',
             icon: 'image',
             label: 'Bild',
-            hint: 'vom Gerät, von einer Adresse oder von einer Seite',
+            hint: 'Adresse, Datei, Foto oder Scan',
             sub: [
-              { key: 'datei', icon: 'upload', label: 'Vom Gerät', hint: 'Bilddatei wählen', pick: { kind: 'image', start: 'file' } as InsertChoice },
-              { key: 'url', icon: 'globe', label: 'Adresse', hint: 'Adresse (URL) eines Bildes einfügen', pick: { kind: 'image', start: 'url' } as InsertChoice },
-              { key: 'seite', icon: 'doc', label: 'Von einer Seite', hint: 'Adresse einer Webseite: Bilder auswählen, Urheber und Lizenz kommen mit', pick: { kind: 'image', start: 'page' } as InsertChoice },
+              ...(media.images
+                ? [
+                    { key: 'url', icon: 'globe', label: 'URL', hint: 'Adresse eines Bildes einfügen', pick: { kind: 'image', start: 'url' } as InsertChoice },
+                    { key: 'datei', icon: 'upload', label: 'Datei', hint: 'Bilddatei vom Gerät wählen', pick: { kind: 'image', start: 'file' } as InsertChoice },
+                  ]
+                : []),
+              ...(media.photo
+                ? [
+                    { key: 'foto', icon: 'camera', label: 'Foto', hint: 'Foto mit der Kamera, so wie es ist', pick: { kind: 'image', start: 'camera' } as InsertChoice },
+                    { key: 'scan', icon: 'scan', label: 'Scan', hint: 'Blatt, Buchseite, Tafelbild mit dem Dokumentenscanner: Ecken werden erkannt und entzerrt', pick: { kind: 'hand', start: 'scan' } as InsertChoice },
+                  ]
+                : []),
             ],
           },
         ]
@@ -80,7 +89,7 @@ export function NoteInsert({ media, onPick, onClose, inNote = false }: { media: 
         ]
       : []),
     { key: 'link', icon: 'globe', label: 'Link', hint: 'Webseite oder Video (YouTube, Vimeo …), wird erkannt', pick: { kind: 'link', start: 'url' } },
-    { key: 'source', icon: 'doc', label: 'Quelle', hint: 'Buch, Artikel, Zitat mit Fundstelle', pick: { kind: 'source' } },
+    // keine Kachel „Quelle“ (Jo, 27. Dezember 2026): nach der Quelle fragt Collegare ohnehin, wenn etwas von außen eingefügt wird
     { key: 'data', icon: 'chart', label: 'Daten/Diagramm', hint: 'Tabelle mit Zahlen, auch aus einer Tabellenkalkulation', pick: { kind: 'data' } },
   ];
   const shown = sub?.sub ?? (inNote ? items.filter((x) => x.key !== 'note') : items);

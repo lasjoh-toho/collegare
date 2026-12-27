@@ -160,8 +160,8 @@
 /* Vereinfacht (Wunsch Jo, 27. Dezember 2026): Plus öffnet gleich eine Notiz, Plus unten fügt hinzu; Filter oben mit Suche und Menü */
 .foot { display: flex; align-items: center; gap: 6px; padding-top: 2px; }
 .foot :global(.btn) { height: 30px; }
-.plus { width: 30px; border-radius: 50%; color: var(--ui-accent); border: 1px solid color-mix(in srgb, var(--ui-accent) 40%, var(--line)); }
-.plus:hover { background: var(--ui-accent-soft); }
+.foot .plus { display: inline-grid; place-items: center; padding: 0; flex: none; width: 38px; height: 38px !important; border-radius: 50%; color: var(--ui-accent); border: 1px solid color-mix(in srgb, var(--ui-accent) 40%, var(--line)); }
+.foot .plus:hover { background: var(--ui-accent-soft); }
 .foot .visSmall { height: 30px; }
 .editor textarea { border-color: transparent; background: transparent; padding: 4px 2px; font-size: 14.5px; line-height: 1.45; }
 .editor textarea:focus { outline: none; }
@@ -175,3 +175,12 @@
 .search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 13.5px; outline: none; }
 .filterSelect { flex: none; height: 32px; max-width: 46%; padding: 0 8px; border-radius: 16px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
 .filterOn { border-color: var(--ui-accent); color: var(--ui-accent); font-weight: 600; }
+/* am Handy: „Neue Notiz“ bleibt unten im Blick, große Tippflächen in der Notiz (Wunsch Jo, 27. Dezember 2026) */
+@media (max-width: 560px), (pointer: coarse) {
+  .addSticky { position: sticky; bottom: 10px; z-index: 2; min-height: 54px; font-size: 16px; border-style: solid; background: color-mix(in srgb, var(--ui-accent) 12%, var(--bg-elev)); box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.3); }
+  .foot :global(.btn) { height: 44px; padding: 0 16px; font-size: 15px; }
+  .foot .plus { width: 44px; height: 44px !important; padding: 0; }
+  .editor textarea { font-size: 16px; }
+  .search, .filterSelect { height: 38px; }
+  .search input { font-size: 16px; }
+}
