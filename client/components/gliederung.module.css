@@ -316,7 +316,11 @@
 .cardDown { position: absolute; bottom: 14px; left: calc(50% - 12px); z-index: 4; width: 24px; height: 24px; border: 1px solid var(--line); border-radius: 50%; background: var(--paper, #fffff8); }
 .cardTabs:has(> .cardTabRow) .cardDown { bottom: 14px; }
 .cardAdd { position: absolute; right: 10px; bottom: 10px; z-index: 4; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 50%; background: var(--paper, #fffff8); }
-.cardTabs:has(> .cardTabRow) .cardAdd { bottom: 36px; }
+/* Plus in der Zeile der Schalter (Jo, 27. Dezember 2026) */
+.cardTabRow:has(> .cardTabAdd) { grid-template-columns: 1fr 1fr 40px; }
+.cardTabRow:has(> .cardTabAdd) .cardTab:nth-child(2) { border-radius: 0; }
+.cardTabAdd { display: grid; place-items: center; border-left: 0; border-radius: 0 0 12px 0; }
+.cardTabAdd:hover { color: var(--fg); }
 .cardTabs:not(:has(> .cardTabRow)) .cardDown { bottom: -12px; }
 .addModal { width: min(520px, 94vw); display: flex; flex-direction: column; gap: 10px; }
 .addModal h2 { margin: 0; font-size: 17px; }

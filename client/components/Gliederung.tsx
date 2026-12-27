@@ -1509,8 +1509,8 @@ function CardTabs({ ctx, kind, points, children }: { ctx: LineCtx; kind: LineKin
           })}
         </div>
       )}
-      {/* Plus unten rechts: Material hinzufügen (Jo, 27. Dezember 2026) */}
-      {ctx.editable && self && (
+      {/* Plus unten rechts: Material hinzufügen (Jo, 27. Dezember 2026); mit Schaltern sitzt es in deren Zeile */}
+      {ctx.editable && self && !kit.length && (
         <button
           type="button"
           className={`btn icon ${g.cardAdd}`}
@@ -1542,6 +1542,11 @@ function CardTabs({ ctx, kind, points, children }: { ctx: LineCtx; kind: LineKin
           <button type="button" role="tab" aria-selected={tab === 'kit'} className={`${g.cardTab} ${tab === 'kit' ? g.on : ''}`} onClick={() => setTab('kit')}>
             Material · {kit.length}
           </button>
+          {ctx.editable && self && (
+            <button type="button" className={`${g.cardTab} ${g.cardTabAdd}`} onClick={() => newNoteFor(kind, self.id)} title="Material hinzufügen: neue Notiz für die Gruppe, sie hängt danach an dieser Karte" aria-label="Material hinzufügen">
+              <Icon name="plus" size={14} />
+            </button>
+          )}
         </div>
       ) : null}
     </div>
