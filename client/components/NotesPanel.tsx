@@ -136,6 +136,24 @@ const VIS: { v: Visibility; label: string; long: string; icon: 'lock' | 'users' 
   { v: 'group', label: 'Gruppe', long: 'Gruppe', icon: 'users' },
   { v: 'all', label: 'Allgemein', long: 'Allgemein (alle im Projekt)', icon: 'globe' },
 ];
+/**
+ * Neue Notiz aus der Gliederung (Plus an einer aufgeklappten Karte): Die Gliederung öffnet die Notizen und schickt
+ * 'collegare:notiz-neu' mit { visibility, attach }. Nach dem Speichern meldet 'collegare:notiz-angelegt' die Notiz samt
+ * attach zurück; an den Punkt hängt sie die Gliederung. Das Ereignis wird hier schon beim Laden gemerkt, falls die
+ * Notizen erst danach aufgehen.
+ */
+export interface NoteAttach {
+  kind: 'praes' | 'ausarb';
+  point: string;
+}
+type NewNoteAsk = { visibility?: Visibility; attach?: NoteAttach; at: number };
+let lastAsk: NewNoteAsk | null = null;
+if (typeof window !== 'undefined')
+  addEventListener('collegare:notiz-neu', (e) => {
+    const d = (e as CustomEvent).detail ?? {};
+    lastAsk = { visibility: d.visibility, attach: d.attach, at: Date.now() };
+  });
+
 const visOf = (v: Visibility) => VIS.find((x) => x.v === v)!;
 const blankRows = () => [
   ['', ''],
@@ -848,6 +866,9 @@ export function NotesPanel({
   const [level, setLevel] = useState<Visibility>('group');
   const [draft, setDraft] = useState<Draft>(empty());
   const [adding, setAdding] = useState(false);
+  /** neue Notiz für einen Punkt der Gliederung: Sichtbarkeit von dort, Rückmeldung nach dem Speichern */
+  const [ask, setAsk] = useState<NewNoteAsk | null>(null);
+  const attachRef = useRef<NoteAttach | null>(null);
   const [edit, setEdit] = useState<{ id: number; d: Draft } | null>(null);
   const [reporting, setReporting] = useState<{ id: number; reason: string } | null>(null);
   const [kind, setKind] = useState<Kind | 'all'>('all');
@@ -1088,12 +1109,36 @@ export function NotesPanel({
    * Plus: gleich eine leere Notiz zum Schreiben (Wunsch Jo, 27. Dezember 2026). Neue Notizen sind erst privat und werden
    * danach an der Karte freigegeben; unter „Allgemein“ angelegte gehören allen.
    */
-  function openAdd() {
-    setDraft(empty('note', shared ? 'all' : 'private'));
+  function openAdd(vis?: Visibility, attach?: NoteAttach) {
+    setDraft(empty('note', shared ? 'all' : (vis ?? 'private')));
+    attachRef.current = attach ?? null;
     setEdit(null);
     setAdding(true);
     toBottom.current = true;
   }
+
+  // Wunsch aus der Gliederung: frisch (bis 5 s alt) beim Öffnen, sonst sobald das Ereignis kommt
+  useEffect(() => {
+    const take = () => {
+      if (lastAsk && Date.now() - lastAsk.at < 5000) setAsk(lastAsk);
+      lastAsk = null;
+    };
+    take();
+    const on = () => setTimeout(take, 0);
+    addEventListener('collegare:notiz-neu', on);
+    return () => removeEventListener('collegare:notiz-neu', on);
+  }, []);
+  useEffect(() => {
+    if (!ask || !scope || readOnly) return;
+    // unter „Allgemein“ erst in den eigenen Bereich wechseln
+    if (shared) {
+      if (!teacher && ownScope.current) chooseLevel('group');
+      return;
+    }
+    setAsk(null);
+    openAdd(ask.visibility, ask.attach);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask, scope, shared, readOnly]);
 
   /** Adresse im Text: Notiz wird ein Link, die Adresse kommt ins Feld der Notiz */
   const withLink = (d: Draft): Draft => {
@@ -1116,6 +1161,12 @@ export function NotesPanel({
         if (draft.file) loadMedia();
         if (r.id) addGuard.flush(`note:${r.id}`);
         if (r.id && draft.ocrNew && draft.ocr) void logRecognised(id, r.id, draft.ocr, draft.scan ?? 'hand');
+        if (r.id && attachRef.current) {
+          const d = withLink(draft);
+          const title = d.title || d.body.trim().split('\n')[0]?.slice(0, 120) || d.url || 'Notiz';
+          dispatchEvent(new CustomEvent('collegare:notiz-angelegt', { detail: { note: { id: r.id, title, kind: d.kind }, attach: attachRef.current } }));
+        }
+        attachRef.current = null;
         setDraft(empty('note', shared ? 'all' : 'private'));
         setAdding(false);
       } else show(r.error ?? 'Speichern fehlgeschlagen');
@@ -1227,7 +1278,10 @@ export function NotesPanel({
       draft={draft}
       setDraft={setDraft}
       onSave={add}
-      onCancel={() => setAdding(false)}
+      onCancel={() => {
+        attachRef.current = null;
+        setAdding(false);
+      }}
       busy={busy}
       adding
       pageImages={() => setPageImport('')}
