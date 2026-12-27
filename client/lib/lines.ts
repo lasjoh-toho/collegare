@@ -281,14 +281,23 @@ export function copyPoint(l0: Lines, from: LineKind, id: string): Lines {
   const hit = findPoint(l[from].points, id);
   if (!hit) return l;
   const fresh = (p: LinePoint): LinePoint => ({ ...clone(p), id: rid(), items: clone(p.items).map(reId), sub: p.sub.map(fresh) });
+  /** auf die Höhe des Zwillings: hinter den nächsten Vorgänger, den es drüben schon gibt (sonst an den Anfang) */
+  const place = (list: LinePoint[], src: LinePoint[], p: LinePoint, np: LinePoint) => {
+    const at = src.indexOf(p);
+    for (let i = at - 1; i >= 0; i--) {
+      const j = list.findIndex((x) => x.key === src[i].key);
+      if (j >= 0) return void list.splice(j + 1, 0, np);
+    }
+    list.unshift(np);
+  };
   if (hit.parent) {
     let host = allPoints(l[to].points).find((p) => p.key === hit.parent!.key);
     if (!host) {
       host = { ...fresh(hit.parent), sub: [] };
-      l[to].points.push(host);
+      place(l[to].points, l[from].points, hit.parent, host);
     }
-    if (!allPoints(l[to].points).some((s) => s.key === hit.p.key)) host.sub.push(fresh(hit.p));
-  } else if (!allPoints(l[to].points).some((p) => p.key === hit.p.key)) l[to].points.push(fresh(hit.p));
+    if (!allPoints(l[to].points).some((s) => s.key === hit.p.key)) place(host.sub, hit.parent.sub, hit.p, fresh(hit.p));
+  } else if (!allPoints(l[to].points).some((p) => p.key === hit.p.key)) place(l[to].points, l[from].points, hit.p, fresh(hit.p));
   return l;
 }
 const reId = (it: LineItem): LineItem => ({ ...it, id: rid(), items: it.items.map(reId) });

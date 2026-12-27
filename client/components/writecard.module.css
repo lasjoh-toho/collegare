@@ -177,5 +177,9 @@
 /* Menü über der Markierung */
 .hSelect { field-sizing: content; appearance: none; -webkit-appearance: none; width: auto; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .hSelect:hover { background: var(--bg-sunken); }
-.noteForm { flex-basis: 100%; display: flex; gap: 4px; align-items: flex-end; padding-top: 4px; }
-.noteForm textarea { flex: 1; min-width: 220px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-elev); color: var(--fg); font: inherit; font-size: 13px; resize: vertical; }
+.noteForm { flex-basis: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 4px; }
+.noteForm textarea { box-sizing: border-box; width: min(320px, 100%); padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg-elev); color: var(--fg); font: inherit; font-size: 13px; resize: vertical; }
+/* Anmerkung: das Feld klappt weich auf, die Leiste wächst animiert nach unten (Jo, 27. Dezember 2026) */
+.noteForm { overflow: hidden; animation: noteOpen .2s ease-out both; }
+@keyframes noteOpen { from { max-height: 0; opacity: 0; padding-top: 0; } to { max-height: 140px; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .noteForm { animation: none; } }
