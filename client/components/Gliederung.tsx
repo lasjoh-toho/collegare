@@ -1425,7 +1425,7 @@ export function LinePreview({ rows, color, onClose, onTake, taken }: { rows: { i
 const PICTURE = new Set(['image', 'photo', 'hand', 'scan']);
 
 /**
- * Karte mit Reitern „Text“ und „Zubehör“ (Jo, 27. Dezember 2026): Bilder und andere Materialien, die an einem der
+ * Karte mit zwei Schaltern „Text“ und „Zubehör“, die sich den unteren Rand teilen (Jo, 27. Dezember 2026): Bilder und andere Materialien, die an einem der
  * beiden Punkte hängen, gehören zur ganzen Karte und stehen auf Vorder- und Rückseite zur Verfügung. Aus dem Zubehör
  * lassen sie sich in den Text ziehen.
  */
@@ -1444,14 +1444,6 @@ function CardTabs({ ctx, kind, points, children }: { ctx: LineCtx; kind: LineKin
   const project = ctx.docs?.project;
   return (
     <div className={g.cardTabs}>
-      <div className={g.cardTabRow} role="tablist" style={{ ['--metro' as string]: LINE_COLOR[kind] }}>
-        <button type="button" role="tab" aria-selected={tab === 'text'} className={`${g.cardTab} ${tab === 'text' ? g.on : ''}`} onClick={() => setTab('text')}>
-          Text
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'kit'} className={`${g.cardTab} ${tab === 'kit' ? g.on : ''}`} onClick={() => setTab('kit')}>
-          Zubehör{kit.length ? ` · ${kit.length}` : ''}
-        </button>
-      </div>
       <div hidden={tab !== 'text'}>{children}</div>
       {tab === 'kit' && (
         <div className={g.kit} role="tabpanel">
@@ -1474,6 +1466,14 @@ function CardTabs({ ctx, kind, points, children }: { ctx: LineCtx; kind: LineKin
           })}
         </div>
       )}
+      <div className={g.cardTabRow} role="tablist" aria-label="Seite der Karte" style={{ ['--metro' as string]: LINE_COLOR[kind] }}>
+        <button type="button" role="tab" aria-selected={tab === 'text'} className={`${g.cardTab} ${tab === 'text' ? g.on : ''}`} onClick={() => setTab('text')}>
+          Text
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'kit'} className={`${g.cardTab} ${tab === 'kit' ? g.on : ''}`} onClick={() => setTab('kit')}>
+          Zubehör{kit.length ? ` · ${kit.length}` : ''}
+        </button>
+      </div>
     </div>
   );
 }
