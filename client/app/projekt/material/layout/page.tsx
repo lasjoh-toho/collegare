@@ -645,6 +645,23 @@ export default function LayoutPage() {
   }, [selIds, nodeEd]);
   const toPi = (fid: string) => find(fid)?.pi ?? 0;
   const sel = useMemo(() => (doc ? (selIds.map((s) => doc.pages.flatMap((p) => p.frames).find((f) => f.id === s)).filter(Boolean) as Frame[]) : []), [doc, selIds]);
+  // Klick auf ein Bild öffnet den Reiter Bild, Klick woandershin kehrt zum Reiter davor zurück (Jo, 27. Dezember 2026);
+  // von Hand geöffnet (Einfügen → Bild) bleibt er stehen
+  const imgBack = useRef<Tab | null>(null);
+  const selImg = sel.length > 0 && sel.every((f) => f.type === 'image');
+  useEffect(() => {
+    if (selImg) {
+      if (tab !== 'image' && tab !== 'file') {
+        imgBack.current = tab;
+        setTab('image');
+      }
+    } else if (imgBack.current) {
+      if (tab === 'image') setTab(imgBack.current);
+      imgBack.current = null;
+    }
+    // nur bei Wechsel der Auswahl
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selImg, selIds.join(',')]);
   const chartSelId = sel.length === 1 && sel[0].type === 'chart' ? sel[0].id : null;
   useEffect(() => {
     if (chartSelId) setSideTab('chart');
@@ -3296,7 +3313,7 @@ export default function LayoutPage() {
             </div>
           ) : null}
           {doc?.team && team && renderTeamBar()}
-          <div className={st.body}>
+          <div className={st.body} data-tool-area>
             {view.side && (
               <aside className={st.side} aria-label="Ansicht und Seiten" onMouseEnter={sideEnter} onMouseLeave={sideLeave}>
                 {view.panel === 'left' && renderPanel()}
@@ -3482,7 +3499,7 @@ export default function LayoutPage() {
                 ))}
               </div>
             </div>
-            {view.panel === 'right' && <aside className={`${st.side} ${st.sideRight}`} aria-label="Navigator und Ebenen">{renderPanel()}</aside>}
+            {view.panel === 'right' && <aside className={`${st.side} ${st.sideRight}`} aria-label="Navigator und Ebenen" data-tool-side>{renderPanel()}</aside>}
             {view.nav && (view.panel === 'off' || (view.panel === 'left' && !view.side)) && <Navigator d={doc} flow={flow} canvas={canvas} pageEls={pageEls} cur={cur} zoom={z} setZoom={edit.setZoom} fit={() => fit('page')} onClose={() => edit.setView({ nav: false })} />}
           </div>
         </div>

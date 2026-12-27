@@ -1554,7 +1554,7 @@ export default function BlattPage() {
               }}
             />
           )}
-          <div className={`${st.wrap} ${editing ? '' : st.read} ${panel ? '' : st.noPanel} ${panel === 'typst' ? st.codePanel : ''}`}>
+          <div className={`${st.wrap} ${editing ? '' : st.read} ${panel ? '' : st.noPanel} ${panel === 'typst' ? st.codePanel : ''}`} data-tool-area>
             <aside className={st.side}>
               <div className="seg" role="group" aria-label="Ansicht">
                 <button className={`btn ${view === 'pages' ? 'on' : ''}`} onClick={() => setView('pages')} title="Seiten untereinander; hier schreibst du">
@@ -1760,7 +1760,7 @@ export default function BlattPage() {
             </div>
 
             {panel && (
-              <aside className={`${st.side} ${st.right}`}>
+              <aside className={`${st.side} ${st.right}`} data-tool-side>
                 {panel === 'typst' ? (
                   <TypstPanel
                     doc={doc}

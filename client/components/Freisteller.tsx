@@ -9,9 +9,10 @@ import { useEffect, useRef } from 'react';
 import { BASE_PATH } from '@/lib/api';
 
 export type FreistellResult = { src: string; ar: number; mask: string; trim: { x: number; y: number; w: number; h: number }; changed: boolean };
+type Rect = { left: number; top: number; width: number; height: number };
 type Kern = {
   version: string;
-  open: (o: { src: string; target?: HTMLElement; page?: HTMLElement; title?: string; trim?: boolean }) => Promise<FreistellResult | null>;
+  open: (o: { src: string; target?: HTMLElement; page?: HTMLElement; title?: string; trim?: boolean; side?: () => Rect | null }) => Promise<FreistellResult | null>;
 };
 declare global {
   interface Window {
@@ -19,7 +20,24 @@ declare global {
   }
 }
 
-const KERN_VERSION = '1.0.0';
+const KERN_VERSION = '1.1.0';
+
+/**
+ * Rechte Seitenleiste des Editors für Kontrollrahmen und Einstellungen (Jo, 27. Dezember 2026: Spezialwerkzeuge nicht
+ * ins Menüband, in die Seitenleiste). Offene Seitenleiste: [data-tool-side]; sonst ein Streifen rechts im Arbeitsbereich
+ * [data-tool-area].
+ */
+export function toolSide(): Rect | null {
+  const s = document.querySelector<HTMLElement>('[data-tool-side]');
+  if (s) {
+    const r = s.getBoundingClientRect();
+    if (r.width > 160) return { left: r.left, top: r.top, width: r.width, height: r.height };
+  }
+  const a = document.querySelector<HTMLElement>('[data-tool-area]')?.getBoundingClientRect();
+  if (!a) return null;
+  const w = Math.min(300, a.width / 3);
+  return { left: a.right - w, top: a.top, width: w, height: a.height };
+}
 let loading: Promise<Kern> | null = null;
 
 /** lädt den Freistell-Kern einmal (Browser behalten ihn über ?v=) */
@@ -51,7 +69,7 @@ export function Freisteller({ src, target, page, onApply, onCancel }: { src: str
   useEffect(() => {
     let live = true;
     loadFreistellen()
-      .then((k) => k.open({ src, target: target?.() ?? undefined, page: page?.() ?? undefined }))
+      .then((k) => k.open({ src, target: target?.() ?? undefined, page: page?.() ?? undefined, side: toolSide }))
       .then(
         (r) => live && (r ? cb.current.onApply(r) : cb.current.onCancel()),
         (e) => {
