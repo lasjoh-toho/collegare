@@ -9,15 +9,18 @@
  * - Ein zarter Farbverlauf zeigt, ob man am Text (blau) oder an der Präsentation (orange) arbeitet.
  * - Notizen lassen sich hineinziehen: zwischen zwei Panels entsteht ein neuer Punkt in der Gliederung mit der Notiz als
  *   Text, in ein Panel gezogen wird die Notiz an der Stelle als Text ausgepackt.
+ * - Präsentation und Ausarbeitung sind Vorder- und Rückseite derselben Karte (Jo, 27. Dezember 2026): Gibt es beide
+ *   Linien, lädt der Baustein auch die Texte der anderen Linie; Gegenstücke findet er über den Schlüssel des Punkts
+ *   (`LinePoint.key`). Der farbige Punkt am Titel dreht die Karte um.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import { TufteView } from './TufteView';
-import { WriteCard, type WriteDoc } from './WriteCard';
+import { FlipDot, WriteCard, type WriteDoc } from './WriteCard';
 import { termsOf } from '@/lib/tufteEdit';
 import { ApiError, BASE_PATH, get, post, put } from '@/lib/api';
 import { isChatDrag, readChatDrop, type ChatDrop } from '@/lib/chatDrag';
-import { addItem, findPoint, insertAfterRow, LINE_COLOR, linesOf, newPoint, type LineKind } from '@/lib/lines';
+import { addItem, allPoints, copyPoint, findPoint, insertAfterRow, LINE_COLOR, linesOf, newPoint, visibleKinds, type LineKind } from '@/lib/lines';
 import type { MapOp, Me, MindMap, ProjectView } from '@/lib/types';
 import s from './ausarbeitung.module.css';
 
@@ -66,6 +69,7 @@ export function AusarbeitungCards({
   view = 'write',
   jump,
   onLoaded,
+  pair,
 }: {
   project: ProjectView;
   /** Bereich (Gruppe); null = der eigene */
@@ -78,9 +82,19 @@ export function AusarbeitungCards({
   /** zu diesem Abschnitt springen (z. B. von der Marke an einer Notiz) */
   jump?: number | null;
   onLoaded?: (d: DocList) => void;
+  /** Vorder- und Rückseite zeigen (Standard: wenn das Projekt beide Linien hat) */
+  pair?: boolean;
 }) {
   const id = project.id;
+  const pairOn = pair ?? visibleKinds(project.settings.outlineLines, project.role === 'teacher').length > 1;
+  const other: LineKind = kind === 'praes' ? 'ausarb' : 'praes';
   const [data, setData] = useState<DocList | null>(null);
+  /** Texte der anderen Linie (Rückseiten) */
+  const [twins, setTwins] = useState<DocList | null>(null);
+  const [mapNow, setMapNow] = useState<MindMap | null>(null);
+  /** Karten, die gerade ihre andere Seite zeigen (Kennung des Dokuments auf dieser Linie) */
+  const [flipped, setFlipped] = useState<Set<number>>(new Set());
+  const [spin, setSpin] = useState<number | null>(null);
   const [office, setOffice] = useState<WriteDoc | null>(null);
   const [remote, setRemote] = useState<Record<number, { rev: number; by: number }>>({});
   const [bodies, setBodies] = useState<Record<number, string>>({});
@@ -106,8 +120,8 @@ export function AusarbeitungCards({
   dataRef.current = data;
 
   /** neue Abschnitte, die aus einer hineingezogenen Notiz entstanden sind, mit deren Text füllen */
-  const fillPending = useCallback(async (r: DocList) => {
-    for (const d of r.docs) {
+  const fillPending = useCallback(async (docs: WriteDoc[]) => {
+    for (const d of docs) {
       const p = d.cardId ? pending.current.get(d.cardId) : undefined;
       if (!p || d.body) continue;
       pending.current.delete(d.cardId!);
@@ -125,14 +139,18 @@ export function AusarbeitungCards({
 
   const load = useCallback(
     (sc: string | null) =>
-      get<DocList>(`/api/projects/${id}/documents?linie=${kind}${sc ? `&bereich=${encodeURIComponent(sc)}` : ''}`).then(async (r) => {
-        if (pending.current.size) await fillPending(r);
+      Promise.all([
+        get<DocList>(`/api/projects/${id}/documents?linie=${kind}${sc ? `&bereich=${encodeURIComponent(sc)}` : ''}`),
+        pairOn ? get<DocList>(`/api/projects/${id}/documents?linie=${other}${sc ? `&bereich=${encodeURIComponent(sc)}` : ''}`).catch(() => null) : Promise.resolve(null),
+      ]).then(async ([r, t]) => {
+        if (pending.current.size) await fillPending([...r.docs, ...(t?.docs ?? [])]);
         setData(r);
-        setBodies(Object.fromEntries(r.docs.map((d) => [d.id, d.body ?? ''])));
+        setTwins(t);
+        setBodies(Object.fromEntries([...r.docs, ...(t?.docs ?? [])].map((d) => [d.id, d.body ?? ''])));
         onLoadedRef.current?.(r);
         return r;
       }, fail),
-    [id, kind, fail, fillPending],
+    [id, kind, other, pairOn, fail, fillPending],
   );
 
   /** Abschnitte mit der Gliederung abgleichen; vorher den Stand der Texte merken (für „Zurück“) */
@@ -145,16 +163,25 @@ export function AusarbeitungCards({
           // Stand merken nur, wer schreibt; den Abgleich mit der Gliederung braucht auch die lesende Lehrkraft
           if (writes(r)) await post(`/api/projects/${id}/documents/merken`, { scope: r.scope, line: kind });
           await post(`/api/projects/${id}/documents/sync`, { scope: r.scope, line: kind }).catch(() => {});
+          // Rückseiten: die andere Linie gleich mit abgleichen (ohne Rechte dort schlägt das still fehl)
+          if (pairOn) await post(`/api/projects/${id}/documents/sync`, { scope: r.scope, line: other }).catch(() => {});
         }
         await load(r.scope);
       } catch (e) {
         fail(e);
       }
     },
-    [id, kind, load, fail],
+    [id, kind, other, pairOn, load, fail],
   );
-  /** Stand der Gliederung, der für diese Linie zählt (ändert sich bei jeder Änderung an Punkten) */
-  const signature = useCallback((m: MindMap) => JSON.stringify(kind === 'praes' ? ((m.outline as { praes?: unknown } | null)?.praes ?? null) : (m.outline?.sections ?? null)), [kind]);
+  /** Stand der Gliederung, der für diese Linie zählt (ändert sich bei jeder Änderung an Punkten; mit Rückseiten beide Linien) */
+  const signature = useCallback(
+    (m: MindMap) => {
+      const praes = (m.outline as { praes?: unknown } | null)?.praes ?? null;
+      const ausarb = m.outline?.sections ?? null;
+      return JSON.stringify(pairOn ? [praes, ausarb] : kind === 'praes' ? praes : ausarb);
+    },
+    [kind, pairOn],
+  );
 
   useEffect(() => {
     synced.current = undefined;
@@ -170,7 +197,7 @@ export function AusarbeitungCards({
       sock.emit('join', id, () => {});
       if (scopeRef.current)
         sock.emit('map:join', { projectId: id, scope: scopeRef.current }, (r: { ok: boolean; map?: MindMap }) => {
-          if (r?.ok && r.map) map.current = r.map;
+          if (r?.ok && r.map) (map.current = r.map), setMapNow(r.map);
         });
     };
     const onDocs = (m: { projectId: number; scope: string }) => m.projectId === id && m.scope === scopeRef.current && void load(scopeRef.current);
@@ -180,6 +207,7 @@ export function AusarbeitungCards({
     const onMap = (m: { projectId: number; scope: string; map: MindMap }) => {
       if (m.projectId !== id || m.scope !== scopeRef.current) return;
       map.current = m.map;
+      setMapNow(m.map);
       const sig = signature(m.map);
       if (sig === synced.current) return;
       if (syncTimer.current) clearTimeout(syncTimer.current);
@@ -287,6 +315,93 @@ export function AusarbeitungCards({
       }
     });
   }
+
+  /** Schlüssel des Punkts, zu dem ein Dokument gehört (Karte der Mindmap oder Punkt selbst) */
+  const keyOf = useCallback(
+    (line: LineKind, cardId: string | null) => {
+      if (!cardId || !mapNow) return null;
+      return allPoints(linesOf(mapNow)[line].points).find((p) => !p.removed && (p.card === cardId || p.id === cardId))?.key ?? null;
+    },
+    [mapNow],
+  );
+  const twinOf = (d: WriteDoc): WriteDoc | null => {
+    if (!twins || !d.cardId) return null;
+    const k = keyOf(kind, d.cardId);
+    const list = twins.docs.filter((t) => t.sectionId !== OUTSIDE);
+    return (k ? list.find((t) => keyOf(other, t.cardId) === k) : null) ?? list.find((t) => t.cardId === d.cardId) ?? null;
+  };
+  const turn = (docId: number) => {
+    setSpin(docId);
+    setTimeout(() => setSpin((x) => (x === docId ? null : x)), 340);
+    // die Seite wechselt in der Mitte der Drehung
+    setTimeout(() => setFlipped((f) => {
+      const n = new Set(f);
+      if (n.has(docId)) n.delete(docId);
+      else n.add(docId);
+      return n;
+    }), 160);
+  };
+  /**
+   * Rückseite anlegen: Punkt in die andere Linie übernehmen (gleicher Schlüssel), der Abgleich legt den Text an.
+   * Mit fill bekommt der neue Abschnitt gleich diesen Text (hineingezogene Notiz, ausgeklammerte Stelle).
+   */
+  function addTwin(d: WriteDoc, fill?: { text: string; noteId?: number }) {
+    const m = map.current;
+    if (!sock?.connected || !m || !scope) return show('Keine Verbindung zum Server. Bitte kurz warten.');
+    const lines = linesOf(m);
+    if (lines.locked) return show('Die Gliederung ist gesperrt.');
+    const pt = allPoints(lines[kind].points).find((p) => !p.removed && (p.card === d.cardId || p.id === d.cardId));
+    if (!pt) return show('Der Punkt steht nicht mehr in der Gliederung.');
+    const next = copyPoint(lines, kind, pt.id);
+    const np = allPoints(next[other].points).find((p) => p.key === pt.key && !p.removed);
+    const pendKey = np ? (np.card && m.cards[np.card] ? np.card : np.id) : null;
+    if (fill && pendKey) pending.current.set(pendKey, fill);
+    const op = { type: 'lines', lines: next } as unknown as MapOp;
+    sock.emit('map:op', { projectId: id, scope, op }, (r: { ok: boolean; error?: string }) => {
+      if (r.ok) return;
+      if (pendKey) pending.current.delete(pendKey);
+      show(r.error ?? 'Ließ sich nicht übernehmen');
+    });
+  }
+
+  /** Text an die andere Seite der Karte anhängen (legt sie an, wenn es sie noch nicht gibt) */
+  async function toOtherSide(d: WriteDoc, text: string, noteId?: number) {
+    const twin = twinOf(d);
+    if (!twin) return addTwin(d, { text, noteId });
+    try {
+      for (let i = 0; i < 2; i++) {
+        const cur = await get<{ body: string; rev: number }>(`/api/documents/${twin.id}/text`);
+        const body = (cur.body.trim() ? cur.body.trimEnd() + '\n\n' : '') + text + '\n';
+        const ok = await put(`/api/documents/${twin.id}/text`, { body, rev: cur.rev }).then(() => true, (e) => (e instanceof ApiError && e.status === 409 ? false : Promise.reject(e)));
+        if (ok) break;
+      }
+      if (noteId) {
+        await post(`/api/documents/${twin.id}/notiz`, { noteId, snippet: text.slice(0, 300) });
+        dispatchEvent(new Event('collegare:notiz-verbaut'));
+      }
+      await load(scope);
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  /** Ausklammern: Dialog mit dem Hinweis, es lieber dort zu tun, wo man die Wirkung sieht */
+  const [bracketAsk, setBracketAsk] = useState<{ base: WriteDoc; side: LineKind; md: string; cut: () => void } | null>(null);
+  async function bracketDo(move: boolean) {
+    const a = bracketAsk;
+    if (!a) return;
+    setBracketAsk(null);
+    // Seite der Karte, die gerade nicht zu sehen ist, liegt bei der Vorderseite in der anderen Linie
+    if (a.side === kind) await toOtherSide(a.base, a.md);
+    else {
+      const cur = await get<{ body: string; rev: number }>(`/api/documents/${a.base.id}/text`).catch(() => null);
+      if (cur) await put(`/api/documents/${a.base.id}/text`, { body: (cur.body.trim() ? cur.body.trimEnd() + '\n\n' : '') + a.md + '\n', rev: cur.rev }).then(() => load(scope), fail);
+    }
+    if (move) a.cut();
+  }
+
+  /** blauer Knubbel: Ausarbeitungstext, den es noch nicht gibt; eine hineingezogene Notiz wird zum Zusatztext */
+  const [knobOver, setKnobOver] = useState<number | null>(null);
 
   const onBody = useCallback((docId: number, body: string) => setBodies((b) => (b[docId] === body ? b : { ...b, [docId]: body })), []);
   const noteUsed = useCallback(
@@ -402,10 +517,88 @@ export function AusarbeitungCards({
               {(sec.docs.length > 1 || sec.docs[0].title !== sec.title) && <h2 className={s.secTitle}>{sec.title}</h2>}
               {sec.docs.map((d) => {
                 lastDoc = d;
+                const twin = pairOn && sec.id !== OUTSIDE ? twinOf(d) : null;
+                const back = flipped.has(d.id);
+                const flip = pairOn && sec.id !== OUTSIDE ? { side: back ? other : kind, twin: !!twin, onFlip: () => turn(d.id) } : undefined;
+                const wrap = `${flash === d.id ? s.flash : ''} ${spin === d.id ? s.flipping : ''}`;
+                if (back && !twin)
+                  return (
+                    <div key={'l' + d.id} className={wrap}>
+                      <article className={`${s.loneCard}`}>
+                        <header className={s.loneHead}>
+                          {flip && <FlipDot flip={flip} />}
+                          <h3>{d.title}</h3>
+                        </header>
+                        <p className="muted">
+                          {other === 'ausarb' ? 'Diese Karte steht nur in der Präsentation. Für die Ausarbeitung fehlt der ausführliche Text.' : 'Diese Karte steht nur in der Ausarbeitung. Für die Präsentation fehlt die knappe Fassung.'}
+                        </p>
+                        {writes(data) && (
+                          <button className="btn" onClick={() => addTwin(d)}>
+                            {other === 'ausarb' ? 'Auch in der Ausarbeitung schreiben' : 'Auch für die Präsentation schreiben'}
+                          </button>
+                        )}
+                      </article>
+                    </div>
+                  );
+                if (back && twin)
+                  return (
+                    <div key={'b' + d.id} className={wrap}>
+                      <WriteCard
+                        doc={twin}
+                        meId={me.id}
+                        kind={other}
+                        canEdit={(!teacher || inTest) && !twin.doneAt && !twins?.readOnly}
+                        owner={name(twin.ownerId)}
+                        writer={name}
+                        remote={remote[twin.id]}
+                        mayFinish={!!data?.finishLock && (!teacher || inTest) && !twin.doneAt && !twins?.readOnly && (twin.ownerId === null || twin.ownerId === me.id)}
+                        mayReopen={mayReopen(twin)}
+                        onFinish={() => act(twin, 'done')}
+                        onReopen={() => act(twin, 'reopen')}
+                        onBody={onBody}
+                        onNote={noteUsed}
+                        onOffice={() => setOffice(twin)}
+                        show={show}
+                        commentFor={teacher && !inTest ? groupTitle || 'ohne Namen' : null}
+                        onComment={comment}
+                        onCommentState={commentState}
+                        flip={flip}
+                        onBracket={(!teacher || inTest) && !twin.doneAt && !twins?.readOnly ? (md, cut) => setBracketAsk({ base: d, side: other, md, cut }) : undefined}
+                      />
+                    </div>
+                  );
+                const backEmpty = pairOn && sec.id !== OUTSIDE && kind === 'praes' && !(twin && (bodies[twin.id] ?? twin.body ?? '').trim());
                 return (
-                  <div key={d.id} className={flash === d.id ? s.flash : undefined}>
+                  <div key={d.id} className={`${wrap} ${s.withKnob}`}>
+                    {backEmpty && (
+                      <button
+                        className={`${s.knob} ${knobOver === d.id ? s.knobOver : ''}`}
+                        title="Noch kein Text für die Ausarbeitung. Klicken zum Schreiben, oder eine Notiz hierher ziehen: Sie wird zum Zusatztext der Folie."
+                        aria-label="Ausarbeitung schreiben"
+                        onClick={() => (twin ? turn(d.id) : writes(data) && addTwin(d))}
+                        onDragOver={(e) => {
+                          if (!canDrop || !isChatDrag(e)) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          e.dataTransfer.dropEffect = 'copy';
+                          setKnobOver(d.id);
+                        }}
+                        onDragLeave={() => setKnobOver((k) => (k === d.id ? null : k))}
+                        onDrop={(e) => {
+                          const dr = readChatDrop(e);
+                          setKnobOver(null);
+                          if (!dr) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const text = dropText(dr);
+                          if (text) void toOtherSide(d, text, dr.note?.id);
+                        }}
+                      />
+                    )}
                     <WriteCard
                       doc={d}
+                      flip={flip}
+                      onBracket={pairOn && sec.id !== OUTSIDE && canEdit(d) ? (md, cut) => setBracketAsk({ base: d, side: kind, md, cut }) : undefined}
                       meId={me.id}
                       kind={kind}
                       canEdit={canEdit(d)}
@@ -455,6 +648,38 @@ export function AusarbeitungCards({
       {data?.scope && view === 'read' && (
         <div className={s.read}>
           <TufteView title={project.title} subtitle={groupTitle || undefined} body={readBody} />
+        </div>
+      )}
+      {bracketAsk && (
+        <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && setBracketAsk(null)}>
+          <div className={`modal ${s.bracketModal}`} role="dialog" aria-label="Ausklammern">
+            <h2>Ausklammern</h2>
+            <blockquote className={s.bracketQuote}>{bracketAsk.md.length > 280 ? bracketAsk.md.slice(0, 280) + ' …' : bracketAsk.md}</blockquote>
+            <p>
+              {bracketAsk.side === 'praes' ? (
+                <>
+                  Wer sehen will, wie die Folie danach wirkt, klammert die Stelle besser direkt{' '}
+                  <a href={`${BASE_PATH}/projekt/folien/?id=${id}`}>in den Folien</a> aus.
+                </>
+              ) : (
+                <>
+                  Wer sehen will, wie der Text danach wirkt, klammert die Stelle besser direkt{' '}
+                  <a href={`${BASE_PATH}/projekt/ausarbeitung/?id=${id}&ansicht=lesen`}>in der Webseite</a> aus.
+                </>
+              )}
+            </p>
+            <div className={s.bracketBtns}>
+              <button className="btn primary" onClick={() => void bracketDo(true)}>
+                {bracketAsk.side === 'praes' ? 'Auf der Folie weglassen, in der Broschüre behalten' : 'In der Broschüre weglassen, auf die Folie nehmen'}
+              </button>
+              <button className="btn" onClick={() => void bracketDo(false)}>
+                Auf beiden Seiten behalten
+              </button>
+              <button className="btn" onClick={() => setBracketAsk(null)}>
+                Abbrechen
+              </button>
+            </div>
+          </div>
         </div>
       )}
       {office && (

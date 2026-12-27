@@ -1,7 +1,9 @@
 'use client';
 /**
  * Ein Abschnitt der Ausarbeitung als Karte (Wunsch Jo, 21. November 2026): nur die Überschrift aus der Gliederung,
- * keine eigene Leiste. Geschrieben wird links, Randnotizen, Bemerkungen und Bildunterschriften stehen schon beim
+ * keine eigene Leiste. Seit dem 27. Dezember 2026 (Jo) auch beim Schreiben keine Leiste mehr: Markieren zeigt die Formate
+ * und „Referenz“ über der Markierung, ein Doppelklick die Bausteine zum Einfügen. Präsentation und Ausarbeitung sind
+ * Vorder- und Rückseite derselben Karte (`flip`). Geschrieben wird links, Randnotizen, Bemerkungen und Bildunterschriften stehen schon beim
  * Schreiben rechts am Rand, so wie später auf der Seite. Werkzeuge erscheinen über der Markierung; im Rand der Karte, in
  * der gerade geschrieben wird, stehen die Bausteine zum Einsetzen an der Schreibmarke.
  *
@@ -122,6 +124,8 @@ export function WriteCard({
   commentFor = null,
   onComment,
   onCommentState,
+  flip,
+  onBracket,
 }: {
   doc: WriteDoc;
   meId: number;
@@ -146,6 +150,10 @@ export function WriteCard({
   commentFor?: string | null;
   onComment?: (docId: number, body: string) => Promise<boolean>;
   onCommentState?: (docId: number, commentId: number, change: { done?: boolean; remove?: boolean }) => void;
+  /** Karte umdrehen: Vorderseite Präsentation, Rückseite Ausarbeitung */
+  flip?: FlipCtl;
+  /** „Ausklammern“: markierte Stelle (als Markdown) an die Karte geben; cut nimmt sie hier heraus */
+  onBracket?: (md: string, cut: () => void) => void;
 }) {
   const [postit, setPostit] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
@@ -309,6 +317,30 @@ export function WriteCard({
     if (el) setAtom({ el, api, kind: 'gloss', text: el.textContent ?? '', extra: '', full: false });
     else if (!api.selectedText()) show('Erst das Wort markieren, das in die Begriffe soll.');
   }
+  /** markierte Stelle als Markdown an die Karte geben; herausgenommen wird erst, wenn im Dialog gewählt */
+  function bracket() {
+    const sel = getSelection();
+    const el = box();
+    const api = apiRef.current;
+    if (!onBracket || !sel || !sel.rangeCount || !el || !api) return;
+    const range = sel.getRangeAt(0).cloneRange();
+    if (range.collapsed || !el.contains(range.commonAncestorContainer)) return show('Erst die Stelle markieren, die ausgeklammert werden soll.');
+    const div = document.createElement('div');
+    div.appendChild(range.cloneContents());
+    // einzelne Wörter ohne Absatz: als eigenen Absatz behandeln
+    if (![...div.childNodes].some((n) => n instanceof HTMLElement && /^(P|H\d|UL|OL|BLOCKQUOTE|FIGURE|DIV)$/.test(n.tagName))) {
+      const p = document.createElement('p');
+      p.append(...div.childNodes);
+      div.appendChild(p);
+    }
+    const md = editToTufte(div).trim();
+    if (!md) return;
+    onBracket(md, () => {
+      range.deleteContents();
+      api.emit();
+    });
+  }
+
   async function image(f: Blob) {
     const api = apiRef.current;
     if (!api) return;
@@ -341,36 +373,70 @@ export function WriteCard({
   }
 
   const praes = kind === 'praes';
+  /** über der Markierung: Auszeichnen und Referenz (die Grundformen kommen aus RichText davor) */
   const tools = (api: EditorApi) => {
     apiRef.current = api;
     return (
       <>
-        <span className={w.sep} aria-hidden="true" />
-        <span className={w.grp} title="Auszeichnen: gilt für Text und Präsentation">
-          Auszeichnen
-        </span>
         <button type="button" className="btn" onClick={highlight} title="Hervorheben wie mit dem Textmarker (Text und Folie)">
           <span className={w.markIcon}>Hervorheben</span>
         </button>
+        <span className={w.sep} aria-hidden="true" />
+        <span className={w.grp}>Referenz</span>
         <button type="button" className="btn" onClick={term} title="Markiertes Wort mit Erklärung in die Begriffe (Glossar am Ende) aufnehmen">
           Begriff
         </button>
-        <span className={w.sep} aria-hidden="true" />
-        <span className={w.grp} title={praes ? 'Für den Vortrag: steht nicht auf der Folie' : 'Rand: steht rechts neben dem Text'}>
-          <RandIcon /> {praes ? 'Vortrag' : 'Rand'}
-        </span>
         {!praes && (
-          <button type="button" className="btn" onClick={() => insertNote('note')} title="Nummerierte Randnotiz an der Schreibmarke (nur im Text)">
+          <button type="button" className="btn" onClick={() => insertNote('note')} title="Nummerierte Randnotiz zu dieser Stelle (steht rechts am Rand)">
             Randnotiz
           </button>
         )}
-        <button type="button" className="btn" onClick={() => insertNote('margin')} title={praes ? 'Notiz für den Vortrag: steht nicht auf der Folie' : 'Bemerkung am Rand ohne Nummer'}>
-          {praes ? 'Vortragsnotiz' : 'Bemerkung'}
+        <button type="button" className="btn" onClick={() => api.format('link')} title="Link setzen">
+          Link
         </button>
-        <ImageMenu onImage={image} onError={show} title={praes ? 'Bild für die Folie: Datei, Zwischenablage oder Adresse' : 'Bild in den Text (Unterschrift steht am Rand): Datei, Zwischenablage oder Adresse'} />
-        <button type="button" className="btn" onClick={() => setScan(true)} title="Bild mit der Kamera aufnehmen: Blatt, Buchseite oder Karteikarte, Ecken werden gerade gezogen">
-          Aufnehmen
-        </button>
+        {onBracket && (
+          <>
+            <span className={w.sep} aria-hidden="true" />
+            <button type="button" className="btn" onClick={bracket} title={praes ? 'Auf der Folie weglassen, in der Broschüre behalten' : 'In der Broschüre weglassen, auf der Folie zeigen'}>
+              Ausklammern
+            </button>
+          </>
+        )}
+      </>
+    );
+  };
+
+  /** nach Doppelklick: was sich an der Stelle einfügen lässt, in Gruppen */
+  const insertMenu = (api: EditorApi, close: () => void) => {
+    apiRef.current = api;
+    const item = (label: string, title: string, run: () => void) => (
+      <button type="button" className={`btn ${w.insItem}`} title={title} onClick={() => (close(), run())}>
+        {label}
+      </button>
+    );
+    return (
+      <>
+        <div className={w.insGroup}>
+          <span className={w.grp}>Text</span>
+          {item('Zwischentitel', 'Diesen Absatz zur Zwischenüberschrift machen', () => api.format('heading'))}
+          {item('Liste', 'Liste mit Punkten', () => api.format('ul'))}
+          {item('Zitat', 'Zitat; eine Zeile „— Name“ darin nennt die Quelle', () => api.format('quote'))}
+        </div>
+        <div className={w.insGroup}>
+          <span className={w.grp}>
+            <RandIcon /> {praes ? 'Vortrag' : 'Rand'}
+          </span>
+          {!praes && item('Randnotiz', 'Nummerierte Randnotiz an dieser Stelle', () => insertNote('note'))}
+          {item(praes ? 'Vortragsnotiz' : 'Bemerkung', praes ? 'Notiz für den Vortrag: steht nicht auf der Folie' : 'Bemerkung am Rand ohne Nummer', () => insertNote('margin'))}
+          <ImageMenu onImage={(f) => (close(), image(f))} onError={show} btnClass={w.insItem} title={praes ? 'Bild für die Folie: Datei, Zwischenablage oder Adresse' : 'Bild in den Text (Unterschrift steht am Rand): Datei, Zwischenablage oder Adresse'} />
+          {item('Aufnehmen', 'Bild mit der Kamera aufnehmen: Blatt, Buchseite oder Karteikarte', () => setScan(true))}
+        </div>
+        {flip && (
+          <div className={w.insGroup}>
+            <span className={w.grp}>Karte</span>
+            {item(flip.side === 'praes' ? 'Rückseite: Ausarbeitung' : 'Vorderseite: Präsentation', 'Karte umdrehen', flip.onFlip)}
+          </div>
+        )}
       </>
     );
   };
@@ -478,6 +544,7 @@ export function WriteCard({
   return (
     <article ref={card} className={`${w.card} ${doc.doneAt ? w.done : ''} ${focused ? w.focus : ''}`} data-doc={doc.id}>
       <header className={w.head}>
+        {flip && <FlipDot flip={flip} />}
         <h3 className={w.title}>{doc.title}</h3>
         <div className={w.meta}>
           {doc.doneAt ? <span className={w.doneChip}>✓ fertig</span> : owner && <span>{owner}</span>}
@@ -568,15 +635,14 @@ export function WriteCard({
             label={`Text: ${doc.title}`}
             render={tufteToEdit}
             serialize={editToTufte}
-            tools={['bold', 'italic', 'heading', 'ul', 'quote', 'link']}
+            tools={['bold', 'italic']}
             headingTag="h3"
             extraTools={tools}
-            pinKey="collegare-editor-leiste-ausarbeitung"
+            insertMenu={insertMenu}
+            quiet
             onAtom={openAtom}
             tip={false}
-            bar={focused && !atom}
-            barClass={w.stickyBar}
-            placeholder="Hier schreiben …"
+            placeholder={praes ? 'Kurz und knapp für die Folie …' : 'Hier ausführlich schreiben …'}
           />
         ) : (
           <div
@@ -670,6 +736,28 @@ export function WriteCard({
         </div>
       )}
     </article>
+  );
+}
+
+export interface FlipCtl {
+  /** welche Seite gerade zu sehen ist */
+  side: 'praes' | 'ausarb';
+  /** gibt es die andere Seite schon (Punkt steht in beiden Linien)? */
+  twin: boolean;
+  onFlip: () => void;
+}
+
+/** farbiger Punkt am Titel: zeigt die Seite und dreht die Karte um (rot Präsentation, blau Ausarbeitung) */
+export function FlipDot({ flip }: { flip: FlipCtl }) {
+  const other = flip.side === 'praes' ? 'Ausarbeitung' : 'Präsentation';
+  return (
+    <button
+      type="button"
+      className={`${w.flipDot} ${flip.side === 'praes' ? w.flipPraes : w.flipAusarb} ${flip.twin ? '' : w.flipLone}`}
+      onClick={flip.onFlip}
+      title={`Karte umdrehen: ${other}${flip.twin ? '' : ' (noch leer)'}`}
+      aria-label={`Karte umdrehen: ${other}`}
+    />
   );
 }
 

@@ -2,7 +2,9 @@
 /**
  * Textfeld „wie in Word“ (Wunsch Jo, 14. November 2026): fett, kursiv, Listen und Links erscheinen gleich so, wie
  * sie später zu sehen sind. Die Werkzeuge stehen als feste Leiste über dem Text oder schweben über der Markierung;
- * beides lässt sich umschalten (📌). Gespeichert wird weiter Markdown: für Karten lib/markdown.ts, für Lernseiten
+ * beides lässt sich umschalten (📌). Leise Form (`quiet`, Karten der Gliederung, Wunsch Jo vom 27. Dezember 2026): keine
+ * Leiste und kein 📌; Markieren zeigt die Formate über der Markierung, ein Doppelklick die Bausteine zum Einfügen
+ * (`insertMenu`) an der Stelle. Gespeichert wird weiter Markdown: für Karten lib/markdown.ts, für Lernseiten
  * lib/tufte.ts (über render/serialize).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type ReactNode } from 'react';
@@ -21,6 +23,8 @@ export interface EditorApi {
   selectedText: () => string;
   /** nach eigener Änderung am Inhalt: Markdown neu erzeugen */
   emit: () => void;
+  /** Grundform an der Schreibmarke umschalten (Überschrift, Liste, Zitat, Link …) */
+  format: (cmd: Cmd) => void;
 }
 
 const exec = (cmd: string, value?: string) => document.execCommand(cmd, false, value);
@@ -56,6 +60,8 @@ export function RichText({
   bar,
   barClass = '',
   ai = true,
+  quiet = false,
+  insertMenu,
 }: {
   value: string;
   onChange: (md: string) => void;
@@ -84,13 +90,19 @@ export function RichText({
   barClass?: string;
   /** KI-Hilfe (Schreiben für Lehrkräfte, Sprachrichtigkeit), soweit im Projekt freigegeben */
   ai?: boolean;
+  /** ohne Leiste: Formate nur über der Markierung, kein 📌, kein Hinweis darunter */
+  quiet?: boolean;
+  /** Inhalt des Menüs, das ein Doppelklick an der Stelle öffnet (Einfügen); close schließt es */
+  insertMenu?: (api: EditorApi, close: () => void) => ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const emitted = useRef<string | null>(null);
   const saved = useRef<Range | null>(null);
   const [pinnedState, setPinned] = useState(defaultPinned);
-  const fixed = bar !== undefined;
-  const pinned = fixed ? bar : pinnedState;
+  const fixed = !quiet && bar !== undefined;
+  const pinned = quiet ? false : fixed ? !!bar : pinnedState;
+  const [ins, setIns] = useState<{ left: number; top: number; below: boolean } | null>(null);
+  const insBox = useRef<HTMLDivElement>(null);
   const [float, setFloat] = useState<{ left: number; top: number; below: boolean } | null>(null);
   const [linkAsk, setLinkAsk] = useState<string | null>(null);
   const floatBox = useRef<HTMLDivElement>(null);
@@ -141,7 +153,7 @@ export function RichText({
     const onSel = () => {
       const el = box.current;
       // Eingabe in der Leiste selbst (z. B. Bildadresse im Bild-Menü): Leiste bleibt stehen
-      if (floatBox.current?.contains(document.activeElement)) return;
+      if (floatBox.current?.contains(document.activeElement) || insBox.current?.contains(document.activeElement)) return;
       const sel = getSelection();
       if (!el || !sel || !sel.rangeCount || !el.contains(sel.anchorNode)) {
         if (linkAsk === null) setFloat(null);
@@ -153,6 +165,8 @@ export function RichText({
         if (linkAsk === null) setFloat(null);
         return;
       }
+      // wer markiert, will formatieren: das Einfügemenü geht zu
+      setIns(null);
       const rect = sel.getRangeAt(0).getBoundingClientRect();
       if (!rect.width && !rect.height) return;
       // am Handy liegt das Menü des Systems über der Markierung, unseres darunter
@@ -163,6 +177,49 @@ export function RichText({
     document.addEventListener('selectionchange', onSel);
     return () => document.removeEventListener('selectionchange', onSel);
   }, [linkAsk]);
+
+  // Einfügemenü: schließt mit Esc, einem Klick daneben oder wenn man weiterschreibt
+  useEffect(() => {
+    if (!ins) return;
+    const down = (e: PointerEvent) => !insBox.current?.contains(e.target as Node) && setIns(null);
+    const key = (e: KeyboardEvent) => {
+      if (insBox.current?.contains(document.activeElement)) {
+        if (e.key === 'Escape') (setIns(null), restore());
+        return;
+      }
+      if (e.key !== 'Shift' && e.key !== 'Control' && e.key !== 'Meta' && e.key !== 'Alt') setIns(null);
+    };
+    addEventListener('pointerdown', down, true);
+    addEventListener('keydown', key, true);
+    return () => {
+      removeEventListener('pointerdown', down, true);
+      removeEventListener('keydown', key, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ins]);
+
+  /** Doppelklick: statt das Wort zu markieren, die Schreibmarke an die Stelle setzen und die Bausteine zeigen */
+  function openInsert(ev: React.MouseEvent<HTMLDivElement>) {
+    if (!insertMenu || !box.current) return;
+    if ((ev.target as HTMLElement).closest('[contenteditable="false"], .ed-gloss')) return;
+    const doc = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
+    let range: Range | null = null;
+    const pos = doc.caretPositionFromPoint?.(ev.clientX, ev.clientY);
+    if (pos) {
+      range = document.createRange();
+      range.setStart(pos.offsetNode, pos.offset);
+    } else range = document.caretRangeFromPoint?.(ev.clientX, ev.clientY) ?? null;
+    const sel = getSelection();
+    if (range && box.current.contains(range.startContainer)) {
+      range.collapse(true);
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      saved.current = range.cloneRange();
+    } else sel?.collapseToEnd();
+    setFloat(null);
+    const below = ev.clientY < 260;
+    setIns({ left: Math.min(Math.max(ev.clientX, 150), innerWidth - 150), top: below ? ev.clientY + 14 : ev.clientY - 10, below });
+  }
 
   function restore() {
     const el = box.current;
@@ -209,6 +266,7 @@ export function RichText({
     },
     selectedText: () => (saved.current && !saved.current.collapsed ? saved.current.toString() : ''),
     emit,
+    format: (cmd) => run(cmd),
   };
 
   function blockOf(): HTMLElement | null {
@@ -333,6 +391,7 @@ export function RichText({
         data-placeholder={placeholder}
         onInput={emit}
         onPaste={paste}
+        onDoubleClick={quiet ? openInsert : undefined}
         onFocus={() => exec('defaultParagraphSeparator', 'p')}
         onClick={(ev) => {
           const atom = (ev.target as HTMLElement).closest('[contenteditable="false"], .ed-gloss') as HTMLElement | null;
@@ -347,16 +406,23 @@ export function RichText({
           ) : (
             <>
               {buttons}
-              <button type="button" className="btn" onClick={togglePin} title="Leiste anheften">
-                📌
-              </button>
+              {!quiet && (
+                <button type="button" className="btn" onClick={togglePin} title="Leiste anheften">
+                  📌
+                </button>
+              )}
             </>
           )}
         </div>
       )}
+      {ins && insertMenu && (
+        <div ref={insBox} className={`${r.insert} ${ins.below ? r.below : ''}`} style={{ left: ins.left, top: ins.top }} role="menu" aria-label="Einfügen" onMouseDown={keepFocus}>
+          {insertMenu(api, () => setIns(null))}
+        </div>
+      )}
       {ki.panel}
-      {ai && ki.available && !pinned && !fixed && <div className={r.kiRow}>{ki.buttons()}</div>}
-      {tip && !fixed && !pinned && !float && linkAsk === null && <div className={r.tip}>Text markieren, dann erscheinen die Werkzeuge darüber. 📌 heftet sie als Leiste an.</div>}
+      {ai && ki.available && !pinned && !fixed && !quiet && <div className={r.kiRow}>{ki.buttons()}</div>}
+      {tip && !quiet && !fixed && !pinned && !float && linkAsk === null && <div className={r.tip}>Text markieren, dann erscheinen die Werkzeuge darüber. 📌 heftet sie als Leiste an.</div>}
     </div>
   );
 }

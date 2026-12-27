@@ -153,3 +153,20 @@
 }
 :global(:root[data-theme='dark']) .postit { background: #5a5020; color: #fff6c8; }
 :global(:root[data-theme='dark']) .postitHead .muted { color: #e6d890; }
+
+/* Vorder- und Rückseite (Jo, 27. Dezember 2026): Punkt am Titel in der Farbe der Seite; ist die andere Seite noch leer,
+   nur als Ring */
+.flipDot {
+  flex: none; align-self: center; width: 16px; height: 16px; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 3px solid var(--fc); background: var(--fc); box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--fo);
+}
+.flipDot:hover { transform: scale(1.15); }
+.flipPraes { --fc: #c43e1c; --fo: #2b579a; }
+.flipAusarb { --fc: #2b579a; --fo: #c43e1c; }
+.flipLone { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px color-mix(in srgb, var(--fo) 35%, transparent); }
+
+/* Einfügemenü nach Doppelklick */
+.insGroup { display: flex; flex-direction: column; gap: 2px; min-width: 120px; font-family: var(--sans, system-ui, sans-serif); }
+.insGroup .grp { padding: 0 6px 3px; }
+.insItem { justify-content: flex-start; height: 28px; padding: 0 9px; font-size: 13px; text-align: left; }
+

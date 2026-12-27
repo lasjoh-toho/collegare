@@ -54,6 +54,11 @@ export default function Ausarbeitung() {
   const [data, setData] = useState<DocList | null>(null);
   const [kind, setKind] = useState<LineKind>('ausarb');
   const [view, setView] = useState<'write' | 'read'>('write');
+  // ?ansicht=lesen: gleich die Webseite zeigen (Link aus „Ausklammern“)
+  const viewParam = useQuery('ansicht');
+  useEffect(() => {
+    if (viewParam === 'lesen') setView('read');
+  }, [viewParam]);
   const [line, setLine] = useState(false);
   const [toast, setToast] = useState('');
   const [sock, setSock] = useState<Socket | null>(null);
