@@ -4,18 +4,15 @@
   height: 32px; padding: 0 14px; border-radius: 9px; border: 2px solid var(--t); background: var(--bg-elev); color: var(--t);
   font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; white-space: nowrap;
 }
-.switch > .leftGroup { justify-self: end; display: inline-flex; align-items: center; gap: 6px; }
+.switch > .lineBtn:first-child { justify-self: end; }
 .switch > .lineBtn:last-child { justify-self: start; }
 .lineBtn.on { background: var(--t); color: #fff; box-shadow: 3px 3px 0 var(--fg); }
-.mid { width: 64px; height: 32px; display: grid; place-items: center; border-radius: 9px; border: 2px solid var(--line); background: var(--bg); color: var(--fg-muted); cursor: pointer; }
-.mid.on { border-color: var(--fg-muted); color: var(--fg); }
 /* über den Linien: die Seite misst, wo die rote und die blaue Linie verlaufen (--red, --blue); die Knöpfe sitzen unten
    auf der Kopfzeile, die Linie läuft 14 px innen unter dem Knopf weiter */
-.pinned .leftGroup, .pinned > .lineBtn { position: fixed; top: calc(var(--head-h) - 32px); }
+.pinned > .lineBtn { position: fixed; top: calc(var(--head-h) - 32px); }
 .pinned .lineBtn { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.pinned .leftGroup { right: calc(var(--vw) - var(--red) - 18px); }
+.pinned > .lineBtn:first-child { right: calc(var(--vw) - var(--red) - 18px); }
 .pinned > .lineBtn:last-child { left: calc(var(--blue) - 18px); }
-.pinned .mid { width: 40px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .pinned .lineBtn.on { box-shadow: none; }
 .scope { height: 30px; max-width: 200px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
 .tools { display: inline-flex; align-items: center; margin-inline-end: 6px; }

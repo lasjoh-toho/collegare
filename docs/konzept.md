@@ -1688,7 +1688,7 @@ Vorder- und Rückseite einer Karte.** Das ersetzt den Abgleich je Absatz aus 8f.
 
 ### 8m.4 Linien
 
-- In der Ansicht „beides“ steht der Knopf mit den zwei Strichen außen links neben „Präsentation“, die Linien rücken
+- Kein eigener Knopf „beides“ mehr; ein zweiter Klick auf die aktive Linie holt beide zurück. Die Linien rücken
   zusammen (Mittelspalte 28 px statt 64 px).
 - Alle Kreise sind geschlossene Ringe, auch bei Punkten ohne Karte; nichts an der Linie ist gestrichelt.
 
