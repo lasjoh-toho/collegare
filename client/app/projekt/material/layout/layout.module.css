@@ -15,6 +15,10 @@
 .hotSpine { top: 4px; bottom: 18px; left: 50%; width: 14px; transform: translateX(-50%); }
 .hotTop i, .hotSpine i { width: 8px; height: 8px; border-radius: 50%; background: var(--rk); box-shadow: 0 0 0 2px #fff; opacity: 0; transition: opacity 0.12s; }
 .hotTop:hover i, .hotSpine:hover i { opacity: 1; }
+/* beim Darüberfahren wächst die Seite bzw. Doppelseite, die der Punkt zeigt */
+.thumb > svg, .thumbPair { transition: transform 0.15s; }
+.thumb:has(> .hotTop:hover) > svg { transform: scale(1.08); transform-origin: center top; }
+.thumbPair:has(> .hotSpine:hover) { transform: scale(1.06); z-index: 1; }
 .canvas { flex: 1; min-width: 0; overflow: auto; background: color-mix(in srgb, var(--fg) 9%, var(--bg)); position: relative; outline: none; }
 .rows { display: flex; flex-direction: column; align-items: center; gap: 34px; padding: 40px 60px 120px; width: max-content; min-width: 100%; }
 .row { display: flex; gap: 0; align-items: flex-start; }

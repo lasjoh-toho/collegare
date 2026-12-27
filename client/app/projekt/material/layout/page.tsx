@@ -1988,11 +1988,15 @@ export default function LayoutPage() {
     if (!c || !d) return;
     const prev = focusRef.current;
     if (prev?.key === key) {
+      // zurück zum vorigen Zoom, aber auf dieser Seite bzw. Doppelseite landen, nicht an der Stelle von vorher
+      // (Jo, 27. Dezember 2026)
       focusRef.current = null;
-      setZoom(prev.zoom);
-      const back = () => c.scrollTo({ left: prev.sx, top: prev.sy, behavior: 'instant' });
-      if (prev.zoom === z) back();
-      else requestAnimationFrame(() => requestAnimationFrame(back));
+      const spot = { pi, mx: key.startsWith('sp') ? d.w : d.w / 2, my: d.h / 2 };
+      if (prev.zoom === z) scrollToSpot(spot.pi, spot.mx, spot.my, 'instant');
+      else {
+        spotAfterZoom.current = spot;
+        setZoom(prev.zoom);
+      }
       return;
     }
     const b = box ?? { x: 0, y: 0, w: d.w, h: d.h };
