@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 /**
  * Einführendes Material je Projekt (Wunsch Jo, 11. November 2026): Lehrkräfte veröffentlichen Webseiten, Videos,
  * PDFs und Dokumente, mit denen sich die Lernenden einarbeiten. Dateien liegen in der Datenbank (wie die Dokumente),
@@ -119,6 +120,35 @@ export class Materials {
     return rows.map((r) => view(r as Row)).filter((m) => reaches(m, viewer));
   }
 
+  /** Bild eines Layouts ablegen (gleicher Inhalt im selben Projekt nur einmal); Antwort ist der sha256 */
+  async putAsset(projectId: number, mime: string, data: Buffer): Promise<string> {
+    const hash = createHash('sha256').update(data).digest('hex');
+    const has = await this.db.selectFrom('material_assets').select('id').where('project_id', '=', projectId).where('hash', '=', hash).executeTakeFirst();
+    if (!has) {
+      try {
+        await this.db.insertInto('material_assets').values({ project_id: projectId, hash, mime, size: data.length, data, created_at: this.now() }).execute();
+      } catch (e) {
+        // gleichzeitig hochgeladen: der eindeutige Index hat gegriffen, das Bild ist da
+        const again = await this.db.selectFrom('material_assets').select('id').where('project_id', '=', projectId).where('hash', '=', hash).executeTakeFirst();
+        if (!again) throw e;
+      }
+    }
+    return hash;
+  }
+  async asset(projectId: number, hash: string): Promise<{ mime: string; data: Buffer } | null> {
+    const r = await this.db.selectFrom('material_assets').select(['mime', 'data']).where('project_id', '=', projectId).where('hash', '=', hash).executeTakeFirst();
+    return r ? { mime: r.mime, data: Buffer.from(r.data) } : null;
+  }
+  /** Bilder, auf die ein Inhalt verweist (ag-bild:<sha256>), in ein anderes Projekt mitnehmen */
+  async copyAssets(body: string | null, fromProject: number, toProject: number): Promise<void> {
+    if (!body || fromProject === toProject) return;
+    const hashes = [...new Set([...body.matchAll(/ag-bild:([0-9a-f]{64})/g)].map((m) => m[1]))];
+    for (const h of hashes) {
+      const a = await this.asset(fromProject, h);
+      if (a) await this.putAsset(toProject, a.mime, a.data);
+    }
+  }
+
   async one(id: number): Promise<(MaterialView & { projectId: number }) | null> {
     const r = await this.db.selectFrom('materials').select([...COLS, 'project_id']).where('id', '=', id).executeTakeFirst();
     return r ? { ...view(r as Row), projectId: r.project_id } : null;
@@ -156,6 +186,7 @@ export class Materials {
         created_at: this.now(),
       })
       .executeTakeFirstOrThrow();
+    await this.copyAssets(r.body ?? null, r.project_id, toProjectId);
     return Number(res.insertId);
   }
 

@@ -13,6 +13,7 @@ import { Ico } from '@/components/RibbonKit';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch, post, put } from '@/lib/api';
+import { deflate, embed, inflate } from '@/lib/layoutAssets';
 import { PAL_KEYS, PAL_LABEL, col, gridLines, spreadFrames, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, withGroups, pruneGroups, newTextFrame, baseSize, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
 import { contoursOf, contoursToFrame, editable, holesOf, holesRel, isCorner, nearest, nodeKey, nodesD, nodesOf, nodesToFrame, parseKey, splitAt, toggleNode, worldContours, worldNodes, type P as PathPt, type PNode } from '@/lib/layoutPath';
@@ -274,7 +275,7 @@ export default function LayoutPage() {
     get<ProjectView>(`/api/projects/${id}`).then(setProject, (e) => setError(String(e.message ?? e)));
     get<{ page: { title: string; body: string }; canEdit: boolean; team?: TeamInfo; locks?: typeof locks }>(`/api/projects/${id}/materials/${mid}`).then(
       (r) => {
-        const d = parseLayout(r.page.body);
+        const d = parseLayout(inflate(r.page.body, id));
         setDocRaw(d);
         setTeam(r.team ?? null);
         setLocks(r.locks ?? []);
@@ -317,7 +318,7 @@ export default function LayoutPage() {
     try {
       if (saved !== 'ok') await save();
       const r = await post<{ body: string }>(`/api/projects/${id}/materials/${mid}/abschnitt`, { section: sec, done });
-      applyServer(parseLayout(r.body));
+      applyServer(parseLayout(inflate(r.body, id)));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));
     }
@@ -326,7 +327,7 @@ export default function LayoutPage() {
   useEffect(() => {
     if (!doc?.team || saved !== 'ok' || editing) return;
     const t = setInterval(() => {
-      get<{ page: { body: string }; locks?: typeof locks }>(`/api/projects/${id}/materials/${mid}`).then((r) => (applyServer(parseLayout(r.page.body)), setLocks(r.locks ?? [])), () => {});
+      get<{ page: { body: string }; locks?: typeof locks }>(`/api/projects/${id}/materials/${mid}`).then((r) => (applyServer(parseLayout(inflate(r.page.body, id))), setLocks(r.locks ?? [])), () => {});
     }, 20000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -570,16 +571,21 @@ export default function LayoutPage() {
   const body = useMemo(() => (doc ? JSON.stringify(doc) : ''), [doc]);
   const save = useCallback(async () => {
     if (!doc || !canEdit) return;
-    if (body.length > MAX) return setError('Das Layout ist zu groß (höchstens 12 MB samt Bildern). Bitte Bilder unter „Bild“ verkleinern oder entfernen.');
     setSaved('saving');
     try {
+      // Bilder als eigene Dateien hochladen, im Layout stehen nur Verweise (Jo, 27. Dezember 2026)
+      const out = await deflate(body, id);
+      if (out.length > MAX) {
+        setSaved('dirty');
+        return setError('Das Layout ist zu groß (höchstens 12 MB ohne Bilder).');
+      }
       if (doc.team || team) {
         // gemeinsame Broschüre: der Server führt zusammen und schickt den Stand aller zurück
         const sent = doc;
         const diff = teamBase.current ? diffOf(doc, teamBase.current) : undefined;
-        const r = await put<{ body: string }>(`/api/projects/${id}/materials/${mid}/gemeinsam`, { body, diff, title: title.trim() || LY_KIND_LABEL[doc.kind] });
-        applyServer(parseLayout(r.body), sent);
-      } else await patch(`/api/projects/${id}/materials/${mid}`, { title: title.trim() || LY_KIND_LABEL[doc.kind], body });
+        const r = await put<{ body: string }>(`/api/projects/${id}/materials/${mid}/gemeinsam`, { body: out, diff, title: title.trim() || LY_KIND_LABEL[doc.kind] });
+        applyServer(parseLayout(inflate(r.body, id)), sent);
+      } else await patch(`/api/projects/${id}/materials/${mid}`, { title: title.trim() || LY_KIND_LABEL[doc.kind], body: out });
       setSaved((s) => (s === 'saving' ? 'ok' : s));
       setError('');
     } catch (e) {
@@ -1287,7 +1293,7 @@ export default function LayoutPage() {
     }
     const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${vb[2]}mm" height="${vb[3]}mm" viewBox="${vb.join(' ')}">\n<!-- Collegare, Seite ${cur + 1}${fontsUsed.size ? `; Schriften: ${[...fontsUsed].join(', ')}` : ''} -->\n${out.join('\n')}\n</svg>\n`;
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    a.href = URL.createObjectURL(new Blob([await embed(svg, id)], { type: 'image/svg+xml' }));
     const gname = part ? (() => {
       const gs = [...new Set(frames.map((f) => f.grp))];
       return gs.length === 1 && gs[0] ? d.groups?.[gs[0]] : frames.length === 1 ? frameName(frames[0])[1] : 'Auswahl';
@@ -3175,9 +3181,11 @@ export default function LayoutPage() {
         pan,
         setPan,
         print: () => (stopEdit(), setSel([]), setPrinting(true)),
-        exportJson: () => {
+        exportJson: async () => {
+          // die Datei enthält alle Bilder wieder eingebettet
+          const full = await embed(body, id);
           const a = document.createElement('a');
-          a.href = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
+          a.href = URL.createObjectURL(new Blob([full], { type: 'application/json' }));
           a.download = `${(title || 'layout').replace(/[^\p{L}\p{N} _-]/gu, '')}.layout.json`;
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 1000);

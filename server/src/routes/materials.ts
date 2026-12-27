@@ -142,6 +142,31 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
   // Dateien kommen als rohe Bytes (Name und Titel in der Adresse), ohne Multipart-Abhängigkeit
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 200 * 1024 * 1024 }, (_req, body, done) => done(null, body));
 
+  /**
+   * Bilder der Layouts als eigene Dateien (Jo, 27. Dezember 2026): hochladen darf, wer im Projekt ist (auch Gruppen einer
+   * gemeinsamen Broschüre), höchstens 12 MB je Bild (Paketgrenze von MariaDB). Abrufen ebenso; der Inhalt ändert sich
+   * nie (Name = sha256), Browser behalten ihn.
+   */
+  const ASSET_MAX = 12 * 1024 * 1024;
+  const ASSET_MIME = /^image\/(png|jpeg|webp|gif|avif)$/;
+  app.post<{ Params: { id: string }; Querystring: { mime?: string } }>('/api/projects/:id/materials/bild', { bodyLimit: ASSET_MAX + 1024 }, async (req, reply) => {
+    const a = await member(req, reply, 'member');
+    if (!a) return;
+    const mime = String(req.query.mime ?? '');
+    if (!ASSET_MIME.test(mime)) return reply.code(400).send({ error: 'Nur Bilder (PNG, JPEG, WebP, GIF, AVIF)' });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return reply.code(400).send({ error: 'Kein Bild' });
+    if (req.body.length > ASSET_MAX) return reply.code(400).send({ error: 'Bild zu groß (höchstens 12 MB)' });
+    return { hash: await s.materials.putAsset(a.projectId, mime, req.body) };
+  });
+  app.get<{ Params: { id: string; hash: string } }>('/api/projects/:id/materials/bild/:hash', async (req, reply) => {
+    const a = await member(req, reply, 'member');
+    if (!a) return;
+    if (!/^[0-9a-f]{64}$/.test(req.params.hash)) return reply.code(404).send({ error: 'Bild nicht gefunden' });
+    const f = await s.materials.asset(a.projectId, req.params.hash);
+    if (!f) return reply.code(404).send({ error: 'Bild nicht gefunden' });
+    return reply.header('content-type', f.mime).header('x-content-type-options', 'nosniff').header('cache-control', 'private, max-age=31536000, immutable').send(f.data);
+  });
+
   app.get<{ Params: { id: string } }>('/api/projects/:id/materials', async (req, reply) => {
     const a = await member(req, reply, 'member');
     if (!a) return;

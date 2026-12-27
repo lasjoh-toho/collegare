@@ -305,6 +305,30 @@ describe('Anmeldung', () => {
     expect((await call('GET', `/api/projects/${project}/materials`, ben)).json.materials).toHaveLength(1);
   });
 
+  it('Layout-Bilder als eigene Dateien: hochladen, abrufen, beim Kopieren mitnehmen', async () => {
+    const { t, project } = await setup();
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+    const up = (mime: string, body: Buffer, p = project) => fetch(`${base}/api/projects/${p}/materials/bild?mime=${encodeURIComponent(mime)}`, { method: 'POST', headers: { authorization: 'Bearer ' + t, 'content-type': 'application/octet-stream' }, body });
+    const r1 = await up('image/png', png);
+    expect(r1.status).toBe(200);
+    const hash = ((await r1.json()) as J).hash as string;
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(((await (await up('image/png', png)).json()) as J).hash).toBe(hash);
+    expect((await up('text/html', Buffer.from('<script>'))).status).toBe(400);
+    const g = await fetch(`${base}/api/projects/${project}/materials/bild/${hash}`, { headers: { authorization: 'Bearer ' + t } });
+    expect(g.headers.get('content-type')).toBe('image/png');
+    expect(g.headers.get('cache-control')).toContain('immutable');
+    expect(Buffer.from(await g.arrayBuffer()).equals(png)).toBe(true);
+    // Layout aus der Werkstatt in ein Projekt kopieren: das Bild kommt mit
+    const w = (await call('GET', '/api/werkstatt', t)).json.projectId as number;
+    const h2 = ((await (await up('image/png', png, w)).json()) as J).hash as string;
+    const ly = await call('POST', `/api/projects/${w}/materials/page`, t, { kind: 'layout', title: 'Heft', body: JSON.stringify({ format: 'ag-layout/1', pages: [{ frames: [{ type: 'image', src: 'ag-bild:' + h2 }] }] }) });
+    expect(ly.status).toBe(200);
+    const cp = await call('POST', `/api/projects/${w}/materials/${ly.json.id}/kopieren`, t, { to: project, visible: true });
+    expect(cp.status).toBe(200);
+    expect((await fetch(`${base}/api/projects/${project}/materials/bild/${h2}`, { headers: { authorization: 'Bearer ' + t } })).status).toBe(200);
+  });
+
   it('Übung: Versuche der Lernenden, Prüfung am Server, Ergebnistabelle und CSV', async () => {
     const { t, project, ids } = await setup();
     const doc = {

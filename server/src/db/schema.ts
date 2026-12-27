@@ -383,6 +383,17 @@ export interface GroupGradingsTable {
 }
 
 /** Einführendes Material: eigene Lernseite (page), Webseite (link), Video (video, Link oder Datei), Datei (file: PDF, Dokument, Bild). */
+/** Bilder der Layouts als eigene Dateien (Jo, 27. Dezember 2026), je Projekt nach Inhalt (sha256) abgelegt */
+export interface MaterialAssetsTable {
+  id: Generated<number>;
+  project_id: number;
+  hash: string;
+  mime: string;
+  size: number;
+  data: Buffer;
+  created_at: number;
+}
+
 export interface MaterialsTable {
   id: Generated<number>;
   project_id: number;
@@ -570,6 +581,7 @@ export interface Database {
   gradings: GradingsTable;
   group_gradings: GroupGradingsTable;
   materials: MaterialsTable;
+  material_assets: MaterialAssetsTable;
   chat_messages: ChatMessagesTable;
   notes: NotesTable;
   note_reports: NoteReportsTable;

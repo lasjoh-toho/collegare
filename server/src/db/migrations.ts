@@ -501,7 +501,7 @@ migrations['0021_doc_text'] = {
     await db.schema.alterTable('documents').addColumn('text_by', 'integer').execute();
     await db.schema
       .createTable('doc_revisions')
-      .addColumn('id', 'integer', (c) => (isMysql(db) ? c.autoIncrement().primaryKey() : c.primaryKey().autoIncrement()))
+      .addColumn('id', 'integer', (c) => c.primaryKey().autoIncrement())
       .addColumn('doc_id', 'integer', (c) => c.notNull())
       .addColumn('rev', 'integer', (c) => c.notNull())
       .addColumn('body', long, (c) => c.notNull())
@@ -519,7 +519,7 @@ migrations['0022_note_uses'] = {
   async up(db) {
     await db.schema
       .createTable('note_uses')
-      .addColumn('id', 'integer', (c) => (isMysql(db) ? c.autoIncrement().primaryKey() : c.primaryKey().autoIncrement()))
+      .addColumn('id', 'integer', (c) => c.primaryKey().autoIncrement())
       .addColumn('doc_id', 'integer', (c) => c.notNull())
       .addColumn('note_id', 'integer', (c) => c.notNull())
       .addColumn('snippet', 'varchar(200)', (c) => c.notNull())
@@ -537,7 +537,7 @@ migrations['0023_doc_comments'] = {
     // Kommentare der Lehrkraft an einem Abschnitt (Post-it, Wunsch Jo vom 22. November 2026)
     await db.schema
       .createTable('doc_comments')
-      .addColumn('id', 'integer', (c) => (isMysql(db) ? c.autoIncrement().primaryKey() : c.primaryKey().autoIncrement()))
+      .addColumn('id', 'integer', (c) => c.primaryKey().autoIncrement())
       .addColumn('doc_id', 'integer', (c) => c.notNull())
       .addColumn('by', 'integer', (c) => c.notNull())
       .addColumn('body', 'text', (c) => c.notNull())
@@ -720,6 +720,24 @@ migrations['0032_material_fach_jahrgang'] = {
     // Nummer 0032, weil 0031 im Zweig der Aufgabenkartei vergeben ist.
     await db.schema.alterTable('materials').addColumn('subject', 'varchar(60)', (c) => c.notNull().defaultTo('')).execute();
     await db.schema.alterTable('materials').addColumn('grade', 'varchar(30)', (c) => c.notNull().defaultTo('')).execute();
+  },
+};
+
+migrations['0033_material_bilder'] = {
+  async up(db) {
+    // Bilder der Layouts als eigene Dateien statt eingebettet (Jo, 27. Dezember 2026: 4 MB „äußerst geizig“). Im Layout
+    // steht nur noch ag-bild:<sha256>; gleiche Bilder liegen je Projekt nur einmal.
+    await db.schema
+      .createTable('material_assets')
+      .addColumn('id', 'integer', (c) => c.primaryKey().autoIncrement())
+      .addColumn('project_id', 'integer', (c) => c.notNull())
+      .addColumn('hash', 'varchar(64)', (c) => c.notNull())
+      .addColumn('mime', 'varchar(100)', (c) => c.notNull())
+      .addColumn('size', 'integer', (c) => c.notNull())
+      .addColumn('data', blobType(db), (c) => c.notNull())
+      .addColumn('created_at', 'bigint', (c) => c.notNull())
+      .execute();
+    await db.schema.createIndex('material_assets_ph').on('material_assets').columns(['project_id', 'hash']).unique().execute();
   },
 };
 
