@@ -43,6 +43,7 @@ export default function GliederungPage() {
   const [map, setMap] = useState<MindMap | null>(null);
   const [scope, setScope] = useState<string | null>(null);
   const [mode, setMode] = useState<'both' | LineKind>('both');
+  const [focus, setFocus] = useState<{ section: string; n: number } | null>(null);
   const [toast, setToast] = useState('');
   const [sock, setSock] = useState<Socket | null>(null);
   // Platz im Kopf für Sperre und Filter der Gliederung (Jo, 9. Dezember 2026: oben über der Fläche störten sie)
@@ -137,8 +138,8 @@ export default function GliederungPage() {
   const kinds = visibleKinds(project.settings.outlineLines, project.role === 'teacher');
   const both = kinds.length > 1;
   const shown: 'both' | LineKind = both ? mode : kinds[0];
-  const choose = (k: 'both' | LineKind) => {
-    const next = k === mode ? 'both' : k;
+  const choose = (k: 'both' | LineKind, keep = false) => {
+    const next = k === mode && !keep ? 'both' : k;
     setMode(next);
     try {
       const u = new URL(location.href);
@@ -202,11 +203,11 @@ export default function GliederungPage() {
       {map && scope && (
         <div className={shown === 'both' ? s.both : s.split} key={shown}>
           <div className={shown === 'both' ? s.bothCol : s.lineCol}>
-            <GliederungBoard map={map} send={send} people={join?.people ?? []} canEdit={!join?.readOnly && mayWrite(project, 'outline')} meId={me.id} kinds={kinds} tab={shown === 'both' ? 'ausarb' : shown} onTab={() => {}} show={show} mode={shown} toolsSlot={toolsEl} docs={{ project: id, scope }} teacher={teacherGroup({ role: project.role, scope, scopes: join?.scopes, sock, projectId: id })} notes={noteAccess(sock, id)} />
+            <GliederungBoard map={map} send={send} people={join?.people ?? []} canEdit={!join?.readOnly && mayWrite(project, 'outline')} meId={me.id} kinds={kinds} tab={shown === 'both' ? 'ausarb' : shown} onTab={() => {}} onOpen={(k, section) => (choose(k, true), setFocus((f) => ({ section, n: (f?.n ?? 0) + 1 })))} show={show} mode={shown} toolsSlot={toolsEl} docs={{ project: id, scope }} teacher={teacherGroup({ role: project.role, scope, scopes: join?.scopes, sock, projectId: id })} notes={noteAccess(sock, id)} />
           </div>
           {shown !== 'both' && (
             <div className={s.work}>
-              <AusarbeitungCards project={project} scope={scope} me={me} sock={sock} kind={shown} show={show} />
+              <AusarbeitungCards project={project} scope={scope} me={me} sock={sock} kind={shown} show={show} focus={focus} />
             </div>
           )}
         </div>

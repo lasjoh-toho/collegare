@@ -66,6 +66,8 @@ export interface GliederungProps {
   kinds: LineKind[];
   tab: LineKind;
   onTab: (k: LineKind) => void;
+  /** Klick auf einen bestehenden Punkt: seine Karte mit ihrem Zubehör öffnen (Jo, 27. Dezember 2026) */
+  onOpen?: (k: LineKind, section: string) => void;
   /** aktueller Titel und Art einer Notiz (sonst gilt der Schnappschuss im Objekt) */
   noteInfo?: (id: number) => { label: string; kind: string } | undefined;
   show?: (msg: string) => void;
@@ -683,7 +685,18 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
         onDragLeave={() => dz.setOver(null)}
         onDrop={(e) => dz.drop(e, p.id)}
       >
-        <span className={g.stop} data-stop aria-hidden />
+        {ctx.onOpen ? (
+          <button
+            type="button"
+            className={`${g.stop} ${g.stopOpen}`}
+            data-stop
+            onClick={() => ctx.onOpen!(kind, p.card && map.cards[p.card] ? p.card : p.id)}
+            title={`Karte „${titleOf(map, p)}“ öffnen`}
+            aria-label={`Karte „${titleOf(map, p)}“ öffnen`}
+          />
+        ) : (
+          <span className={g.stop} data-stop aria-hidden />
+        )}
         {edit ? (
           <textarea
             className={g.titleInput}

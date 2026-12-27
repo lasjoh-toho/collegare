@@ -68,6 +68,7 @@ export function AusarbeitungCards({
   show,
   view = 'write',
   jump,
+  focus,
   onLoaded,
   pair,
 }: {
@@ -81,6 +82,8 @@ export function AusarbeitungCards({
   view?: 'write' | 'read';
   /** zu diesem Abschnitt springen (z. B. von der Marke an einer Notiz) */
   jump?: number | null;
+  /** zur Karte dieses Abschnitts springen (Klick auf einen Punkt der Linie); n zählt Klicks, damit derselbe wieder springt */
+  focus?: { section: string; n: number } | null;
   onLoaded?: (d: DocList) => void;
   /** Vorder- und Rückseite zeigen (Standard: wenn das Projekt beide Linien hat) */
   pair?: boolean;
@@ -264,6 +267,16 @@ export function AusarbeitungCards({
     const t = setTimeout(() => setFlash(null), 2400);
     return () => clearTimeout(t);
   }, [jump, data]);
+
+  // Sprung vom Punkt auf der Linie (Jo, 27. Dezember 2026)
+  useEffect(() => {
+    const d = focus && data?.docs.find((x) => x.sectionId === focus.section);
+    if (!d) return;
+    root.current?.querySelector(`[data-doc="${d.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setFlash(d.id);
+    const t = setTimeout(() => setFlash(null), 2400);
+    return () => clearTimeout(t);
+  }, [focus, data]);
 
   async function act(doc: WriteDoc, what: 'done' | 'reopen') {
     if (what === 'done' && !confirm(`„${doc.title}“ fertig melden? Danach kann niemand mehr darin schreiben, bis die ${data?.reopenBy === 'group' ? 'Gruppe' : 'Lehrkraft'} es wieder öffnet.`)) return;
