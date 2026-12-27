@@ -10,6 +10,7 @@ import type { Socket } from 'socket.io-client';
 import { AusarbeitungCards } from '@/components/AusarbeitungCards';
 import { GliederungBoard, noteAccess } from '@/components/Gliederung';
 import { teacherGroup } from '@/components/TeacherAsk';
+import { Icon } from '@/components/Icon';
 import { ProjectShell } from '@/components/ProjectShell';
 import { mayWrite } from '@/lib/phases';
 import { Topbar } from '@/components/Topbar';
@@ -168,8 +169,14 @@ export default function GliederungPage() {
       center={
         both ? (
           <div className={`${s.switch} ${pos && shown === 'both' ? s.pinned : ''}`} role="group" aria-label="Welche Gliederung?" style={pos && shown === 'both' ? ({ '--red': pos.red + 'px', '--blue': pos.blue + 'px', '--vw': pos.w + 'px' } as React.CSSProperties) : undefined}>
-            {/* kein eigener Knopf „beides“ mehr (Jo, 27. Dezember 2026): ein zweiter Klick auf die aktive Linie holt beide zurück */}
+            {/* Knopf „beides“ nur, solange eine Linie mit ihren Karten offen ist (Jo, 27. Dezember 2026); bei beiden Linien
+                braucht es ihn nicht, ein zweiter Klick auf die aktive Linie holt beide ebenfalls zurück */}
             {lineBtn('praes', 'Präsentation')}
+            {shown !== 'both' && (
+              <button className={s.mid} onClick={() => choose('both')} title="Beide Linien nebeneinander" aria-label="Beide Linien nebeneinander">
+                <Icon name="parallel" size={16} />
+              </button>
+            )}
             {lineBtn('ausarb', 'Ausarbeitung')}
           </div>
         ) : undefined

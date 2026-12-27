@@ -6,6 +6,9 @@
 }
 .switch > .lineBtn:first-child { justify-self: end; }
 .switch > .lineBtn:last-child { justify-self: start; }
+.switch:has(> .mid) { grid-template-columns: 1fr auto 1fr; }
+.mid { width: 44px; height: 32px; display: grid; place-items: center; border-radius: 9px; border: 2px solid var(--line); background: var(--bg); color: var(--fg-muted); cursor: pointer; }
+.mid:hover { border-color: var(--fg-muted); color: var(--fg); }
 .lineBtn.on { background: var(--t); color: #fff; box-shadow: 3px 3px 0 var(--fg); }
 /* über den Linien: die Seite misst, wo die rote und die blaue Linie verlaufen (--red, --blue); die Knöpfe sitzen unten
    auf der Kopfzeile, die Linie läuft 14 px innen unter dem Knopf weiter */
