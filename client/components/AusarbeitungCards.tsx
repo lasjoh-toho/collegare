@@ -71,6 +71,7 @@ export function AusarbeitungCards({
   focus,
   onLoaded,
   pair,
+  only,
 }: {
   project: ProjectView;
   /** Bereich (Gruppe); null = der eigene */
@@ -87,6 +88,8 @@ export function AusarbeitungCards({
   onLoaded?: (d: DocList) => void;
   /** Vorder- und Rückseite zeigen (Standard: wenn das Projekt beide Linien hat) */
   pair?: boolean;
+  /** nur die Karte(n) dieses Abschnitts, ohne Ablagestellen und Leisten (aufgeklappt in der Gliederung) */
+  only?: string;
 }) {
   const id = project.id;
   const pairOn = pair ?? visibleKinds(project.settings.outlineLines, project.role === 'teacher').length > 1;
@@ -433,8 +436,8 @@ export function AusarbeitungCards({
       if (last && last.id === d.sectionId) last.docs.push(d);
       else out.push({ id: d.sectionId, title: d.sectionTitle, docs: [d] });
     }
-    return out;
-  }, [data]);
+    return only ? out.filter((x) => x.id === only) : out;
+  }, [data, only]);
 
   const terms = useMemo(() => {
     const all = new Map<string, { word: string; explain: string }>();
@@ -484,7 +487,7 @@ export function AusarbeitungCards({
   const mayReopen = (d: WriteDoc) => !!d.doneAt && (teacher || data?.reopenBy === 'group');
   const groupTitle = data?.scopes.find((x) => x.scope === data.scope)?.title ?? '';
   const officeUrl = (d: WriteDoc) => `${BASE_PATH}/office/editor/?${new URLSearchParams({ new: 'docx', collab: 'cg' + d.id, name: me.name, uid: String(me.id), title: d.title, editing: '0', lang: 'de' })}`;
-  const canDrop = writes(data) && !!sock;
+  const canDrop = writes(data) && !!sock && !only;
 
   /** Ablagestelle zwischen den Panels (neuer Punkt) */
   const gap = (before: WriteDoc | null, key: number) =>
@@ -514,11 +517,12 @@ export function AusarbeitungCards({
   let gapKey = 0;
   let lastDoc: WriteDoc | null = null;
   return (
-    <div ref={root} className={`${s.col} ${kind === 'praes' ? s.praes : s.ausarb}`} style={{ '--line-color': LINE_COLOR[kind] } as React.CSSProperties}>
+    <div ref={root} className={`${s.col} ${only ? s.only : ''} ${kind === 'praes' ? s.praes : s.ausarb}`} style={{ '--line-color': LINE_COLOR[kind] } as React.CSSProperties}>
       {data && !data.scope && <p className="muted">{teacher ? 'Noch keine Gruppen.' : 'Du bist noch keiner Gruppe zugeordnet.'}</p>}
       {data?.scope && view === 'write' && (
         <div className={s.cards}>
-          {sections.length === 0 && (
+          {sections.length === 0 && only && data && <p className={`muted ${s.empty}`}>Die Karte entsteht gerade …</p>}
+          {sections.length === 0 && !only && (
             <p className={`muted ${s.empty}`}>
               {kind === 'praes' && !data.hasPraes ? 'Sobald die Gliederung der Präsentation einmal gespeichert ist, erscheinen hier ihre Punkte.' : data.outlineAt ? 'Die Gliederung hat noch keine Punkte.' : 'Sobald eure Gliederung Punkte hat, erscheinen hier die Karten zum Schreiben.'}
             </p>
@@ -636,7 +640,7 @@ export function AusarbeitungCards({
               {sec.id !== OUTSIDE && gap(lastDoc, gapKey++)}
             </section>
           ))}
-          {terms.length > 0 && (
+          {terms.length > 0 && !only && (
             <section className={`${s.section} ${s.terms}`}>
               <h2 className={s.secTitle}>Begriffe</h2>
               <dl>
@@ -649,7 +653,7 @@ export function AusarbeitungCards({
               </dl>
             </section>
           )}
-          {writes(data) && sections.length > 0 && (
+          {writes(data) && sections.length > 0 && !only && (
             <div className={s.backBar}>
               <button className="btn" onClick={back} title="Zurück zu meinem letzten Zustand im Editor">
                 ↶ Zurück

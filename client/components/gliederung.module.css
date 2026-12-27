@@ -213,7 +213,7 @@
 /* im Kopf der Seite neben der Gruppenwahl */
 .board .boardTools.inHeader, .boardTools.inHeader { position: static; padding: 0; gap: 10px; }
 .inHeader .mine { white-space: nowrap; }
-.parallel .ownerFlip { pointer-events: none; border-color: transparent; }
+.parallel .ownerFlip { pointer-events: none; }
 /* Farbe des Asts bzw. Clusters, mit übernommen: Kreis in dieser Farbe gefüllt */
 .colored.l0 > .head .stop, .colored.l1 > .head .stop { background: var(--pc); }
 
@@ -246,3 +246,9 @@
 .knobMenu :global(.btn) { justify-content: flex-start; height: 30px; font-size: 13px; }
 .knobPt { z-index: 3; }
 .parallel .flipOnly { display: none; }
+/* aufgeklappte Karte: beide Seiten nebeneinander unter der Zeile, die Linien laufen weiter (Jo, 27. Dezember 2026) */
+.cardRow .textCell { padding: 6px 30px 14px; }
+.cardRow .left.textCell { padding-left: 0; }
+.cardRow .right.textCell { padding-right: 0; }
+.cardMissing { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--fg-muted); font-size: 13px; }
+.stopOpen[aria-expanded='true'] { background: color-mix(in srgb, var(--metro) 30%, #fff); }

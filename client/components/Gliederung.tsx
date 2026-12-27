@@ -67,7 +67,9 @@ export interface GliederungProps {
   tab: LineKind;
   onTab: (k: LineKind) => void;
   /** Klick auf einen bestehenden Punkt: seine Karte mit ihrem Zubehör öffnen (Jo, 27. Dezember 2026) */
-  onOpen?: (k: LineKind, section: string) => void;
+  onOpen?: (k: LineKind, section: string, key: string) => void;
+  /** Karte eines Abschnitts zum Aufklappen in der Ansicht mit beiden Linien (liefert die Seite) */
+  cardsOf?: (k: LineKind, section: string) => React.ReactNode;
   /** aktueller Titel und Art einer Notiz (sonst gilt der Schnappschuss im Objekt) */
   noteInfo?: (id: number) => { label: string; kind: string } | undefined;
   show?: (msg: string) => void;
@@ -690,7 +692,7 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
             type="button"
             className={`${g.stop} ${g.stopOpen}`}
             data-stop
-            onClick={() => ctx.onOpen!(kind, p.card && map.cards[p.card] ? p.card : p.id)}
+            onClick={() => ctx.onOpen!(kind, p.card && map.cards[p.card] ? p.card : p.id, p.key)}
             title={`Karte „${titleOf(map, p)}“ öffnen`}
             aria-label={`Karte „${titleOf(map, p)}“ öffnen`}
           />
@@ -1052,6 +1054,20 @@ function Parallel(ctx: LineCtx) {
   const { lines, editable, put, map } = ctx;
   const texts = useSectionTexts(ctx.docs, !!ctx.compare);
   const [shut, setShut] = useState<Set<string>>(new Set());
+  /** aufgeklappte Karten (Schlüssel der Punkte): beide Seiten nebeneinander unter der Zeile (Jo, 27. Dezember 2026) */
+  const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
+  const vctx: LineCtx = ctx.cardsOf
+    ? {
+        ...ctx,
+        onOpen: (_k, _s, key) =>
+          setUnfolded((u) => {
+            const n = new Set(u);
+            if (n.has(key)) n.delete(key);
+            else n.add(key);
+            return n;
+          }),
+      }
+    : ctx;
   const sectionOf = (p: LinePoint) => (p.card && map.cards[p.card] ? p.card : p.id);
   const rows = alignRows(
     lines.praes.points.filter((p) => !p.removed),
@@ -1189,7 +1205,7 @@ function Parallel(ctx: LineCtx) {
       <ol className={`${g.track} ${g.pTrack}`} style={{ ['--metro' as string]: LINE_COLOR[kind] }}>
         {editable && <Rail ctx={ctx} kind={kind} dz={dz} fallback={prevOf(kind === 'praes' ? 'left' : 'right', i)} />}
         {flat.map((r, i) => (
-          <PointView key={r.p.id} ctx={ctx} kind={kind} p={r.p} level={r.level} rows={flat} index={i} dz={dz} />
+          <PointView key={r.p.id} ctx={vctx} kind={kind} p={r.p} level={r.level} rows={flat} index={i} dz={dz} />
         ))}
         {!p && (twin ? knob(kind, twin) : <li className={g.gap} />)}
       </ol>
@@ -1223,6 +1239,31 @@ function Parallel(ctx: LineCtx) {
             {cell('ausarb', r.right, dzB, i, r.left)}
           </div>
         </div>
+        {ctx.cardsOf && unfolded.has((r.left ?? r.right)!.key) && (
+          <div className={`${g.row} ${g.textRow} ${g.cardRow}`}>
+            {(['praes', 'ausarb'] as const).map((k) => {
+              const p = k === 'praes' ? r.left : r.right;
+              const twin = k === 'praes' ? r.right : r.left;
+              const cellEl = (
+                <div key={k} className={`${k === 'praes' ? g.left : g.right} ${g.textCell}`} style={{ ['--metro' as string]: LINE_COLOR[k] }}>
+                  {p ? (
+                    ctx.cardsOf!(k, sectionOf(p))
+                  ) : (
+                    <div className={g.cardMissing}>
+                      <span>Noch nicht in der {LINE_LABEL[k]}.</span>
+                      {editable && twin && (
+                        <button type="button" className="btn" onClick={() => void put(copyPoint(lines, k === 'praes' ? 'ausarb' : 'praes', twin.id))}>
+                          Titel und Überschriften übernehmen
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+              return k === 'praes' ? [cellEl, <div key="b" className={g.bridge} />] : cellEl;
+            })}
+          </div>
+        )}
         {ctx.compare && (
           <div className={`${g.row} ${g.textRow} ${open ? '' : g.textShut}`}>
             <div className={`${g.left} ${g.textCell}`} style={{ ['--metro' as string]: LINE_COLOR.praes }}>

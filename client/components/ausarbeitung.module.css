@@ -64,3 +64,7 @@
 .bracketModal { max-width: 520px; }
 .bracketQuote { margin: 8px 0 12px; padding: 6px 12px; border-left: 3px solid var(--line); color: var(--fg-muted); white-space: pre-wrap; max-height: 9em; overflow: auto; }
 .bracketBtns { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+
+/* aufgeklappt in der Gliederung (Jo, 27. Dezember 2026): nur die eine Karte, ohne eigenen Hintergrund */
+.only { overflow: visible; background: none; }
+.only .cards { padding: 0; max-width: none; }
