@@ -39,6 +39,10 @@ function draw(img: HTMLImageElement, px: number): HTMLCanvasElement {
 
 /** Bild (Datei oder data:-Adresse) passend verkleinern; Ergebnis als data:-Adresse (JPEG) */
 export async function bildEinpassen(src: Blob | string, art: BildArt): Promise<string> {
+  // SVG bleibt Vektorgrafik mit Transparenz (z. B. für wachsende Bilder am Zeitstrahl), solange es nicht zu groß ist
+  const svgMax = 300_000;
+  if (typeof src !== 'string' && src.type === 'image/svg+xml' && src.size <= svgMax) return blobToDataUrlText(src);
+  if (typeof src === 'string' && src.startsWith('data:image/svg') && src.length * 0.75 <= svgMax) return src;
   const url = typeof src === 'string' ? src : URL.createObjectURL(src);
   try {
     const img = await loadImg(url);
@@ -58,6 +62,14 @@ export async function bildEinpassen(src: Blob | string, art: BildArt): Promise<s
     if (typeof src !== 'string') URL.revokeObjectURL(url);
   }
 }
+
+const blobToDataUrlText = (b: Blob) =>
+  new Promise<string>((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result));
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(b);
+  });
 
 /** Ist dieses eingebettete Bild größer als sein Maß? */
 const zuGross = (v: unknown, art: BildArt): v is string => typeof v === 'string' && v.startsWith('data:image/') && !v.startsWith('data:image/svg') && v.length * 0.75 > BILD_MASS[art].bytes * 1.15;

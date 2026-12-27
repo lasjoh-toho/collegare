@@ -1675,7 +1675,13 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
   // Skala: proportional, gleicher Abstand oder logarithmisch; senkrecht auf Wunsch zusätzlich (Jo, 27. Dezember 2026)
   const values = useMemo(() => t.lineItems!.map((x) => x.value), [t.lineItems]);
   const S = useMemo(() => U.makeScale(l, values), [l, values]);
-  const Y = useMemo(() => (l.vertical ? U.makeScale(l, values, l.vertical === 'log' ? 'log' : 'linear', 1) : null), [l, values]);
+  // senkrecht: Kärtchen stehen so hoch wie ihr Wert, oder (img…) ihre Bilder wachsen mit dem Wert (Jo, 27. Dezember 2026)
+  const imgGrow = l.vertical === 'imgLin' || l.vertical === 'imgLog';
+  const Vs = useMemo(() => (l.vertical ? U.makeScale(l, values, l.vertical === 'log' || l.vertical === 'imgLog' ? 'log' : 'linear', 1) : null), [l, values]);
+  const Y = imgGrow ? null : Vs;
+  const IMG_MIN = 22;
+  const IMG_MAX = 150;
+  const imgH = (v: number | undefined) => (Vs && v !== undefined ? Math.round(IMG_MIN + Vs.pos(v) * (IMG_MAX - IMG_MIN)) : undefined);
   const curved = (l.scale ?? 'linear') !== 'linear';
   const pct = (x: number) => S.pos(x) * 100;
   const unit = l.kind === 'year' || l.kind === 'date' ? 1 : l.scale === 'log' ? 0 : Math.max(l.tol || 0, l.step / 10);
@@ -1761,7 +1767,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
   const media = items.some((x) => x.img);
   const narrow = w < 520;
   const cw = narrow ? 112 : 136;
-  const laneH = (media ? 138 : 74) + 20; // +14: das Zahlfeld ragt halb unter dem Kärtchen hervor
+  const laneH = (media ? (imgGrow ? IMG_MAX + 60 : 138) : 74) + 20; // +14: das Zahlfeld ragt halb unter dem Kärtchen hervor
   // abgelegte Kärtchen: nach der Stelle sortiert in Reihen übereinander, damit sich keine verdecken
   const placed = items.filter((x) => a.at[x.id] !== undefined).sort((p, q) => a.at[p.id] - a.at[q.id]);
   const lanes: number[] = [];
@@ -1818,18 +1824,26 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     const live = drag?.id === x.id && over !== null ? over : a.at[x.id];
     const home = onLine ? null : homeOf[x.id];
     const isWrong = onLine && !v && wrong.includes(x.id);
+    // wachsende SVG-Bilder brauchen keinen Rahmen (Jo): gelegt und ohne Markierung nur Bild und Text
+    const bare = imgGrow && onLine && !!x.img?.startsWith('data:image/svg') && !isWrong && !(v && v.marks[x.id] !== undefined) && picked !== x.id;
     return (
       <div
         key={x.id}
         data-k={x.id}
         data-tl={x.id}
-        className={`${st.tlCard3} ${onLine ? st.tlOnLine : ''} ${active ? st.tlActive : ''} ${loggedIn(x.id) ? st.tlIn : ''} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)} ${home ? st.tlUntouched : ''} ${isWrong || (onLine && v?.marks[x.id] === false) ? st.tlWrongTop : ''} ${drag?.id === x.id ? st.tlLift : ''}`}
+        className={`${st.tlCard3} ${onLine ? st.tlOnLine : ''} ${active ? st.tlActive : ''} ${loggedIn(x.id) ? st.tlIn : ''} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)} ${home ? st.tlUntouched : ''} ${bare ? st.tlBare : ''} ${isWrong || (onLine && v?.marks[x.id] === false) ? st.tlWrongTop : ''} ${drag?.id === x.id ? st.tlLift : ''}`}
         style={{ width: cw, ...(onLine ? { left: leftOf[x.id], bottom: bottomOf[x.id] } : home ? { left: home.left, bottom: home.row * laneH + 26 } : {}), ...moved(x.id) }}
         onDragStart={(e) => e.preventDefault()}
         {...bind(x.id)}
       >
         <button type="button" className={st.tlFace} aria-pressed={picked === x.id} onClick={() => setPicked(picked === x.id ? null : x.id)} aria-label={`${x.text || `Kärtchen ${num(x.id)}`}${onLine ? `, liegt bei ${fmtAt(x.id)}` : ''}`}>
-          {x.img && <ZoomImg src={x.img} alt="" className={st.tlImg3} />}
+          {x.img && (imgGrow && onLine ? (
+            <span className={st.tlImgGrow} style={{ height: imgH(live) }}>
+              <ZoomImg src={x.img} alt="" className={st.tlImg3} />
+            </span>
+          ) : (
+            <ZoomImg src={x.img} alt="" className={st.tlImg3} />
+          ))}
           {x.text && <span className={st.tlText3}>{x.text}</span>}
         </button>
         {x.audio && (

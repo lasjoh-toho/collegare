@@ -923,6 +923,8 @@ function Ribbon({ onPlay, tab, setTab, doc, task, change, setTask, addTask, make
                         <option value="">Senkrecht: aus</option>
                         <option value="lin">Senkrecht: proportional</option>
                         <option value="log">Senkrecht: logarithmisch</option>
+                        <option value="imgLin">Bilder wachsen: proportional</option>
+                        <option value="imgLog">Bilder wachsen: logarithmisch</option>
                       </select>
                     </div>
                     {L.scale === 'log' && (

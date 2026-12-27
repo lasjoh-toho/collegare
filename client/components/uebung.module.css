@@ -590,3 +590,9 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 .tlBoardV { padding-left: 108px; }
 .tlBoardV .tlVGrid { left: -104px; }
 .tlBoardV .tlVGrid span { width: 98px; text-align: right; }
+/* Bilder wachsen mit dem Wert (Jo, 27. Dezember 2026): gelegte Kärtchen zeigen ihr Bild so hoch wie ihr Wert */
+.tlImgGrow { display: flex; align-items: flex-end; justify-content: center; transition: height 0.2s; }
+.tlImgGrow .tlImg3 { height: 100%; width: auto; max-width: 100%; object-fit: contain; }
+.tlCard3.tlBare { background: none !important; box-shadow: none !important; border-color: transparent !important; }
+.tlCard3.tlBare .tlFace { background: none; }
+.tlImgGrow .zoomWrap { height: 100%; display: flex; justify-content: center; }

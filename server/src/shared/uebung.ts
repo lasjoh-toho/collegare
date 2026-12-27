@@ -54,8 +54,9 @@ export interface LineDef {
   logK?: number;
   /** Anfang und Ende von selbst: 5 % vor dem ersten und hinter dem letzten Ereignis */
   auto?: boolean;
-  /** Werte zusätzlich senkrecht zeigen (Größenverhältnisse, „Powers of Ten“) */
-  vertical?: 'lin' | 'log';
+  /** Werte zusätzlich senkrecht zeigen (Größenverhältnisse, „Powers of Ten“): Kärtchen stehen so hoch wie ihr Wert
+   *  (lin, log) oder ihre Bilder wachsen mit dem Wert (imgLin, imgLog) */
+  vertical?: 'lin' | 'log' | 'imgLin' | 'imgLog';
 }
 
 export interface LineItem extends Item {
@@ -582,6 +583,11 @@ export function fmtValue(v: number, kind: LineKind = 'number', unit = ''): strin
   if (kind === 'date') {
     const { y, m, d } = ymdOf(v);
     t = `${d}.${m}.${yearText(y)}`;
+  } else if (kind !== 'year' && v !== 0 && (Math.abs(v) < 1e-3 || Math.abs(v) >= 1e9)) {
+    // sehr kleine und sehr große Zahlen als Zehnerpotenz: 1,7·10⁻⁵
+    const e = Math.floor(Math.log10(Math.abs(v)));
+    const m = Math.round((v / 10 ** e) * 1000) / 1000;
+    t = `${m === 1 ? '' : m.toLocaleString('de-DE') + '·'}${powLabel(e)}`;
   } else t = kind === 'year' ? (v < 0 ? `${-v} v. Chr.` : String(Math.round(v))) : v.toLocaleString('de-DE', { maximumFractionDigits: 4 });
   return unit && kind !== 'date' ? `${t} ${unit}` : t;
 }
@@ -595,6 +601,13 @@ export function parseValue(s: string, kind: LineKind = 'number'): number {
   if (!t) return NaN;
   const bc = /v\.?\s*chr/i.test(t);
   if (kind === 'date') return parseDate(t)?.v ?? NaN;
+  // Zehnerpotenzen: „1,7·10⁻⁵“, „1,7 x 10^-5“, „1,7e-5“
+  const sup = t.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]/g, (c) => '0123456789-'['⁰¹²³⁴⁵⁶⁷⁸⁹⁻'.indexOf(c)]);
+  const pw = sup.replace(/\s/g, '').match(/^(.*?)(?:[·*×x]10\^?|^10\^?)(-?\d+)$/i);
+  if (pw && kind === 'number') {
+    const m = pw[1] === '' ? 1 : parseValue(pw[1], kind);
+    return Number.isFinite(m) ? Number(`${m}e${pw[2]}`) : NaN;
+  }
   const n = Number(t.replace(/v\.?\s*chr\.?/i, '').replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
   return Number.isFinite(n) ? (bc ? -Math.abs(n) : n) : NaN;
 }
