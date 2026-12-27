@@ -14,9 +14,9 @@
  */
 import { createPortal } from 'react-dom';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { get, post, put as putApi } from '@/lib/api';
+import { API_URL, BASE_PATH, get, post, put as putApi } from '@/lib/api';
 import { TakeSource, TakeTarget, allOf, type TakeMark } from './TakeOver';
-import { isChatDrag, readChatDrop } from '@/lib/chatDrag';
+import { isChatDrag, readChatDrop, setChatDrag } from '@/lib/chatDrag';
 import {
   addItem,
   allPoints,
@@ -1276,7 +1276,9 @@ function Parallel(ctx: LineCtx) {
               const cellEl = (
                 <div key={k} className={`${k === 'praes' ? g.left : g.right} ${g.textCell}`} style={{ ['--metro' as string]: LINE_COLOR[k] }}>
                   {p ? (
-                    ctx.cardsOf!(k, sectionOf(p))
+                    <CardTabs ctx={ctx} kind={k} points={[p, twin]}>
+                      {ctx.cardsOf!(k, sectionOf(p))}
+                    </CardTabs>
                   ) : (
                     <div className={g.cardMissing}>
                       <span>Noch nicht in der {LINE_LABEL[k]}.</span>
@@ -1415,6 +1417,63 @@ export function LinePreview({ rows, color, onClose, onTake, taken }: { rows: { i
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+/** Notiz-Arten mit Datei, die sich als Bild zeigen lassen */
+const PICTURE = new Set(['image', 'photo', 'hand', 'scan']);
+
+/**
+ * Karte mit Reitern „Text“ und „Zubehör“ (Jo, 27. Dezember 2026): Bilder und andere Materialien, die an einem der
+ * beiden Punkte hängen, gehören zur ganzen Karte und stehen auf Vorder- und Rückseite zur Verfügung. Aus dem Zubehör
+ * lassen sie sich in den Text ziehen.
+ */
+function CardTabs({ ctx, kind, points, children }: { ctx: LineCtx; kind: LineKind; points: (LinePoint | null)[]; children: React.ReactNode }) {
+  const [tab, setTab] = useState<'text' | 'kit'>('text');
+  const seen = new Set<string>();
+  const kit: LineItem[] = [];
+  const walk = (items: LineItem[]) => {
+    for (const it of items) {
+      const k = it.note ? 'n' + it.note : it.card ? 'c' + it.card : 'i' + it.id;
+      if (!seen.has(k)) (seen.add(k), kit.push(it));
+      walk(it.items);
+    }
+  };
+  for (const p of points) if (p) walk(p.items);
+  const project = ctx.docs?.project;
+  return (
+    <div className={g.cardTabs}>
+      <div className={g.cardTabRow} role="tablist" style={{ ['--metro' as string]: LINE_COLOR[kind] }}>
+        <button type="button" role="tab" aria-selected={tab === 'text'} className={`${g.cardTab} ${tab === 'text' ? g.on : ''}`} onClick={() => setTab('text')}>
+          Text
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'kit'} className={`${g.cardTab} ${tab === 'kit' ? g.on : ''}`} onClick={() => setTab('kit')}>
+          Zubehör{kit.length ? ` · ${kit.length}` : ''}
+        </button>
+      </div>
+      <div hidden={tab !== 'text'}>{children}</div>
+      {tab === 'kit' && (
+        <div className={g.kit} role="tabpanel">
+          {!kit.length && <p className="muted">Noch nichts angehängt. Notizen, Bilder und Karten zieht ihr auf den Punkt an der Linie.</p>}
+          {kit.map((it) => {
+            const label = (it.card ? ctx.map.cards[it.card]?.title : undefined) || it.label || 'Objekt';
+            const pic = it.note && project && PICTURE.has(it.kind);
+            return (
+              <figure
+                key={it.id}
+                className={`${g.kitItem} ${pic ? g.kitPic : ''}`}
+                draggable={!!it.note}
+                onDragStart={(e) => it.note && setChatDrag(e, { name: '', body: label, note: { id: it.note, title: label, text: label } })}
+                title={`${KIND[it.kind] ?? it.kind}: ${label}${it.note ? ' · in den Text ziehen' : ''}`}
+              >
+                {pic ? <img src={`${API_URL}${BASE_PATH}/api/projects/${project}/notizen/${it.note}/datei`} alt={label} loading="lazy" /> : <span className={g.kitKind}>{KIND[it.kind] ?? it.kind}</span>}
+                <figcaption>{label}</figcaption>
+              </figure>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
