@@ -44,3 +44,9 @@
 /* KI-Hilfe unter dem Feld, solange die Leiste nicht angeheftet ist */
 .kiRow { display: flex; gap: 2px; justify-content: flex-end; margin-top: -2px; }
 .kiRow :global(.btn) { height: 26px; padding: 0 8px; font-size: 12px; }
+/* Einfügemenü nach Doppelklick (leise Form): Gruppen nebeneinander, darin die Bausteine untereinander */
+.insert {
+  position: fixed; z-index: 61; transform: translate(-50%, -100%); max-width: calc(100vw - 16px); padding: 8px; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 8px; width: max-content; max-width: min(460px, calc(100vw - 16px)); background: var(--bg-elev); box-shadow: var(--shadow), 0 0 0 1px var(--line);
+}
+.insert.below { transform: translate(-50%, 0); }

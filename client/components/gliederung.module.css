@@ -40,22 +40,13 @@
 .l3 > .head { min-height: 24px; padding-inline-start: 30px; }
 /* Strich: steht 1 mm aus der Linie zur Beschriftung hin */
 .l3 .stop { inset-inline-start: calc(var(--cx) + var(--lw) / 2 - 1px); width: 6px; height: 2.5px; border: 0; border-radius: 1px; background: var(--metro); transform: translateY(-50%); }
-/* Neuer Punkt: gestrichelter Ring; die Lücken zeigen die Linienfarbe hell, damit der Kreis geschlossen wirkt (Jo, 22. November 2026) */
-/*
- * 9. Dezember 2026 (Jo: „unschöner Verbindungspunkt“): die Striche kommen aus einem Kegelverlauf statt aus
- * border-style: dashed. So sind alle Striche gleich lang und gleich verteilt, in jedem Browser.
- */
-.dashed > .head .stop {
-  border-color: transparent;
-  background: linear-gradient(#fff, #fff) padding-box,
-    repeating-conic-gradient(from -14deg, var(--metro) 0 28deg, color-mix(in srgb, var(--metro) 30%, #fff) 28deg 45deg) border-box;
-}
-.dashed > .head .title { text-decoration: underline dashed color-mix(in srgb, var(--metro) 60%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+/* Neuer Punkt ohne Karte: seit 27. Dezember 2026 (Jo: „klare, durchgezogene Kreise und nichts Unterbrochenes“) ein
+   geschlossener Ring wie jeder andere Punkt, keine Striche mehr; der Titel bleibt ohne Unterstreichung */
 /* Ausgeblendet: Beschriftung blass, Station deckend und hell, damit die Linie nicht durchscheint */
 .hiddenPt > .head > :not(.stop) { opacity: 0.45; }
 .hiddenPt > .head .stop { border-color: color-mix(in srgb, var(--metro) 38%, #fff); }
 .l2.hiddenPt > .head .stop { background: color-mix(in srgb, var(--metro) 45%, #fff); }
-.hiddenPt > .head .title { text-decoration: line-through dotted; }
+.hiddenPt > .head .title { text-decoration: line-through; }
 .title { min-width: 0; flex: 1; font-weight: 650; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; cursor: default; }
 /* lange Titel (z. B. aus einer hineingezogenen Notiz) höchstens zwei Zeilen, der ganze Titel steht im Tooltip */
 .head > .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
@@ -95,7 +86,7 @@
 
 /* Schiene: Ablegen direkt auf der Linie erzeugt einen neuen Kreis; der Geisterkreis zeigt die Stelle */
 .rail { position: absolute; inset-inline-start: calc(var(--cx) - 13px); width: 26px; top: 0; bottom: 0; z-index: 2; }
-.rail::after { content: ''; display: none; position: absolute; inset-inline-start: 2px; top: var(--gy, 0); width: 22px; height: 22px; margin-top: -11px; box-sizing: border-box; border-radius: 50%; border: 4px dashed var(--metro); background: #fff; }
+.rail::after { content: ''; display: none; position: absolute; inset-inline-start: 2px; top: var(--gy, 0); width: 22px; height: 22px; margin-top: -11px; box-sizing: border-box; border-radius: 50%; border: 4px solid var(--metro); background: #fff; }
 .railOver::after, .rail[data-line-over]::after { display: block; }
 
 /* Objekte: flach in der Linie, nur Rahmen; Ebenen durch kräftigere Fläche */
@@ -115,7 +106,7 @@
 .active > .head::before { content: ''; position: absolute; inset-block: 0; inset-inline: 26px 0; border-radius: 8px; background: var(--bg-elev); box-shadow: 0 2px 10px rgb(0 0 0 / 0.16); }
 .active > .head > :not(.stop) { position: relative; }
 .item:has(> .itemBody) { cursor: default; background: var(--bg-elev); box-shadow: 0 3px 14px rgb(0 0 0 / 0.18); }
-.hiddenItem { opacity: 0.5; border-style: dashed; }
+.hiddenItem { opacity: 0.5; }
 .itemHead { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .itemHead :global(.btn.icon) { width: 22px; height: 22px; flex: none; }
 .kind { flex: none; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); }
@@ -137,7 +128,7 @@
 .head[draggable='true'] { cursor: grab; }
 /* Plus im Kreis am Ende der Linie: neuer Punkt (Jo, 22. November 2026) */
 .end { position: relative; display: flex; align-items: center; min-height: 38px; padding-block: 4px; padding-inline: 32px 4px; border-radius: 8px; }
-.end[data-line-over], .end.over { background: color-mix(in srgb, var(--metro) 8%, transparent); outline: 2px dashed var(--metro); outline-offset: -2px; }
+.end[data-line-over], .end.over { background: color-mix(in srgb, var(--metro) 8%, transparent); outline: 2px solid var(--metro); outline-offset: -2px; }
 .plusStop {
   position: absolute; inset-inline-start: var(--cx); top: 50%; width: 26px; height: 26px; padding: 0; box-sizing: border-box; z-index: 1;
   transform: translate(calc(var(--dir) * 50%), -50%); border-radius: 50%; background: #fff; border: 4px solid var(--metro); color: var(--metro);
@@ -178,7 +169,7 @@
 .fullTitle { font-weight: 750; font-size: 16px; }
 .parallel { position: relative; flex: 1; overflow: auto; padding: 0 16px 40px; }
 /* die beiden Linien laufen nah beieinander (Jo, 22. November 2026) */
-.row { display: grid; grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr); max-width: 1100px; margin: 0 auto; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); max-width: 1100px; margin: 0 auto; }
 .left, .right { min-width: 0; }
 .pTrack { height: 100%; }
 .pTrack::before { border-radius: 0; }
@@ -197,10 +188,10 @@
 .arcLive { pointer-events: stroke; cursor: pointer; }
 .arcLive:hover .arc { stroke: var(--fg-muted); stroke-width: 5; }
 .gap { min-height: 18px; }
-.endP { margin: 6px 0; padding: 8px; border: 2px dashed var(--line); border-radius: 9px; color: var(--fg-faint); font-size: 12.5px; text-align: center; }
+.endP { margin: 6px 0; padding: 8px; border: 2px solid var(--line); border-radius: 9px; color: var(--fg-faint); font-size: 12.5px; text-align: center; }
 .endP[data-line-over] { border-color: var(--fg-muted); }
 @media (max-width: 700px) {
-  .row { grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); }
+  .row { grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr); }
 }
 
 /* Vorschau: Ast oder Cluster vorübergehend als Linie */
@@ -237,3 +228,17 @@
 .text b:first-child { margin-top: 0; }
 .noText { margin: 4px 0; font-size: 12px; font-style: italic; color: var(--fg-faint); }
 .textShut .textCell { min-height: 24px; padding-bottom: 0; }
+
+/* Knubbel: Punkt fehlt in dieser Linie (Jo, 27. Dezember 2026); kleiner, blasser, geschlossener Kreis auf der Linie;
+   beim Darüberfahren erscheint die Verbindung zum Zwilling */
+.knobStop.knobStop {
+  width: 15px; height: 15px; padding: 0; border: 1.5px solid var(--metro); cursor: pointer; z-index: 3;
+  background: color-mix(in srgb, var(--metro) 22%, #fff);
+}
+.knobStop:hover:not(:disabled), .over > .knobStop, .knobStop[aria-expanded='true'] { background: color-mix(in srgb, var(--metro) 40%, #fff); }
+.knobStop:disabled { cursor: default; }
+.knobLink { display: none; }
+.row:has(.knobPt .head:hover) .knobLink, .row:has(.knobStop[aria-expanded='true']) .knobLink { display: block; }
+.knobMenu { position: absolute; z-index: 7; top: calc(100% - 2px); inset-inline-start: 4px; display: flex; flex-direction: column; gap: 2px; padding: 4px; min-width: 230px; direction: ltr; }
+.knobMenu :global(.btn) { justify-content: flex-start; height: 30px; font-size: 13px; }
+.knobPt { z-index: 3; }

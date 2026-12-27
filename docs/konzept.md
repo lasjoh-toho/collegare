@@ -1645,6 +1645,68 @@ werden, damit man in Typst weiterarbeiten kann.
 Lernende und Lehrkräfte sehen keine Typst-Begriffe. Die Oberfläche spricht von Formatvorlagen, Vorlagen, Abbildungen
 und Verweisen; Typst-Code gibt es nur „für Fortgeschrittene“ (Code-Ansicht und `.typ` im Arbeitsblatt, 8j.9).
 
+## 8m. Präsentation und Publikation als Vorder- und Rückseite einer Karte (27. Dezember 2026)
+
+Jo: Bisher sah es so aus, als müsse man Präsentation und Ausarbeitung doppelt schreiben. Ziel ist, beides zugleich
+auszuarbeiten: ausführlicher in der Broschüre, knapper in der Präsentation. Lösung: **Präsentation und Publikation sind
+Vorder- und Rückseite einer Karte.** Das ersetzt den Abgleich je Absatz aus 8f.
+
+### 8m.1 Ablauf
+
+- **Die Karte ist die Planung.** Jeder Punkt der Gliederung ist eine Karte; vorne steht der knappe Text für die Folie,
+  hinten der ausführliche für Webseite und Broschüre. Gegenstücke findet Collegare über den Schlüssel des Punkts
+  (`LinePoint.key`), gespeichert bleiben zwei Abschnitte (`documents.line` praes/ausarb).
+- **Danach führen die Ausgaben.** Webseite (Zwischenstufe), Broschüre (Layout-Editor) und Folien (Bento) übernehmen den
+  Text; was dort geändert wird, geht in die Karte zurück. Gibt es eine Broschüre, weist die Karte darauf hin, dass man
+  dort weiterarbeitet, weil man dort die Wirkung sieht.
+- **Kein festes Verhältnis von Karte zu Seite oder Folie.** Die Rückseite fließt durch die Textrahmen der Broschüre und
+  kann sich auf mehrere Seiten verteilen; eine Karte kann mehrere Folien füllen, eine Folie mehrere Karten bündeln.
+- **Bento führt bei den Folien.** Folien entstehen nicht von selbst, sondern aus Vorschlägen aus Titel und
+  Stichpunkten der Vorderseite. Wer einen Vorschlag übernimmt, bekommt die Folie; Änderungen an ihr schreiben in die
+  Karte zurück, die Rückseite wird zum Zusatztext (`slide.longRead`).
+
+### 8m.2 Schreiben in der Karte
+
+- Keine Werkzeugleiste (Abweichung von der Regel „Menüband über der Ansicht“ nur für das Schreiben in Karten). Ein
+  **Doppelklick** zeigt zuerst nur die Arten nebeneinander: Bild, Text, Material, Link, Medien. Ein Klick auf eine Art
+  klappt darunter den passenden Dialog auf (Bild: Datei, Zwischenablage, Adresse, erst hier „Mit der Kamera
+  aufnehmen“; Text: Überschrift, Zwischentitel, Listen, Zitat, Bemerkung bzw. Vortragsnotiz; Medien: Video-Adresse).
+- **Markieren** zeigt: F K U · H ▾ (Überschrift, Zwischentitel, normaler Text) · Link, Zitat, Anmerkung · Begriff,
+  Hervorheben · Ausklammern. Den Text der **Anmerkung** schreibt man gleich im aufgeklappten Feld; wo sie erscheint
+  (am Rand, später als Endnote), entscheidet die Ausgabe.
+- **Ausklammern** gilt nur für den Text der Folie, also die Vorderseite (Jo): Die markierte Stelle verschwindet von der
+  Folie und steht danach auf der Rückseite (Broschüre). Ein Dialog empfiehlt, das lieber direkt in den Folien zu tun,
+  wenn man die Wirkung sehen will (mit Link). In Bento kommt dasselbe später direkt am Folientext (Stufe 3).
+- Der farbige Punkt am Titel zeigt die Seite (rot vorne, blau hinten) und dreht die Karte um; ist die andere Seite noch
+  leer, ist der äußere Ring blass.
+
+### 8m.3 Material hineinziehen (vier Orte)
+
+1. **In eine Textstelle:** Das Material erscheint genau dort (Bild als Abbildung, Text als Absatz).
+2. **Auf den Titel der Karte:** Es gehört zum Thema und steht als Vorschlag beim Gestalten von Folie und Broschüre bereit.
+3. **Auf den Punkt der anderen Linie:** Es gehört nur zu dieser Seite, etwa als Zusatzmaterial einer Folie.
+4. **Auf den blauen Knubbel:** Hat eine Folie noch keinen Ausarbeitungstext, steht an ihrer Karte nur ein blauer
+   Knubbel ohne weißen Inhalt; die Rückseite entsteht erst, wenn es Inhalt gibt. Material, das man darauf zieht, wird
+   ihr Text (in Bento der Zusatztext).
+
+### 8m.4 Linien
+
+- Kein eigener Knopf „beides“ mehr; ein zweiter Klick auf die aktive Linie holt beide zurück. Die Linien rücken
+  zusammen (Mittelspalte 28 px statt 64 px).
+- Alle Kreise sind geschlossene Ringe, auch bei Punkten ohne Karte; nichts an der Linie ist gestrichelt.
+- Fehlt ein Punkt in einer Linie, liegt dort in der Ansicht mit beiden Linien ein kleiner, blasser Knubbel in deren
+  Farbe. Beim Darüberfahren zeigt eine Linie den Zwilling. Ein Klick öffnet ein Menü: „Titel und Überschriften
+  übernehmen“ (Punkt mit Unterpunkten); auf der Linie der Ausarbeitung auch „Komplett übernehmen“ (dazu der Text der
+  Präsentation als Anfang der Ausarbeitung). Eine hineingezogene Notiz hängt als Objekt daran (Ort 4 an der Linie).
+
+### 8m.5 Stufen
+
+1. Karte mit zwei Seiten, Schreiben ohne Leiste, Ausklammern, Knubbel, Linien (gebaut, 27. Dezember 2026).
+2. Feste Kennungen je Absatz; Webseite, auf der man schreiben kann und die zurückschreibt.
+3. Folienvorschläge in Bento übernehmen, Rückschreiben in die Karte (Host-Protokoll in Bento).
+4. Broschüre über den Layout-Editor (8k) mit der Rückseite als Geschichte durch die Textrahmen; Hinweis an der Karte.
+5. Material auf Titel und Punkt der anderen Linie als Vorschlag für Folie und Broschüre (Orte 2 und 3).
+
 ## 9. Umsetzungsplan
 
 | Meilenstein | Inhalt | Ergebnis / Abnahme |

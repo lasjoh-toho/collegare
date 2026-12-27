@@ -10,7 +10,6 @@ import type { Socket } from 'socket.io-client';
 import { AusarbeitungCards } from '@/components/AusarbeitungCards';
 import { GliederungBoard, noteAccess } from '@/components/Gliederung';
 import { teacherGroup } from '@/components/TeacherAsk';
-import { Icon } from '@/components/Icon';
 import { ProjectShell } from '@/components/ProjectShell';
 import { mayWrite } from '@/lib/phases';
 import { Topbar } from '@/components/Topbar';
@@ -155,7 +154,7 @@ export default function GliederungPage() {
   const info = {
     key: 'gliederung',
     title: 'Gliederung',
-    text: 'Links die Präsentation (rot), rechts die Ausarbeitung (blau). Gleiche Punkte stehen auf einer Höhe und sind hellgrau verbunden; stehen sie vertauscht, verbindet sie eine graue Linie mit zwei Bögen, ein Klick darauf stellt sie wieder einander gegenüber. Punkte zieht ihr mit der Maus an eine andere Stelle der Linie, auch von einer Linie in die andere (dort entsteht eine Kopie). Notizen und Karten legt ihr auf einen Punkt oder direkt auf die Linie. Das Plus am Ende legt einen neuen Punkt an. Oben in der Mitte rutscht mit „Präsentation“ oder „Ausarbeitung“ diese Linie nach links, daneben schreibt ihr.',
+    text: 'Links die Präsentation (rot), rechts die Ausarbeitung (blau). Gleiche Punkte stehen auf einer Höhe und sind hellgrau verbunden; stehen sie vertauscht, verbindet sie eine graue Linie mit zwei Bögen, ein Klick darauf stellt sie wieder einander gegenüber. Punkte zieht ihr mit der Maus an eine andere Stelle der Linie, auch von einer Linie in die andere (dort entsteht eine Kopie). Notizen und Karten legt ihr auf einen Punkt oder direkt auf die Linie. Das Plus am Ende legt einen neuen Punkt an. Oben rutscht mit „Präsentation“ oder „Ausarbeitung“ diese Linie nach links, daneben schreibt ihr; ein zweiter Klick darauf holt beide Linien zurück. Jede Karte hat zwei Seiten: vorne den knappen Text für die Präsentation, hinten den ausführlichen für die Ausarbeitung. Der farbige Punkt am Titel dreht die Karte um. Geschrieben wird direkt in der Karte; ein Doppelklick zeigt, was sich einfügen lässt, markierter Text zeigt die Formate.',
   };
 
   return (
@@ -169,10 +168,8 @@ export default function GliederungPage() {
       center={
         both ? (
           <div className={`${s.switch} ${pos && shown === 'both' ? s.pinned : ''}`} role="group" aria-label="Welche Gliederung?" style={pos && shown === 'both' ? ({ '--red': pos.red + 'px', '--blue': pos.blue + 'px', '--vw': pos.w + 'px' } as React.CSSProperties) : undefined}>
+            {/* kein eigener Knopf „beides“ mehr (Jo, 27. Dezember 2026): ein zweiter Klick auf die aktive Linie holt beide zurück */}
             {lineBtn('praes', 'Präsentation')}
-            <button className={`${s.mid} ${shown === 'both' ? s.on : ''}`} onClick={() => choose('both')} title="Beide Linien nebeneinander" aria-label="Beide Linien nebeneinander" aria-pressed={shown === 'both'}>
-              <Icon name="parallel" size={16} />
-            </button>
             {lineBtn('ausarb', 'Ausarbeitung')}
           </div>
         ) : undefined

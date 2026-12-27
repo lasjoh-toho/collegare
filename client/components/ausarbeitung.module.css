@@ -25,7 +25,7 @@
 .missing { color: var(--fg-faint); font-style: italic; }
 /* Ablagestelle zwischen den Panels: unsichtbar, beim Ziehen einer Notiz eine gestrichelte Zeile */
 .gap { height: 4px; border-radius: 10px; transition: height 0.12s; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--fg-muted); }
-.gapOn { height: 34px; border: 2px dashed color-mix(in srgb, var(--line-color) 45%, var(--line)); background: color-mix(in srgb, var(--line-color) 5%, transparent); }
+.gapOn { height: 34px; border: 2px solid color-mix(in srgb, var(--line-color) 45%, var(--line)); background: color-mix(in srgb, var(--line-color) 5%, transparent); }
 .gapOver { height: 54px; border-style: solid; border-color: var(--line-color); background: color-mix(in srgb, var(--line-color) 12%, transparent); color: var(--fg); }
 .flash > article { animation: flash 2.2s ease-out; }
 @keyframes flash { 0%, 30% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--line-color) 55%, transparent); } 100% { box-shadow: none; } }
@@ -43,3 +43,24 @@
   .read { padding: 0; }
   .terms dl > div { grid-template-columns: 1fr; gap: 0; }
 }
+.flipping { animation: acFlip 0.32s ease-in-out; }
+@keyframes acFlip { 0% { transform: perspective(1200px) rotateY(0); } 50% { transform: perspective(1200px) rotateY(90deg); } 100% { transform: perspective(1200px) rotateY(0); } }
+@media (prefers-reduced-motion: reduce) { .flipping { animation: none; } }
+
+/* Rückseite, die es noch nicht gibt */
+.loneCard { padding: 18px 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-elev); font-size: 14px; }
+.loneCard p { margin: 0 0 10px; }
+.loneHead { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.loneHead h3 { margin: 0; font-style: italic; font-weight: 400; font-size: 1.3rem; font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
+
+/* blauer Knubbel rechts an der Folienkarte: Ausarbeitung gibt es noch nicht (Jo, 27. Dezember 2026) */
+.withKnob { position: relative; }
+.knob {
+  position: absolute; z-index: 2; right: -9px; top: 22px; width: 22px; height: 34px; padding: 0; border: 0; border-radius: 0 12px 12px 0;
+  background: #2b579a; box-shadow: 2px 2px 0 color-mix(in srgb, #2b579a 40%, transparent); cursor: pointer; transition: width 0.15s, right 0.15s;
+}
+.knob:hover, .knobOver { width: 30px; right: -17px; }
+.knobOver { outline: 3px solid #2b579a; outline-offset: 3px; }
+.bracketModal { max-width: 520px; }
+.bracketQuote { margin: 8px 0 12px; padding: 6px 12px; border-left: 3px solid var(--line); color: var(--fg-muted); white-space: pre-wrap; max-height: 9em; overflow: auto; }
+.bracketBtns { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
