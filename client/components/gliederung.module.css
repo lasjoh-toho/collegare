@@ -330,3 +330,6 @@
 .addRow:disabled { opacity: .6; cursor: default; }
 .addTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .addBtns { display: flex; gap: 6px; }
+/* aufgeklappt: Titel mit Abstand zur Ecke der Karte (Jo, 28. Dezember 2026) */
+.openR > .right .head .title { padding-inline-start: 12px; }
+.openL > .left .head .title { padding-inline-end: 12px; }
