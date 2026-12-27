@@ -87,7 +87,7 @@ export interface OutlineSection {
   /** tiefere Punkte der Gliederung (Ebene 2 bis 4), Konzept 8h */
   /** Farbe des Asts bzw. Clusters, falls in die Gliederung übernommen */
   color?: string;
-  subs?: { id: string; title: string; level: number }[];
+  subs?: { id: string; title: string; level: number; owner?: number | null }[];
 }
 
 export interface MindMap {

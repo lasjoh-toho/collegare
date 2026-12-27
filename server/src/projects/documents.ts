@@ -1,7 +1,7 @@
 import type { DocStore } from '../collab/coServer.js';
 import type { StoredChange } from '../collab/docState.js';
 import type { Db } from '../db/index.js';
-import type { MindMap } from './maps.js';
+import type { MindMap, OutlineSection } from './maps.js';
 
 /**
  * Dokumente der Ausarbeitung (Issue #9): eines je Karte der übernommenen Gliederung. Die „Fertig“-Sperre gilt je
@@ -36,6 +36,20 @@ export const MAX_BODY = 4_000_000;
 const SNAP_EVERY = 10 * 60_000;
 /** so viele frühere Fassungen bleiben je Abschnitt */
 const KEEP_REVISIONS = 40;
+
+/**
+ * Karten eines Abschnitts: der Punkt selbst und jeder Unterpunkt mit eigener Karte (Jo, 28. Dezember 2026: Unterpunkte
+ * fassen Punkte zum gemeinsamen Verschieben zusammen und haben eigenen Text). Karten ohne Unterpunkt (ältere
+ * Gliederungen aus der Mindmap) bleiben dabei; ein Cluster mit Karten bleibt ohne eigenen Text.
+ */
+function entriesOf(map: MindMap, sec: OutlineSection, sectionTitle: string): { key: string; title: string; owner: number | null }[] {
+  const out: { key: string; title: string; owner: number | null }[] = [{ key: sec.id, title: sectionTitle, owner: map.cards[sec.id]?.owner ?? sec.owners?.[0] ?? null }];
+  const seen = new Set([sec.id]);
+  for (const s of sec.subs ?? []) if (!seen.has(s.id)) (seen.add(s.id), out.push({ key: s.id, title: map.cards[s.id]?.title || s.title, owner: map.cards[s.id]?.owner ?? s.owner ?? null }));
+  for (const c of sec.cards) if (map.cards[c] && !seen.has(c)) (seen.add(c), out.push({ key: c, title: map.cards[c].title, owner: map.cards[c].owner }));
+  // ein Cluster aus der Mindmap ist nur Klammer und bekommt keinen eigenen Text, solange er Karten hat
+  return map.cards[sec.id]?.kind === 'cluster' && out.length > 1 ? out.slice(1) : out;
+}
 
 export class DocError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -118,9 +132,7 @@ export class Documents {
     const now = Date.now();
     for (const sec of outlineSections) {
       const sectionTitle = (map.cards[sec.id]?.title || sec.title).slice(0, 255);
-      // Punkt der Gliederung ohne Karten (z. B. gestrichelt, nur in der Gliederung entstanden): ein Abschnitt für den Punkt selbst
-      const entries = sec.cards.filter((c) => map.cards[c]).map((c) => ({ key: c, title: map.cards[c].title, owner: map.cards[c].owner }));
-      if (!entries.length) entries.push({ key: sec.id, title: sectionTitle, owner: map.cards[sec.id]?.owner ?? sec.owners?.[0] ?? null });
+      const entries = entriesOf(map, sec, sectionTitle);
       for (const { key: cardId, title: cardTitle, owner } of entries) {
         const card = { owner };
         position++;
@@ -143,10 +155,7 @@ export class Documents {
     }
     // Abschnitte, deren Punkt nicht mehr in der Gliederung steht, bleiben mit ihrem Text am Ende stehen
     const seen = new Set<string>();
-    for (const sec of outlineSections) {
-      const cards = sec.cards.filter((c) => map.cards[c]);
-      for (const c of cards.length ? cards : [sec.id]) seen.add(c);
-    }
+    for (const sec of outlineSections) for (const e of entriesOf(map, sec, sec.title)) seen.add(e.key);
     let rest = 0;
     for (const d of existing) {
       if (d.kind !== 'word' || !d.cardId || seen.has(d.cardId)) continue;

@@ -72,6 +72,7 @@ export function AusarbeitungCards({
   onLoaded,
   pair,
   only,
+  onlyCard,
 }: {
   project: ProjectView;
   /** Bereich (Gruppe); null = der eigene */
@@ -90,6 +91,8 @@ export function AusarbeitungCards({
   pair?: boolean;
   /** nur die Karte(n) dieses Abschnitts, ohne Ablagestellen und Leisten (aufgeklappt in der Gliederung) */
   only?: string;
+  /** mit only: nur das Dokument dieser Karte bzw. dieses Punkts */
+  onlyCard?: string;
 }) {
   const id = project.id;
   const pairOn = pair ?? visibleKinds(project.settings.outlineLines, project.role === 'teacher').length > 1;
@@ -436,8 +439,10 @@ export function AusarbeitungCards({
       if (last && last.id === d.sectionId) last.docs.push(d);
       else out.push({ id: d.sectionId, title: d.sectionTitle, docs: [d] });
     }
-    return only ? out.filter((x) => x.id === only) : out;
-  }, [data, only]);
+    if (!only) return out;
+    // nur die Karte eines Punkts (aufgeklappt in der Gliederung); Unterpunkte haben eigene Karten im Abschnitt
+    return out.filter((x) => x.id === only).map((x) => (onlyCard ? { ...x, docs: x.docs.filter((d) => d.cardId === onlyCard) } : x)).filter((x) => x.docs.length);
+  }, [data, only, onlyCard]);
 
   const terms = useMemo(() => {
     const all = new Map<string, { word: string; explain: string }>();
@@ -531,7 +536,7 @@ export function AusarbeitungCards({
           {sections.map((sec, si) => (
             <section key={sec.id} className={`${s.section} ${sec.id === OUTSIDE ? s.outside : ''}`}>
               {si === 0 && gap(null, gapKey++)}
-              {(sec.docs.length > 1 || sec.docs[0].title !== sec.title) && <h2 className={s.secTitle}>{sec.title}</h2>}
+              {!only && (sec.docs.length > 1 || sec.docs[0].title !== sec.title) && <h2 className={s.secTitle}>{sec.title}</h2>}
               {sec.docs.map((d) => {
                 lastDoc = d;
                 const twin = pairOn && sec.id !== OUTSIDE ? twinOf(d) : null;

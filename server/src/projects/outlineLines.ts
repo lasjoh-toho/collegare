@@ -148,10 +148,11 @@ export function outlineFrom(m: MindMap, l: Lines, points: LinePoint[] = leadingL
       const owners = [...new Set([...(p.noOwners ? [] : cards.map((id) => m.cards[id].owner)), ...(p.noOwners || !p.card || !m.cards[p.card] ? [] : [m.cards[p.card].owner]), ...live.map((s) => s.owner), p.owner].filter((o): o is number => o != null))];
       const id = p.card && m.cards[p.card] ? p.card : p.id;
       // tiefere Ebenen (2 bis 4) als Zwischenüberschriften für den Schreibeditor
-      const subs: { id: string; title: string; level: number }[] = [];
+      const subs: { id: string; title: string; level: number; owner?: number | null }[] = [];
       const deep = (list: LinePoint[], d: number) => list.forEach((s) => {
         if (s.hidden || s.removed) return;
-        subs.push({ id: s.card && m.cards[s.card] ? s.card : s.id, title: (s.card && m.cards[s.card]?.title) || s.title || 'Ohne Titel', level: d + 2 });
+        const own = s.card && m.cards[s.card] && !s.noOwners ? m.cards[s.card].owner : s.owner;
+        subs.push({ id: s.card && m.cards[s.card] ? s.card : s.id, title: (s.card && m.cards[s.card]?.title) || s.title || 'Ohne Titel', level: d + 2, owner: own ?? null });
         deep(s.sub, d + 1);
       });
       deep(p.sub, 0);

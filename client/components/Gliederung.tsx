@@ -70,7 +70,7 @@ export interface GliederungProps {
   /** Klick auf einen bestehenden Punkt: seine Karte mit ihrem Zubehör öffnen (Jo, 27. Dezember 2026) */
   onOpen?: (k: LineKind, section: string, key: string) => void;
   /** Karte eines Abschnitts zum Aufklappen in der Ansicht mit beiden Linien (liefert die Seite) */
-  cardsOf?: (k: LineKind, section: string) => React.ReactNode;
+  cardsOf?: (k: LineKind, section: string, card?: string) => React.ReactNode;
   /** aktueller Titel und Art einer Notiz (sonst gilt der Schnappschuss im Objekt) */
   noteInfo?: (id: number) => { label: string; kind: string } | undefined;
   show?: (msg: string) => void;
@@ -1297,7 +1297,7 @@ function Parallel(ctx: LineCtx) {
                 <div key={k} className={`${k === 'praes' ? g.left : g.right} ${g.textCell}`} style={{ ['--metro' as string]: LINE_COLOR[k] }}>
                   {p ? (
                     <CardTabs ctx={ctx} kind={k} points={[p, twin]}>
-                      {ctx.cardsOf!(k, sectionOf(topOf(k, p)))}
+                      {ctx.cardsOf!(k, sectionOf(topOf(k, p)), sectionOf(p))}
                     </CardTabs>
                   ) : (
                     <div className={g.cardMissing}>
