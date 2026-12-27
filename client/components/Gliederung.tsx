@@ -14,7 +14,7 @@
  */
 import { createPortal } from 'react-dom';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { get } from '@/lib/api';
+import { get, post, put as putApi } from '@/lib/api';
 import { isChatDrag, readChatDrop } from '@/lib/chatDrag';
 import {
   addItem,
@@ -1042,6 +1042,13 @@ function Parallel(ctx: LineCtx) {
   );
   const dzA = useDrops(ctx, 'praes');
   const dzB = useDrops(ctx, 'ausarb');
+  const [knobMenu, setKnobMenu] = useState<string | null>(null);
+  useEffect(() => {
+    if (!knobMenu) return;
+    const off = (e: PointerEvent) => !(e.target as Element).closest?.(`.${g.knobPt}`) && setKnobMenu(null);
+    addEventListener('pointerdown', off);
+    return () => removeEventListener('pointerdown', off);
+  }, [knobMenu]);
   // Hauptpunkt vor der Zeile i in einer Linie (für Ablegen auf der Linie in einer Lücke oder über dem ersten Punkt)
   const prevOf = (side: 'left' | 'right', i: number) => {
     for (let k = i - 1; k >= 0; k--) if (rows[k][side]) return '^' + rows[k][side]!.id;
@@ -1080,8 +1087,10 @@ function Parallel(ctx: LineCtx) {
   });
   void tick;
   /**
-   * Knubbel (Jo, 27. Dezember 2026): steht ein Punkt nur in der anderen Linie, liegt hier auf der Linie ein blasser Kreis.
-   * Klick übernimmt den Punkt (verdoppelt, gleicher Schlüssel); eine hineingezogene Notiz kommt gleich als Objekt daran.
+   * Knubbel (Jo, 27. Dezember 2026): steht ein Punkt nur in der anderen Linie, liegt hier auf der Linie ein kleiner,
+   * blasser Kreis; beim Darüberfahren zeigt eine Linie den Zwilling. Klick: „Titel und Überschriften übernehmen“
+   * (Punkt mit Unterpunkten, gleicher Schlüssel), in der Ausarbeitung auch „Komplett übernehmen“ (dazu der Text der
+   * Präsentation). Eine hineingezogene Notiz kommt gleich als Objekt an den neuen Punkt.
    */
   const knob = (kind: LineKind, twin: LinePoint) => {
     const from: LineKind = kind === 'praes' ? 'ausarb' : 'praes';
@@ -1090,6 +1099,26 @@ function Parallel(ctx: LineCtx) {
       return { l, id: allPoints(l[kind].points).find((x) => x.key === twin.key && !x.removed)?.id ?? null };
     };
     const key = 'knob' + twin.id;
+    const open = knobMenu === twin.id;
+    /** Titel, Unterpunkte und den Text der Präsentation in die Ausarbeitung */
+    const complete = async () => {
+      const { l, id } = take();
+      if (!(await put(l)) || !id || !ctx.docs?.project) return;
+      const { project, scope } = ctx.docs;
+      const q = (k: LineKind) => `/api/projects/${project}/documents?linie=${k}${scope ? `&bereich=${encodeURIComponent(scope)}` : ''}`;
+      type D = { id: number; sectionId: string; body: string | null; rev: number };
+      try {
+        const src = (await get<{ docs: D[] }>(q('praes'))).docs.filter((d) => d.sectionId === sectionOf(twin) && d.body?.trim());
+        const text = src.map((d) => d.body!.trim()).join('\n\n');
+        if (!text) return;
+        await post(`/api/projects/${project}/documents/sync`, { scope, line: 'ausarb' });
+        const np = allPoints(l.ausarb.points).find((x) => x.id === id)!;
+        const target = (await get<{ docs: D[] }>(q('ausarb'))).docs.find((d) => d.sectionId === sectionOf(np));
+        if (target && !target.body?.trim()) await putApi(`/api/documents/${target.id}/text`, { body: text + '\n', rev: target.rev });
+      } catch {
+        /* der Punkt ist übernommen; der Text lässt sich auch über die Karte holen */
+      }
+    };
     return (
       <li className={`${g.point} ${g.knobPt}`}>
         <div
@@ -1115,10 +1144,23 @@ function Parallel(ctx: LineCtx) {
             type="button"
             className={`${g.stop} ${g.knobStop}`}
             disabled={!editable}
-            onClick={() => void put(take().l)}
-            title={kind === 'praes' ? 'Noch nicht in der Präsentation: klicken zum Übernehmen, oder eine Notiz hierher ziehen' : 'Noch keine Ausarbeitung: klicken zum Übernehmen, oder eine Notiz hierher ziehen'}
+            onClick={() => setKnobMenu(open ? null : twin.id)}
+            title={kind === 'praes' ? 'Noch nicht in der Präsentation' : 'Noch nicht in der Ausarbeitung'}
             aria-label={kind === 'praes' ? 'In die Präsentation übernehmen' : 'In die Ausarbeitung übernehmen'}
+            aria-expanded={open}
           />
+          {open && (
+            <span className={`panel ${g.knobMenu}`} role="menu">
+              <button type="button" className="btn" role="menuitem" onClick={() => (setKnobMenu(null), void put(take().l))}>
+                Titel und Überschriften übernehmen
+              </button>
+              {kind === 'ausarb' && (
+                <button type="button" className="btn" role="menuitem" onClick={() => (setKnobMenu(null), void complete())}>
+                  Komplett übernehmen
+                </button>
+              )}
+            </span>
+          )}
         </div>
       </li>
     );
@@ -1158,6 +1200,7 @@ function Parallel(ctx: LineCtx) {
           </div>
           <div className={g.bridge} aria-hidden data-bridge>
             {r.left && r.right && <span className={g.connector} />}
+            {!!r.left !== !!r.right && <span className={`${g.connector} ${g.knobLink}`} />}
           </div>
           <div className={g.right} data-side="right">
             {cell('ausarb', r.right, dzB, i, r.left)}

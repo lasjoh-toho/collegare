@@ -229,11 +229,16 @@
 .noText { margin: 4px 0; font-size: 12px; font-style: italic; color: var(--fg-faint); }
 .textShut .textCell { min-height: 24px; padding-bottom: 0; }
 
-/* Knubbel: Punkt fehlt in dieser Linie (Jo, 27. Dezember 2026); blasser, geschlossener Kreis auf der Linie */
-.knobPt > .head { min-height: 34px; }
+/* Knubbel: Punkt fehlt in dieser Linie (Jo, 27. Dezember 2026); kleiner, blasser, geschlossener Kreis auf der Linie;
+   beim Darüberfahren erscheint die Verbindung zum Zwilling */
 .knobStop.knobStop {
-  width: 28px; height: 28px; padding: 0; border: 1.5px solid var(--metro); cursor: pointer;
-  background: color-mix(in srgb, var(--metro) 18%, #fff); opacity: 0.85;
+  width: 15px; height: 15px; padding: 0; border: 1.5px solid var(--metro); cursor: pointer; z-index: 3;
+  background: color-mix(in srgb, var(--metro) 22%, #fff);
 }
-.knobStop:hover:not(:disabled), .over > .knobStop { opacity: 1; background: color-mix(in srgb, var(--metro) 32%, #fff); }
+.knobStop:hover:not(:disabled), .over > .knobStop, .knobStop[aria-expanded='true'] { background: color-mix(in srgb, var(--metro) 40%, #fff); }
 .knobStop:disabled { cursor: default; }
+.knobLink { display: none; }
+.row:has(.knobPt .head:hover) .knobLink, .row:has(.knobStop[aria-expanded='true']) .knobLink { display: block; }
+.knobMenu { position: absolute; z-index: 7; top: calc(100% - 2px); inset-inline-start: 4px; display: flex; flex-direction: column; gap: 2px; padding: 4px; min-width: 230px; direction: ltr; }
+.knobMenu :global(.btn) { justify-content: flex-start; height: 30px; font-size: 13px; }
+.knobPt { z-index: 3; }
