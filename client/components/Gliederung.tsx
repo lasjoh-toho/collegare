@@ -1070,9 +1070,12 @@ function Parallel(ctx: LineCtx) {
       }
     : ctx;
   const sectionOf = (p: LinePoint) => (p.card && map.cards[p.card] ? p.card : p.id);
+  // Unterpunkte haben keine eigene Karte, sie sind Überschriften in der Karte ihres obersten Punkts
+  const topOf = (k: LineKind, p: LinePoint) => lines[k].points.find((t) => t.id === p.id || allPoints(t.sub).some((x) => x.id === p.id)) ?? p;
+  // jede Ebene bekommt ihre eigene Zeile (Jo, 27. Dezember 2026): Unterpunkte stehen neben ihrem Zwilling und klappen auf
   const rows = alignRows(
-    lines.praes.points.filter((p) => !p.removed),
-    lines.ausarb.points.filter((p) => !p.removed),
+    flatPoints(lines.praes.points.filter((p) => !p.removed)).map((r) => r.p),
+    flatPoints(lines.ausarb.points.filter((p) => !p.removed)).map((r) => r.p),
   );
   const dzA = useDrops(ctx, 'praes');
   const dzB = useDrops(ctx, 'ausarb');
@@ -1200,12 +1203,15 @@ function Parallel(ctx: LineCtx) {
   };
   const dzOf = (k: LineKind) => (k === 'praes' ? dzA : dzB);
   const cell = (kind: LineKind, p: LinePoint | null, dz: ReturnType<typeof useDrops>, i: number, twin: LinePoint | null = null) => {
-    const flat = p ? flatPoints([p]) : [];
+    // Ebenen (Jo, 27. Dezember 2026): Geschwister und Einrücken aus der ganzen Linie bestimmen; je Zeile nur ein Punkt
+    const full = flatPoints(lines[kind].points.filter((x) => !x.removed));
+    const at = p ? full.findIndex((r) => r.p.id === p.id) : -1;
+    const flat = p && at >= 0 ? [full[at]] : [];
     return (
       <ol className={`${g.track} ${g.pTrack}`} style={{ ['--metro' as string]: LINE_COLOR[kind] }}>
         {editable && <Rail ctx={ctx} kind={kind} dz={dz} fallback={prevOf(kind === 'praes' ? 'left' : 'right', i)} />}
         {flat.map((r, i) => (
-          <PointView key={r.p.id} ctx={vctx} kind={kind} p={r.p} level={r.level} rows={flat} index={i} dz={dz} />
+          <PointView key={r.p.id} ctx={vctx} kind={kind} p={r.p} level={r.level} rows={full} index={at + i} dz={dz} />
         ))}
         {!p && (twin ? knob(kind, twin) : <li className={g.gap} />)}
       </ol>
@@ -1291,7 +1297,7 @@ function Parallel(ctx: LineCtx) {
                 <div key={k} className={`${k === 'praes' ? g.left : g.right} ${g.textCell}`} style={{ ['--metro' as string]: LINE_COLOR[k] }}>
                   {p ? (
                     <CardTabs ctx={ctx} kind={k} points={[p, twin]}>
-                      {ctx.cardsOf!(k, sectionOf(p))}
+                      {ctx.cardsOf!(k, sectionOf(topOf(k, p)))}
                     </CardTabs>
                   ) : (
                     <div className={g.cardMissing}>
