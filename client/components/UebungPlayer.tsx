@@ -1824,8 +1824,8 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     const live = drag?.id === x.id && over !== null ? over : a.at[x.id];
     const home = onLine ? null : homeOf[x.id];
     const isWrong = onLine && !v && wrong.includes(x.id);
-    // wachsende SVG-Bilder brauchen keinen Rahmen (Jo): gelegt und ohne Markierung nur Bild und Text
-    const bare = imgGrow && onLine && !!x.img?.startsWith('data:image/svg') && !isWrong && !(v && v.marks[x.id] !== undefined) && picked !== x.id;
+    // wachsende SVG- und durchsichtige Bilder (PNG, WebP) brauchen keinen Rahmen (Jo): gelegt und ohne Markierung nur Bild und Text
+    const bare = imgGrow && onLine && /^data:image\/(svg|png|webp|gif)/.test(x.img ?? '') && !isWrong && !(v && v.marks[x.id] !== undefined) && picked !== x.id;
     return (
       <div
         key={x.id}

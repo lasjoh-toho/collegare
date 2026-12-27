@@ -2,7 +2,8 @@
  * Bilder in Übungen automatisch verkleinern (Wunsch Jo, 26. Dezember 2026). Zwei Sorten mit eigenem Maß:
  * - Hintergrund: Bild über der Aufgabe und das Bild bei „Bild markieren“, groß und scharf genug zum Erkunden,
  * - Objekt: Bild auf einem Kärtchen, klein.
- * Ist das Ergebnis zu groß, sinkt erst die JPEG-Qualität, dann die Kantenlänge, bis es ins Maß passt.
+ * Ist das Ergebnis zu groß, sinkt erst die JPEG-Qualität, dann die Kantenlänge, bis es ins Maß passt. Durchsichtige
+ * Bilder werden WebP (sonst PNG) mit Alphakanal, SVG bleibt SVG.
  * Grenzen gelten je Aufgabe (eine „Karte“), nicht für die ganze Übung.
  */
 import type { Task, UebungDoc } from './uebung';
@@ -25,14 +26,33 @@ const loadImg = (src: string) =>
     i.src = src;
   });
 
-function draw(img: HTMLImageElement, px: number): HTMLCanvasElement {
+/** Hat das Bild durchsichtige Stellen? (PNG, WebP, GIF mit Alphakanal; Stichprobe auf kleiner Fläche) */
+function transparent(img: HTMLImageElement): boolean {
+  const k = Math.min(1, 160 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * k));
+  c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(img, 0, 0, c.width, c.height);
+  try {
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return true;
+  } catch {
+    // fremdes Bild ohne Freigabe: lieber als undurchsichtig behandeln
+  }
+  return false;
+}
+
+function draw(img: HTMLImageElement, px: number, alpha = false): HTMLCanvasElement {
   const k = Math.min(1, px / Math.max(img.naturalWidth, img.naturalHeight));
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(img.naturalWidth * k));
   c.height = Math.max(1, Math.round(img.naturalHeight * k));
   const g = c.getContext('2d')!;
-  g.fillStyle = '#fff';
-  g.fillRect(0, 0, c.width, c.height);
+  if (!alpha) {
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+  }
   g.drawImage(img, 0, 0, c.width, c.height);
   return c;
 }
@@ -47,10 +67,22 @@ export async function bildEinpassen(src: Blob | string, art: BildArt): Promise<s
   try {
     const img = await loadImg(url);
     const { px, bytes } = BILD_MASS[art];
+    // durchsichtige Bilder (z. B. freigestellte PNG) behalten ihren Alphakanal: WebP, sonst PNG (Jo, 27. Dezember 2026)
+    const alpha = transparent(img);
     let side = px;
     let out = '';
     for (let round = 0; round < 6; round++) {
-      const c = draw(img, side);
+      const c = draw(img, side, alpha);
+      if (alpha) {
+        for (const q of [0.85, 0.72, 0.6]) {
+          out = c.toDataURL('image/webp', q);
+          if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/png');
+          if (out.length * 0.75 <= bytes) return out;
+          if (out.startsWith('data:image/png')) break;
+        }
+        side = Math.round(Math.min(side, Math.max(c.width, c.height)) * 0.8);
+        continue;
+      }
       for (const q of [0.82, 0.7, 0.58]) {
         out = c.toDataURL('image/jpeg', q);
         if (out.length * 0.75 <= bytes) return out;
