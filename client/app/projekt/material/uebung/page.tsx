@@ -908,23 +908,6 @@ function Ribbon({ onPlay, tab, setTab, doc, task, change, setTask, addTask, make
                       </span>
                     </div>
                   </G>
-                  <G label="Hintergrund">
-                    <ImgBtn px={1600} cls={rb.big} onImg={(bgImg) => setL({ bgImg })} onError={onError} title="Hintergrundbild der Fläche hinter dem Strahl: Datei, Zwischenablage oder Adresse im Netz">
-                      <Icon name="image" size={20} />
-                      Bild ▾
-                    </ImgBtn>
-                    <div className={rb.col}>
-                      <label className={rb.row} title="Farbe der Fläche; mit Bild erscheint sie hinter dem Bild (z. B. bei durchsichtigen Stellen)">
-                        <span className={rb.check}>Farbe</span>
-                        <input type="color" value={L.bgColor ?? '#ffffff'} onChange={(e) => setL({ bgColor: e.target.value })} aria-label="Hintergrundfarbe" className={st.bgColor} />
-                      </label>
-                      {(L.bgImg || L.bgColor) && (
-                        <button className={`btn ${st.bgOff}`} onClick={() => setL({ bgImg: undefined, bgColor: undefined })} title="Hintergrundbild und -farbe entfernen">
-                          Entfernen
-                        </button>
-                      )}
-                    </div>
-                  </G>
                   <G label="Skala">
                     <div className={rb.col}>
                       <select value={L.scale ?? 'linear'} onChange={(e) => {
@@ -969,6 +952,23 @@ function Ribbon({ onPlay, tab, setTab, doc, task, change, setTask, addTask, make
                 </label>
               </G>
             )}
+            <G label="Hintergrund">
+              <ImgBtn px={1600} cls={rb.big} onImg={(img) => set((t) => ({ ...t, bg: { ...t.bg, img } }))} onError={onError} title="Hintergrundbild für den Antwortbereich dieser Aufgabe: Datei, Zwischenablage oder Adresse im Netz">
+                <Icon name="image" size={20} />
+                Bild ▾
+              </ImgBtn>
+              <div className={rb.col}>
+                <label className={rb.row} title="Farbe des Antwortbereichs; mit Bild erscheint sie hinter dem Bild (z. B. bei durchsichtigen Stellen)">
+                  <span className={rb.check}>Farbe</span>
+                  <input type="color" value={task.bg?.color ?? '#ffffff'} onChange={(e) => set((t) => ({ ...t, bg: { ...t.bg, color: e.target.value } }))} aria-label="Hintergrundfarbe" className={st.bgColor} />
+                </label>
+                {(task.bg?.img || task.bg?.color) && (
+                  <button className={`btn ${st.bgOff}`} onClick={() => set((t) => ({ ...t, bg: undefined }))} title="Hintergrundbild und -farbe entfernen">
+                    Entfernen
+                  </button>
+                )}
+              </div>
+            </G>
             <G label="Rückmeldung">
               <div className={rb.col}>
                 <input value={task.ok ?? ''} onChange={(e) => set((t) => ({ ...t, ok: e.target.value }))} placeholder="wenn richtig: Richtig!" aria-label="Rückmeldung, wenn richtig" style={{ width: 190 }} />

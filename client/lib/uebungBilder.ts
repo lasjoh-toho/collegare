@@ -115,12 +115,13 @@ export async function aufgabeVerkleinern(t: Task): Promise<Task> {
   };
   fix(copy, 'img', 'hintergrund');
   fix(copy, 'image', 'hintergrund');
+  if (copy.bg) fix(copy.bg as Record<string, unknown>, 'img', 'hintergrund');
   const visit = (o: unknown, top: boolean) => {
     if (!o || typeof o !== 'object') return;
     if (Array.isArray(o)) return o.forEach((x) => visit(x, false));
     const rec = o as Record<string, unknown>;
     if (!top) fix(rec, 'img', 'objekt');
-    for (const [k, v] of Object.entries(rec)) if (k !== 'img' && k !== 'image' && v && typeof v === 'object') visit(v, false);
+    for (const [k, v] of Object.entries(rec)) if (k !== 'img' && k !== 'image' && !(top && k === 'bg') && v && typeof v === 'object') visit(v, false);
   };
   visit(copy, true);
   await Promise.all(jobs);

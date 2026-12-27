@@ -596,7 +596,12 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 .tlCard3.tlBare { background: none !important; box-shadow: none !important; border-color: transparent !important; }
 .tlCard3.tlBare .tlFace { background: none; }
 .tlImgGrow .zoomWrap { height: 100%; display: flex; justify-content: center; }
-/* Hintergrund der Zeitstrahl-Fläche (Jo, 27. Dezember 2026): Bild deckend eingepasst, Farbe dahinter */
-.tlBoardBg { background-size: cover; background-position: center; background-repeat: no-repeat; padding-top: 10px; }
+/* Hintergrund des Antwortbereichs, alle Formate (Jo, 27. Dezember 2026): Bild deckend eingepasst, Farbe dahinter */
+.bodyBg { background-size: cover; background-position: center; background-repeat: no-repeat; padding: 12px; border-radius: 4px; }
 /* auf eigenem Hintergrund bleiben Beschriftungen lesbar: kleine helle Schildchen */
-.tlBoardBg .tlTickLabel3, .tlBoardBg .tlUnit3, .tlBoardBg .tlBare .tlText3, .tlBoardBg .tlVGrid span { background: color-mix(in srgb, var(--bg-elev, #fff) 88%, transparent); color: var(--fg); padding: 0 4px; border-radius: 4px; }
+.bodyBg .tlTickLabel3, .bodyBg .tlUnit3, .bodyBg .tlBare .tlText3, .bodyBg .tlVGrid span, .bodyBg .gTitle { background: color-mix(in srgb, var(--bg-elev, #fff) 88%, transparent); color: var(--fg); padding: 0 4px; border-radius: 4px; }
+/* eigener Hintergrund: Ablagen und Leinwände lassen ihn durchscheinen */
+.bodyBg .pairCanvas, .bodyBg .pool { background-color: transparent; background-image: none; box-shadow: none; }
+/* Lupe nur beim Darüberfahren oder nach dem Antippen (Jo, 27. Dezember 2026) */
+.zoomBtn { opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.zoomWrap:hover .zoomBtn, .zoomWrap:focus-within .zoomBtn, [data-k]:hover .zoomBtn, [data-k]:focus-within .zoomBtn, .cardPicked .zoomBtn, .tlActive .zoomBtn { opacity: 1; pointer-events: auto; }

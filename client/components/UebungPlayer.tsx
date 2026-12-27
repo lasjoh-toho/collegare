@@ -985,7 +985,10 @@ function TaskHead({ t, n, multi, actions }: { t: U.Task; n: number; multi: boole
 /** Antwortbereich je Format (beim Abspielen nur zum Ansehen) */
 function TaskBody({ t, a, v, seed, multi, change }: { t: U.Task; a: U.Answer; v: U.Verdict | null; seed: number; multi: boolean; change: (a: U.Answer) => void }) {
   return (
-    <div className={st.taskBody}>
+    <div
+      className={`${st.taskBody} ${t.bg?.img || t.bg?.color ? st.bodyBg : ''}`}
+      style={t.bg?.img || t.bg?.color ? { backgroundColor: t.bg.color, backgroundImage: t.bg.img ? `url("${t.bg.img.replace(/"/g, '%22')}")` : undefined } : undefined}
+    >
       {t.type === 'choice' && a.type === 'choice' && <Choice t={t} a={a} v={v} multi={multi} seed={seed} change={change} />}
       {t.type === 'pairs' && a.type === 'pairs' && <Pairs t={t} a={a} v={v} seed={seed} change={change} />}
       {t.type === 'groups' && a.type === 'groups' && <Groups t={t} a={a} v={v} seed={seed} change={change} />}
@@ -1862,8 +1865,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     <div className={st.timeline}>
       <div className={st.tlScroll}>
         <div
-          className={`${st.tlBoard} ${Y ? st.tlBoardV : ''} ${l.bgImg || l.bgColor ? st.tlBoardBg : ''} ${picked ? st.slotReady : ''}`}
-          style={l.bgImg || l.bgColor ? { backgroundColor: l.bgColor, backgroundImage: l.bgImg ? `url("${l.bgImg.replace(/"/g, '%22')}")` : undefined } : undefined}
+          className={`${st.tlBoard} ${Y ? st.tlBoardV : ''} ${picked ? st.slotReady : ''}`}
           data-drop="line"
           tabIndex={0}
           role="button"
