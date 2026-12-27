@@ -47,6 +47,6 @@
 /* Einfügemenü nach Doppelklick (leise Form): Gruppen nebeneinander, darin die Bausteine untereinander */
 .insert {
   position: fixed; z-index: 61; transform: translate(-50%, -100%); max-width: calc(100vw - 16px); padding: 8px; border-radius: 12px;
-  display: flex; gap: 14px; align-items: flex-start; background: var(--bg-elev); box-shadow: var(--shadow), 0 0 0 1px var(--line);
+  display: flex; flex-direction: column; gap: 8px; width: max-content; max-width: min(460px, calc(100vw - 16px)); background: var(--bg-elev); box-shadow: var(--shadow), 0 0 0 1px var(--line);
 }
 .insert.below { transform: translate(-50%, 0); }

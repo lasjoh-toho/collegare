@@ -10,10 +10,11 @@
  * Gespeichert wird Markdown wie bei den Lernseiten (lib/tufte.ts) mit dem Stand `rev`: Wer gleichzeitig mit einem
  * älteren Stand speichert, überschreibt nicht unbemerkt; der andere Text bleibt als frühere Fassung erhalten.
  */
-import { ImageMenu } from './ImageMenu';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { clipboardImage, fetchWebImage } from './ImageMenu';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { RichText, type EditorApi } from './RichText';
-import { editToTufte, glossHtml, imageHtml, noteHtml, tufteToEdit } from '@/lib/tufteEdit';
+import { editToTufte, glossHtml, imageHtml, noteHtml, tufteToEdit, videoHtml } from '@/lib/tufteEdit';
+import { videoEmbed } from '@/lib/tufte';
 import { API_URL, BASE_PATH, ApiError, get, post } from '@/lib/api';
 import { isChatDrag, readChatDrop } from '@/lib/chatDrag';
 import w from './writecard.module.css';
@@ -373,72 +374,16 @@ export function WriteCard({
   }
 
   const praes = kind === 'praes';
-  /** über der Markierung: Auszeichnen und Referenz (die Grundformen kommen aus RichText davor) */
+  /** über der Markierung (Jo, 27. Dezember 2026): F K U · Überschrift ▾ · Link, Zitat, Anmerkung · Begriff, Hervorheben · Ausklammern */
   const tools = (api: EditorApi) => {
     apiRef.current = api;
-    return (
-      <>
-        <button type="button" className="btn" onClick={highlight} title="Hervorheben wie mit dem Textmarker (Text und Folie)">
-          <span className={w.markIcon}>Hervorheben</span>
-        </button>
-        <span className={w.sep} aria-hidden="true" />
-        <span className={w.grp}>Referenz</span>
-        <button type="button" className="btn" onClick={term} title="Markiertes Wort mit Erklärung in die Begriffe (Glossar am Ende) aufnehmen">
-          Begriff
-        </button>
-        {!praes && (
-          <button type="button" className="btn" onClick={() => insertNote('note')} title="Nummerierte Randnotiz zu dieser Stelle (steht rechts am Rand)">
-            Randnotiz
-          </button>
-        )}
-        <button type="button" className="btn" onClick={() => api.format('link')} title="Link setzen">
-          Link
-        </button>
-        {onBracket && (
-          <>
-            <span className={w.sep} aria-hidden="true" />
-            <button type="button" className="btn" onClick={bracket} title="Auf der Folie weglassen, in der Broschüre behalten">
-              Ausklammern
-            </button>
-          </>
-        )}
-      </>
-    );
+    return <SelectTools api={api} onHighlight={highlight} onTerm={term} onBracket={onBracket ? bracket : undefined} />;
   };
 
-  /** nach Doppelklick: was sich an der Stelle einfügen lässt, in Gruppen */
+  /** nach Doppelklick: erst die Arten nebeneinander, darunter klappt der passende Dialog auf */
   const insertMenu = (api: EditorApi, close: () => void) => {
     apiRef.current = api;
-    const item = (label: string, title: string, run: () => void) => (
-      <button type="button" className={`btn ${w.insItem}`} title={title} onClick={() => (close(), run())}>
-        {label}
-      </button>
-    );
-    return (
-      <>
-        <div className={w.insGroup}>
-          <span className={w.grp}>Text</span>
-          {item('Zwischentitel', 'Diesen Absatz zur Zwischenüberschrift machen', () => api.format('heading'))}
-          {item('Liste', 'Liste mit Punkten', () => api.format('ul'))}
-          {item('Zitat', 'Zitat; eine Zeile „— Name“ darin nennt die Quelle', () => api.format('quote'))}
-        </div>
-        <div className={w.insGroup}>
-          <span className={w.grp}>
-            <RandIcon /> {praes ? 'Vortrag' : 'Rand'}
-          </span>
-          {!praes && item('Randnotiz', 'Nummerierte Randnotiz an dieser Stelle', () => insertNote('note'))}
-          {item(praes ? 'Vortragsnotiz' : 'Bemerkung', praes ? 'Notiz für den Vortrag: steht nicht auf der Folie' : 'Bemerkung am Rand ohne Nummer', () => insertNote('margin'))}
-          <ImageMenu onImage={(f) => (close(), image(f))} onError={show} btnClass={w.insItem} title={praes ? 'Bild für die Folie: Datei, Zwischenablage oder Adresse' : 'Bild in den Text (Unterschrift steht am Rand): Datei, Zwischenablage oder Adresse'} />
-          {item('Aufnehmen', 'Bild mit der Kamera aufnehmen: Blatt, Buchseite oder Karteikarte', () => setScan(true))}
-        </div>
-        {flip && (
-          <div className={w.insGroup}>
-            <span className={w.grp}>Karte</span>
-            {item(flip.side === 'praes' ? 'Rückseite: Ausarbeitung' : 'Vorderseite: Präsentation', 'Karte umdrehen', flip.onFlip)}
-          </div>
-        )}
-      </>
-    );
+    return <InsertPanel api={api} close={close} praes={praes} onImage={image} onScan={() => setScan(true)} onError={show} onNote={(kind) => insertNote(kind)} />;
   };
 
   /** Fokus nur verlieren, wenn er die Karte wirklich verlässt (nicht beim Dateidialog oder Wechsel in den Kasten) */
@@ -739,6 +684,198 @@ export function WriteCard({
   );
 }
 
+const escHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Werkzeuge über der Markierung; „Anmerkung“ klappt darunter ein Feld für ihren Text auf */
+function SelectTools({ api, onHighlight, onTerm, onBracket }: { api: EditorApi; onHighlight: () => void; onTerm: () => void; onBracket?: () => void }) {
+  const [note, setNote] = useState<string | null>(null);
+  const btn = (label: ReactNode, title: string, run: () => void, on = false) => (
+    <button type="button" className={`btn ${on ? 'on' : ''}`} title={title} onClick={run}>
+      {label}
+    </button>
+  );
+  return (
+    <>
+      {btn(<u>U</u>, 'Unterstrichen (Strg+U)', () => api.format('underline'))}
+      <span className={w.sep} aria-hidden="true" />
+      <select
+        className={w.hSelect}
+        aria-label="Absatzformat"
+        title="Absatzformat"
+        value=""
+        onChange={(e) => {
+          const v = e.target.value as 'h2' | 'h3' | 'para';
+          if (v) api.format(v);
+        }}
+      >
+        <option value="" disabled>
+          H ▾
+        </option>
+        <option value="h2">Überschrift</option>
+        <option value="h3">Zwischentitel</option>
+        <option value="para">Normaler Text</option>
+      </select>
+      <span className={w.sep} aria-hidden="true" />
+      {btn('Link', 'Link setzen', () => api.format('link'))}
+      {btn('Zitat', 'Als Zitat setzen', () => api.format('quote'))}
+      {btn('Anmerkung', 'Anmerkung zu dieser Stelle; wo sie erscheint (Rand, Endnote), entscheidet später die Ausgabe', () => setNote(note === null ? '' : null), note !== null)}
+      <span className={w.sep} aria-hidden="true" />
+      {btn('Begriff', 'Markiertes Wort mit Erklärung in die Begriffe (Glossar am Ende) aufnehmen', onTerm)}
+      {btn(<span className={w.markIcon}>Hervorheben</span>, 'Hervorheben wie mit dem Textmarker', onHighlight)}
+      {onBracket && (
+        <>
+          <span className={w.sep} aria-hidden="true" />
+          {btn('Ausklammern', 'Auf der Folie weglassen, in der Broschüre behalten', onBracket)}
+        </>
+      )}
+      {note !== null && (
+        <form
+          className={w.noteForm}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!note.trim()) return;
+            api.insertHtml(noteHtml('note', note.trim()));
+            setNote(null);
+          }}
+        >
+          <textarea autoFocus rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Text der Anmerkung" aria-label="Text der Anmerkung" onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) (e.currentTarget.form as HTMLFormElement).requestSubmit();
+            if (e.key === 'Escape') setNote(null);
+          }} />
+          <button type="submit" className="btn primary" disabled={!note.trim()}>
+            Setzen
+          </button>
+        </form>
+      )}
+    </>
+  );
+}
+
+type InsTab = 'bild' | 'text' | 'material' | 'link' | 'medien';
+const INS_TABS: [InsTab, string][] = [
+  ['bild', 'Bild'],
+  ['text', 'Text'],
+  ['material', 'Material'],
+  ['link', 'Link'],
+  ['medien', 'Medien'],
+];
+
+/** Einfügen nach Doppelklick (Jo, 27. Dezember 2026): Bild, Text, Material, Link, Medien; Kamera erst im Bild-Dialog */
+function InsertPanel({ api, close, praes, onImage, onScan, onError, onNote }: { api: EditorApi; close: () => void; praes: boolean; onImage: (f: Blob) => Promise<void>; onScan: () => void; onError: (m: string) => void; onNote: (kind: 'margin') => void }) {
+  const [tab, setTab] = useState<InsTab | null>(null);
+  const [url, setUrl] = useState('');
+  const [label, setLabel] = useState('');
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const done = (run: () => void) => () => (close(), run());
+  async function img(get: () => Promise<Blob | null>, empty: string) {
+    setBusy(true);
+    try {
+      const b = await get();
+      if (!b) return onError(empty);
+      close();
+      await onImage(b);
+    } catch (e) {
+      onError(e instanceof Error && e.name !== 'NotAllowedError' ? e.message : 'Der Browser gibt die Zwischenablage nicht frei. Klicke in den Text und drücke Strg+V (am Mac ⌘+V).');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const item = (text: string, title: string, run: () => void) => (
+    <button type="button" className={`btn ${w.insItem}`} title={title} onClick={done(run)}>
+      {text}
+    </button>
+  );
+  return (
+    <>
+      <div className={w.insTabs} role="tablist">
+        {INS_TABS.map(([k, t]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={`btn ${tab === k ? 'on' : ''}`} onClick={() => (setTab(tab === k ? null : k), setUrl(''), setLabel(''))}>
+            {t}
+          </button>
+        ))}
+      </div>
+      {tab === 'bild' && (
+        <div className={w.insBody}>
+          <div className={w.insRow}>
+            <button type="button" className="btn" onClick={() => file.current?.click()}>
+              Datei wählen …
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => void img(clipboardImage, 'In der Zwischenablage liegt kein Bild.')}>
+              Aus der Zwischenablage
+            </button>
+            <button type="button" className="btn" onClick={done(onScan)}>
+              Mit der Kamera aufnehmen
+            </button>
+          </div>
+          <form className={w.insRow} onSubmit={(e) => (e.preventDefault(), void img(() => fetchWebImage(url), ''))}>
+            <input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Bildadresse https://…" aria-label="Bildadresse" />
+            <button type="submit" className="btn primary" disabled={busy || !url.trim()}>
+              {busy ? '…' : 'Holen'}
+            </button>
+          </form>
+          <input ref={file} type="file" accept="image/*" hidden onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) (close(), void onImage(f));
+          }} />
+        </div>
+      )}
+      {tab === 'text' && (
+        <div className={`${w.insBody} ${w.insRow}`}>
+          {item('Überschrift', 'Diesen Absatz zur Überschrift machen', () => api.format('h2'))}
+          {item('Zwischentitel', 'Diesen Absatz zur Zwischenüberschrift machen', () => api.format('h3'))}
+          {item('Liste', 'Liste mit Punkten', () => api.format('ul'))}
+          {item('Nummeriert', 'Nummerierte Liste', () => api.format('ol'))}
+          {item('Zitat', 'Zitat; eine Zeile „— Name“ darin nennt die Quelle', () => api.format('quote'))}
+          {item(praes ? 'Vortragsnotiz' : 'Bemerkung', praes ? 'Notiz für den Vortrag: steht nicht auf der Folie' : 'Bemerkung am Rand ohne Nummer', () => onNote('margin'))}
+        </div>
+      )}
+      {tab === 'material' && (
+        <div className={`${w.insBody} ${w.insRow}`}>
+          <span className={w.insText}>Notiz aus „Notizen und Quellen“ an die Stelle ziehen.</span>
+          {item('Notizen öffnen', 'Notizen und Quellen rechts öffnen', () => dispatchEvent(new CustomEvent('collegare:seite', { detail: 'notes' })))}
+        </div>
+      )}
+      {tab === 'link' && (
+        <form
+          className={`${w.insBody} ${w.insRow}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const u = url.trim();
+            if (!/^https?:\/\/\S+\.\S+/.test(u)) return onError('Bitte die vollständige Adresse eingeben (beginnt mit https://).');
+            close();
+            api.insertHtml(`<a href="${escHtml(u)}">${escHtml(label.trim() || u)}</a>`);
+          }}
+        >
+          <input className="input" autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Adresse https://…" aria-label="Adresse des Links" />
+          <input className="input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Text (sonst die Adresse)" aria-label="Text des Links" />
+          <button type="submit" className="btn primary" disabled={!url.trim()}>
+            Einsetzen
+          </button>
+        </form>
+      )}
+      {tab === 'medien' && (
+        <form
+          className={`${w.insBody} ${w.insRow}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const u = url.trim();
+            if (!/^https?:\/\/\S+$/.test(u) || !videoEmbed(u)) return onError('Diese Adresse kenne ich nicht als Video (z. B. YouTube, Vimeo oder eine MP4-Datei).');
+            close();
+            api.insertHtml(videoHtml(u), true);
+          }}
+        >
+          <input className="input" autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Video-Adresse https://…" aria-label="Video-Adresse" />
+          <button type="submit" className="btn primary" disabled={!url.trim()}>
+            Einsetzen
+          </button>
+        </form>
+      )}
+    </>
+  );
+}
+
 export interface FlipCtl {
   /** welche Seite gerade zu sehen ist */
   side: 'praes' | 'ausarb';
@@ -771,16 +908,4 @@ function blockAt(box: HTMLElement, y: number): { el: Element; before: boolean } 
     if (y <= r.bottom) return { el, before: false };
   }
   return { el: blocks[blocks.length - 1], before: false };
-}
-
-/** kleines Seitenbild: Text links, Rand rechts (zeigt, dass die Werkzeuge in den Rand schreiben) */
-function RandIcon() {
-  return (
-    <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true" style={{ verticalAlign: '-1px' }}>
-      <rect x="0.5" y="0.5" width="15" height="11" rx="1.5" fill="none" stroke="currentColor" opacity="0.6" />
-      <path d="M2.5 3h6M2.5 5.5h6M2.5 8h5" stroke="currentColor" opacity="0.6" />
-      <rect x="10.5" y="2.3" width="3.2" height="2.6" rx="0.6" fill="currentColor" />
-      <rect x="10.5" y="6.4" width="3.2" height="1.6" rx="0.6" fill="currentColor" opacity="0.6" />
-    </svg>
-  );
 }

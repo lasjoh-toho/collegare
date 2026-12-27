@@ -13,7 +13,7 @@ import { deferToSource } from '@/lib/sourcePaste';
 import { useKiHilfe } from './KiHilfe';
 import r from './richtext.module.css';
 
-export type Cmd = 'bold' | 'italic' | 'heading' | 'ul' | 'ol' | 'quote' | 'link' | 'source';
+export type Cmd = 'bold' | 'italic' | 'underline' | 'heading' | 'h2' | 'h3' | 'para' | 'ul' | 'ol' | 'quote' | 'link' | 'source';
 
 /** Für zusätzliche Werkzeuge und Bausteine der Seite, die den Editor einbettet */
 export interface EditorApi {
@@ -31,6 +31,10 @@ const exec = (cmd: string, value?: string) => document.execCommand(cmd, false, v
 const LABEL: Record<Cmd, [ReactNode, string]> = {
   bold: [<b key="b">F</b>, 'Fett (Strg+B)'],
   italic: [<i key="i">K</i>, 'Kursiv (Strg+I)'],
+  underline: [<u key="u">U</u>, 'Unterstrichen (Strg+U)'],
+  h2: ['Überschrift', 'Überschrift'],
+  h3: ['Zwischentitel', 'Zwischenüberschrift'],
+  para: ['Text', 'Normaler Absatz'],
   heading: ['Überschrift', 'Zwischenüberschrift'],
   ul: ['• Liste', 'Liste mit Punkten'],
   ol: ['1. Liste', 'Nummerierte Liste'],
@@ -160,7 +164,7 @@ export function RichText({
         return;
       }
       saved.current = sel.getRangeAt(0).cloneRange();
-      setActive({ bold: document.queryCommandState('bold'), italic: document.queryCommandState('italic'), ul: document.queryCommandState('insertUnorderedList'), ol: document.queryCommandState('insertOrderedList') });
+      setActive({ bold: document.queryCommandState('bold'), italic: document.queryCommandState('italic'), underline: document.queryCommandState('underline'), ul: document.queryCommandState('insertUnorderedList'), ol: document.queryCommandState('insertOrderedList') });
       if (sel.isCollapsed) {
         if (linkAsk === null) setFloat(null);
         return;
@@ -170,13 +174,13 @@ export function RichText({
       const rect = sel.getRangeAt(0).getBoundingClientRect();
       if (!rect.width && !rect.height) return;
       // am Handy liegt das Menü des Systems über der Markierung, unseres darunter
-      const below = matchMedia('(pointer: coarse)').matches || rect.top < 110;
+      const below = matchMedia('(pointer: coarse)').matches || rect.top < (quiet ? 230 : 110);
       const left = Math.min(Math.max(rect.left + rect.width / 2, 170), innerWidth - 170);
       setFloat({ left, top: below ? rect.bottom + 8 : rect.top - 8, below });
     };
     document.addEventListener('selectionchange', onSel);
     return () => document.removeEventListener('selectionchange', onSel);
-  }, [linkAsk]);
+  }, [linkAsk, quiet]);
 
   // Einfügemenü: schließt mit Esc, einem Klick daneben oder wenn man weiterschreibt
   useEffect(() => {
@@ -217,8 +221,9 @@ export function RichText({
       saved.current = range.cloneRange();
     } else sel?.collapseToEnd();
     setFloat(null);
-    const below = ev.clientY < 260;
-    setIns({ left: Math.min(Math.max(ev.clientX, 150), innerWidth - 150), top: below ? ev.clientY + 14 : ev.clientY - 10, below });
+    // unter der Stelle, damit sich das Menü nach unten aufklappen kann; nur ganz unten im Fenster darüber
+    const below = ev.clientY < innerHeight - 340;
+    setIns({ left: Math.min(Math.max(ev.clientX, 190), innerWidth - 190), top: below ? ev.clientY + 14 : ev.clientY - 10, below });
   }
 
   function restore() {
@@ -280,7 +285,9 @@ export function RichText({
     if (!el) return;
     if (document.activeElement !== el) restore();
     exec('defaultParagraphSeparator', 'p');
-    if (cmd === 'bold' || cmd === 'italic') exec(cmd);
+    if (cmd === 'bold' || cmd === 'italic' || cmd === 'underline') exec(cmd);
+    else if (cmd === 'h2' || cmd === 'h3') exec('formatBlock', cmd);
+    else if (cmd === 'para') exec('formatBlock', 'p');
     else if (cmd === 'ul') exec('insertUnorderedList');
     else if (cmd === 'ol') exec('insertOrderedList');
     else if (cmd === 'heading') exec('formatBlock', /^H[2-4]$/.test(blockOf()?.tagName ?? '') ? 'p' : headingTag);

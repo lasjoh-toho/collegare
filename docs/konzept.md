@@ -1668,8 +1668,12 @@ Vorder- und Rückseite einer Karte.** Das ersetzt den Abgleich je Absatz aus 8f.
 ### 8m.2 Schreiben in der Karte
 
 - Keine Werkzeugleiste (Abweichung von der Regel „Menüband über der Ansicht“ nur für das Schreiben in Karten). Ein
-  **Doppelklick** öffnet die Bausteine zum Einfügen, in Gruppen (Text, Rand bzw. Vortrag, Karte). **Markieren** zeigt
-  Formate, „Referenz“ (Begriff, Randnotiz, Link) und „Ausklammern“.
+  **Doppelklick** zeigt zuerst nur die Arten nebeneinander: Bild, Text, Material, Link, Medien. Ein Klick auf eine Art
+  klappt darunter den passenden Dialog auf (Bild: Datei, Zwischenablage, Adresse, erst hier „Mit der Kamera
+  aufnehmen“; Text: Überschrift, Zwischentitel, Listen, Zitat, Bemerkung bzw. Vortragsnotiz; Medien: Video-Adresse).
+- **Markieren** zeigt: F K U · H ▾ (Überschrift, Zwischentitel, normaler Text) · Link, Zitat, Anmerkung · Begriff,
+  Hervorheben · Ausklammern. Den Text der **Anmerkung** schreibt man gleich im aufgeklappten Feld; wo sie erscheint
+  (am Rand, später als Endnote), entscheidet die Ausgabe.
 - **Ausklammern** gilt nur für den Text der Folie, also die Vorderseite (Jo): Die markierte Stelle verschwindet von der
   Folie und steht danach auf der Rückseite (Broschüre). Ein Dialog empfiehlt, das lieber direkt in den Folien zu tun,
   wenn man die Wirkung sehen will (mit Link). In Bento kommt dasselbe später direkt am Folientext (Stufe 3).

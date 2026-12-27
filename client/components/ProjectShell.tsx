@@ -163,6 +163,15 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
       localStorage.setItem(SIDE_KEY, v ?? '');
     } catch {}
   };
+  // andere Teile öffnen ein Seitenmenü (z. B. „Material“ im Einfügemenü der Karten öffnet die Notizen)
+  useEffect(() => {
+    const on = (e: Event) => {
+      const v = (e as CustomEvent<string>).detail;
+      if (v === 'notes' || v === 'chat' || v === 'outline') toggleSide(v);
+    };
+    addEventListener('collegare:seite', on);
+    return () => removeEventListener('collegare:seite', on);
+  });
   useEffect(() => {
     if (docs === undefined) get<DocSummary>(`/api/projects/${project.id}/documents`).then(setOwnDocs, () => setOwnDocs(null));
   }, [docs, project.id]);
