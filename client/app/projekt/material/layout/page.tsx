@@ -2117,7 +2117,7 @@ export default function LayoutPage() {
    * Klickpunkte an den Miniaturen (Jo, 26. Dezember 2026): zwischen zwei Seiten zeigt die Doppelseite in voller
    * Fensterhöhe, Mitte des oberen Rands zoomt die Seite auf Fensterbreite (oben beginnend). Noch ein Klick: zurück.
    */
-  function thumbHot(e: React.MouseEvent, pi: number, how: 'spread' | 'width') {
+  function thumbHot(e: React.MouseEvent, pi: number, how: 'spread' | 'width' | 'lower') {
     e.stopPropagation();
     const c = canvas.current;
     const d = docRef.current;
@@ -2127,6 +2127,8 @@ export default function LayoutPage() {
       const nz = Math.max(0.05, Math.min(8, c.clientHeight / (d.h * MM)));
       return focusOn('sp' + pi, pi, { x: 0, y: 0, w: 2 * d.w, h: d.h }, nz);
     }
+    // Seitenzahl (Jo, 27. Dezember 2026): zoomt auf die untere Seitenhälfte
+    if (how === 'lower') return focusOn('lo' + pi, pi, { x: 0, y: d.h / 2, w: d.w, h: d.h / 2 });
     const nz = Math.max(0.05, Math.min(8, (c.clientWidth - 24) / (d.w * MM)));
     const vh = c.clientHeight / (MM * nz);
     focusOn('pw' + pi, pi, { x: 0, y: 0, w: d.w, h: Math.min(vh, d.h) }, nz);
@@ -3487,23 +3489,30 @@ export default function LayoutPage() {
                 {leftTab === 'thumbs' &&
                   !(view.nav && view.panel === 'left' && doc.pages.length === 1 && mode !== 'sheets') &&
                   rows.map((r) => (
-                    <div key={r.join('-')} className={st.thumbPair}>
+                    // Doppelseiten (Jo, 27. Dezember 2026): bis 5 px an den Rand der Leiste, in der Mitte aneinander, gestrichelte
+                    // Mitte außer in der Heftmitte; die Seitenzahl ragt als Pill unten in die Seite
+                    <div key={r.join('-')} className={`${st.thumbPair} ${facing ? st.thumbPairF : ''}`}>
+                      {facing && r[0] === 0 && <span className={st.thumbGap} />}
                       {r.length === 2 && mode !== 'sheets' && (
                         <span className={st.hotSpine} role="button" title="Doppelseite in voller Fensterhöhe; noch ein Klick: zurück" onClick={(e) => thumbHot(e, r[0], 'spread')}>
                           <i />
                         </span>
                       )}
+                      {facing && r.length === 2 && !gutterOf(r[0])?.center && <span className={st.thumbFold} />}
                       {r.map((i) => (
                         <button key={doc.pages[i].id} className={`${st.thumb} ${i === cur ? st.thumbOn : ''}`} onClick={(e) => thumbClick(i, e)} title={`Seite ${i + 1}; noch ein Klick: auf die angeklickte Stelle zoomen, noch einer: zurück`}>
-                          <MiniPage d={doc} i={i} width={facing ? 64 : 120} />
+                          <MiniPage d={facing && !doc.facing ? { ...doc, facing: true } : doc} i={i} width={facing ? 200 : 120} />
                           {mode !== 'sheets' && (
                             <span className={st.hotTop} role="button" title="Seite auf Fensterbreite; noch ein Klick: zurück" onClick={(e) => thumbHot(e, i, 'width')}>
                               <i />
                             </span>
                           )}
-                          <span>{i + 1}</span>
+                          <span className={st.thumbNum} role="button" title={`Seite ${i + 1}: untere Seitenhälfte zeigen; noch ein Klick: zurück`} onClick={(e) => (mode === 'sheets' ? undefined : thumbHot(e, i, 'lower'))}>
+                            {i + 1}
+                          </span>
                         </button>
                       ))}
+                      {facing && r.length === 1 && r[0] !== 0 && <span className={st.thumbGap} />}
                     </div>
                   ))}
                 {leftTab === 'outline' && (
@@ -4191,10 +4200,11 @@ export default function LayoutPage() {
                 ['--ly-paper' as string]: paperOf(i),
                 // Doppelseite als Einheit (Jo, 26. Dezember 2026): jede Seite zeigt auch, was von der Nachbarseite über den
                 // Bund ragt, nach Ebenen mit den eigenen Rahmen sortiert (lib/layout.ts spreadFrames)
-                ...(facing && d.facing && i > 0 ? { background: 'transparent' } : {}),
+                // in der Ansicht Doppelseiten auch ohne Doppelseiten-Dokument (Jo, 27. Dezember 2026: Bilder rutschten unter die linke Seite)
+                ...(facing && i > 0 ? { background: 'transparent' } : {}),
               }}
             >
-              {spreadFrames(d, i).map(({ f, own, page }) => (
+              {spreadFrames(facing ? { ...d, facing: true } : d, i).map(({ f, own, page }) => (
                 <FrameView key={(own ? '' : 'o') + f.id} f={f} d={d} flow={flow} page={own ? i : page} edit={own && editing?.fid === f.id ? frameEdit : null} />
               ))}
             </div>
