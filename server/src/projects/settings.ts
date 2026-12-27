@@ -297,8 +297,9 @@ export const DEFAULT_FRAME: Frame = {
   ai: true,
   typingHints: 'off',
   openOffice: false,
-  notesAudio: true,
-  notesVideo: true,
+  // Ton und Video nur nach ausdrücklicher Freigabe durch Administration und Lehrkraft (Wunsch Jo, 27. Dezember 2026)
+  notesAudio: false,
+  notesVideo: false,
   notesMediaMb: 100,
   mediaMb: { foto: 10, bild: 10, ton: 50, video: 100 },
   quotaMb: 200,
@@ -451,12 +452,17 @@ export class FrameStore {
       const mb = Math.max(1, Math.min(200, raw.notesMediaMb));
       raw.mediaMb = { ...DEFAULT_FRAME.mediaMb, ton: mb, video: mb };
     }
+    // bis 0.7.83 waren Ton und Video im Rahmen von sich aus an: gilt nur noch, wenn die Administration seitdem gespeichert hat
+    if (raw && typeof raw === 'object' && !('notesMediaSet' in raw)) {
+      raw.notesAudio = false;
+      raw.notesVideo = false;
+    }
     const parsed = FrameSchema.partial().safeParse(raw);
     return parsed.success ? { ...DEFAULT_FRAME, ...parsed.data } : DEFAULT_FRAME;
   }
 
   async set(f: Frame): Promise<void> {
-    const v = JSON.stringify(f);
+    const v = JSON.stringify({ ...f, notesMediaSet: true });
     const has = await this.db.selectFrom('kv').select('k').where('k', '=', FRAME_KEY).executeTakeFirst();
     if (has) await this.db.updateTable('kv').set({ v }).where('k', '=', FRAME_KEY).execute();
     else await this.db.insertInto('kv').values({ k: FRAME_KEY, v }).execute();

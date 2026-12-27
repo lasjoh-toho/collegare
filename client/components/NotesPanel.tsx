@@ -301,8 +301,8 @@ export async function mediaRules(projectId: number): Promise<MediaRules> {
   return { photo: r.formats.foto, images: r.formats.bild, audio: r.formats.ton, video: r.formats.video, mb: r.mb, quotaMb: r.quotaMb, used: r.used };
 }
 
-/** womit eine neue Notiz gleich beginnt */
-type Start = 'scan' | 'audio' | 'video' | 'file' | 'url';
+/** Adresse im Text einer Notiz: die Notiz wird unter „Link“ verbucht (Wunsch Jo, 27. Dezember 2026) */
+const URL_IN_TEXT = /https?:\/\/[^\s<>"')\]]+/i;
 
 const fmtMb = (b: number) => (b < 1024 * 1024 ? `${Math.max(0.1, b / 1024 / 1024).toFixed(1)}` : `${Math.round(b / 1024 / 1024)}`).replace('.', ',');
 
@@ -363,8 +363,6 @@ function Editor({
   onCancel,
   busy,
   adding = false,
-  visAllowed,
-  showVis = true,
   pickImage,
   fromUrl,
   guard,
@@ -372,7 +370,7 @@ function Editor({
   ocr,
   recognize,
   sounds,
-  start,
+  pageImages,
 }: {
   draft: Draft;
   setDraft: (d: Draft) => void;
@@ -380,8 +378,6 @@ function Editor({
   onCancel: () => void;
   busy: boolean;
   adding?: boolean;
-  visAllowed?: Visibility[];
-  showVis?: boolean;
   /** Datei vom Gerät (oder Aufnahme) hochladen; setzt file, preview und mime im Entwurf. art „foto“: aus dem Scanner */
   pickImage: (f: File, d: Draft, art?: 'foto') => void;
   /** Adresse im Feld Material: Bild holen, Seite lesen */
@@ -394,14 +390,20 @@ function Editor({
   recognize: (src: string) => Promise<{ text: string; script: Script }>;
   /** Tonaufnahmen der Notizen für den Tonschnitt */
   sounds?: () => Promise<NoteSound[]>;
-  /** gleich beginnen: Foto im Scanner, Ton- oder Videoaufnahme, Datei wählen, Adresse eingeben (Einfügen, Schnellknöpfe) */
-  start?: Start;
+  /** Bilder von einer Webseite auswählen (eigener Dialog, legt eigene Notizen an) */
+  pageImages?: () => void;
 }) {
   const fk = FILE_KINDS[draft.kind];
   const hasFile = !!(draft.file || draft.preview);
   const [err, setErr] = useState('');
   const [sel, setSel] = useState('');
-  const [scan, setScan] = useState(start === 'scan');
+  const [scan, setScan] = useState(false);
+  /** Plus unten: Auswahl der erlaubten Möglichkeiten (Wunsch Jo, 27. Dezember 2026) */
+  const [extras, setExtras] = useState(false);
+  /** Feld für eine Adresse zeigen (Link, Bild von einer Adresse) */
+  const [showUrl, setShowUrl] = useState(false);
+  /** laufende Aufnahme: Ton oder Video */
+  const [rec, setRec] = useState<'audio' | 'video' | null>(null);
   const [reading, setReading] = useState(false);
   /** Tonschnitt der Aufnahme dieser Notiz (Wunsch Jo, 9. Dezember 2026) */
   const [cutting, setCutting] = useState(false);
@@ -409,12 +411,29 @@ function Editor({
   const body = useRef<HTMLTextAreaElement>(null);
   const fileIn = useRef<HTMLInputElement>(null);
   const matIn = useRef<HTMLInputElement>(null);
-  // aus „Einfügen“: gleich die Dateiauswahl öffnen oder ins Feld für die Adresse
-  useEffect(() => {
-    if (start === 'file') fileIn.current?.click();
-    if (start === 'url') setTimeout(() => matIn.current?.focus(), 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  function pickFile(accept: string) {
+    const el = fileIn.current;
+    if (!el) return;
+    el.accept = accept;
+    el.value = '';
+    el.click();
+  }
+  /** Auswahl aus dem Plus unten: die Notiz bekommt Material dazu, der Text bleibt */
+  function extra(x: InsertChoice) {
+    setExtras(false);
+    setErr('');
+    if (x.kind === 'hand') return setScan(true);
+    if (x.kind === 'image' && x.start === 'page') return pageImages?.();
+    if (x.kind === 'image' && x.start === 'file') return pickFile('image/*');
+    if ((x.kind === 'audio' || x.kind === 'video') && x.start === 'file') return pickFile([media.audio ? 'audio/*,.m4a,.mp3,.ogg,.wav' : '', media.video ? 'video/*' : ''].filter(Boolean).join(','));
+    if (x.kind === 'audio' || x.kind === 'video') return setRec(x.kind);
+    if (x.kind === 'link' || x.kind === 'image') {
+      setDraft({ ...draft, kind: x.kind });
+      setShowUrl(true);
+      return setTimeout(() => matIn.current?.focus(), 0);
+    }
+    setDraft({ ...draft, kind: x.kind });
+  }
   const ok = NEEDS_FILE.includes(draft.kind)
     ? hasFile
     : draft.kind === 'video'
@@ -546,7 +565,7 @@ function Editor({
                 ? 'Worum geht es? Wichtige Stellen mit Zeit, z. B. 1:20 …'
                 : draft.kind === 'data'
                   ? 'Erklärung zur Tabelle (freiwillig)'
-                  : 'Gedanke, Frage, Absprache …'
+                  : 'Notiz schreiben …'
       }
       onChange={(e) => setDraft({ ...draft, body: e.target.value })}
       onSelect={onSelect}
@@ -564,45 +583,42 @@ function Editor({
         if (ok) onSave();
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') onCancel();
+        // Esc in einer offenen Auswahl (Plus, Scanner) schließt nur diese
+        if (e.key === 'Escape' && !extras && !scan && !cutting) onCancel();
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && ok) {
           e.preventDefault();
           onSave();
         }
       }}
     >
-      <div className={c.material}>
-        <input
-          ref={matIn}
-          type="url"
-          value={draft.kind === 'image' ? draft.origin || draft.url : draft.url}
-          maxLength={2000}
-          placeholder="Material: Adresse einfügen, Datei wählen oder Foto aufnehmen (freiwillig)"
-          onChange={(e) => setDraft(draft.kind === 'image' ? { ...draft, origin: e.target.value } : { ...draft, url: e.target.value })}
-          onPaste={(e) => {
-            const t = e.clipboardData.getData('text/plain').trim();
-            if (/^https?:\/\/\S+$/i.test(t)) {
-              e.preventDefault();
-              material(t);
-            }
-          }}
-          onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== parsed.current && draft.kind !== 'image' && material(e.target.value)}
-          aria-label="Material"
-        />
-        {(media.images || media.audio || media.video) && (
-          <label className="btn" title={[media.images && 'Bild', media.audio && 'Ton', media.video && 'Video'].filter(Boolean).join(', ') + ' vom Gerät'}>
-            <Icon name="upload" size={15} /> Datei
-            <input ref={fileIn} type="file" accept={[media.images ? 'image/*' : '', media.audio ? 'audio/*,.m4a,.mp3,.ogg,.wav' : '', media.video ? 'video/*' : ''].filter(Boolean).join(',')} hidden onChange={(e) => e.target.files?.[0] && file(e.target.files[0])} />
-          </label>
-        )}
-        {media.photo && (
-          <button type="button" className="btn" title="Blatt, Buchseite, Tafelbild oder Gegenstand mit dem Dokumentenscanner fotografieren: Ecken werden erkannt und entzerrt, die Farben bleiben" onClick={() => setScan(true)}>
-            <Icon name="camera" size={15} /> {draft.kind === 'note' && !hasFile ? 'Handschriftliche Notiz übernehmen' : 'Foto aufnehmen'}
-          </button>
-        )}
-        {media.audio && <Recorder video={false} autoStart={start === 'audio'} onDone={(f) => pickImage(f, { ...draft, kind: 'audio' })} onError={setErr} />}
-        {media.video && <Recorder video autoStart={start === 'video'} onDone={(f) => pickImage(f, { ...draft, kind: 'video' })} onError={setErr} />}
-      </div>
+      {(showUrl || !!draft.url || draft.kind === 'link' || (draft.kind === 'video' && !hasFile) || (draft.kind === 'image' && hasFile)) && (
+        <div className={c.material}>
+          <Icon name="globe" size={15} />
+          <input
+            ref={matIn}
+            type="url"
+            value={draft.kind === 'image' && hasFile ? draft.origin : draft.url}
+            maxLength={2000}
+            placeholder={draft.kind === 'image' ? (hasFile ? 'Ursprungsseite (Adresse)' : 'Adresse des Bildes') : draft.kind === 'video' ? 'Adresse des Videos (YouTube, Vimeo …)' : 'Adresse der Webseite'}
+            onChange={(e) => setDraft(draft.kind === 'image' && hasFile ? { ...draft, origin: e.target.value } : { ...draft, url: e.target.value })}
+            onPaste={(e) => {
+              const t = e.clipboardData.getData('text/plain').trim();
+              if (/^https?:\/\/\S+$/i.test(t)) {
+                e.preventDefault();
+                material(t);
+              }
+            }}
+            onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== parsed.current && !(draft.kind === 'image' && hasFile) && material(e.target.value)}
+            aria-label="Adresse"
+          />
+        </div>
+      )}
+      <input ref={fileIn} type="file" hidden onChange={(e) => e.target.files?.[0] && file(e.target.files[0])} />
+      {rec && !hasFile && (
+        <div className={c.material}>
+          <Recorder key={rec} video={rec === 'video'} autoStart onDone={(f) => (setRec(null), pickImage(f, { ...draft, kind: rec }))} onError={(m) => (setRec(null), setErr(m))} />
+        </div>
+      )}
       {scan && (
         <ScanDialog
           onClose={() => setScan(false)}
@@ -643,7 +659,7 @@ function Editor({
           document.body,
         )}
       {err && <span className="error">{err}</span>}
-      {kindInfo(draft.kind, media) && <span className={`muted ${c.quota}`}>{kindInfo(draft.kind, media)}</span>}
+      {(NEEDS_FILE.includes(draft.kind) || draft.kind === 'video') && !hasFile && <span className={`muted ${c.quota}`}>{kindInfo(draft.kind, media)}</span>}
       {media.quotaMb > 0 && (media.used > media.quotaMb * 1024 * 1024 * 0.5 || NEEDS_FILE.includes(draft.kind)) && (
         <span className={`muted ${c.quota}`}>
           Dein Speicher in diesem Projekt: {fmtMb(media.used)} von {media.quotaMb} MB belegt
@@ -656,9 +672,10 @@ function Editor({
               <Icon name="scissors" size={15} /> Tonschnitt
             </button>
           )}
-          {draft.preview ? <Media src={draft.preview} mime={draft.mime} kind={draft.kind} /> : <span className="muted">{draft.kind === 'hand' ? 'Fotografiere das Blatt oder die Seite mit „Foto aufnehmen“.' : `Noch kein${draft.kind === 'audio' ? 'e Aufnahme' : ' Bild'}: oben wählen oder aufnehmen.`}</span>}
+          {draft.preview ? <Media src={draft.preview} mime={draft.mime} kind={draft.kind} /> : <span className="muted">{draft.kind === 'hand' ? 'Noch kein Foto: mit + unten aufnehmen.' : `Noch kein${draft.kind === 'audio' ? 'e Aufnahme' : ' Bild'}: mit + unten wählen oder aufnehmen.`}</span>}
         </div>
       )}
+      {(draft.kind !== 'note' || !!draft.title) && (
       <div className={c.row}>
         <input
           className={c.titleInput}
@@ -669,9 +686,8 @@ function Editor({
           onPaste={pasteText}
           aria-label="Überschrift"
         />
-        {kindSelect}
-        {showVis && <VisSelect small value={draft.visibility} onChange={(v) => setDraft({ ...draft, visibility: v })} allowed={visAllowed} />}
       </div>
+      )}
       {draft.kind === 'data' && <TableEdit rows={draft.rows} set={(rows) => setDraft({ ...draft, rows })} />}
       {canRead && (
         <div className={c.row}>
@@ -731,16 +747,20 @@ function Editor({
           <input value={draft.license} maxLength={200} placeholder="Lizenz, z. B. CC BY-SA 4.0 oder gemeinfrei" onChange={(e) => setDraft({ ...draft, license: e.target.value })} aria-label="Lizenz" />
         </>
       )}
-      <div className={c.row}>
-        <span className="muted">Klick daneben speichert, Esc verwirft</span>
+      <div className={c.foot}>
+        <button type="button" className={`btn icon ${c.plus} ${extras ? 'on' : ''}`} onClick={() => setExtras(true)} title="Hinzufügen: Foto, Bild, Ton, Video, Link, Quelle, Daten (was im Projekt erlaubt ist)" aria-label="Hinzufügen">
+          <Icon name="plus" size={18} />
+        </button>
+        {draft.kind !== 'note' && kindSelect}
         <span className="grow" />
-        <button type="button" className="btn" onClick={onCancel}>
+        <button type="button" className="btn" onClick={onCancel} title="Esc">
           Verwerfen
         </button>
-        <button className="btn primary" type="submit" disabled={!ok || busy || asking} title={asking ? 'Erst angeben, woher der eingefügte Text stammt' : undefined}>
-          {adding ? 'Hinzufügen' : 'Fertig'}
+        <button className="btn primary" type="submit" disabled={!ok || busy || asking} title={asking ? 'Erst angeben, woher der eingefügte Text stammt' : 'Speichern (auch Strg+Enter oder Klick daneben)'}>
+          {adding ? 'Speichern' : 'Fertig'}
         </button>
       </div>
+      {extras && createPortal(<NoteInsert inNote media={media} onPick={extra} onClose={() => setExtras(false)} />, document.body)}
     </form>
   );
 }
@@ -815,12 +835,13 @@ export function NotesPanel({
   const [level, setLevel] = useState<Visibility>('group');
   const [draft, setDraft] = useState<Draft>(empty());
   const [adding, setAdding] = useState(false);
-  const [startWith, setStartWith] = useState<Start | undefined>();
   const [edit, setEdit] = useState<{ id: number; d: Draft } | null>(null);
   const [reporting, setReporting] = useState<{ id: number; reason: string } | null>(null);
   const [kind, setKind] = useState<Kind | 'all'>('all');
   // Quellenangabe: alle, mit, fehlt (Wunsch Jo: Filter statt Hinweis unter jeder Notiz)
   const [cited, setCited] = useState<'all' | 'with' | 'missing'>('all');
+  // Suche über Überschrift, Text, Fundstelle, Adresse und Namen (Wunsch Jo, 27. Dezember 2026)
+  const [query, setQuery] = useState('');
   // Stück einer Webseite mit Text und Bildern: auf Notizen verteilen
   const [split, setSplit] = useState<Block[] | null>(null);
   // Gliederung rechts neben dem Thread (Konzept 8h, früher „Meine Linie“), nur auf der eigenen Seite, nicht in der Leiste
@@ -841,8 +862,6 @@ export function NotesPanel({
       localStorage.setItem('collegare-notizen-gliederung', on ? '1' : '0');
     } catch {}
   };
-  /** Auswahl „Einfügen“ offen */
-  const [inserting, setInserting] = useState(false);
   // Bilder aus dem Netz: Auswahl von einer Seite, Hervorheben beim Ziehen
   const [pageImport, setPageImport] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
@@ -976,8 +995,8 @@ export function NotesPanel({
     ...(d.scan !== undefined ? { scan: d.scan } : {}),
   });
 
-  /** neue Notizen aus Bildern bekommen die Stufe, die gerade im Filter steht */
-  const levelNow = (): Visibility => (shared ? 'all' : teacher ? 'group' : level);
+  /** neue Notizen (auch aus Bildern und verteiltem Text) sind erst privat (Wunsch Jo, 27. Dezember 2026) */
+  const levelNow = (): Visibility => (shared ? 'all' : 'private');
 
   function addImageNote(n: ImageNoteInput): Promise<Res> {
     return new Promise((resolve) => {
@@ -1052,33 +1071,39 @@ export function NotesPanel({
     }
   }
 
-  function openAdd(how?: Start, as?: Kind) {
-    // neue Notiz bekommt die Stufe, die gerade im Filter steht
-    const kind: Kind = as ?? (how === 'scan' ? 'hand' : how === 'audio' || how === 'video' ? how : 'note');
-    setDraft(empty(kind, teacher ? (shared ? 'all' : 'group') : level));
-    setStartWith(how);
+  /**
+   * Plus: gleich eine leere Notiz zum Schreiben (Wunsch Jo, 27. Dezember 2026). Neue Notizen sind erst privat und werden
+   * danach an der Karte freigegeben; unter „Allgemein“ angelegte gehören allen.
+   */
+  function openAdd() {
+    setDraft(empty('note', shared ? 'all' : 'private'));
     setEdit(null);
     setAdding(true);
+    toBottom.current = true;
   }
 
-  /** Auswahl aus „Einfügen“ */
-  function pickInsert(x: InsertChoice) {
-    setInserting(false);
-    if (x.kind === 'image' && x.start === 'page') return setPageImport('');
-    openAdd('start' in x ? (x.start as Start) : undefined, x.kind);
-  }
+  /** Adresse im Text: Notiz wird ein Link, die Adresse kommt ins Feld der Notiz */
+  const withLink = (d: Draft): Draft => {
+    if (d.kind !== 'note' || d.url.trim()) return d;
+    const m = (d.body + ' ' + d.title).match(URL_IN_TEXT);
+    if (!m) return d;
+    const url = m[0].replace(/[.,;:!?]+$/, '');
+    // steht die Adresse am Ende des Texts, zeigt die Notiz sie nur einmal (darunter); mitten im Satz bleibt sie stehen
+    const body = d.body.trimEnd();
+    return { ...d, kind: 'link', url, body: body.endsWith(url) ? body.slice(0, -url.length).trimEnd() : d.body };
+  };
 
   function add() {
     if (!scope) return;
     if (!sock.current?.connected) return show('Keine Verbindung zum Server. Bitte kurz warten.');
     setBusy(true);
-    sock.current.emit('notes:add', { projectId: id, scope, note: payload(draft) }, (r: Res) => {
+    sock.current.emit('notes:add', { projectId: id, scope, note: payload(withLink(draft)) }, (r: Res) => {
       setBusy(false);
       if (r.ok) {
         if (draft.file) loadMedia();
         if (r.id) addGuard.flush(`note:${r.id}`);
         if (r.id && draft.ocrNew && draft.ocr) void logRecognised(id, r.id, draft.ocr, draft.scan ?? 'hand');
-        setDraft(empty('note', draft.visibility));
+        setDraft(empty('note', shared ? 'all' : 'private'));
         setAdding(false);
       } else show(r.error ?? 'Speichern fehlgeschlagen');
     });
@@ -1112,7 +1137,7 @@ export function NotesPanel({
 
   function save() {
     const n = edit && notes.find((x) => x.id === edit.id);
-    if (n && edit) update(n, edit.d, () => setEdit(null));
+    if (n && edit) update(n, withLink(edit.d), () => setEdit(null));
   }
 
   function remove(n: Note) {
@@ -1144,9 +1169,24 @@ export function NotesPanel({
   const ordered = [...notes].reverse();
   // mit dem eigenen Namen: alle eigenen Notizen samt den privaten (Jo, 10. Dezember 2026)
   const byLevel = !teacher && !shared && level === 'private' ? ordered.filter((n) => n.userId === me.id) : ordered;
-  const byKind = kind === 'all' ? byLevel : byLevel.filter((n) => n.kind === kind);
-  const missingCount = byKind.filter((n) => needsSource(n) && !hasSource(n)).length;
+  const q = query.trim().toLocaleLowerCase('de');
+  const bySearch = q ? byLevel.filter((n) => [n.title, n.body, n.source, n.url, n.origin, n.credit, n.name].some((x) => x?.toLocaleLowerCase('de').includes(q))) : byLevel;
+  const byKind = kind === 'all' ? bySearch : bySearch.filter((n) => n.kind === kind);
+  const missingCount = bySearch.filter((n) => needsSource(n) && !hasSource(n)).length;
   const shown = cited === 'all' ? byKind : cited === 'with' ? byKind.filter(hasSource) : byKind.filter((n) => needsSource(n) && !hasSource(n));
+  /** Auswahl oben: Art oder Quellenangabe, in einem Menü statt Reitern (Wunsch Jo, 27. Dezember 2026) */
+  const filterValue = cited !== 'all' ? `c:${cited}` : `k:${kind}`;
+  const setFilter = (v: string) => {
+    const [t, x] = v.split(':');
+    if (t === 'c') {
+      setKind('all');
+      setCited(x as 'with' | 'missing');
+    } else {
+      setCited('all');
+      setKind(x as Kind | 'all');
+    }
+  };
+  const kindsThere = new Set(byLevel.map((n) => n.kind));
 
   const putEdit = (n: Note) => (nd: Draft) => setEdit((cur) => (cur?.id === n.id ? { id: n.id, d: nd } : cur));
   const editorFor = (n: Note) =>
@@ -1158,7 +1198,7 @@ export function NotesPanel({
         onSave={save}
         onCancel={() => setEdit(null)}
         busy={busy}
-        visAllowed={allowedFor(n)}
+        pageImages={() => setPageImport('')}
         pickImage={(f, d, art) => void pickImage(f, d, putEdit(n), art)}
         sounds={() => noteSounds(id)}
         fromUrl={(u, d) => void fromUrl(u, d, putEdit(n))}
@@ -1177,10 +1217,9 @@ export function NotesPanel({
       onCancel={() => setAdding(false)}
       busy={busy}
       adding
-      showVis={!shared}
+      pageImages={() => setPageImport('')}
       pickImage={(f, d, art) => void pickImage(f, d, setDraft, art)}
       sounds={() => noteSounds(id)}
-      start={startWith}
       fromUrl={(u, d) => void fromUrl(u, d, setDraft)}
       guard={addGuard}
       media={media}
@@ -1228,9 +1267,9 @@ export function NotesPanel({
       ))}
     </select>
   ) : null;
-  // „Einfügen“ (Wunsch Jo, 10. Dezember 2026): nur ein + im Kreis; die Auswahl öffnet sich darunter wie in der Pinnwand
+  // Plus oben (Wunsch Jo, 27. Dezember 2026): öffnet gleich eine neue Notiz; Foto, Bild, Ton … kommen über das Plus in der Notiz
   const insertBtn = readOnly ? null : (
-    <button className={`btn icon ${inserting ? 'on' : ''}`} onClick={() => setInserting(true)} title="Einfügen: Notiz, Foto, Bild, Ton, Video, Link, Quelle, Daten" aria-label="Einfügen">
+    <button className={`btn icon ${adding ? 'on' : ''}`} onClick={() => openAdd()} title="Neue Notiz" aria-label="Neue Notiz">
       <Icon name="plusCircle" size={18} />
     </button>
   );
@@ -1288,24 +1327,38 @@ export function NotesPanel({
           )}
         </div>
       )}
-      {inserting && <NoteInsert media={media} onPick={pickInsert} onClose={() => setInserting(false)} />}
       {join && !scope ? (
         <div className={`panel ${c.notice}`}>{teacher ? 'Noch keine Gruppen.' : 'Du bist noch keiner Gruppe zugeordnet.'}</div>
       ) : (
         <div className={lineView && !panel && !shared ? c.split : c.single}>
         <div className={c.list} ref={listRef}>
           <div className={c.inner}>
-            {/* Reiter nach Art (Wunsch Jo, 10. Dezember 2026): wie echte Karteireiter, verbunden mit den Notizen darunter */}
-            <div className={c.tabs} role="tablist" aria-label="Zeigen">
-              {([['all', 'Alle'], ...KINDS.map((k) => [k.kind, k.plural])] as [Kind | 'all', string][]).map(([k, label]) => (
-                <button key={k} role="tab" className={`${c.tab} ${kind === k ? c.tabOn : ''}`} aria-selected={kind === k} onClick={() => setKind(k)}>
-                  {label}
-                </button>
-              ))}
-            </div>
+            {/* Filter oben: Suche und ein Menü statt Reitern (Wunsch Jo, 27. Dezember 2026) */}
+            {notes.length > 0 && (
+              <div className={c.filterBar}>
+                <label className={c.search}>
+                  <Icon name="search" size={15} />
+                  <input type="search" value={query} placeholder="Suchen" onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setQuery('')} aria-label="Notizen durchsuchen" />
+                </label>
+                <select className={`${c.filterSelect} ${filterValue !== 'k:all' ? c.filterOn : ''}`} value={filterValue} onChange={(e) => setFilter(e.target.value)} aria-label="Welche Notizen zeigen?">
+                  <option value="k:all">Alle</option>
+                  <optgroup label="Art">
+                    {KINDS.filter((k) => kindsThere.has(k.kind) || kind === k.kind).map((k) => (
+                      <option key={k.kind} value={`k:${k.kind}`}>
+                        {k.plural}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Quellenangabe">
+                    <option value="c:with">Mit Quellenangabe</option>
+                    <option value="c:missing">Quellenangabe fehlt{missingCount ? ` (${missingCount})` : ''}</option>
+                  </optgroup>
+                </select>
+              </div>
+            )}
             {join && shown.length === 0 && (
               <p className={`muted ${c.empty}`}>
-                {notes.length ? 'Nichts in dieser Auswahl.' : shared ? 'Noch hat niemand etwas für alle freigegeben.' : readOnly ? 'Noch keine Notizen.' : 'Noch keine Notizen. Mit „Neue Notiz“ unten haltet ihr fest, was ihr gefunden habt.'}
+                {notes.length ? (q ? `Nichts gefunden zu „${query.trim()}“.` : 'Nichts in dieser Auswahl.') : shared ? 'Noch hat niemand etwas für alle freigegeben.' : readOnly ? 'Noch keine Notizen.' : 'Noch keine Notizen. Mit „Neue Notiz“ unten haltet ihr fest, was ihr gefunden habt.'}
               </p>
             )}
             {shown.map((n) => {
@@ -1459,44 +1512,10 @@ export function NotesPanel({
               (adding ? (
                 <div className={`${c.note} ${c.editing}`}>{addEditor}</div>
               ) : (
-                // Schnellknöpfe (Wunsch Jo, 9. Dezember 2026): am Handy mit einem Tipp ein Foto, eine Ton- oder Videonotiz
-                <div className={c.addRow}>
-                  <button className={c.addBig} onClick={() => openAdd()}>
-                    <span aria-hidden>+</span> Neue Notiz
-                  </button>
-                  {media.photo && (
-                    <button className={`${c.addBig} ${c.addQuick}`} onClick={() => openAdd('scan')} title="Foto mit dem Dokumentenscanner aufnehmen">
-                      <Icon name="camera" size={20} /> Foto
-                    </button>
-                  )}
-                  {media.audio && (
-                    <button className={`${c.addBig} ${c.addQuick}`} onClick={() => openAdd('audio')} title="Ton aufnehmen">
-                      <Icon name="mic" size={20} /> Ton
-                    </button>
-                  )}
-                  {media.video && (
-                    <button className={`${c.addBig} ${c.addQuick}`} onClick={() => openAdd('video')} title="Video aufnehmen">
-                      <Icon name="video" size={20} /> Video
-                    </button>
-                  )}
-                </div>
+                <button className={c.addBig} onClick={() => openAdd()}>
+                  <span aria-hidden>+</span> Neue Notiz
+                </button>
               ))}
-            {/* Filter Quellenangabe unten (Wunsch Jo, 10. Dezember 2026) */}
-            <div className={c.filter}>
-              <span className="seg" role="group" aria-label="Quellenangabe">
-                {(
-                  [
-                    ['all', 'Alle'],
-                    ['with', 'Mit Quellenangabe'],
-                    ['missing', `Quellenangabe fehlt${missingCount ? ` (${missingCount})` : ''}`],
-                  ] as const
-                ).map(([k, label]) => (
-                  <button key={k} className={`btn ${cited === k ? 'on' : ''} ${k === 'missing' && missingCount ? c.missingBtn : ''}`} aria-pressed={cited === k} onClick={() => setCited(k)}>
-                    {label}
-                  </button>
-                ))}
-              </span>
-            </div>
           </div>
         </div>
         {lineView && !panel && !shared && scope && (

@@ -27,7 +27,11 @@ interface Rules {
 
 type Item = { key: string; icon: string | string[]; label: string; hint: string; pick?: InsertChoice; sub?: Item[] };
 
-export function NoteInsert({ media, onPick, onClose }: { media: Rules; onPick: (c: InsertChoice) => void; onClose: () => void }) {
+/**
+ * Seit 27. Dezember 2026 (Wunsch Jo) öffnet das Plus oben gleich eine Notiz zum Schreiben; diese Auswahl kommt vom Plus
+ * unten in der Notiz und zeigt nur die erlaubten Möglichkeiten (inNote: ohne „Notiz“, die schreibt man ja schon).
+ */
+export function NoteInsert({ media, onPick, onClose, inNote = false }: { media: Rules; onPick: (c: InsertChoice) => void; onClose: () => void; inNote?: boolean }) {
   const [sub, setSub] = useState<Item | null>(null);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && (sub ? setSub(null) : onClose());
@@ -79,7 +83,7 @@ export function NoteInsert({ media, onPick, onClose }: { media: Rules; onPick: (
     { key: 'source', icon: 'doc', label: 'Quelle', hint: 'Buch, Artikel, Zitat mit Fundstelle', pick: { kind: 'source' } },
     { key: 'data', icon: 'chart', label: 'Daten/Diagramm', hint: 'Tabelle mit Zahlen, auch aus einer Tabellenkalkulation', pick: { kind: 'data' } },
   ];
-  const shown = sub?.sub ?? items;
+  const shown = sub?.sub ?? (inNote ? items.filter((x) => x.key !== 'note') : items);
 
   return (
     <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -90,7 +94,7 @@ export function NoteInsert({ media, onPick, onClose }: { media: Rules; onPick: (
               <Icon name="back" size={16} />
             </button>
           )}
-          <strong>{sub ? sub.label : 'Einfügen'}</strong>
+          <strong>{sub ? sub.label : inNote ? 'Zur Notiz hinzufügen' : 'Einfügen'}</strong>
           <span className="grow" />
           <button className="btn icon" onClick={onClose} aria-label="Schließen" title="Schließen">
             <Icon name="close" size={16} />

@@ -428,8 +428,8 @@ export default function Einstellungen() {
           </p>
           <Check label="Foto mit dem Dokumentenscanner aufnehmen" checked={s.notesPhoto !== false} onChange={(v) => set('notesPhoto', v)} />
           <Check label="Bilder vom Gerät oder aus dem Netz übernehmen" checked={!!s.notesImages} onChange={(v) => set('notesImages', v)} />
-          <Check label="Ton aufnehmen und hochladen" checked={s.notesAudio} disabled={f.notesAudio === false} onChange={(v) => set('notesAudio', v)} />
-          <Check label="Video aufnehmen und hochladen" checked={s.notesVideo} disabled={f.notesVideo === false} onChange={(v) => set('notesVideo', v)} />
+          <Check label={`Ton aufnehmen und hochladen${f.notesAudio === false ? ' (von der Administration nicht erlaubt)' : ''}`} checked={s.notesAudio} disabled={f.notesAudio === false} onChange={(v) => set('notesAudio', v)} />
+          <Check label={`Video aufnehmen und hochladen${f.notesVideo === false ? ' (von der Administration nicht erlaubt)' : ''}`} checked={s.notesVideo} disabled={f.notesVideo === false} onChange={(v) => set('notesVideo', v)} />
           <h4>Texterkennung</h4>
           <Check label="Text in aufgenommenen Bildern erkennen (KI)" checked={s.notesOcr} disabled={f.ocr === false} onChange={(v) => set('notesOcr', v)} />
         </AccBox>

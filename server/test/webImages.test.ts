@@ -125,7 +125,15 @@ describe('Bilder aus dem Netz in Notizen und Quellen', () => {
     expect((await call('POST', `/api/projects/${project}/notizen/datei?scope=${scope}&name=x.png`, anna, undefined, PNG)).json).toMatchObject({ code: 'off' });
     expect((await call('POST', `/api/projects/${project}/notizen/datei?scope=${scope}&name=x.png&art=foto`, anna, undefined, PNG)).status).toBe(200);
     expect((await call('POST', `/api/projects/${project}/notizen/datei?scope=${scope}&name=x.png&art=vorschau`, anna, undefined, PNG)).status).toBe(200);
+    // Ton und Video: erst Rahmen der Administration, dann die Lehrkraft (Wunsch Jo, 27. Dezember 2026)
+    const frame0 = (await call('GET', '/api/admin/frame', at)).json.frame as J;
+    expect(frame0).toMatchObject({ notesAudio: false, notesVideo: false });
     expect((await call('PATCH', `/api/projects/${project}`, t, { settings: { notesImages: true, notesAudio: true, notesVideo: true } })).status).toBe(200);
+    expect((await call('GET', `/api/projects/${project}/notizen/speicher`, t)).json).toMatchObject({ formats: { bild: true, ton: false, video: false } });
+    expect((await call('PUT', '/api/admin/frame', at, { ...frame0, notesAudio: true, notesVideo: true })).status).toBe(200);
+    expect((await call('GET', `/api/projects/${project}/notizen/speicher`, anna)).json).toMatchObject({ formats: { ton: false, video: false } });
+    expect((await call('PATCH', `/api/projects/${project}`, t, { settings: { notesAudio: true, notesVideo: true } })).status).toBe(200);
+    expect((await call('GET', `/api/projects/${project}/notizen/speicher`, anna)).json).toMatchObject({ formats: { bild: true, ton: true, video: true } });
 
     // Datei: vom Server geholt oder hochgeladen; fremde Gruppe und Nicht-Bilder abgewiesen
     const up = (await call('POST', `/api/projects/${project}/notizen/datei`, anna, { scope, url: web + '/bild.png' })).json;

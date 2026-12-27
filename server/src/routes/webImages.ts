@@ -113,6 +113,9 @@ export function webImageRoutes(app: FastifyInstance, s: Services, allowed: Allow
     const set = clampToFrame(p?.settings ?? DEFAULT_SETTINGS, frame);
     const teacher = (await s.projects.roleOf(userId, projectId)) === 'teacher';
     const fmt = formatOf(mime, art);
+    // Ton und Video brauchen auch für Lehrkräfte die Freigabe von Administration und Lehrkraft (Wunsch Jo, 27. Dezember 2026)
+    if (teacher && ((fmt === 'ton' && !set.notesAudio) || (fmt === 'video' && !set.notesVideo)))
+      return [403, `${FORMAT_NAME[fmt]} sind in diesem Projekt nicht freigegeben. In den Einstellungen einschalten (die Administration muss sie im Rahmen erlauben).`, 'off'];
     if (!teacher) {
       const on = { foto: set.notesPhoto, bild: set.notesImages, ton: set.notesAudio, video: set.notesVideo, vorschau: true }[fmt];
       if (!on)
@@ -144,7 +147,7 @@ export function webImageRoutes(app: FastifyInstance, s: Services, allowed: Allow
     const set = clampToFrame(p?.settings ?? DEFAULT_SETTINGS, frame);
     const t = role === 'teacher';
     return {
-      formats: { foto: t || set.notesPhoto, bild: t || set.notesImages, ton: t || set.notesAudio, video: t || set.notesVideo },
+      formats: { foto: t || set.notesPhoto, bild: t || set.notesImages, ton: set.notesAudio, video: set.notesVideo },
       mb: frame.mediaMb,
       quotaMb: t ? 0 : frame.quotaMb,
       used: await s.notes.usedBytes(a.projectId, a.userId),

@@ -156,3 +156,22 @@
   border-bottom-color: var(--ui-bg); box-shadow: 0 -2px 5px rgba(0, 0, 0, 0.08);
 }
 .readOnlyNote { padding: 10px 4px; font-size: 12.5px; }
+
+/* Vereinfacht (Wunsch Jo, 27. Dezember 2026): Plus öffnet gleich eine Notiz, Plus unten fügt hinzu; Filter oben mit Suche und Menü */
+.foot { display: flex; align-items: center; gap: 6px; padding-top: 2px; }
+.foot :global(.btn) { height: 30px; }
+.plus { width: 30px; border-radius: 50%; color: var(--ui-accent); border: 1px solid color-mix(in srgb, var(--ui-accent) 40%, var(--line)); }
+.plus:hover { background: var(--ui-accent-soft); }
+.foot .visSmall { height: 30px; }
+.editor textarea { border-color: transparent; background: transparent; padding: 4px 2px; font-size: 14.5px; line-height: 1.45; }
+.editor textarea:focus { outline: none; }
+.filterBar {
+  position: sticky; top: -14px; z-index: 2; display: flex; gap: 8px; align-items: center; margin: -14px -4px 0; padding: 12px 4px 8px;
+  background: linear-gradient(var(--ui-bg) 82%, transparent);
+}
+.panel .filterBar { top: -10px; margin-top: -10px; padding-top: 8px; }
+.search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--fg-muted); }
+.search:focus-within { border-color: var(--ui-accent); }
+.search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 13.5px; outline: none; }
+.filterSelect { flex: none; height: 32px; max-width: 46%; padding: 0 8px; border-radius: 16px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
+.filterOn { border-color: var(--ui-accent); color: var(--ui-accent); font-weight: 600; }
