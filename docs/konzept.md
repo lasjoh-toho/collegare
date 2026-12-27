@@ -1663,7 +1663,9 @@ Vorder- und Rückseite einer Karte.** Das ersetzt den Abgleich je Absatz aus 8f.
   kann sich auf mehrere Seiten verteilen; eine Karte kann mehrere Folien füllen, eine Folie mehrere Karten bündeln.
 - **Bento führt bei den Folien.** Folien entstehen nicht von selbst, sondern aus Vorschlägen aus Titel und
   Stichpunkten der Vorderseite. Wer einen Vorschlag übernimmt, bekommt die Folie; Änderungen an ihr schreiben in die
-  Karte zurück, die Rückseite wird zum Zusatztext (`slide.longRead`).
+  Karte zurück. Die Rückseite wird nicht von selbst zum Zusatztext (`slide.longRead`), sie muss freigegeben werden
+  (Jo, 27. Dezember 2026): in der Gliederung über die Verbindung zwischen beiden Punkten (blau mit Pfeil zur Folie,
+  `LinePoint.extra` am Punkt der Präsentation), später auch in Bento.
 
 ### 8m.2 Schreiben in der Karte
 

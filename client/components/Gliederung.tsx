@@ -1232,7 +1232,18 @@ function Parallel(ctx: LineCtx) {
             {cell('praes', r.left, dzA, i, r.right)}
           </div>
           <div className={g.bridge} aria-hidden data-bridge>
-            {r.left && r.right && <span className={g.connector} />}
+            {/* Verbindung = Schalter: Ausarbeitung als Zusatzmaterial der Folie freigeben (Jo, 27. Dezember 2026) */}
+            {r.left && r.right && (
+              <button
+                type="button"
+                className={`${g.connector} ${g.extraLink} ${r.left.extra ? g.extraOn : ''}`}
+                disabled={!editable}
+                aria-pressed={!!r.left.extra}
+                onClick={() => void put(patchPoint(lines, 'praes', r.left!.id, (x) => (x.extra = !x.extra || undefined)))}
+                title={r.left.extra ? 'Die Ausarbeitung ist Zusatzmaterial der Folie. Klicken: Freigabe zurücknehmen' : 'Klicken: die Ausarbeitung als Zusatzmaterial der Folie freigeben'}
+                aria-label="Ausarbeitung als Zusatzmaterial der Folie"
+              />
+            )}
             {!!r.left !== !!r.right && <span className={`${g.connector} ${g.knobLink}`} />}
           </div>
           <div className={g.right} data-side="right">

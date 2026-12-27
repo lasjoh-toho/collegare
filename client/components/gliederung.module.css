@@ -283,3 +283,10 @@
 .kitItem img { flex: none; width: 56px; height: 42px; object-fit: cover; border-radius: 5px; background: var(--bg-sunken); }
 .kitItem figcaption { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
 .kitKind { flex: none; min-width: 52px; text-align: center; padding: 1px 7px; border: 1px solid var(--line); border-radius: 10px; color: var(--fg-muted); font-size: 11px; }
+/* Verbindung als Schalter: grau = nur verbunden, blau mit Pfeil = Ausarbeitung ist Zusatzmaterial der Folie */
+.extraLink { padding: 0; border: 0; cursor: pointer; z-index: 2; }
+.extraLink::before { content: ''; position: absolute; inset: -7px 0; }
+.extraLink:hover:not(:disabled) { background: color-mix(in srgb, var(--fg) 35%, var(--bg)); }
+.extraLink:disabled { cursor: default; }
+.extraOn, .extraOn:hover:not(:disabled) { background: #2b579a; }
+.extraOn::after { content: ''; position: absolute; left: 17px; top: 50%; transform: translateY(-50%); border-block: 5px solid transparent; border-inline-end: 7px solid #2b579a; }

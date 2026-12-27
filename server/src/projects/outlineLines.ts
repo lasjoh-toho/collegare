@@ -56,6 +56,8 @@ export interface LinePoint {
   color?: string | null;
   /** Personen der Karten nicht übernehmen: zuständig ist nur, wer am Punkt steht */
   noOwners?: boolean;
+  /** nur in der Präsentation: die Ausarbeitung ist als Zusatzmaterial der Folie freigegeben (Jo, 27. Dezember 2026) */
+  extra?: boolean;
 }
 const Point: z.ZodType<LinePoint> = z.lazy(() =>
   z.object({
@@ -70,6 +72,7 @@ const Point: z.ZodType<LinePoint> = z.lazy(() =>
     sub: z.array(Point).max(40),
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
     noOwners: z.boolean().optional(),
+    extra: z.boolean().optional(),
   }),
 );
 

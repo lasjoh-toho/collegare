@@ -29,6 +29,8 @@ export interface LinePoint {
   color?: string | null;
   /** Personen der Karten nicht übernehmen */
   noOwners?: boolean;
+  /** nur in der Präsentation: die Ausarbeitung ist als Zusatzmaterial der Folie freigegeben, nicht von selbst (Jo, 27. Dezember 2026) */
+  extra?: boolean;
 }
 export interface Lines {
   praes: { points: LinePoint[] };
