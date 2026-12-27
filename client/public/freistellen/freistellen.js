@@ -1,4 +1,4 @@
-/*! Freistell-Kern 1.0.0 – gemeinsames Freistellen für Collegare, Bento und Pinnwand
+/*! Freistell-Kern 1.1.0 – gemeinsames Freistellen für Collegare, Bento und Pinnwand
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Jo (lasjoh-toho) und die Collegare-Mitwirkenden
  *
