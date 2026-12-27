@@ -57,18 +57,19 @@ export async function deflate(text: string, project: number): Promise<string> {
   return out;
 }
 
-/** Bilder des Projekts in einem Text wieder einbetten (Export: die Datei soll alles enthalten) */
-export async function embed(text: string, project: number): Promise<string> {
-  const re = urlRe(project);
-  const hashes = [...new Set([...text.matchAll(re)].map((m) => m[1]))];
-  if (!hashes.length) return text;
+/** abgelegte Dateien (Adressen …/api/projects/<id>/materials/bild/<sha256>) in einem Text wieder einbetten */
+const ANY_RE = /(?:https?:\/\/[^"'\s/]+)?[^"'\s():]*\/api\/projects\/\d+\/materials\/bild\/[0-9a-f]{64}/g;
+/** Export: die Datei soll alles enthalten (Jo, 27. Dezember 2026), auch für Bento-Präsentationen */
+export async function embed(text: string, _project?: number): Promise<string> {
+  const urls = [...new Set([...text.matchAll(ANY_RE)].map((m) => m[0]))];
+  if (!urls.length) return text;
   const data = new Map<string, string>();
-  for (const h of hashes) {
-    const res = await fetch(assetUrl(project, h), { credentials: 'include' });
+  for (const u of urls) {
+    const res = await fetch(u, { credentials: 'include' });
     if (!res.ok) continue;
     const blob = await res.blob();
     data.set(
-      h,
+      u,
       await new Promise<string>((ok, bad) => {
         const r = new FileReader();
         r.onload = () => ok(String(r.result));
@@ -77,5 +78,5 @@ export async function embed(text: string, project: number): Promise<string> {
       }),
     );
   }
-  return text.replace(re, (all, h: string) => data.get(h) ?? all);
+  return text.replace(ANY_RE, (all) => data.get(all) ?? all);
 }

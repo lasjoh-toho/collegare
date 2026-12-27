@@ -9,7 +9,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ProjectShell, type UndoEntry } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
-import { ApiError, BASE_PATH, get, href, post } from '@/lib/api';
+import { API_URL, ApiError, BASE_PATH, get, href, post } from '@/lib/api';
+import { embed } from '@/lib/layoutAssets';
 import { download, fileBase, importBentoHtml, importJson, importPowerPoint, pickFile } from '@/lib/bentoFiles';
 import { bentoToPptx } from '@/lib/pptxExport';
 import type { ProjectView } from '@/lib/types';
@@ -147,14 +148,26 @@ export default function Folien() {
         switch (m.action) {
           case 'exportPptx': {
             setBusy('PowerPoint-Datei wird erstellt …');
-            const r = await bentoToPptx(m.doc ?? {}, m.snapshots ?? {});
+            // Bilder liegen als eigene Dateien auf dem Server: für die Datei wieder einbetten
+            const r = await bentoToPptx(JSON.parse(await embed(JSON.stringify(m.doc ?? {}))), m.snapshots ?? {});
             download(r.blob, `${fileBase(m.doc?.title)}.pptx`);
             toast(r.warnings.length ? `PowerPoint-Datei erstellt. Hinweis: ${r.warnings.join(' ')}` : 'PowerPoint-Datei erstellt.', 'success');
             break;
           }
           case 'exportJson':
-            download(new Blob([JSON.stringify(m.doc, null, 1)], { type: 'application/json' }), `${fileBase(m.doc?.title)}.bento.json`);
+            setBusy('JSON-Datei wird erstellt …');
+            download(new Blob([await embed(JSON.stringify(m.doc, null, 1))], { type: 'application/json' }), `${fileBase(m.doc?.title)}.bento.json`);
             break;
+          case 'exportHtml': {
+            // eigenständige Bento-Datei mit allen Bildern, vom Server zusammengesetzt (Oberfläche + Stand)
+            setBusy('Bento-Datei wird erstellt …');
+            const docId = /\/documents\/(\d+)\/bento/.exec(frame.current?.src ?? '')?.[1];
+            if (!docId) break;
+            const res = await fetch(`${API_URL}${BASE_PATH}/api/documents/${docId}/bento-datei`, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ doc: m.doc }) });
+            if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Fehler ${res.status}`);
+            download(await res.blob(), `${fileBase(m.doc?.title)}.bento.html`);
+            break;
+          }
           case 'importPptx': {
             const f = await pickFile('.pptx,.ppt,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-powerpoint');
             if (!f) break;

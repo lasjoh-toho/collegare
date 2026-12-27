@@ -14,6 +14,7 @@ import { BentoConflict, blankDeck } from '../projects/bentoDecks.js';
 import type { Services } from '../services.js';
 import { studentMayWrite } from '../projects/settings.js';
 import { folienScopes } from './maps.js';
+import { embedAll, externalize, toUrls } from '../projects/assetText.js';
 
 const SHELL = 'bento/Bento_Slides.bento.html';
 /** Präsentationen mit eingebetteten Bildern und Videos werden groß */
@@ -85,7 +86,8 @@ export function bentoRoutes(app: FastifyInstance, s: Services, clientDir?: strin
     const html = await shell();
     if (!html) return reply.code(503).send({ error: 'Die Folien-Oberfläche ist auf diesem Server nicht installiert (scripts/bento-holen.sh).' });
     const deck = await s.bentoDecks.get(a.doc.id);
-    const json = deck?.data ?? JSON.stringify(blankDeck(a.doc.title, randomUUID()));
+    // Bilder und Medien liegen als eigene Dateien (Jo, 27. Dezember 2026): im Editor als Adressen
+    const json = deck ? toUrls(deck.data, a.doc.projectId, basePath) : JSON.stringify(blankDeck(a.doc.title, randomUUID()));
     const config = {
       name: 'Collegare',
       saveUrl: `${basePath}/api/documents/${a.doc.id}/bento`,
@@ -97,7 +99,7 @@ export function bentoRoutes(app: FastifyInstance, s: Services, clientDir?: strin
       undoInHost: true,
       readOnly: !a.write,
       canImport: a.canImport,
-      fileActions: ['exportPptx', 'exportJson', 'importPptx', 'importHtml', 'importJson'],
+      fileActions: ['exportPptx', 'exportHtml', 'exportJson', 'importPptx', 'importHtml', 'importJson'],
       // Einfügen › WordArt, Formen-Editor, Formel: die Editoren der Pinnwand (lädt die Folien-Seite erst bei Bedarf)
       // geogebra: kein Knopf im Menüband, aber ein Doppelklick auf ein eingefügtes GeoGebra-Bild meldet sich bei der Folien-Seite
       inserts: ['wordart', 'shape', 'formula', 'geogebra'],
@@ -119,7 +121,27 @@ export function bentoRoutes(app: FastifyInstance, s: Services, clientDir?: strin
     const a = await access(req, reply);
     if (!a) return;
     const deck = await s.bentoDecks.get(a.doc.id);
-    return reply.header('Cache-Control', 'no-store').type('application/json').send(deck?.data ?? JSON.stringify(blankDeck(a.doc.title, randomUUID())));
+    // mit allen Bildern eingebettet: wer das JSON bekommt, braucht den Server nicht mehr
+    return reply
+      .header('Cache-Control', 'no-store')
+      .type('application/json')
+      .send(deck ? await embedAll(deck.data, a.doc.projectId, s.materials, basePath) : JSON.stringify(blankDeck(a.doc.title, randomUUID())));
+  });
+
+  /**
+   * „Als Bento-Datei exportieren“: die Bento-Oberfläche mit dem übergebenen Stand und allen Bildern eingebettet, ohne
+   * Verbindung zu Collegare (eine eigenständige Datei wie aus Bento selbst).
+   */
+  app.post<{ Params: { id: string } }>('/api/documents/:id/bento-datei', { bodyLimit: MAX_BYTES }, async (req, reply) => {
+    const a = await access(req, reply);
+    if (!a) return;
+    const html = await shell();
+    if (!html) return reply.code(503).send({ error: 'Die Folien-Oberfläche ist auf diesem Server nicht installiert (scripts/bento-holen.sh).' });
+    const d = (req.body as { doc?: Record<string, unknown> } | undefined)?.doc;
+    if (!d || d.format !== 'bento/slides' || !Array.isArray(d.slides)) return reply.code(400).send({ error: 'Keine Bento-Präsentation' });
+    delete d.collab;
+    const json = await embedAll(JSON.stringify(d), a.doc.projectId, s.materials, basePath);
+    return reply.header('Cache-Control', 'no-store').type('text/html; charset=utf-8').send(spliceDoc(html, json, ''));
   });
 
   const Body = z.object({ doc: z.record(z.string(), z.unknown()), version: z.number().int().min(0) });
@@ -134,7 +156,9 @@ export function bentoRoutes(app: FastifyInstance, s: Services, clientDir?: strin
     // Live-Zugangsdaten gehören nie in die Datenbank (wie in mod_bento)
     delete d.collab;
     try {
-      const version = await s.bentoDecks.save(a.doc.id, JSON.stringify(d), body.data.version, a.userId);
+      // eingebettete Bilder, Töne und Videos (bis 12 MB je Datei) als eigene Dateien ablegen, im Dokument nur Verweise
+      const data = await externalize(JSON.stringify(d), a.doc.projectId, s.materials, basePath);
+      const version = await s.bentoDecks.save(a.doc.id, data, body.data.version, a.userId);
       if (typeof d.title === 'string' && d.title.trim() && d.title.trim() !== a.doc.title) await s.documents.rename(a.doc.id, d.title.trim().slice(0, 200));
       return { version };
     } catch (e) {

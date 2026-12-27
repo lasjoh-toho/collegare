@@ -848,6 +848,25 @@ describe('Mindmap in Echtzeit', () => {
     expect(again.doc.collab).toBeUndefined();
     expect((await call('GET', `/api/projects/${project}/folien`, anna)).json.doc.title).toBe('Inflation 1923');
 
+    // Bilder als eigene Dateien (Jo, 27. Dezember 2026): gespeichert nur ein Verweis, im Editor eine Adresse,
+    // im JSON-Export und in der Bento-Datei wieder eingebettet
+    const big = 'data:image/png;base64,' + Buffer.alloc(6000, 7).toString('base64');
+    const withImg = { ...doc, slides: [{ ...doc.slides[0], elements: [{ id: 'b1', type: 'image', x: 0, y: 0, w: 10, h: 10, src: big }] }] };
+    expect((await call('PUT', `/api/documents/${deck.id}/bento`, anna, { doc: withImg, version: 1 })).json).toEqual({ version: 2 });
+    const ed = await page(anna);
+    const src = ed.doc.slides[0].elements[0].src as string;
+    expect(src).toMatch(new RegExp(`^/collegare/api/projects/${project}/materials/bild/[0-9a-f]{64}$`));
+    expect((await fetch(`${base}${src.replace('/collegare', '')}`, { headers: { authorization: 'Bearer ' + anna } })).status).toBe(200);
+    expect((await call('GET', `/api/documents/${deck.id}/bento.json`, anna)).json.slides[0].elements[0].src).toBe(big);
+    // zurückgespeichert mit der Adresse: bleibt ein Verweis
+    expect((await call('PUT', `/api/documents/${deck.id}/bento`, anna, { doc: ed.doc, version: 2 })).json).toEqual({ version: 3 });
+    expect((await page(anna)).doc.slides[0].elements[0].src).toBe(src);
+    const file = await fetch(`${base}/api/documents/${deck.id}/bento-datei`, { method: 'POST', headers: { authorization: 'Bearer ' + anna, 'content-type': 'application/json' }, body: JSON.stringify({ doc: ed.doc }) });
+    const fileHtml = await file.text();
+    expect(fileHtml).toContain(big);
+    expect(fileHtml).not.toContain('bento-host-config');
+    expect((await call('PUT', `/api/documents/${deck.id}/bento`, anna, { doc, version: 3 })).json).toEqual({ version: 4 });
+
     // Lehrkraft sieht die Gruppe nur lesend, Clara (andere bzw. keine Gruppe) gar nicht
     expect((await page(t)).cfg).toMatchObject({ readOnly: true, canImport: false });
     expect((await call('PUT', `/api/documents/${deck.id}/bento`, t, { doc, version: 1 })).status).toBe(403);
