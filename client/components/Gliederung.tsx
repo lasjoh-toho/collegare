@@ -1436,7 +1436,7 @@ export function LinePreview({ rows, color, onClose, onTake, taken }: { rows: { i
 const PICTURE = new Set(['image', 'photo', 'hand', 'scan']);
 
 /**
- * Karte mit zwei Schaltern „Text“ und „Zubehör“, die sich den unteren Rand teilen (Jo, 27. Dezember 2026): Bilder und andere Materialien, die an einem der
+ * Karte mit zwei Schaltern „Text“ und „Material“, die sich den unteren Rand teilen; ohne Material nur ein Plus (Jo, 27. Dezember 2026): Bilder und andere Materialien, die an einem der
  * beiden Punkte hängen, gehören zur ganzen Karte und stehen auf Vorder- und Rückseite zur Verfügung. Aus dem Zubehör
  * lassen sie sich in den Text ziehen.
  */
@@ -1458,7 +1458,7 @@ function CardTabs({ ctx, kind, points, children }: { ctx: LineCtx; kind: LineKin
       <div hidden={tab !== 'text'}>{children}</div>
       {tab === 'kit' && (
         <div className={g.kit} role="tabpanel">
-          {!kit.length && <p className="muted">Noch nichts angehängt. Notizen, Bilder und Karten zieht ihr auf den Punkt an der Linie.</p>}
+          
           {kit.map((it) => {
             const label = (it.card ? ctx.map.cards[it.card]?.title : undefined) || it.label || 'Objekt';
             const pic = it.note && project && PICTURE.has(it.kind);
@@ -1477,14 +1477,29 @@ function CardTabs({ ctx, kind, points, children }: { ctx: LineCtx; kind: LineKin
           })}
         </div>
       )}
-      <div className={g.cardTabRow} role="tablist" aria-label="Seite der Karte" style={{ ['--metro' as string]: LINE_COLOR[kind] }}>
-        <button type="button" role="tab" aria-selected={tab === 'text'} className={`${g.cardTab} ${tab === 'text' ? g.on : ''}`} onClick={() => setTab('text')}>
-          Text
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'kit'} className={`${g.cardTab} ${tab === 'kit' ? g.on : ''}`} onClick={() => setTab('kit')}>
-          Zubehör{kit.length ? ` · ${kit.length}` : ''}
-        </button>
-      </div>
+      {/* „Material“ erst, wenn es welches gibt; sonst nur ein Plus (Jo, 27. Dezember 2026) */}
+      {kit.length ? (
+        <div className={g.cardTabRow} role="tablist" aria-label="Seite der Karte" style={{ ['--metro' as string]: LINE_COLOR[kind] }}>
+          <button type="button" role="tab" aria-selected={tab === 'text'} className={`${g.cardTab} ${tab === 'text' ? g.on : ''}`} onClick={() => setTab('text')}>
+            Text
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'kit'} className={`${g.cardTab} ${tab === 'kit' ? g.on : ''}`} onClick={() => setTab('kit')}>
+            Material · {kit.length}
+          </button>
+        </div>
+      ) : (
+        <div className={`${g.cardTabRow} ${g.cardPlusRow}`}>
+          <button
+            type="button"
+            className={`${g.cardTab} ${g.cardPlus}`}
+            onClick={() => dispatchEvent(new CustomEvent('collegare:seite', { detail: 'notes' }))}
+            title="Material anhängen: Notizen öffnen und eine Notiz auf den Punkt an der Linie ziehen"
+            aria-label="Material anhängen"
+          >
+            +
+          </button>
+        </div>
+      )}
     </div>
   );
 }

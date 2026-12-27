@@ -290,3 +290,5 @@
 .extraLink:disabled { cursor: default; }
 .extraOn, .extraOn:hover:not(:disabled) { background: #2b579a; }
 .extraOn::after { content: ''; position: absolute; left: 17px; top: 50%; transform: translateY(-50%); border-block: 5px solid transparent; border-inline-end: 7px solid #2b579a; }
+.cardPlusRow { grid-template-columns: 44px; justify-content: center; }
+.cardPlusRow .cardPlus { border-left: 1px solid var(--line); border-radius: 0 0 10px 10px; font-size: 16px; line-height: 1; }
