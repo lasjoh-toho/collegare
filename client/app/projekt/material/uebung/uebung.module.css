@@ -198,3 +198,19 @@
 .outDropAfter::after { bottom: -3px; }
 /* Gruppen im Editor: Kärtchen jeder Gruppe in Zeilen untereinander (Jo, 26. Dezember 2026) */
 .groupItemsEdit { grid-template-columns: 1fr !important; }
+
+/* Zeitstrahl im Menüband (Jo, 27. Dezember 2026): „Auto“ neben von/bis, so hoch wie beide Felder, ohne sie auseinanderzuschieben */
+.autoBtn { align-self: center; box-shadow: inset 0 0 0 1px var(--line) !important; height: 52px !important; padding: 0 9px !important; font-size: 11.5px !important; }
+.logK input[type="range"] { width: 84px; accent-color: var(--ue-color, #0f7b6c); }
+
+/* Play vorn im Menüband mit Menü, Play/Bearbeiten je Karte (Jo, 27. Dezember 2026) */
+.playGroup { position: relative; flex-wrap: nowrap !important; gap: 0 !important; }
+.playBig { min-width: 74px !important; border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; }
+.playBig svg { color: var(--ue-color, #0f7b6c) !important; }
+.playDrop { align-self: stretch; height: auto !important; padding: 0 4px !important; border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; margin-left: -1px; }
+.playMenu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 40; min-width: 250px; display: flex; flex-direction: column; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-elev); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+.playMenu button { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.playMenu button:hover { background: color-mix(in srgb, var(--ue-color, #0f7b6c) 12%, transparent); }
+.playMenu svg { color: var(--ue-color, #0f7b6c); }
+.playMini { color: var(--ue-color, #0f7b6c) !important; }
+.taskPlaying { scroll-margin-top: 12px; }

@@ -38,6 +38,25 @@ export interface Spot {
 /** Kärtchen auf dem Zeit- oder Zahlenstrahl mit seinem richtigen Wert */
 /** Art des Strahls: Jahre, Zahlen oder genaue Daten (Wert = Tage seit 1.1.1970) */
 export type LineKind = 'year' | 'number' | 'date';
+/** Abstände auf dem Strahl: proportional, gleicher Abstand der Ereignisse oder logarithmisch (Jo, 27. Dezember 2026) */
+export type LineScale = 'linear' | 'even' | 'log';
+export interface LineDef {
+  min: number;
+  max: number;
+  step: number;
+  /** Spielraum ohne vorgegebene Stellen; bei logarithmischer Skala in Prozent des Abstands */
+  tol: number;
+  marks: boolean;
+  unit?: string;
+  kind?: LineKind;
+  scale?: LineScale;
+  /** Stärke der logarithmischen Skala, 0 (proportional) bis 1 (ganz logarithmisch) */
+  logK?: number;
+  /** Anfang und Ende von selbst: 5 % vor dem ersten und hinter dem letzten Ereignis */
+  auto?: boolean;
+  /** Werte zusätzlich senkrecht zeigen (Größenverhältnisse, „Powers of Ten“) */
+  vertical?: 'lin' | 'log';
+}
 
 export interface LineItem extends Item {
   /** Wert, bei Zeiträumen der Anfang (dort rastet das Kärtchen ein) */
@@ -71,7 +90,7 @@ export interface Task extends Media {
   /** Stellen antippen (find) oder Begriffe und Töne auf die Stellen ziehen (place) */
   spotMode?: 'find' | 'place';
   /** Zeit- oder Zahlenstrahl: Bereich, Teilung, Kärtchen, Toleranz */
-  line?: { min: number; max: number; step: number; tol: number; marks: boolean; unit?: string; kind?: LineKind };
+  line?: LineDef;
   lineItems?: LineItem[];
   /** Antworten, Paare, Kärtchen gemischt zeigen (Standard: ja) */
   shuffle?: boolean;
@@ -188,7 +207,7 @@ export function blankTask(type: TaskType): Task {
     case 'order':
       return { ...base, items: [item(), item(), item()] };
     case 'timeline':
-      return { ...base, line: { min: 1900, max: 2000, step: 10, tol: 0, marks: true, kind: 'year' }, lineItems: [0, 1, 2].map(() => ({ ...item(), value: NaN })) };
+      return { ...base, line: { min: 1900, max: 2000, step: 10, tol: 0, marks: true, kind: 'year', auto: true }, lineItems: [0, 1, 2].map(() => ({ ...item(), value: NaN })) };
     case 'cloze':
       return { ...base, text: '', gapMode: 'type' };
     case 'hotspot':
@@ -343,8 +362,10 @@ export function usable(t: Task): Task {
       return { ...t, groups: (t.groups ?? []).filter((g) => g.title.trim() || g.items.some(filled)).map((g) => ({ ...g, items: g.items.filter(filled) })) };
     case 'order':
       return { ...t, items: (t.items ?? []).filter(filled) };
-    case 'timeline':
-      return { ...t, lineItems: (t.lineItems ?? []).filter((x) => filled(x) && Number.isFinite(x.value)) };
+    case 'timeline': {
+      const u = { ...t, lineItems: (t.lineItems ?? []).filter((x) => filled(x) && Number.isFinite(x.value)) };
+      return u.line ? { ...u, line: resolvedLine(u.line, u.lineItems) } : u;
+    }
     default:
       return t;
   }
@@ -409,7 +430,9 @@ export function check(t0: Task, a: Answer): Verdict {
   } else if (t.type === 'order' && a.type === 'order') {
     (t.items ?? []).forEach((it, i) => mark(it.id, a.order[i] === it.id));
   } else if (t.type === 'timeline' && a.type === 'timeline') {
-    const tol = t.line?.tol ?? 0;
+    const l = t.line ? resolvedLine(t.line, t.lineItems ?? []) : undefined;
+    const tol = l?.tol ?? 0;
+    const sc = l && l.scale === 'log' && !l.marks ? makeScale(l, (t.lineItems ?? []).map((x) => x.value)) : null;
     for (const it of t.lineItems ?? []) {
       const v = a.at[it.id];
       const p = t.line?.kind === 'date' ? a.prec?.[it.id] : undefined;
@@ -418,7 +441,8 @@ export function check(t0: Task, a: Answer): Verdict {
         const x = ymdOf(v);
         const y = ymdOf(it.value);
         mark(it.id, x.y === y.y && (p === 'y' || x.m === y.m));
-      } else mark(it.id, v !== undefined && Math.abs(v - it.value) <= tol + 1e-9);
+      } else if (sc && v !== undefined) mark(it.id, Math.abs(v - it.value) <= (tol / 100) * sc.dist(it.value) + 1e-9);
+      else mark(it.id, v !== undefined && Math.abs(v - it.value) <= tol + 1e-9);
     }
   } else if (t.type === 'hotspot' && a.type === 'place') {
     // gleiche Begriffe sind austauschbar
@@ -669,6 +693,241 @@ export function ticks(min: number, max: number, step: number): number[] {
   const first = Math.ceil(min / st - 1e-9) * st;
   for (let v = first; v <= max + 1e-9; v += st) out.push(Math.round(v * 1e6) / 1e6);
   return out;
+}
+
+/** runder Abstand für Striche: 1, 2 oder 5 mal eine Zehnerpotenz */
+export function niceStep(x: number): number {
+  if (!(x > 0)) return 1;
+  const e = 10 ** Math.floor(Math.log10(x));
+  const f = x / e;
+  return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * e;
+}
+
+const SUP: Record<string, string> = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+/** Zehnerpotenz lesbar: 1, 10, 100, 1000, dann 10⁴ … und 0,1 … 0,001, dann 10⁻⁴ */
+export function powLabel(e: number): string {
+  if (e >= 0 && e <= 3) return (10 ** e).toLocaleString('de-DE');
+  if (e < 0 && e >= -3) return (10 ** e).toLocaleString('de-DE', { maximumFractionDigits: 3 });
+  return '10' + String(e).replace(/./g, (c) => SUP[c] ?? c);
+}
+
+/** große Werte kurz: 1,5 Mrd., 66 Mio., bei Jahren mit „v. Chr.“ */
+export function fmtCompact(v: number, kind: LineKind = 'number'): string {
+  const a = Math.abs(v);
+  if (kind === 'date' || a < 1e5) return fmtValue(v, kind);
+  const t = a >= 1e9 ? `${(a / 1e9).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mrd.` : a >= 1e6 ? `${(a / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Mio.` : `${(a / 1e3).toLocaleString('de-DE', { maximumFractionDigits: 0 })} Tsd.`;
+  return kind === 'year' ? (v < 0 ? `${t} v. Chr.` : t) : v < 0 ? `−${t}` : t;
+}
+
+/** Werte der Kärtchen samt „bis“ */
+const lineValues = (items: LineItem[]) => items.flatMap((x) => [x.value, x.until ?? NaN]).filter((v) => Number.isFinite(v));
+
+/** logarithmisch nach oben (alle Werte positiv und weit gespreizt) oder als Abstand zum jüngsten Ereignis (sich beschleunigende Ereignisse) */
+function logDir(min: number, values: number[]): 'up' | 'down' {
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  return min > 0 && lo > 0 && hi / lo >= 20 ? 'up' : 'down';
+}
+/** kleinster Abstand zwischen zwei verschiedenen Werten (Bezugspunkt der Skala „nach unten“) */
+function minGap(values: number[], span: number): number {
+  const v = [...new Set(values)].sort((a, b) => a - b);
+  let g = Infinity;
+  for (let i = 1; i < v.length; i++) g = Math.min(g, v[i] - v[i - 1]);
+  return Number.isFinite(g) && g > 0 ? g / 2 : Math.max(span * 1e-3, 1e-9);
+}
+
+/** Anfang, Ende und Striche, wenn „Auto“ an ist und die Kärtchen Werte haben */
+export function resolvedLine(l: LineDef, items: LineItem[]): LineDef {
+  if (!l.auto) return l;
+  const vs = lineValues(items);
+  if (!vs.length) return l;
+  const lo = Math.min(...vs);
+  const hi = Math.max(...vs);
+  let min: number;
+  let max: number;
+  if (l.scale === 'log' && logDir(lo, vs) === 'up') {
+    const f = 10 ** (0.05 * Math.max(1, Math.log10(hi / lo)));
+    min = lo / f;
+    max = hi * f;
+  } else if (l.scale === 'log') {
+    // Jahre: gemessen an heute („vor … Jahren“), sonst am jüngsten Ereignis
+    const yearish = l.kind === 'year' || l.kind === 'date';
+    const g = yearish ? 1 : minGap(vs, hi - lo);
+    max = yearish ? Math.max(hi, new Date().getFullYear()) : hi + g;
+    const ref = max + g;
+    min = ref - (ref - lo) * 10 ** (0.05 * Math.max(1, Math.log10((ref - lo) / g)));
+  } else {
+    const span = hi - lo || Math.max(1, Math.abs(hi) * 0.1);
+    min = lo - span * 0.05;
+    max = hi + span * 0.05;
+  }
+  if (l.scale === 'log') {
+    // auf drei geltende Ziffern, damit die Felder lesbar bleiben
+    const r3 = (x: number, up: boolean) => {
+      if (x === 0) return 0;
+      const e = 10 ** (Math.floor(Math.log10(Math.abs(x))) - 2);
+      return (up ? Math.ceil(x / e) : Math.floor(x / e)) * e;
+    };
+    const yearish = l.kind === 'year' || l.kind === 'date';
+    min = yearish ? Math.floor(r3(min, false)) : r3(min, false);
+    max = yearish ? Math.ceil(max) : r3(max, true);
+  } else if (l.kind === 'year' || l.kind === 'date') {
+    min = Math.floor(min);
+    max = Math.ceil(max);
+    if (max <= min) max = min + 1;
+  } else {
+    const r = niceStep((max - min) / 1000);
+    min = Math.floor(min / r) * r;
+    max = Math.ceil(max / r) * r;
+  }
+  const step = l.kind === 'date' ? l.step : l.kind === 'year' ? Math.max(1, niceStep((max - min) / 10)) : niceStep((max - min) / 10);
+  return { ...l, min, max, step };
+}
+
+/** Beschriftungen ausdünnen, damit sie sich bei der Breite w (Pixel) nicht überlappen */
+export function fitLabels(list: { v: number; label: string }[], pos: (v: number) => number, w: number): { v: number; label: string }[] {
+  let right = -Infinity;
+  return list.map((t) => {
+    if (!t.label) return t;
+    const x = pos(t.v) * w;
+    const half = (t.label.length * 6.2 + 10) / 2;
+    if (x - half < right) return { ...t, label: '' };
+    right = x + half;
+    return t;
+  });
+}
+
+export interface LineScaleFn {
+  /** Stelle 0…1 eines Werts */
+  pos: (v: number) => number;
+  /** Wert an der Stelle 0…1 */
+  inv: (p: number) => number;
+  /** Striche mit Beschriftung (leer = ohne) */
+  ticks: { v: number; label: string }[];
+  /** Wert sinnvoll runden: auf Einheit oder auf zwei geltende Ziffern */
+  snap: (v: number, unit: number) => number;
+  /** Bezugsgröße für den Spielraum in Prozent */
+  dist: (v: number) => number;
+  log?: 'up' | 'down';
+}
+
+/** Abbildung Wert ↔ Stelle für die gewählte Skala (auch für die senkrechte Darstellung) */
+export function makeScale(l: LineDef, values: number[], scale: LineScale = l.scale ?? 'linear', k = l.logK ?? 1): LineScaleFn {
+  const { min, max } = l;
+  const span = max - min || 1;
+  const vals = values.filter((v) => Number.isFinite(v) && v >= min && v <= max);
+  const lin = (v: number) => (v - min) / span;
+  const clamp = (p: number) => Math.max(0, Math.min(1, p));
+  const thin = (list: { v: number; label: string }[], pos: (v: number) => number) => {
+    let last = -1;
+    return list.map((t) => {
+      if (!t.label) return t;
+      const p = pos(t.v);
+      if (last >= 0 && p - last < 0.06) return { ...t, label: '' };
+      last = p;
+      return t;
+    });
+  };
+  const unitSnap = (v: number, unit: number) => Math.max(min, Math.min(max, unit > 0 ? Math.round((v - min) / unit) * unit + min : v));
+  if (scale === 'even' && vals.length) {
+    const d = [...new Set(vals)].sort((a, b) => a - b);
+    const xs = [min, ...d.filter((v) => v > min && v < max), max];
+    const n = xs.length - 1;
+    const ps = xs.map((_, i) => i / n);
+    // Ereignisse gleichmäßig verteilt, Anfang und Ende mit halbem Abstand
+    if (d[0] > min) ps[0] = 0;
+    const seg = (arr: number[], to: number[], v: number) => {
+      if (v <= arr[0]) return to[0];
+      for (let i = 1; i < arr.length; i++) if (v <= arr[i]) return to[i - 1] + ((v - arr[i - 1]) / (arr[i] - arr[i - 1] || 1)) * (to[i] - to[i - 1]);
+      return to[to.length - 1];
+    };
+    const pos = (v: number) => seg(xs, ps, v);
+    const every = Math.ceil(d.length / 14);
+    return {
+      pos,
+      inv: (p) => seg(ps, xs, clamp(p)),
+      ticks: thin(
+        d.map((v, i) => ({ v, label: i % every === 0 ? fmtValue(v, l.kind) : '' })),
+        pos,
+      ),
+      snap: unitSnap,
+      dist: () => span,
+    };
+  }
+  if (scale === 'log' && vals.length) {
+    const dir = logDir(min, vals);
+    const g = l.kind === 'year' || l.kind === 'date' ? 1 : minGap(vals, span);
+    const ref = dir === 'up' ? 0 : max + g;
+    // Stärke k: 1 ganz logarithmisch, 0 nahezu proportional (Verschiebung c vor dem Logarithmus)
+    const kk = Math.max(0, Math.min(1, k));
+    const pos =
+      dir === 'up'
+        ? (() => {
+            const c = min * ((max / min) ** (1 - kk) - 1);
+            const a0 = Math.log10(min + c);
+            const a1 = Math.log10(max + c);
+            return (v: number) => clamp((Math.log10(Math.max(v, min * 1e-6) + c) - a0) / (a1 - a0 || 1));
+          })()
+        : (() => {
+            const d0 = ref - max;
+            const d1 = ref - min;
+            const c = d0 * ((d1 / d0) ** (1 - kk) - 1);
+            const a0 = Math.log10(d0 + c);
+            const a1 = Math.log10(d1 + c);
+            return (v: number) => clamp(1 - (Math.log10(Math.max(ref - v, 1e-12) + c) - a0) / (a1 - a0 || 1));
+          })();
+    // Umkehrung durch Halbieren, auf logarithmischer Achse (sonst reicht die Genauigkeit bei 10⁻¹⁰ nicht)
+    const toV = dir === 'up' ? (x: number) => 10 ** x : (x: number) => ref - 10 ** -x;
+    const t0 = dir === 'up' ? Math.log10(min) : -Math.log10(ref - min);
+    const t1 = dir === 'up' ? Math.log10(max) : -Math.log10(ref - max);
+    const inv = (p: number) => {
+      let a = t0;
+      let b = t1;
+      for (let i = 0; i < 60; i++) {
+        const m = (a + b) / 2;
+        if (pos(toV(m)) < p) a = m;
+        else b = m;
+      }
+      return Math.max(min, Math.min(max, toV((a + b) / 2)));
+    };
+    /** v auf die Größenordnung e runden (Abstand zum Bezugspunkt bestimmt die Genauigkeit) */
+    const near = (v: number, e: number) => Math.round(v / 10 ** e) * 10 ** e;
+    const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
+    const out: { v: number; label: string }[] = [];
+    if (dir === 'up') {
+      const e0 = Math.ceil(Math.log10(min) - 1e-9);
+      const e1 = Math.floor(Math.log10(max) + 1e-9);
+      for (let e = e0 - 1; e <= e1; e++) {
+        for (let m = 1; m < 10; m++) {
+          const v = m * 10 ** e;
+          if (v < min || v > max) continue;
+          if (m === 1 || e1 - e0 <= 6) out.push({ v, label: m === 1 ? powLabel(e) + (l.unit ? ` ${l.unit}` : '') : '' });
+        }
+      }
+    } else {
+      const e0 = Math.ceil(Math.log10(ref - max) - 1e-9);
+      const e1 = Math.floor(Math.log10(ref - min) + 1e-9);
+      for (let e = e1; e >= e0; e--) {
+        const v = near(ref - 10 ** e, e - 1);
+        if (v > min && v < max) out.push({ v, label: fmtCompact(v, l.kind) });
+      }
+      out.push({ v: max, label: fmtCompact(max, l.kind) });
+    }
+    return {
+      pos,
+      inv,
+      ticks: thin(out, pos),
+      snap: (v) => {
+        const d = dir === 'up' ? v : ref - v;
+        const x = d > 0 ? r6(near(v, Math.floor(Math.log10(d)) - 2)) : v;
+        const r = l.kind === 'year' || l.kind === 'date' ? Math.round(x) : x;
+        return Math.max(min, Math.min(max, r));
+      },
+      dist: (v) => Math.abs(dir === 'up' ? v : ref - v),
+      log: dir,
+    };
+  }
+  return { pos: (v) => clamp(lin(v)), inv: (p) => min + clamp(p) * span, ticks: tickMarks(l), snap: unitSnap, dist: () => span };
 }
 
 /**

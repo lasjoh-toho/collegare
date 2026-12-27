@@ -176,7 +176,17 @@ export function ZoomImg({ src, alt, className, whole }: { src: string; alt: stri
   );
 }
 
-export function UebungPlayer(props: { doc: U.UebungDoc; round?: number; api?: UebungApi; teacher?: boolean }) {
+type PlayerProps = {
+  doc: U.UebungDoc;
+  round?: number;
+  api?: UebungApi;
+  teacher?: boolean;
+  /** Lehrkraft im Editor: Stift je Aufgabe springt zurück zu genau dieser Aufgabe */
+  onEdit?: (taskId: string) => void;
+  /** so beginnen: bei dieser Aufgabe, als Abspielen oder im Vollbild (Play-Menü im Editor) */
+  start?: { at?: string; how?: 'try' | 'auto' | 'full' };
+};
+export function UebungPlayer(props: PlayerProps) {
   const { doc } = props;
   const gallery = useMemo(() => (doc.gallery ? allImages(doc) : null), [doc]);
   return (
@@ -186,7 +196,7 @@ export function UebungPlayer(props: { doc: U.UebungDoc; round?: number; api?: Ue
   );
 }
 
-function PlayerInner({ doc, round = 0, api, teacher = !api }: { doc: U.UebungDoc; round?: number; api?: UebungApi; teacher?: boolean }) {
+function PlayerInner({ doc, round = 0, api, teacher = !api, onEdit, start: begin }: PlayerProps) {
   const [r, setR] = useState(round);
   const tasks = useMemo(() => {
     const list = doc.tasks.filter((t) => !U.problem(t));
@@ -231,6 +241,15 @@ function PlayerInner({ doc, round = 0, api, teacher = !api }: { doc: U.UebungDoc
   // Abspielen: Startaufgabe, solange es läuft (null = normal üben). Die Übung darunter bleibt, wie sie war.
   const [auto, setAuto] = useState<number | null>(null);
   const canAuto = U.autoplayAllowed(doc, teacher);
+  // Start aus dem Play-Menü des Editors: genau bei der gewählten Aufgabe
+  useEffect(() => {
+    if (!begin) return;
+    const i = Math.max(0, tasks.findIndex((t) => t.id === begin.at));
+    if (begin.how === 'auto' && canAuto) return setAuto(i);
+    if (begin.how === 'full') return startFull(i);
+    setIdx(i);
+    if (begin.at) requestAnimationFrame(() => document.querySelector(`[data-task="${begin.at}"]`)?.scrollIntoView({ block: 'start' }));
+  }, [begin]); // eslint-disable-line react-hooks/exhaustive-deps
   async function send(taskId: string, kind: 'check' | 'solution', a?: U.Answer) {
     if (!api) return;
     setSaveState('saving');
@@ -420,6 +439,7 @@ function PlayerInner({ doc, round = 0, api, teacher = !api }: { doc: U.UebungDoc
           }}
           next={single && idx < tasks.length - 1 ? () => setIdx(idx + 1) : undefined}
           onStart={single ? undefined : () => startFull(tasks.indexOf(t))}
+          onEdit={onEdit && !full ? () => onEdit(t.id) : undefined}
         />
       ))}
       {finished && (
@@ -847,7 +867,7 @@ function HintButton({ text }: { text: string }) {
   );
 }
 
-export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResult, onSolution, next, nextLabel = 'Weiter →', onStart }: { t: U.Task; n: number; seed: number; allowSolution: boolean; saved?: SavedTask; kartei?: KarteiToggle; onResult: (v: U.Verdict, a: U.Answer) => void; onSolution?: () => void; next?: () => void; nextLabel?: string; onStart?: () => void }) {
+export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResult, onSolution, next, nextLabel = 'Weiter →', onStart, onEdit }: { t: U.Task; n: number; seed: number; allowSolution: boolean; saved?: SavedTask; kartei?: KarteiToggle; onResult: (v: U.Verdict, a: U.Answer) => void; onSolution?: () => void; next?: () => void; nextLabel?: string; onStart?: () => void; onEdit?: () => void }) {
   const t = useMemo(() => U.usable(t0), [t0]);
   const [a, setA] = useState<U.Answer>(() => saved?.answer ?? U.emptyAnswer(t, seed));
   const [v, setV] = useState<U.Verdict | null>(() => (saved?.answer ? U.check(t, saved.answer) : null));
@@ -875,7 +895,7 @@ export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResul
   }
   const multi = t.type === 'choice' && U.isChoiceMulti(t);
   return (
-    <section className={st.task} data-type={t.type} aria-labelledby={`tp-${t.id}`}>
+    <section className={st.task} data-type={t.type} data-task={t.id} aria-labelledby={`tp-${t.id}`}>
       {/* ⓘ, Prüfen und Start rechts in der Zeile der Aufgabenstellung (Jo, 26. Dezember 2026) */}
       <TaskHead
         t={t}
@@ -898,6 +918,11 @@ export function TaskPlay({ t: t0, n, seed, allowSolution, saved, kartei, onResul
             {onStart && (
               <button className={`btn ${st.startBtn}`} onClick={onStart} title="Ab dieser Aufgabe im Vollbild üben. Das Vollbild bleibt, bis du es beendest." aria-label={`Aufgabe ${n} im Vollbild starten`}>
                 <Icon name="fullscreen" size={14} />
+              </button>
+            )}
+            {onEdit && (
+              <button className={`btn ${st.startBtn} ${st.editBtn}`} onClick={onEdit} title="Diese Aufgabe bearbeiten" aria-label={`Aufgabe ${n} bearbeiten`}>
+                <Icon name="pen" size={14} />
               </button>
             )}
           </>
@@ -1647,15 +1672,30 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
   const l = t.line!;
   const items = useMemo(() => U.shuffled(t.lineItems!, seed, false), [t.lineItems, seed]);
   const [picked, setPicked] = useState<string | null>(null);
-  const pct = (x: number) => ((x - l.min) / (l.max - l.min)) * 100;
-  const tickList = U.tickMarks(l);
-  const unit = l.kind === 'year' || l.kind === 'date' ? 1 : Math.max(l.tol || 0, l.step / 10);
-  const snapTo = (x: number) => Math.max(l.min, Math.min(l.max, Math.round((x - l.min) / unit) * unit + l.min));
+  // Skala: proportional, gleicher Abstand oder logarithmisch; senkrecht auf Wunsch zusätzlich (Jo, 27. Dezember 2026)
+  const values = useMemo(() => t.lineItems!.map((x) => x.value), [t.lineItems]);
+  const S = useMemo(() => U.makeScale(l, values), [l, values]);
+  const Y = useMemo(() => (l.vertical ? U.makeScale(l, values, l.vertical === 'log' ? 'log' : 'linear', 1) : null), [l, values]);
+  const curved = (l.scale ?? 'linear') !== 'linear';
+  const pct = (x: number) => S.pos(x) * 100;
+  const unit = l.kind === 'year' || l.kind === 'date' ? 1 : l.scale === 'log' ? 0 : Math.max(l.tol || 0, l.step / 10);
+  const snapTo = (x: number) => (curved ? S.snap(x, unit) : Math.max(l.min, Math.min(l.max, Math.round((x - l.min) / unit) * unit + l.min)));
+  /** Pfeile bei gekrümmter Skala: ein Stück auf dem Strahl weiter statt eine Einheit */
+  const nudge = curved
+    ? (v: number, dir: 1 | -1) => {
+        for (let d = 0.01; d < 0.5; d *= 1.6) {
+          const nv = snapTo(S.inv(Math.max(0, Math.min(1, S.pos(v) + dir * d))));
+          if (dir > 0 ? nv > v : nv < v) return nv;
+        }
+        return v;
+      }
+    : undefined;
   // Termine nur aus Kärtchen mit Wert; ein Kärtchen ohne Wert (z. B. frisch angelegt) darf das Einrasten nicht verhindern
   const dots = l.marks ? [...new Set(t.lineItems!.map((x) => x.value).filter((v) => Number.isFinite(v)))].sort((p, q) => p - q) : [];
   const start = snapTo((l.min + l.max) / 2);
   const axisRef = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(600);
+  const tickList = useMemo(() => U.fitLabels(S.ticks, S.pos, w), [S, w]);
   useEffect(() => {
     const el = axisRef.current;
     if (!el) return;
@@ -1690,7 +1730,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
   };
   const valueAt = (clientX: number) => {
     const r = axisRef.current!.getBoundingClientRect();
-    const x = snapTo(l.min + ((clientX - r.left) / r.width) * (l.max - l.min));
+    const x = snapTo(S.inv((clientX - r.left) / r.width));
     if (!dots.length) return x;
     return dots.reduce((best, d) => (Math.abs(d - x) < Math.abs(best - x) ? d : best), dots[0]);
   };
@@ -1727,15 +1767,28 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
   const lanes: number[] = [];
   const laneOf: Record<string, number> = {};
   const leftOf: Record<string, number> = {};
+  /** Höhe über dem Strahl: Reihe oder bei senkrechter Darstellung der Wert */
+  const bottomOf: Record<string, number> = {};
+  const VH = 170;
+  const boxes: { l: number; b: number }[] = [];
   for (const x of placed) {
     const cx = (pct(a.at[x.id]) / 100) * w;
     const left = Math.max(-16, Math.min(w - cw + 16, cx - cw / 2));
+    leftOf[x.id] = left;
+    if (Y) {
+      let b = 26 + Y.pos(a.at[x.id]) * VH;
+      while (boxes.some((o) => o.l < left + cw + 6 && left < o.l + cw + 6 && o.b < b + laneH - 8 && b < o.b + laneH - 8)) b += laneH - 8;
+      boxes.push({ l: left, b });
+      bottomOf[x.id] = b;
+      continue;
+    }
     let k = lanes.findIndex((r) => r + 6 <= left);
     if (k < 0) k = lanes.push(-Infinity) - 1;
     lanes[k] = left + cw;
     laneOf[x.id] = k;
-    leftOf[x.id] = left;
+    bottomOf[x.id] = k * laneH + 26;
   }
+  const vTop = boxes.length ? Math.max(...boxes.map((o) => o.b)) + laneH - 26 : 0;
   // noch nicht angefasste Kärtchen liegen gleich auf der Fläche, gleichmäßig verteilt und über den gelegten (Jo, 27. Dezember 2026)
   const pool = items.filter((x) => a.at[x.id] === undefined);
   // feste Plätze für alle Kärtchen, damit die übrigen nicht springen, wenn eines gelegt wird
@@ -1751,12 +1804,12 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     homeOf[x.id] = { left: Math.max(-16, Math.min(w - cw + 16, cx - cw / 2)), row };
   });
   const homeRows = pool.length ? Math.max(...pool.map((x) => homeOf[x.id].row)) + 1 : 0;
-  const standH = Math.max(lanes.length, homeRows) ? Math.max(lanes.length, homeRows) * laneH + 26 : 18;
+  const standH = Math.max(Math.max(lanes.length, homeRows) ? Math.max(lanes.length, homeRows) * laneH + 26 : 18, Y ? Math.max(vTop, VH + laneH) : 0);
   /** Wert unter der Mitte eines liegenden, noch nicht gelegten Kärtchens: dort setzen die Pfeile an */
   const homeValue = (id: string) => {
     const h = homeOf[id];
     if (!h) return start;
-    const x = snapTo(l.min + ((h.left + cw / 2) / Math.max(w, 1)) * (l.max - l.min));
+    const x = snapTo(S.inv((h.left + cw / 2) / Math.max(w, 1)));
     return dots.length ? dots.reduce((best, d) => (Math.abs(d - x) < Math.abs(best - x) ? d : best), dots[0]) : x;
   };
   const shown = (id: string) => (drag?.id === id && over !== null ? over : a.at[id]);
@@ -1771,7 +1824,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
         data-k={x.id}
         data-tl={x.id}
         className={`${st.tlCard3} ${onLine ? st.tlOnLine : ''} ${active ? st.tlActive : ''} ${loggedIn(x.id) ? st.tlIn : ''} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)} ${home ? st.tlUntouched : ''} ${isWrong || (onLine && v?.marks[x.id] === false) ? st.tlWrongTop : ''} ${drag?.id === x.id ? st.tlLift : ''}`}
-        style={{ width: cw, ...(onLine ? { left: leftOf[x.id], bottom: laneOf[x.id] * laneH + 26 } : home ? { left: home.left, bottom: home.row * laneH + 26 } : {}), ...moved(x.id) }}
+        style={{ width: cw, ...(onLine ? { left: leftOf[x.id], bottom: bottomOf[x.id] } : home ? { left: home.left, bottom: home.row * laneH + 26 } : {}), ...moved(x.id) }}
         onDragStart={(e) => e.preventDefault()}
         {...bind(x.id)}
       >
@@ -1786,7 +1839,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
         )}
         {/* Eingabefeld unter dem Objekt; die Pfeile daneben erscheinen, wenn es gewählt ist oder gezogen wird (Jo, 26. Dezember 2026) */}
         <span data-nodrag className={st.tlStep}>
-          <YearStep side value={live} prec={a.prec?.[x.id]} kind={l.kind} unit={l.unit} step={unit} stops={dots.length ? dots : undefined} start={home ? homeValue(x.id) : start} min={l.min} max={l.max} label={x.text || `Kärtchen ${num(x.id)}`} onChange={(nv, pr) => put(x.id, nv, pr)} />
+          <YearStep side value={live} prec={a.prec?.[x.id]} kind={l.kind} unit={l.unit} step={unit} stops={dots.length ? dots : undefined} start={home ? homeValue(x.id) : start} nudge={dots.length ? undefined : nudge} min={l.min} max={l.max} label={x.text || `Kärtchen ${num(x.id)}`} onChange={(nv, pr) => put(x.id, nv, pr)} />
         </span>
       </div>
     );
@@ -1795,7 +1848,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     <div className={st.timeline}>
       <div className={st.tlScroll}>
         <div
-          className={`${st.tlBoard} ${picked ? st.slotReady : ''}`}
+          className={`${st.tlBoard} ${Y ? st.tlBoardV : ''} ${picked ? st.slotReady : ''}`}
           data-drop="line"
           tabIndex={0}
           role="button"
@@ -1809,10 +1862,19 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
             }
           }}
         >
-          <div className={st.tlStand} style={{ height: standH }}>
+          <div className={`${st.tlStand} ${Y ? st.tlVertical : ''}`} style={{ height: standH }}>
+            {Y &&
+              Y.ticks
+                .filter((g) => g.label)
+                .filter((g, i, all) => i === 0 || Math.abs(Y.pos(g.v) - Y.pos(all[i - 1].v)) * VH >= 13)
+                .map((g) => (
+                  <span key={'g' + g.v} className={st.tlVGrid} style={{ bottom: 26 + Y.pos(g.v) * VH }}>
+                    <span>{g.label}</span>
+                  </span>
+                ))}
             {placed.map((x) => {
               const cx = (pct(a.at[x.id]) / 100) * w;
-              return <span key={'s' + x.id} className={`${st.tlStem} ${loggedIn(x.id) ? st.tlStemIn : ''} ${markCls(v, x.id)}`} style={{ left: cx, height: laneOf[x.id] * laneH + 26, display: drag?.id === x.id ? 'none' : undefined }} />;
+              return <span key={'s' + x.id} className={`${st.tlStem} ${loggedIn(x.id) ? st.tlStemIn : ''} ${markCls(v, x.id)}`} style={{ left: cx, height: bottomOf[x.id], display: drag?.id === x.id ? 'none' : undefined }} />;
             })}
             {placed.map((x) => card(x, true))}
             {pool.map((x) => card(x, false))}
@@ -1862,7 +1924,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
  * Jahr, Datum oder Wert mit − links und + rechts; Gedrückthalten zählt weiter. Mit stops (vorgegebene Termine)
  * springen − und + von Termin zu Termin. Daten dürfen auch nur Monat und Jahr oder nur das Jahr sein.
  */
-function YearStep({ side, value, prec, kind, unit, step, stops, start, min, max, label, onChange }: { side?: boolean; value: number | undefined; prec?: U.DatePrec; kind?: U.LineKind; unit?: string; step: number; stops?: number[]; start: number; min: number; max: number; label: string; onChange: (v: number | null, prec?: U.DatePrec) => void }) {
+function YearStep({ side, value, prec, kind, unit, step, stops, start, nudge, min, max, label, onChange }: { nudge?: (v: number, dir: 1 | -1) => number; side?: boolean; value: number | undefined; prec?: U.DatePrec; kind?: U.LineKind; unit?: string; step: number; stops?: number[]; start: number; min: number; max: number; label: string; onChange: (v: number | null, prec?: U.DatePrec) => void }) {
   const show = (v: number | undefined, p?: U.DatePrec) => (v === undefined ? '' : U.fmtAnswer(v, kind, p));
   const [txt, setTxt] = useState(show(value, prec));
   useEffect(() => setTxt(show(value, prec)), [value, prec, kind]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1886,7 +1948,8 @@ function YearStep({ side, value, prec, kind, unit, step, stops, start, min, max,
         const cand = dir > 0 ? stops.find((x) => x > base + 1e-9) : [...stops].reverse().find((x) => x < base - 1e-9);
         next = cand ?? base;
       }
-    } else next = base === undefined ? start : Math.max(min, Math.min(max, Math.round((base + dir * step) * 1e6) / 1e6));
+    } else if (nudge && base !== undefined) next = nudge(base, dir);
+    else next = base === undefined ? start : Math.max(min, Math.min(max, Math.round((base + dir * step) * 1e6) / 1e6));
     live.current = next;
     onChange(next);
   };
@@ -1907,6 +1970,7 @@ function YearStep({ side, value, prec, kind, unit, step, stops, start, min, max,
       </button>
       <input
         value={txt}
+        style={side && txt.length > 7 ? { width: Math.min(150, txt.length * 7.6 + 18) } : undefined}
         placeholder={kind === 'year' ? 'Jahr?' : kind === 'date' ? 'Datum?' : '?'}
         inputMode={kind === 'date' ? 'text' : 'decimal'}
         aria-label={`${label}: ${what}${unit && kind !== 'date' ? ` in ${unit}` : ''}`}

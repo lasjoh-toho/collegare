@@ -579,3 +579,14 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 .tlCard3.tlUntouched { position: absolute; z-index: 3; border: 1px solid #e2b93b; margin: 1px 1px 0; transition: left 0.2s, bottom 0.2s; }
 .tlCard3.tlWrongTop { z-index: 3; border: 1px solid var(--danger); margin: 1px; }
 .tlCard3.tlUntouched.tlActive, .tlCard3.tlWrongTop.tlActive, .tlCard3.tlLift { z-index: 5; }
+
+/* senkrechte Darstellung der Werte (Jo, 27. Dezember 2026): Kärtchen stehen so hoch wie ihr Wert, Stiele als Säulen */
+.tlVGrid { position: absolute; left: -26px; right: -26px; height: 0; border-top: 1px dashed color-mix(in srgb, var(--ue) 30%, transparent); pointer-events: none; z-index: 0; }
+.tlVGrid span { position: absolute; left: 0; bottom: 1px; font-size: 10px; line-height: 1; color: var(--fg-faint); white-space: nowrap; }
+.tlVertical .tlStem { width: 8px; margin-left: -4px; border: 0; background: color-mix(in srgb, var(--ue) 22%, transparent) !important; border-radius: 2px 2px 0 0; }
+.tlVertical .tlStem.right { background: color-mix(in srgb, var(--state-done) 35%, transparent) !important; }
+.tlVertical .tlStem.wrong { background: color-mix(in srgb, var(--danger) 30%, transparent) !important; }
+.editBtn svg { color: var(--ue); }
+.tlBoardV { padding-left: 108px; }
+.tlBoardV .tlVGrid { left: -104px; }
+.tlBoardV .tlVGrid span { width: 98px; text-align: right; }

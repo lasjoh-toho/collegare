@@ -12,7 +12,7 @@ import { Icon } from '@/components/Icon';
 import { ImageMenu, fetchWebImage } from '@/components/ImageMenu';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
-import { AudioChip, UebungPlayer, type SavedTask, type UebungApi } from '@/components/UebungPlayer';
+import { AudioChip, TaskPlay, UebungPlayer, type SavedTask, type UebungApi } from '@/components/UebungPlayer';
 import { UebungResults } from '@/components/UebungResults';
 import { ImportDialog, importFile, importUrl, type ImportDialogState } from '@/components/UebungImport';
 import { KarteiPicker, KarteiStamp } from '@/components/Aufgabenkartei';
@@ -29,7 +29,7 @@ import st from './uebung.module.css';
 const TYPES: U.TaskType[] = ['choice', 'pairs', 'groups', 'order', 'timeline', 'cloze', 'hotspot'];
 
 const INFO = `## So entsteht eine Übung
-Unter „Einfügen“ wählst du das Format einer Aufgabe. Sie erscheint unter der gewählten Aufgabe und du schreibst direkt hinein: oben die Aufgabenstellung, darunter Antworten, Paare, Gruppen oder Kärtchen. Leere Zeilen zählen nicht, eine neue Zeile kommt mit dem Plus oder mit Enter in der letzten Zeile. „Ausprobieren“ oben rechts zeigt die Übung so, wie Lernende sie sehen.
+Unter „Einfügen“ wählst du das Format einer Aufgabe. Sie erscheint unter der gewählten Aufgabe und du schreibst direkt hinein: oben die Aufgabenstellung, darunter Antworten, Paare, Gruppen oder Kärtchen. Leere Zeilen zählen nicht, eine neue Zeile kommt mit dem Plus oder mit Enter in der letzten Zeile. „Ausprobieren“ vorn im Menüband zeigt die Übung so, wie Lernende sie sehen, ab der gewählten Aufgabe; das Menü daneben bietet „Von vorn“, „Abspielen“, „Vollbild“ und die Ergebnisse. Das Play-Zeichen oben rechts an einer Aufgabe probiert nur diese an Ort und Stelle aus, der Stift bringt sie zurück in den Editor.
 
 ## Formate
 **Auswahl**: Haken an jede richtige Antwort. Ist mehr als eine richtig, dürfen Lernende mehrere wählen (Multiple Choice), sonst nur eine (Single Choice, auch Richtig/Falsch).
@@ -130,6 +130,11 @@ export default function UebungPage() {
   const [tab, setTab] = useState<Tab>('insert');
   const [audio, setAudio] = useState<AudioTarget>(null);
   const [round, setRound] = useState(0);
+  // Play-Menü und Play/Bearbeiten je Karte (Jo, 27. Dezember 2026): Start genau bei einer Aufgabe; Karten, die im
+  // Editor gerade gespielt werden, wechseln nicht die Stelle
+  const [start, setStart] = useState<{ at?: string; how?: 'try' | 'auto' | 'full' } | undefined>(undefined);
+  const [playing, setPlaying] = useState<string[]>([]);
+  const backTo = useRef<string | null>(null);
   const [imp, setImp] = useState<ImportState>(null);
   const [picker, setPicker] = useState(false);
   /** Fach und Jahrgang des Materials: Anfang des Stempels, solange die Übung keinen eigenen hat */
@@ -273,6 +278,13 @@ export default function UebungPage() {
     return () => removeEventListener('keydown', k);
   });
 
+  // nach dem Stift in der Lernansicht: im Editor genau zu dieser Aufgabe
+  useEffect(() => {
+    if (mode !== 'edit' || !backTo.current) return;
+    const tid = backTo.current;
+    backTo.current = null;
+    requestAnimationFrame(() => document.getElementById(`task-${tid}`)?.scrollIntoView({ block: 'start' }));
+  }, [mode]);
   if (!me || !project) return <Topbar me={me ?? null} />;
   const editing = canEdit && mode === 'edit';
   const task = doc?.tasks.find((t) => t.id === sel) ?? null;
@@ -399,6 +411,21 @@ export default function UebungPage() {
     }, 0);
   }
   const editAudio = (src: string | null, done: (url: string | null) => void) => setAudio({ src, done });
+  const togglePlay = (tid: string) => (setSel(tid), setPlaying((p) => (p.includes(tid) ? p.filter((x) => x !== tid) : [...p, tid])));
+  /** Play-Menü: ab der gewählten Aufgabe oder von vorn, ausprobieren, abspielen oder im Vollbild */
+  const play = (how: 'try' | 'auto' | 'full' | 'results', fromStart = false) => {
+    if (how === 'results') return setMode('results');
+    setStart({ at: fromStart ? undefined : (sel ?? undefined), how });
+    setRound((r) => r + 1);
+    setMode('try');
+  };
+  /** Stift in der Lernansicht: zurück in den Editor, genau zu dieser Aufgabe */
+  const editAt = (tid: string) => {
+    backTo.current = tid;
+    setSel(tid);
+    setPlaying((p) => p.filter((x) => x !== tid));
+    setMode('edit');
+  };
 
   return (
     <ProjectShell
@@ -422,17 +449,11 @@ export default function UebungPage() {
           </a>
           {canEdit && (
             <>
-              <div className="seg" role="group" aria-label="Ansicht">
-                <button className={`btn ${mode === 'edit' ? 'on' : ''}`} onClick={() => setMode('edit')}>
-                  Bearbeiten
+              {mode !== 'edit' && (
+                <button className="btn" onClick={() => setMode('edit')} title="Zurück in den Editor">
+                  <Icon name="pen" size={14} /> Bearbeiten
                 </button>
-                <button className={`btn ${mode === 'try' ? 'on' : ''}`} onClick={() => (setMode('try'), setRound((r) => r + 1))}>
-                  Ausprobieren
-                </button>
-                <button className={`btn ${mode === 'results' ? 'on' : ''}`} onClick={() => setMode('results')}>
-                  Ergebnisse
-                </button>
-              </div>
+              )}
               {mode === 'edit' && (
                 <>
                   <button className="btn" onClick={undo} disabled={!hist.current.undo.length} title="Rückgängig (Strg+Z)">
@@ -459,12 +480,12 @@ export default function UebungPage() {
       )}
       {doc && !editing && (!canEdit || mode !== 'results') && (canEdit || stand) && (
         <div className={st.scrollArea}>
-          <UebungPlayer key={canEdit ? 'try' : 'learn'} doc={doc} round={round} api={playerApi} teacher={canEdit} />
+          <UebungPlayer key={canEdit ? 'try' : 'learn'} doc={doc} round={round} api={playerApi} teacher={canEdit} start={canEdit ? start : undefined} onEdit={canEdit ? editAt : undefined} />
         </div>
       )}
       {doc && editing && (
         <div className={st.shell}>
-          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} change={change} setTask={setTask} addTask={addTask} makeGap={makeGap} editAudio={editAudio} onError={setError} onImport={() => setImp({ ask: true })} onKartei={() => setPicker(true)} />
+          <Ribbon tab={tab} setTab={setTab} doc={doc} task={task} onPlay={play} change={change} setTask={setTask} addTask={addTask} makeGap={makeGap} editAudio={editAudio} onError={setError} onImport={() => setImp({ ask: true })} onKartei={() => setPicker(true)} />
           <div className={st.wrap}>
             <aside className={st.side} aria-label="Aufgaben">
               <div className={st.sideHead}>Aufgaben</div>
@@ -519,7 +540,12 @@ export default function UebungPage() {
                   placeholder="Einleitung (optional), z. B. worum es geht oder wie lange man braucht"
                   rows={Math.max(1, doc.intro.split('\n').length)}
                 />
-                {doc.tasks.map((t, i) => (
+                {doc.tasks.map((t, i) =>
+                  playing.includes(t.id) ? (
+                    <div key={t.id} id={`task-${t.id}`} className={st.taskPlaying} onMouseDown={() => setSel(t.id)}>
+                      <TaskPlay t={t} n={i + 1} seed={round + i + 1} allowSolution={doc.solution !== false} onResult={() => undefined} onEdit={() => togglePlay(t.id)} />
+                    </div>
+                  ) : (
                   <TaskEdit
                     key={t.id}
                     t={t}
@@ -536,8 +562,9 @@ export default function UebungPage() {
                     areaRef={(el) => (el ? areas.current.set(t.id, el) : areas.current.delete(t.id))}
                     onError={setError}
                     actions={
-                      t.id === sel ? (
-                        <span className={st.taskActs}>
+                      <span className={st.taskActs}>
+                        {t.id === sel && (
+                        <>
                           <button className={`btn icon ${st.mini}`} onClick={() => moveTask(-1)} disabled={i === 0} title="Nach oben" aria-label="Nach oben">
                             <Icon name="up" size={15} />
                           </button>
@@ -550,11 +577,16 @@ export default function UebungPage() {
                           <button className={`btn icon ${st.mini}`} onClick={() => void delTask()} title="Verknüpfung lösen: Die Aufgabe verlässt diese Übung, bleibt aber in deiner Aufgabenkartei. Löschen kannst du sie dort." aria-label="Verknüpfung lösen">
                             <Icon name="unlink" size={15} />
                           </button>
-                        </span>
-                      ) : null
+                        </>
+                        )}
+                        <button className={`btn icon ${st.mini} ${st.playMini}`} onClick={() => togglePlay(t.id)} disabled={!!U.problem(t)} title={U.problem(t) ? `Noch nicht spielbar: ${U.problem(t)}` : 'Diese Aufgabe hier ausprobieren, ohne den Editor zu verlassen'} aria-label="Aufgabe ausprobieren">
+                          <Icon name="play" size={15} />
+                        </button>
+                      </span>
                     }
                   />
-                ))}
+                  ),
+                )}
                 <div className={st.addRow}>
                   <span className="muted">Neue Aufgabe:</span>
                   {TYPES.map((k) => (
@@ -609,6 +641,7 @@ export default function UebungPage() {
 // Menüband
 
 type RibbonProps = {
+  onPlay: (how: 'try' | 'auto' | 'full' | 'results', fromStart?: boolean) => void;
   tab: Tab;
   setTab: (t: Tab) => void;
   doc: U.UebungDoc;
@@ -623,6 +656,53 @@ type RibbonProps = {
   onKartei: () => void;
 };
 
+/** vorn im Menüband: großes Play, daneben ein Menü mit den anderen Arten (Jo, 27. Dezember 2026) */
+function PlayMenu({ onPlay, task, doc }: { onPlay: RibbonProps['onPlay']; task: U.Task | null; doc: U.UebungDoc }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('mousedown', off);
+    return () => document.removeEventListener('mousedown', off);
+  }, [open]);
+  const n = task ? doc.tasks.indexOf(task) + 1 : 0;
+  const go = (how: 'try' | 'auto' | 'full' | 'results', fromStart?: boolean) => (setOpen(false), onPlay(how, fromStart));
+  return (
+    <div className={rb.group}>
+      <div className={`${rb.groupBody} ${st.playGroup}`} ref={box}>
+        <button className={`btn ${rb.big} ${st.playBig}`} onClick={() => go('try')} title={n ? `Ab Aufgabe ${n} so ausprobieren, wie Lernende sie sehen` : 'So ausprobieren, wie Lernende die Übung sehen'}>
+          <Icon name="play" size={26} />
+          Ausprobieren
+        </button>
+        <button className={`btn ${st.playDrop}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title="Weitere Arten: von vorn, abspielen, Vollbild, Ergebnisse">
+          <Icon name="chevronDown" size={13} />
+        </button>
+        {open && (
+          <div className={st.playMenu} role="menu">
+            <button role="menuitem" onClick={() => go('try')}>
+              <Icon name="play" size={15} /> {n ? `Ab Aufgabe ${n} ausprobieren` : 'Ausprobieren'}
+            </button>
+            <button role="menuitem" onClick={() => go('try', true)}>
+              <Icon name="skipBack" size={15} /> Von vorn ausprobieren
+            </button>
+            <button role="menuitem" onClick={() => go('auto')}>
+              <Icon name="repeat" size={15} /> Abspielen{n ? ` ab Aufgabe ${n}` : ''} (läuft von selbst)
+            </button>
+            <button role="menuitem" onClick={() => go('full')}>
+              <Icon name="fullscreen" size={15} /> Im Vollbild{n ? ` ab Aufgabe ${n}` : ''}
+            </button>
+            <button role="menuitem" onClick={() => go('results')}>
+              <Icon name="chart" size={15} /> Ergebnisse der Lernenden
+            </button>
+          </div>
+        )}
+      </div>
+      <div className={rb.groupLabel}>Ansehen</div>
+    </div>
+  );
+}
+
 function G({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className={rb.group}>
@@ -632,7 +712,7 @@ function G({ label, children }: { label: string; children: React.ReactNode }) {
   );
 }
 
-function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, editAudio, onError, onImport, onKartei }: RibbonProps) {
+function Ribbon({ onPlay, tab, setTab, doc, task, change, setTask, addTask, makeGap, editAudio, onError, onImport, onKartei }: RibbonProps) {
   const set = (f: (t: U.Task) => U.Task) => task && setTask(task.id, f);
   return (
     <div className={`${rb.ribbon} ${st.ribbonPaper}`} style={{ '--rb': 'var(--ue-color, #0f7b6c)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
@@ -656,6 +736,7 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, edi
         )}
       </div>
       <div className={rb.groups}>
+        <PlayMenu onPlay={onPlay} task={task} doc={doc} />
         {tab === 'insert' && (
           <>
             <G label="Neue Aufgabe">
@@ -774,49 +855,86 @@ function Ribbon({ tab, setTab, doc, task, change, setTask, addTask, makeGap, edi
                 )}
               </G>
             )}
-            {task.type === 'timeline' && task.line && (
-              <>
-                <G label="Strahl">
-                  <div className={rb.col}>
-                    <select value={task.line.kind ?? 'number'} onChange={(e) => set((t) => convertLine(t, e.target.value as U.LineKind))} aria-label="Art des Strahls">
-                      <option value="year">Zeitstrahl (Jahre)</option>
-                      <option value="date">Zeitstrahl (genaue Daten)</option>
-                      <option value="number">Zahlenstrahl</option>
-                    </select>
-                    {task.line.kind !== 'date' && <input value={task.line.unit ?? ''} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, unit: e.target.value } }))} placeholder="Einheit" aria-label="Einheit" style={{ width: '100%' }} />}
-                  </div>
-                  <div className={rb.col}>
-                    <span className={rb.row}>
-                      <span className={rb.lab}>von</span>
-                      <ValueIn value={task.line.min} kind={task.line.kind} width={task.line.kind === 'date' ? 104 : 74} step={task.line.kind === 'date' ? undefined : task.line.step} label="Anfang" onChange={(min) => Number.isFinite(min) && set((t) => ({ ...t, line: { ...t.line!, min } }))} />
-                    </span>
-                    <span className={rb.row}>
-                      <span className={rb.lab}>bis</span>
-                      <ValueIn value={task.line.max} kind={task.line.kind} width={task.line.kind === 'date' ? 104 : 74} step={task.line.kind === 'date' ? undefined : task.line.step} label="Ende" onChange={(max) => Number.isFinite(max) && set((t) => ({ ...t, line: { ...t.line!, max } }))} />
-                    </span>
-                  </div>
-                  <div className={rb.col}>
-                    {task.line.kind !== 'date' && (
+            {task.type === 'timeline' && task.line && (() => {
+              const L = task.line;
+              // „Auto“: Anfang und Ende 5 % vor und hinter den Ereignissen; die Felder zeigen dann die berechneten Werte
+              const R = U.resolvedLine(L, (task.lineItems ?? []).filter((x) => Number.isFinite(x.value)));
+              const setL = (q: Partial<U.LineDef>) => set((t) => ({ ...t, line: { ...t.line!, ...q } }));
+              const fix = (q: Partial<U.LineDef>) => setL(L.auto ? { min: R.min, max: R.max, step: R.step, ...q, auto: false } : q);
+              // breiter, wenn die Werte lang sind (z. B. „13800000000 v. Chr.“)
+              const dw = L.kind === 'date' ? 104 : Math.min(160, Math.max(74, Math.max(U.fmtValue(R.min, L.kind).length, U.fmtValue(R.max, L.kind).length) * 7.4 + 30));
+              return (
+                <>
+                  <G label="Strahl">
+                    <div className={rb.col}>
+                      <select value={L.kind ?? 'number'} onChange={(e) => set((t) => convertLine(t, e.target.value as U.LineKind))} aria-label="Art des Strahls" style={{ width: 150 }}>
+                        <option value="year">Zeitstrahl (Jahre)</option>
+                        <option value="date">Zeitstrahl (genaue Daten)</option>
+                        <option value="number">Zahlenstrahl</option>
+                      </select>
+                      {L.kind !== 'date' && <input value={L.unit ?? ''} onChange={(e) => setL({ unit: e.target.value })} placeholder="Einheit" aria-label="Einheit" style={{ width: 150 }} />}
+                    </div>
+                    <div className={rb.col}>
                       <span className={rb.row}>
-                        <span className={rb.check}>Striche alle</span>
-                        <ValueIn value={task.line.step} width={56} label="Abstand der Striche" onChange={(step) => step > 0 && set((t) => ({ ...t, line: { ...t.line!, step } }))} />
+                        <span className={rb.lab}>von</span>
+                        <ValueIn value={R.min} kind={L.kind} width={dw} step={L.kind === 'date' ? undefined : R.step} label="Anfang" onChange={(min) => Number.isFinite(min) && fix({ min })} />
                       </span>
-                    )}
-                    <span className={rb.row}>
-                      <label className={rb.check} title="Die richtigen Stellen sind auf dem Strahl markiert; Lernende legen die Kärtchen darauf (wie bei LearningApps). Aus: frei auf den Strahl legen.">
-                        <input type="checkbox" checked={task.line.marks} onChange={(e) => set((t) => ({ ...t, line: { ...t.line!, marks: e.target.checked } }))} /> Stellen vorgeben
-                      </label>
-                      {!task.line.marks && (
-                        <>
-                          <span className={rb.check}>±{task.line.kind === 'date' ? ' Tage' : ''}</span>
-                          <ValueIn value={task.line.tol} width={56} label="Spielraum" onChange={(tol) => Number.isFinite(tol) && tol >= 0 && set((t) => ({ ...t, line: { ...t.line!, tol } }))} />
-                        </>
+                      <span className={rb.row}>
+                        <span className={rb.lab}>bis</span>
+                        <ValueIn value={R.max} kind={L.kind} width={dw} step={L.kind === 'date' ? undefined : R.step} label="Ende" onChange={(max) => Number.isFinite(max) && fix({ max })} />
+                      </span>
+                    </div>
+                    <button className={`btn ${st.autoBtn} ${L.auto ? 'on' : ''}`} aria-pressed={!!L.auto} onClick={() => (L.auto ? setL({ auto: false, min: R.min, max: R.max, step: R.step }) : setL({ auto: true }))} title="Anfang und Ende von selbst: 5 % vor dem ersten und hinter dem letzten Ereignis">
+                      Auto
+                    </button>
+                    <div className={rb.col}>
+                      {L.kind !== 'date' && (L.scale ?? 'linear') === 'linear' && (
+                        <span className={rb.row}>
+                          <span className={rb.check}>Striche alle</span>
+                          <ValueIn value={R.step} width={56} label="Abstand der Striche" onChange={(step) => step > 0 && fix({ step })} />
+                        </span>
                       )}
-                    </span>
-                  </div>
-                </G>
-              </>
-            )}
+                      <span className={rb.row}>
+                        <label className={rb.check} title="Die richtigen Stellen sind auf dem Strahl markiert; Lernende legen die Kärtchen darauf (wie bei LearningApps). Aus: frei auf den Strahl legen, mit Toleranz.">
+                          <input type="checkbox" checked={L.marks} onChange={(e) => setL({ marks: e.target.checked })} /> Stellen vorgeben
+                        </label>
+                        {!L.marks && (
+                          <span className={rb.row} title={L.scale === 'log' ? 'So weit darf ein Kärtchen daneben liegen, in Prozent des Abstands (bei logarithmischer Skala)' : 'So weit darf ein Kärtchen daneben liegen und zählt noch als richtig'}>
+                            <span className={rb.check}>Toleranz ±</span>
+                            <ValueIn value={L.tol} width={50} label="Toleranz" onChange={(tol) => Number.isFinite(tol) && tol >= 0 && setL({ tol })} />
+                            <span className={rb.check}>{L.scale === 'log' ? '%' : L.kind === 'date' ? 'Tage' : L.kind === 'year' ? 'Jahre' : L.unit || ''}</span>
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  </G>
+                  <G label="Skala">
+                    <div className={rb.col}>
+                      <select value={L.scale ?? 'linear'} onChange={(e) => {
+                          const scale = e.target.value as U.LineScale;
+                          // logarithmisch zählt die Toleranz in Prozent: 0 wäre kaum zu treffen
+                          setL(scale === 'log' && !L.marks && L.scale !== 'log' ? { scale, tol: 10 } : scale !== 'log' && L.scale === 'log' ? { scale, tol: 0 } : { scale });
+                        }} aria-label="Abstände auf dem Strahl" title="Proportional: Abstände wie die Werte. Gleicher Abstand: Ereignisse gleichmäßig verteilt. Logarithmisch: für sich beschleunigende Ereignisse oder Größen über viele Zehnerpotenzen">
+                        <option value="linear">Proportional</option>
+                        <option value="even">Gleicher Abstand</option>
+                        <option value="log">Logarithmisch</option>
+                      </select>
+                      <select value={L.vertical ?? ''} onChange={(e) => setL({ vertical: (e.target.value || undefined) as U.LineDef['vertical'] })} aria-label="Senkrecht zeigen" title="Kärtchen stehen zusätzlich so hoch wie ihr Wert, z. B. Größen wie bei „Powers of Ten“">
+                        <option value="">Senkrecht: aus</option>
+                        <option value="lin">Senkrecht: proportional</option>
+                        <option value="log">Senkrecht: logarithmisch</option>
+                      </select>
+                    </div>
+                    {L.scale === 'log' && (
+                      <label className={`${rb.col} ${st.logK}`} title="Stärke der logarithmischen Skala: links fast proportional, rechts ganz logarithmisch">
+                        <span className={rb.check}>Stärke</span>
+                        <input type="range" min={0} max={1} step={0.05} value={L.logK ?? 1} onChange={(e) => setL({ logK: +e.target.value })} aria-label="Stärke der logarithmischen Skala" />
+                      </label>
+                    )}
+                  </G>
+                </>
+              );
+            })()}
             {task.type === 'hotspot' && (
               <G label="Lernende">
                 <select value={task.spotMode ?? 'find'} onChange={(e) => set((t) => ({ ...t, spotMode: e.target.value as 'find' | 'place' }))} aria-label="Was Lernende tun">
@@ -1429,16 +1547,19 @@ function convertLine(t: U.Task, kind: U.LineKind): U.Task {
 
 /** Zeit- oder Zahlenstrahl bearbeiten: Kärtchen mit Wert, darunter der Strahl wie bei den Lernenden */
 function TimelineEdit({ t, set, editAudio, onError }: { t: U.Task; set: (f: (t: U.Task) => U.Task) => void; editAudio: RibbonProps['editAudio']; onError: (m: string) => void }) {
-  const l = t.line!;
   const items = t.lineItems ?? [];
-  const pct = (x: number) => ((x - l.min) / (l.max - l.min)) * 100;
+  // Vorschau mit dem wirksamen Bereich (Auto) und der gewählten Skala
+  const l = U.resolvedLine(t.line!, items.filter((x) => Number.isFinite(x.value)));
   const ok = l.max > l.min;
-  const tickList = ok ? U.tickMarks(l) : [];
+  const sc = ok ? U.makeScale(l, items.map((x) => x.value)) : null;
+  const pct = (x: number) => (sc ? sc.pos(x) * 100 : 0);
+  const [pw, setPw] = useState(700);
+  const tickList = sc ? U.fitLabels(sc.ticks, sc.pos, pw) : [];
   const shown = items.filter((x) => Number.isFinite(x.value) && x.value >= l.min && x.value <= l.max).sort((a, b) => a.value - b.value);
   const setItem = (id: string, q: Partial<U.LineItem>) => set((x) => ({ ...x, lineItems: x.lineItems!.map((y) => (y.id === id ? { ...y, ...q } : y)) }));
   // Plus und Minus: Jahre einzeln, Zahlen mit vorgegebenen Stellen von Strich zu Strich, sonst in der Größenordnung der Striche
   const valStep = l.kind === 'year' || l.kind === 'date' ? 1 : l.marks ? l.step : l.step >= 1 ? 1 : 10 ** Math.floor(Math.log10(l.step));
-  const w = l.kind === 'date' ? 104 : 92;
+  const w = l.kind === 'date' ? 104 : Math.min(180, Math.max(92, ...items.map((x) => U.fmtValue(x.value, l.kind).length * 7.6 + 40)));
   return (
     <div className={st.list}>
       {items.map((it, i) => (
@@ -1473,7 +1594,7 @@ function TimelineEdit({ t, set, editAudio, onError }: { t: U.Task; set: (f: (t: 
         + Kärtchen
       </button>
       {ok && (
-        <div className={st.tlPreview} aria-hidden>
+        <div className={st.tlPreview} aria-hidden ref={(el) => void (el && Math.abs(el.clientWidth - pw) > 8 && setPw(el.clientWidth))}>
           <span className={st.tlpAxis} />
           {tickList.map((x) => (
             <span key={x.v} className={st.tlpTick} style={{ left: `${pct(x.v)}%` }}>
