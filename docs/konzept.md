@@ -1691,6 +1691,8 @@ Vorder- und Rückseite einer Karte.** Das ersetzt den Abgleich je Absatz aus 8f.
 - Kein eigener Knopf „beides“ mehr; ein zweiter Klick auf die aktive Linie holt beide zurück. Die Linien rücken
   zusammen (Mittelspalte 28 px statt 64 px).
 - Alle Kreise sind geschlossene Ringe, auch bei Punkten ohne Karte; nichts an der Linie ist gestrichelt.
+- Fehlt ein Punkt in einer Linie, liegt dort in der Ansicht mit beiden Linien ein blasser Knubbel in deren Farbe. Klick
+  übernimmt den Punkt, eine hineingezogene Notiz hängt als Objekt daran (Ort 4 an der Linie).
 
 ### 8m.5 Stufen
 

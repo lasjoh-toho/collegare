@@ -1079,7 +1079,52 @@ function Parallel(ctx: LineCtx) {
     if (JSON.stringify(next) !== JSON.stringify(arcs)) setArcs(next);
   });
   void tick;
-  const cell = (kind: LineKind, p: LinePoint | null, dz: ReturnType<typeof useDrops>, i: number) => {
+  /**
+   * Knubbel (Jo, 27. Dezember 2026): steht ein Punkt nur in der anderen Linie, liegt hier auf der Linie ein blasser Kreis.
+   * Klick übernimmt den Punkt (verdoppelt, gleicher Schlüssel); eine hineingezogene Notiz kommt gleich als Objekt daran.
+   */
+  const knob = (kind: LineKind, twin: LinePoint) => {
+    const from: LineKind = kind === 'praes' ? 'ausarb' : 'praes';
+    const take = () => {
+      const l = copyPoint(lines, from, twin.id);
+      return { l, id: allPoints(l[kind].points).find((x) => x.key === twin.key && !x.removed)?.id ?? null };
+    };
+    const key = 'knob' + twin.id;
+    return (
+      <li className={`${g.point} ${g.knobPt}`}>
+        <div
+          className={`${g.head} ${dzOf(kind).over === key ? g.over : ''}`}
+          onDragOver={(e) => {
+            if (!editable || !isChatDrag(e)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+            if (dzOf(kind).over !== key) dzOf(kind).setOver(key);
+          }}
+          onDragLeave={() => dzOf(kind).setOver(null)}
+          onDrop={(e) => {
+            const d = readChatDrop(e);
+            dzOf(kind).setOver(null);
+            if (!editable || !d) return;
+            e.preventDefault();
+            const { l, id } = take();
+            const label = (d.note?.title || d.body.split('\n')[0] || 'Beitrag').slice(0, 200);
+            void put(id ? addItem(l, kind, id, { note: d.note?.id ?? null, card: null, label, kind: d.note ? 'note' : 'chat', visible: true, by: ctx.meId }) : l);
+          }}
+        >
+          <button
+            type="button"
+            className={`${g.stop} ${g.knobStop}`}
+            disabled={!editable}
+            onClick={() => void put(take().l)}
+            title={kind === 'praes' ? 'Noch nicht in der Präsentation: klicken zum Übernehmen, oder eine Notiz hierher ziehen' : 'Noch keine Ausarbeitung: klicken zum Übernehmen, oder eine Notiz hierher ziehen'}
+            aria-label={kind === 'praes' ? 'In die Präsentation übernehmen' : 'In die Ausarbeitung übernehmen'}
+          />
+        </div>
+      </li>
+    );
+  };
+  const dzOf = (k: LineKind) => (k === 'praes' ? dzA : dzB);
+  const cell = (kind: LineKind, p: LinePoint | null, dz: ReturnType<typeof useDrops>, i: number, twin: LinePoint | null = null) => {
     const flat = p ? flatPoints([p]) : [];
     return (
       <ol className={`${g.track} ${g.pTrack}`} style={{ ['--metro' as string]: LINE_COLOR[kind] }}>
@@ -1087,7 +1132,7 @@ function Parallel(ctx: LineCtx) {
         {flat.map((r, i) => (
           <PointView key={r.p.id} ctx={ctx} kind={kind} p={r.p} level={r.level} rows={flat} index={i} dz={dz} />
         ))}
-        {!p && <li className={g.gap} />}
+        {!p && (twin ? knob(kind, twin) : <li className={g.gap} />)}
       </ol>
     );
   };
@@ -1109,13 +1154,13 @@ function Parallel(ctx: LineCtx) {
         <Fragment key={rk}>
         <div className={g.row} data-prow={i}>
           <div className={`${g.left} ${g.mirror}`} data-side="left">
-            {cell('praes', r.left, dzA, i)}
+            {cell('praes', r.left, dzA, i, r.right)}
           </div>
           <div className={g.bridge} aria-hidden data-bridge>
             {r.left && r.right && <span className={g.connector} />}
           </div>
           <div className={g.right} data-side="right">
-            {cell('ausarb', r.right, dzB, i)}
+            {cell('ausarb', r.right, dzB, i, r.left)}
           </div>
         </div>
         {ctx.compare && (

@@ -228,3 +228,12 @@
 .text b:first-child { margin-top: 0; }
 .noText { margin: 4px 0; font-size: 12px; font-style: italic; color: var(--fg-faint); }
 .textShut .textCell { min-height: 24px; padding-bottom: 0; }
+
+/* Knubbel: Punkt fehlt in dieser Linie (Jo, 27. Dezember 2026); blasser, geschlossener Kreis auf der Linie */
+.knobPt > .head { min-height: 34px; }
+.knobStop.knobStop {
+  width: 28px; height: 28px; padding: 0; border: 1.5px solid var(--metro); cursor: pointer;
+  background: color-mix(in srgb, var(--metro) 18%, #fff); opacity: 0.85;
+}
+.knobStop:hover:not(:disabled), .over > .knobStop { opacity: 1; background: color-mix(in srgb, var(--metro) 32%, #fff); }
+.knobStop:disabled { cursor: default; }
