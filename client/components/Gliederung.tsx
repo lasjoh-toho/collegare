@@ -725,17 +725,21 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
             {titleOf(map, p)}
           </span>
         )}
-        {shared && (
+        {/* Rückseite: der Name als farblose Pille dreht die Karte um, kein Punkt in der Gegenfarbe (Jo, 27. Dezember 2026) */}
+        {shared ? (
           <button
-            className={`${g.sharedMark} ${flip ? g.sharedOn : ''}`}
+            type="button"
+            className={`${g.owner} ${g.ownerFlip} ${owner ? '' : g.flipOnly} ${flip ? g.sharedOn : ''}`}
             onClick={() => setFlip((f) => !f)}
             aria-pressed={flip}
             title={`Auch in der ${LINE_LABEL[other]}: Karte umdrehen und die Rückseite zeigen`}
-            aria-label={`Rückseite: ${LINE_LABEL[other]}`}
-            style={{ ['--o' as string]: LINE_COLOR[other] }}
-          />
+            aria-label={`${owner ? owner + ', ' : ''}Rückseite: ${LINE_LABEL[other]}`}
+          >
+            {owner ?? 'Rückseite'}
+          </button>
+        ) : (
+          owner && <span className={g.owner}>{owner}</span>
         )}
-        {owner && <span className={g.owner}>{owner}</span>}
         {editable && (
           <span className={g.actions}>
             {!card && level === 0 && (

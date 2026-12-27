@@ -57,14 +57,15 @@
 .l3 .title { font-weight: 450; font-size: 12.5px; color: var(--fg-muted); }
 .editableTitle { cursor: text; }
 .titleInput { flex: 1; min-width: 0; min-height: 28px; padding: 4px 6px; resize: none; field-sizing: content; line-height: 1.35; font-weight: 600; border: 1px solid var(--metro); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
-.owner { flex: none; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--bg-sunken); color: var(--fg-muted); }
+.owner { flex: none; font-size: 11px; line-height: 1.5; padding: 0 7px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--fg-muted); }
 .ownerSel { height: 24px; max-width: 110px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 11.5px; }
 .actions { display: none; align-items: center; gap: 2px; flex: none; }
 .head:hover .actions, .head:focus-within .actions { display: inline-flex; }
 @media (hover: none) { .actions { display: inline-flex; } }
 .actions :global(.btn.icon) { width: 24px; height: 24px; }
-.sharedMark { flex: none; width: 10px; height: 10px; padding: 0; border: 0; border-radius: 50%; background: var(--o); box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--o); cursor: pointer; }
-.sharedMark:hover, .sharedOn { box-shadow: 0 0 0 2px #fff, 0 0 0 4.5px var(--o); }
+.ownerFlip { font: inherit; font-size: 11px; line-height: 1.5; cursor: pointer; }
+.ownerFlip:hover { border-color: var(--fg-muted); color: var(--fg); }
+.ownerFlip.sharedOn { background: var(--bg); border-color: var(--fg-muted); color: var(--fg); }
 /* Rückseite: derselbe Punkt in der anderen Linie, dreht sich wie eine Karte herein */
 .back {
   position: relative; z-index: 1; margin-block: 2px 8px; margin-inline: 32px 4px; padding: 6px 9px 8px; border: 1.5px solid var(--o); border-top-width: 5px; border-radius: 8px;
@@ -212,7 +213,7 @@
 /* im Kopf der Seite neben der Gruppenwahl */
 .board .boardTools.inHeader, .boardTools.inHeader { position: static; padding: 0; gap: 10px; }
 .inHeader .mine { white-space: nowrap; }
-.parallel .sharedMark { display: none; }
+.parallel .ownerFlip { pointer-events: none; border-color: transparent; }
 /* Farbe des Asts bzw. Clusters, mit übernommen: Kreis in dieser Farbe gefüllt */
 .colored.l0 > .head .stop, .colored.l1 > .head .stop { background: var(--pc); }
 
@@ -244,3 +245,4 @@
 .knobMenu { position: absolute; z-index: 7; top: calc(100% - 2px); inset-inline-start: 4px; display: flex; flex-direction: column; gap: 2px; padding: 4px; min-width: 230px; direction: ltr; }
 .knobMenu :global(.btn) { justify-content: flex-start; height: 30px; font-size: 13px; }
 .knobPt { z-index: 3; }
+.parallel .flipOnly { display: none; }
