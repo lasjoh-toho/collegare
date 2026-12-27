@@ -2,10 +2,20 @@ import type { BrushParams } from '@/lib/brush';
 import type { Frame, LayoutDoc, Story } from '@/lib/layout';
 import type { FlowOut } from '@/lib/layoutFlow';
 
-export type Tool = 'select' | 'text' | 'image' | 'rect' | 'ellipse' | 'triangle' | 'star' | 'line' | 'arrow' | 'pen' | 'pencil' | 'eraser' | 'preset' | 'cutRect' | 'lasso' | 'bucket';
+export type Tool = 'select' | 'text' | 'image' | 'rect' | 'ellipse' | 'triangle' | 'star' | 'line' | 'arrow' | 'pen' | 'pencil' | 'eraser' | 'preset' | 'cutRect' | 'lasso' | 'cutEllipse' | 'cutPath' | 'wand' | 'colorSel' | 'bucket' | 'clone';
 export type Tab = 'file' | 'start' | 'insert' | 'draw' | 'frame' | 'arrange' | 'image' | 'pages' | 'grid' | 'view' | 'print' | 'textframe' | 'shape' | 'chart' | 'red';
 export type ViewOpts = { nav: boolean; rulers: boolean; edges: boolean; preview: boolean; side: boolean; /** Seitenleiste Navigator und Ebenen */ panel: 'left' | 'right' | 'off' };
-export type DrawStyle = { stroke?: string; sw: number; fill?: string; dash?: 'dash' | 'dot'; smooth: boolean; brush?: string; /** Einstellungen des gewählten Pinsels (Vorlage oder angepasst) */ bp?: BrushParams; /** Radierer: ganze Striche oder wie ein Pinsel */ erase?: 'object' | 'brush'; /** Breite des Radierers in mm */ eraseW?: number };
+export type DrawStyle = { stroke?: string; sw: number; fill?: string; dash?: 'dash' | 'dot'; smooth: boolean; brush?: string; /** Einstellungen des gewählten Pinsels (Vorlage oder angepasst) */ bp?: BrushParams; /** Radierer: ganze Striche oder wie ein Pinsel */ erase?: 'object' | 'brush'; /** Breite des Radierers in mm */ eraseW?: number;
+  /** Auswahl: Art, Verknüpfung, Wirkung, Toleranz 0–255 (Zauberstab, Farbbereich) */
+  selMode?: import('@/lib/layoutSelect').SelMode;
+  selOp?: import('@/lib/layoutSelect').SelOp;
+  selScope?: import('@/lib/layoutSelect').SelScope;
+  selTol?: number;
+  /** Klonstempel: Durchmesser mm, Härte 0–1, Abstand zur Quelle bleibt von Strich zu Strich (ausgerichtet) */
+  cloneW?: number;
+  cloneHard?: number;
+  cloneFree?: boolean;
+};
 
 /** Schnittstelle zwischen Editor und Menüband */
 export type Ed = {
@@ -85,7 +95,8 @@ export type Ed = {
   wrapGuide: () => void;
   /** Auswahl einer Fläche (Rechteck, Lasso) liegt vor; anwenden */
   region: boolean;
-  regionCmd: (c: 'cut' | 'copy' | 'delete' | 'crop' | 'clear') => void;
+  regionCmd: (c: 'cut' | 'copy' | 'delete' | 'crop' | 'clear' | 'invert') => void;
+  hasCloneSrc: boolean;
   /** gewählter Punkt ist Ecke (true), Kurve (false) oder keiner gewählt (null) */
   nodeCorner: boolean | null;
   tab: Tab;

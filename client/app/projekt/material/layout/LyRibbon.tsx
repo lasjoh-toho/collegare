@@ -12,6 +12,7 @@ import type { Ed, Tab, Tool } from './types';
 import { useRibbonFit } from '@/lib/ribbonFit';
 import { ImportDrop } from '@/components/ImportDrop';
 import { BRUSH_ICON } from '@/lib/brush';
+import { SEL_ICON, SEL_TOOL, selModeOf } from './ImgTools';
 import { CHART_LABEL, chartLabel, isEcKind, type OwnKind, type ChartSpec } from '@/lib/infographic';
 import { SHAPE_CATS, SHAPE_INLINE, SHAPE_PRESETS, presetIcon } from '@/lib/layoutShapes';
 import lst from './layout.module.css';
@@ -179,6 +180,14 @@ function FileTab({ ed }: { ed: Ed }) {
       </Group>
     </>
   );
+}
+
+/** Bereich auswählen: wählt die zuletzt benutzte Art; die Arten stehen in der Seitenleiste */
+function SelBtn({ ed }: { ed: Ed }) {
+  const m = ed.drawStyle.selMode ?? 'rect';
+  const on = !!selModeOf(ed.tool);
+  const cur = selModeOf(ed.tool) ?? m;
+  return <RB big icon={SEL_ICON[cur]} label="Bereich" on={on} onClick={() => ed.setTool(on ? 'select' : SEL_TOOL[m])} title="Teil von Bildern, Formen und Strichen auswählen: Rechteck, Ellipse, Lasso, Pfad, Zauberstab oder Farbbereich, für ein Element, eine Ebene oder alle (Seitenleiste)" />;
 }
 
 function ToolBtn({ ed, t, icon, label, big, title }: { ed: Ed; t: Tool; icon: string; label: string; big?: boolean; title?: string }) {
@@ -512,9 +521,9 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
         />
       </Group>
       <Group label="Auswählen und füllen">
-        <ToolBtn ed={ed} big t="cutRect" icon="rect_unfilled" label="Rechteck" title="Rechteck aufziehen: Teil von Strichen, Formen und Bildern auswählen, dann ausschneiden, kopieren, löschen oder zuschneiden" />
-        <ToolBtn ed={ed} big t="lasso" icon="freeline_unfilled" label="Lasso" title="Frei um den Teil herumfahren, der ausgewählt werden soll" />
+        <SelBtn ed={ed} />
         <ToolBtn ed={ed} big t="bucket" icon="backgroundcolor" label="Füllen" title="In eine umschlossene Fläche klicken: sie wird mit der Zeichenfarbe gefüllt und liegt unter den Strichen" />
+        <ToolBtn ed={ed} big t="clone" icon={SEL_ICON.clone} label="Stempel" title="Klonstempel: mit Alt+Klick die Quelle im Bild setzen, dann malen; Größe und Härte in der Seitenleiste" />
         {ed.region && (
           <Stack>
             <RB icon="cut" label="Ausschneiden" onClick={() => ed.regionCmd('cut')} title="Teil herauslösen und verschieben (Strg+X)" />
@@ -949,6 +958,10 @@ function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Sch
         <Stack>
           <RB icon="resetattributes" label="Original" disabled={!f.orig} onClick={() => ed.setFrames({ src: f.orig, orig: undefined })} title="Freistellen zurücknehmen" />
           <RB icon="crop" label="Ausschnitt" on={ed.pan === f.id} onClick={() => ed.setPan(ed.pan === f.id ? null : f.id)} title="Bild im Rahmen verschieben (auch Doppelklick)" />
+        </Stack>
+        <Stack>
+          <RB icon={SEL_ICON.wand} label="Bereich" on={!!selModeOf(ed.tool)} disabled={!f.src || !!f.rot} onClick={() => (ed.setDrawStyle({ selScope: 'frame' }), ed.setTool(selModeOf(ed.tool) ? 'select' : SEL_TOOL[ed.drawStyle.selMode ?? 'wand']))} title="Teil dieses Bildes auswählen: Rechteck, Ellipse, Lasso, Pfad, Zauberstab oder Farbbereich (Seitenleiste)" />
+          <RB icon={SEL_ICON.clone} label="Stempel" on={ed.tool === 'clone'} disabled={!f.src} onClick={() => ed.setTool(ed.tool === 'clone' ? 'select' : 'clone')} title="Klonstempel: Alt+Klick setzt die Quelle, dann malen" />
         </Stack>
         <Stack>
           <RB icon={BRUSH_ICON.brush} label="Im Bild malen" on={ed.paintIn} disabled={!f.src || !!f.rot} onClick={() => ed.setPaintIn(!ed.paintIn)} title="Stift, Füller, Pinsel, Textmarker und Spraydose malen ins Bild: die Striche gehören zum Bild, wandern mit und enden am Rahmen. Der Radierer (wie ein Pinsel) nimmt Striche und Bild weg" />

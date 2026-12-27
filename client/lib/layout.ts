@@ -188,7 +188,7 @@ export type Frame = {
   /** Ebene (Layer.id); fehlt sie, liegt der Rahmen auf der untersten */
   /** Auswahlwerkzeug (Wunsch Jo, 23. Dezember 2026): sichtbarer Teil (in) und ausgeschnittene Löcher (out), Polygone
    * relativ zum Rahmen wie pts. Nichts wird gelöscht, der Rahmen wird nur maskiert. */
-  clip?: { in?: number[]; out?: number[][] };
+  clip?: { in?: number[]; out?: number[][]; /** mehrere Ringe (Gerade-ungerade), z. B. vom Zauberstab */ inR?: number[][]; outR?: number[][][] };
   /** Im Bild malen (Wunsch Jo, 26. Dezember 2026): Striche der Zeichenwerkzeuge gehören zum Bildrahmen. x, y, w, h
    * als Anteil des Bildrahmens (0–1), damit sie mit dem Bild wandern und mitwachsen; der Radierer maskiert beides. */
   paint?: Frame[];

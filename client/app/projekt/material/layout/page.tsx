@@ -45,8 +45,12 @@ import { ImageFxPanel } from './ImageFx';
 import { InfoEditor, type InfoResult } from '@/components/infografik/InfoEditor';
 import { traceShapes } from '@/lib/layoutFx';
 import { getStroke } from 'perfect-freehand';
-import { cuttable, keepOnly, punch, type Region } from '@/lib/layoutCut';
+import { clipShows, cuttable, keepOnly, punch, type Region } from '@/lib/layoutCut';
 import { fillRegion } from '@/lib/layoutFill';
+import { combine, ellipseRing, flattenNodes, frameRing, pickColor, rasterPage, rectRing, ringsBox, ringsD, toFrame, type Ring, type SelOp } from '@/lib/layoutSelect';
+import { CloneStroke } from '@/lib/layoutClone';
+import { applyFx, fxActive } from '@/lib/layoutFx';
+import { ClonePanel, SEL_ICON, SelectPanel, selModeOf } from './ImgTools';
 import { newChart } from '@/lib/infographic';
 import { SHAPE_PRESETS, presetFrames } from '@/lib/layoutShapes';
 import { TemplatePicker } from './Templates';
@@ -61,7 +65,7 @@ import { LayersPanel } from './Layers';
 import { FrameView, GridOverlay, GuidesOverlay, MiniPage, PlainPage, type FrameEdit } from './PageView';
 import type { DrawStyle, Ed, NoteFilter, PathOp, RedInfo, Tab, Tool, ViewOpts } from './types';
 
-type SideTab = 'brush' | 'tool' | 'color' | 'layers' | 'chart' | 'fx' | 'grid' | 'type';
+type SideTab = 'brush' | 'tool' | 'color' | 'layers' | 'chart' | 'fx' | 'grid' | 'type' | 'sel' | 'clone';
 type ColorTarget = 'draw' | 'fill' | 'stroke';
 import './fonts';
 import st from './layout.module.css';
@@ -104,6 +108,10 @@ Bild einfügen, hineinziehen oder einsetzen (Strg+V). **Bild** und **Ersetzen** 
 ## Zeichnen
 Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beendet, Klick auf den ersten Punkt schließt), Linie, Pfeil, Rechteck, Ellipse, Dreieck, Stern. Kontur, Stärke, Strichart und Füllung unter **Zeichnen**; sie gelten für Neues und für das Gewählte.
 
+**Bereich** (Zeichnen, im Reiter Bild ebenso) wählt einen Teil von Bildern, Formen und Strichen; die Art steht in der Seitenleiste: **Rechteck** und **Ellipse** (Umschalt beim Ziehen: Quadrat, Kreis), **Lasso**, **Pfad** (Klick setzt Ecken, Ziehen Kurvenpunkte, Klick auf den ersten Punkt oder Enter schließt), **Zauberstab** (Klick wählt die zusammenhängende Fläche ähnlicher Farbe) und **Farbbereich** (die ähnliche Farbe überall); **Toleranz** bestimmt, wie ähnlich. **Wirkt auf**: nur das **Element**, in dem die Auswahl beginnt, die aktive **Ebene** oder **alle Ebenen**; der Zauberstab sieht dabei auch nur dieses Element, diese Ebene oder die ganze Seite. **Verknüpfen**: neu, hinzu (Umschalt beim Beginnen), weg (Alt) oder Schnittmenge (Umschalt+Alt). Dann ausschneiden (Strg+X, der Teil lässt sich verschieben), kopieren (Strg+C), löschen (Entf), zuschneiden oder umkehren (Strg+Umschalt+I); Esc hebt die Auswahl auf. Nichts geht verloren: die Teile werden nur maskiert. Gedrehte Rahmen und Text lassen sich nicht schneiden.
+
+**Stempel** (Klonstempel) kopiert Bildstellen: mit Alt+Klick die Quelle im Bild setzen, dann dort malen, wo die Stelle hin soll; die Quelle wandert im gleichen Abstand mit (rotes Kreuz). Größe und Härte in der Seitenleiste; **Ausgerichtet** behält den Abstand von Strich zu Strich, sonst beginnt jeder Strich wieder an der Quelle. Die Quelle darf in einem anderen Bild liegen. Der Stempel ändert das Bild selbst (Strg+Z nimmt den Strich zurück); Filter wirken danach weiter.
+
 ## Aus der Pinnwand
 Im Reiter **Bild** öffnet **Bearbeiten** die Seitenleiste Bildbearbeitung: oben die Vorschau, darunter Tonwerte (Helligkeit, Kontrast, Gradation), Helligkeitsverlauf (Schatten weg wie im Scanner, Verlauf mit Richtung), Abwedeln und Nachbelichten (mit dem Pinsel auf der Vorschau malen), Schärfe und alle Filter mit ihren Reglern. **Vektorisieren** schaltet dort die Optionen ein (Farben, Glätten, kleinste Fläche, Entrauschen, Ecken betonen). **In Formen umwandeln** macht aus jeder Fläche eine Form mit Bézier-Punkten auf einer neuen Ebene; das Bild bleibt auf Wunsch ausgeblendet darunter. Teile, die beim Einpassen abgeschnitten waren, ragen danach über den Rahmen hinaus.
 
@@ -143,7 +151,8 @@ type Drag =
   | { k: 'create'; pi: number; tool: Tool; p0: [number, number]; p1: [number, number] }
   | { k: 'pencil'; pi: number; pts: [number, number][]; pr: number[]; pen: boolean; dots: number[] }
   | { k: 'erase'; pi: number; pts?: [number, number][] }
-  | { k: 'region'; pi: number; p0: [number, number]; pts: [number, number][]; lasso: boolean }
+  | { k: 'region'; pi: number; p0: [number, number]; pts: [number, number][]; mode: 'rect' | 'ellipse' | 'lasso'; op: SelOp; base: Region | null; fid?: string; layer?: string }
+  | { k: 'clone'; pi: number; fid: string; s: CloneStroke | null; pend: [number, number][]; done?: boolean }
   | { k: 'penDrag'; pi: number; p0: [number, number] }
   | { k: 'node'; fid: string; key: string; part: 'p' | 'i' | 'o'; alt: boolean; p0: [number, number]; c0: PNode[][]; keys: string[] }
   | { k: 'nodebox'; fid: string; pi: number; p0: [number, number]; p1: [number, number]; add: boolean }
@@ -182,10 +191,22 @@ export default function LayoutPage() {
   const sideLeave = () => (window.clearTimeout(sideT.current), (sideT.current = window.setTimeout(() => setSideIn(false), 400)));
   /** Auswahl einer Fläche (Rechteck oder Lasso) zum Ausschneiden, Kopieren, Löschen, Zuschneiden */
   const [region, setRegion] = useState<Region | null>(null);
+  /** Auswahl, die gerade aufgezogen wird (vor dem Verknüpfen mit der bestehenden) */
+  const [regionDraft, setRegionDraft] = useState<{ pi: number; ring: Ring } | null>(null);
+  /** Pfad-Auswahl: Verknüpfung und Wirkung vom ersten Punkt */
+  const pathSel = useRef<{ op: SelOp; base: Region | null; fid?: string; layer?: string } | null>(null);
+  /** Klonstempel: Quelle (Alt+Klick) und Abstand zur Quelle beim ersten Strich (ausgerichtet) */
+  const [cloneSrc, setCloneSrc] = useState<{ pi: number; p: [number, number]; fid: string } | null>(null);
+  const cloneOff = useRef<[number, number] | null>(null);
   const [colorTarget, setColorTarget] = useState<ColorTarget>('draw');
   // Reiter folgen dem Werkzeug: Malen zeigt die Pinsel, Diagramm und Bild bearbeiten ihre Kontextreiter
   useEffect(() => {
-    if (tool !== 'cutRect' && tool !== 'lasso') setRegion(null);
+    if (!selModeOf(tool)) (setRegion(null), setRegionDraft(null));
+    // Auswahl und Stempel zeigen ihre Einstellungen in der Seitenleiste
+    if (selModeOf(tool) || tool === 'clone') {
+      setSideTab(tool === 'clone' ? 'clone' : 'sel');
+      setViewRaw((v) => (v.panel === 'off' ? { ...v, panel: 'right' } : v));
+    }
   }, [tool]);
   useEffect(() => {
     if (tool === 'pencil') setSideTab((t) => (t === 'tool' || t === 'color' ? t : 'brush'));
@@ -830,20 +851,25 @@ export default function LayoutPage() {
    * Auswahl anwenden: Ausschneiden (Loch ins Original, Kopie mit nur dem Teil wird gewählt und lässt sich ziehen),
    * Kopieren (nur die Kopie), Löschen (nur das Loch), Zuschneiden (nur der Teil bleibt sichtbar).
    */
-  function regionCmd(c: 'cut' | 'copy' | 'delete' | 'crop' | 'clear') {
+  function regionCmd(c: 'cut' | 'copy' | 'delete' | 'crop' | 'clear' | 'invert') {
     const r = region;
     if (!r || c === 'clear') return setRegion(null);
     const d0 = docRef.current;
     if (!d0) return;
-    const hit = d0.pages[r.pi].frames.filter((f) => cuttable(f, r.poly) && !layerOf(d0, f).locked && !layerOf(d0, f).hidden);
-    if (!hit.length) return setRegion(null);
+    if (c === 'invert') {
+      // Gerade-ungerade: ein Ring um alles kehrt die Auswahl um (beim Element nur innerhalb des Elements)
+      const f = r.fid ? d0.pages[r.pi].frames.find((x) => x.id === r.fid) : null;
+      return setRegion({ ...r, rings: [...r.rings, f ? frameRing(f) : rectRing([-d0.w, -d0.h], [2 * d0.w, 2 * d0.h])] });
+    }
+    const hit = d0.pages[r.pi].frames.filter((f) => cuttable(f, r.rings) && !layerOf(d0, f).locked && !layerOf(d0, f).hidden && (!r.fid || f.id === r.fid) && (!r.layer || layerOf(d0, f).id === r.layer));
+    if (!hit.length) return (setStatus(r.fid ? 'Dieses Element lässt sich nicht zuschneiden (gedreht oder gesperrt).' : 'Unter der Auswahl liegt nichts, was sich schneiden lässt: Bilder, Formen und Striche, nicht gedreht.'), setRegion(null));
     const ids = new Set(hit.map((f) => f.id));
-    const pieces = c === 'cut' || c === 'copy' ? hit.map((f) => keepOnly({ ...f, id: uid() }, r.poly)) : [];
+    const pieces = c === 'cut' || c === 'copy' ? hit.map((f) => keepOnly({ ...f, id: uid() }, r.rings)) : [];
     change((dd) => ({
       ...dd,
       pages: dd.pages.map((p, k) => {
         if (k !== r.pi) return p;
-        const frames = p.frames.map((f) => (!ids.has(f.id) ? f : c === 'crop' ? keepOnly(f, r.poly) : c === 'copy' ? f : punch(f, r.poly)));
+        const frames = p.frames.map((f) => (!ids.has(f.id) ? f : c === 'crop' ? keepOnly(f, r.rings) : c === 'copy' ? f : punch(f, r.rings)));
         // Teile direkt über ihrem Original
         const out: Frame[] = [];
         for (const f of frames) {
@@ -860,6 +886,73 @@ export default function LayoutPage() {
       setCur(r.pi);
       setSel(pieces.map((f) => f.id));
     }
+  }
+  /** oberstes sichtbares, nicht gesperrtes Element (Bild oder Form) am Punkt p der Seite pi */
+  function frameAt(pi: number, p: [number, number], only?: 'image'): Frame | null {
+    const d0 = docRef.current;
+    if (!d0) return null;
+    const fs = stackFrames(d0, d0.pages[pi].frames).filter((f) => !f.hidden && !f.guide && !isLocked(d0, f) && (only ? f.type === only && !!f.src : f.type === 'image' || f.type === 'shape'));
+    for (let k = fs.length - 1; k >= 0; k--) {
+      const q = toFrame(fs[k], p);
+      if (q[0] >= 0 && q[1] >= 0 && q[0] <= fs[k].w && q[1] <= fs[k].h && clipShows(fs[k], p)) return fs[k];
+    }
+    return null;
+  }
+  function activeLayerId(): string {
+    const ls = layersOf(docRef.current!);
+    return ls.some((l) => l.id === activeLayer) ? activeLayer : 'base';
+  }
+  /** Verknüpfung aus den Tasten beim Beginnen, sonst aus der Seitenleiste */
+  const selOpOf = (e: { shiftKey: boolean; altKey: boolean }): SelOp => (e.shiftKey && e.altKey ? 'and' : e.shiftKey ? 'add' : e.altKey ? 'sub' : (drawStyle.selOp ?? 'new'));
+  /** worauf eine neue Auswahl wirkt; beim Verknüpfen gilt die der bestehenden */
+  function selTarget(pi: number, p: [number, number] | null, base: Region | null): { fid?: string; layer?: string } {
+    if (base) return { fid: base.fid, layer: base.layer };
+    const sc = drawStyle.selScope ?? 'all';
+    if (sc === 'layer') return { layer: activeLayerId() };
+    if (sc === 'frame' && p) return { fid: frameAt(pi, p)?.id };
+    return {};
+  }
+  function commitRegion(pi: number, rings: Ring[], op: SelOp, base: Region | null, sc: { fid?: string; layer?: string }) {
+    const d0 = docRef.current;
+    if (!d0) return;
+    let fid = sc.fid;
+    if (!base && (drawStyle.selScope ?? 'all') === 'frame' && !fid && rings.length) {
+      const b = ringsBox(rings);
+      fid = frameAt(pi, [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2])?.id;
+      if (!fid) setStatus('Unter der Auswahl liegt kein Bild und keine Form; sie wirkt deshalb auf alle Ebenen.');
+    }
+    const out = combine(base?.rings ?? [], rings, op, d0.w, d0.h);
+    setRegion(out.length ? { pi, rings: out, fid, layer: sc.layer } : null);
+  }
+  /** Zauberstab (zusammenhängend) und Farbbereich: Seite, Ebene oder Element abtasten */
+  async function wandAt(pi: number, p: [number, number], contiguous: boolean, op: SelOp, base: Region | null) {
+    const d0 = docRef.current;
+    if (!d0) return;
+    const sc = selTarget(pi, p, base);
+    const scope = base ? (base.fid ? 'frame' : base.layer ? 'layer' : 'all') : (drawStyle.selScope ?? 'all');
+    let frames = stackFrames(d0, d0.pages[pi].frames).filter((f) => !f.hidden);
+    let limit: Ring[] | undefined;
+    if (scope === 'frame') {
+      const f = sc.fid ? frames.find((x) => x.id === sc.fid) : null;
+      if (!f) return setStatus('Hier liegt kein Bild und keine Form. „Wirkt auf“ in der Seitenleiste auf Ebene oder alle Ebenen stellen, um die Seite abzutasten.');
+      frames = [f];
+      limit = [frameRing(f)];
+    } else if (scope === 'layer') frames = frames.filter((f) => layerOf(d0, f).id === sc.layer);
+    const shown = async (f: Frame) => (fxActive(f.fx) ? await applyFx(f.src!, f.fx!).catch(() => f.src!) : f.src!);
+    setStatus('Fläche wird gesucht …');
+    const { c, k } = await rasterPage(d0, frames, pageEls.current.get(pi) ?? null, shown, scope === 'all' ? paperOf(pi) : undefined);
+    const rings = pickColor(c, k, p, drawStyle.selTol ?? 32, contiguous, limit);
+    setStatus(null);
+    commitRegion(pi, rings, op, base, sc);
+  }
+  /** Vorschau beim Stempeln: Bild auf der Seite austauschen, ohne das Dokument zu ändern */
+  function previewImg(pi: number, fid: string, url: string) {
+    pageEls.current.get(pi)?.querySelectorAll<HTMLImageElement>(`.ly-frame[data-fid="${CSS.escape(fid)}"] .ly-img img`).forEach((im) => (im.src = url));
+  }
+  function finishClone(g: Extract<Drag, { k: 'clone' }>) {
+    if (!g.s) return void (g.done = true);
+    const url = g.s.finish();
+    change((d) => mapFrames(d, (x) => (x.id === g.fid ? { ...x, src: url } : x)));
   }
   /** Fläche füllen mit der Zeichenfarbe; die Fläche kommt unter die Striche der aktiven Ebene */
   async function bucketAt(pi: number, p: [number, number]) {
@@ -965,6 +1058,12 @@ export default function LayoutPage() {
     if (!penPts) return;
     const nodes = penPts.nodes;
     setPenPts(null);
+    if (tool === 'cutPath') {
+      const ps = pathSel.current;
+      pathSel.current = null;
+      if (nodes.length >= 3 && ps) commitRegion(penPts.pi, [flattenNodes(nodes)], ps.op, ps.base, ps);
+      return;
+    }
     if (nodes.length < 2) return;
     const ds = drawStyle;
     addFrame(penPts.pi, { id: uid(), type: 'shape', stroke: ds.stroke ?? 'ink', sw: ds.sw, dash: ds.dash, fill: close ? ds.fill : undefined, ...nodesToFrame(nodes, close) } as Frame);
@@ -2457,9 +2556,51 @@ export default function LayoutPage() {
       return;
     }
     if (pan) setPan(null);
-    if (tool === 'pen') {
+    const sm = selModeOf(tool);
+    if (sm && sm !== 'path') {
+      // Auswahl (Wunsch Jo, 27. Dezember 2026): Umschalt fügt hinzu, Alt zieht ab, beides ergibt die Schnittmenge
+      const op = selOpOf(e);
+      const base = region && region.pi === pi && op !== 'new' ? region : null;
+      if (sm === 'wand' || sm === 'color') return void wandAt(pi, p, sm === 'wand', op, base);
+      if (!base) setRegion(null);
+      drag.current = { k: 'region', pi, p0: p, pts: [p], mode: sm, op, base, ...selTarget(pi, p, base) };
+      return;
+    }
+    if (tool === 'clone') {
+      const f = frameAt(pi, p, 'image');
+      if (!f) return setStatus('Der Stempel wirkt in Bildern: in ein Bild klicken (die Quelle mit Alt+Klick).');
+      if (e.altKey) {
+        setCloneSrc({ pi, p, fid: f.id });
+        cloneOff.current = null;
+        return setStatus('Quelle gesetzt. Jetzt dort malen, wo die Stelle hin soll.');
+      }
+      const from = cloneSrc ? find(cloneSrc.fid)?.f : null;
+      if (!cloneSrc || !from?.src) return setStatus('Erst mit Alt+Klick die Stelle wählen, von der kopiert wird.');
+      const off: [number, number] = (!drawStyle.cloneFree && cloneOff.current) || [cloneSrc.p[0] - p[0], cloneSrc.p[1] - p[1]];
+      cloneOff.current = off;
+      setStatus(null);
+      const g: Extract<Drag, { k: 'clone' }> = { k: 'clone', pi, fid: f.id, s: null, pend: [p] };
+      drag.current = g;
+      CloneStroke.start(f, from, off, { size: drawStyle.cloneW ?? 8, hard: drawStyle.cloneHard ?? 0.5 }, (url) => previewImg(pi, f.id, url)).then(
+        (s) => {
+          g.s = s;
+          for (const q of g.pend) s.to(q);
+          g.pend = [];
+          if (g.done) finishClone(g);
+        },
+        () => setError('Das Bild lässt sich nicht bearbeiten (nicht geladen oder von einer fremden Seite).'),
+      );
+      return;
+    }
+    if (tool === 'pen' || tool === 'cutPath') {
       // Klick: Eckpunkt; Ziehen: Kurvenpunkt mit Griffen
       const nodes = penPts?.pi === pi ? penPts.nodes : [];
+      if (tool === 'cutPath' && !nodes.length) {
+        const op = selOpOf(e);
+        const base = region && region.pi === pi && op !== 'new' ? region : null;
+        pathSel.current = { op, base, ...selTarget(pi, p, base) };
+        if (!base) setRegion(null);
+      }
       if (nodes.length > 2 && Math.hypot(nodes[0].p[0] - p[0], nodes[0].p[1] - p[1]) < 8 / (MM * z)) return finishPen(true);
       setPenPts({ pi, nodes: [...nodes, { p, i: p, o: p }] });
       drag.current = { k: 'penDrag', pi, p0: p };
@@ -2479,11 +2620,6 @@ export default function LayoutPage() {
         drag.current = { k: 'erase', pi };
         eraseAt(pi, p);
       }
-      return;
-    }
-    if (tool === 'cutRect' || tool === 'lasso') {
-      setRegion(null);
-      drag.current = { k: 'region', pi, p0: p, pts: [p], lasso: tool === 'lasso' };
       return;
     }
     if (tool === 'bucket') {
@@ -2619,12 +2755,23 @@ export default function LayoutPage() {
         }
         setGhost({ pi: g.pi, kind: 'path', x: 0, y: 0, w: 0, h: 0, pts: [...g.pts], dots: g.dots.length ? [...g.dots] : undefined });
       } else if (g.k === 'region') {
-        const p = toMM(e, g.pi);
-        if (g.lasso) {
+        let p = toMM(e, g.pi);
+        if (g.mode === 'lasso') {
           const last = g.pts[g.pts.length - 1];
           if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.8 / z) g.pts.push(p);
-        } else g.pts = [g.p0, [p[0], g.p0[1]], p, [g.p0[0], p[1]]];
-        setRegion({ pi: g.pi, poly: [...g.pts] });
+        } else {
+          // Umschalt beim Ziehen: Quadrat oder Kreis (außer Umschalt hat beim Beginnen „hinzufügen“ gewählt)
+          if (e.shiftKey && g.op !== 'add') {
+            const dx = p[0] - g.p0[0], dy = p[1] - g.p0[1], m = Math.max(Math.abs(dx), Math.abs(dy));
+            p = [g.p0[0] + Math.sign(dx || 1) * m, g.p0[1] + Math.sign(dy || 1) * m];
+          }
+          g.pts = g.mode === 'ellipse' ? ellipseRing(g.p0, p) : rectRing(g.p0, p);
+        }
+        setRegionDraft({ pi: g.pi, ring: [...g.pts] });
+      } else if (g.k === 'clone') {
+        const p = toMM(e, g.pi);
+        if (g.s) g.s.to(p);
+        else g.pend.push(p);
       } else if (g.k === 'erase') {
         const p = toMM(e, g.pi);
         if (g.pts) {
@@ -2788,7 +2935,11 @@ export default function LayoutPage() {
       } else if (g.k === 'region') {
         const xs = g.pts.map((q) => q[0]), ys = g.pts.map((q) => q[1]);
         const big = g.pts.length >= 3 && Math.max(...xs) - Math.min(...xs) > 1 && Math.max(...ys) - Math.min(...ys) > 1;
-        setRegion(big ? { pi: g.pi, poly: g.lasso ? simplify(g.pts, 0.3) : g.pts } : null);
+        setRegionDraft(null);
+        if (big) commitRegion(g.pi, [g.mode === 'lasso' ? simplify(g.pts, 0.3) : g.pts], g.op, g.base, g);
+        else if (!g.base) setRegion(null);
+      } else if (g.k === 'clone') {
+        finishClone(g);
       } else if (g.k === 'guide') {
         change((dd) => {
           const list = [...dd.guides[g.axis]];
@@ -2917,12 +3068,13 @@ export default function LayoutPage() {
         if (e.key === 'Delete' || e.key === 'Backspace') return (e.preventDefault(), regionCmd('delete'));
         if (mod && e.key.toLowerCase() === 'x') return (e.preventDefault(), regionCmd('cut'));
         if (mod && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'j')) return (e.preventDefault(), regionCmd('copy'));
+        if (mod && e.shiftKey && e.key.toLowerCase() === 'i') return (e.preventDefault(), regionCmd('invert'));
       }
       if (e.key === 'Escape') {
         if (editing) return stopEdit();
         if (nodeEd) return setNodeEd(null);
         if (linkFrom) return setLinkFrom(null);
-        if (penPts) return finishPen(false);
+        if (penPts) return tool === 'cutPath' ? (setPenPts(null), (pathSel.current = null)) : finishPen(false);
         if (pan) return setPan(null);
         if (tool !== 'select') return setTool('select');
         return setSel([]);
@@ -3086,6 +3238,7 @@ export default function LayoutPage() {
         nodeCmd,
         region: !!region,
         regionCmd,
+        hasCloneSrc: !!cloneSrc,
         nodeCorner: nodeEd && nodeEd.sel.length ? (() => { const h = find(nodeEd.fid); const [c, k] = parseKey(nodeEd.sel[0]); const n = h ? contoursOf(h.f)[c]?.[k] : null; return n ? isCorner(n) : null; })() : null,
         nodeCount: nodeEd?.sel.length ?? 0,
         pathInfo: pathInfo(),
@@ -3771,6 +3924,8 @@ export default function LayoutPage() {
       ...(fxSel ? ([['fx', 'Bild', true]] as [SideTab, string, boolean][]) : []),
       ...(gridOpen ? ([['grid', 'Raster', true]] as [SideTab, string, boolean][]) : []),
       ...(typeOpen ? ([['type', 'Typografie', true]] as [SideTab, string, boolean][]) : []),
+      ...(selModeOf(tool) ? ([['sel', 'Bereich', true]] as [SideTab, string, boolean][]) : []),
+      ...(tool === 'clone' ? ([['clone', 'Stempel', true]] as [SideTab, string, boolean][]) : []),
     ];
     const tab = tabs.some((t) => t[0] === sideTab) ? sideTab : 'layers';
     const drawColor = col(drawStyle.stroke, d.palette) ?? '#000';
@@ -3801,6 +3956,17 @@ export default function LayoutPage() {
           {tab === 'brush' && <BrushPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={drawColor} onPick={() => setTool('pencil')} />}
           {tab === 'tool' && <ToolPanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} color={drawColor} />}
           {tab === 'color' && renderColorTab()}
+          {tab === 'sel' && (
+            <SelectPanel
+              tool={tool}
+              ds={drawStyle}
+              setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))}
+              setTool={(t) => (setTool(t), setPenPts(null))}
+              region={region ? { where: region.fid ? frameName(find(region.fid)?.f ?? ({ type: 'image' } as Frame))[1] : region.layer ? `Ebene „${layersOf(d).find((l) => l.id === region.layer)?.name ?? ''}“` : 'alle Ebenen' } : null}
+              cmd={regionCmd}
+            />
+          )}
+          {tab === 'clone' && <ClonePanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} hasSource={!!cloneSrc} />}
           {tab === 'type' && <TypePanel ed={edit!} onClose={() => setTypeOpen(false)} />}
           {tab === 'grid' && <GridPanel doc={d} cur={cur} change={change} onClose={() => setGridOpen(false)} />}
           {tab === 'chart' && chartSel && (
@@ -3998,7 +4164,7 @@ export default function LayoutPage() {
         )}
         <div
           className={st.pageBox}
-          style={{ width: W, height: H, cursor: linkFrom ? 'copy' : tool === 'select' ? (pan ? 'move' : 'default') : tool === 'text' ? 'text' : 'crosshair' }}
+          style={{ width: W, height: H, cursor: linkFrom ? 'copy' : tool === 'select' ? (pan ? 'move' : 'default') : tool === 'text' ? 'text' : tool === 'clone' ? cloneCursor((drawStyle.cloneW ?? 8) * MM * z) : 'crosshair' }}
           ref={(el) => {
             if (el) pageEls.current.set(i, el);
             else pageEls.current.delete(i);
@@ -4168,10 +4334,28 @@ export default function LayoutPage() {
                   );
                 })}
                 {/* Auswahl einer Fläche: laufende Ameisen */}
-                {region?.pi === i && (
+                {(region?.pi === i || regionDraft?.pi === i) && (
                   <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }} viewBox={`0 0 ${d.w} ${d.h}`}>
-                    <polygon points={region.poly.map((q) => q.join(',')).join(' ')} fill="rgba(7,117,104,0.06)" stroke="#fff" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
-                    <polygon className={st.ants} points={region.poly.map((q) => q.join(',')).join(' ')} fill="none" stroke="#111" strokeWidth={1.4} strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />
+                    {[region?.pi === i ? ringsD(region.rings) : '', regionDraft?.pi === i ? ringsD([regionDraft.ring]) : ''].filter(Boolean).map((dd, k) => (
+                      <g key={k}>
+                        <path d={dd} fillRule="evenodd" fill={k ? 'none' : 'rgba(7,117,104,0.08)'} stroke="#fff" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
+                        <path className={st.ants} d={dd} fill="none" stroke="#111" strokeWidth={1.4} strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />
+                      </g>
+                    ))}
+                  </svg>
+                )}
+                {/* Klonstempel: Quelle als Fadenkreuz */}
+                {tool === 'clone' && cloneSrc?.pi === i && (
+                  <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }} viewBox={`0 0 ${d.w} ${d.h}`}>
+                    {(() => {
+                      const [x, y] = cloneSrc.p, r = 3 / z;
+                      return (
+                        <g stroke="#fff" strokeWidth={3} vectorEffect="non-scaling-stroke">
+                          <path d={`M${x - r},${y}H${x + r}M${x},${y - r}V${y + r}`} />
+                          <path d={`M${x - r},${y}H${x + r}M${x},${y - r}V${y + r}`} stroke="#d62828" strokeWidth={1.4} vectorEffect="non-scaling-stroke" />
+                        </g>
+                      );
+                    })()}
                   </svg>
                 )}
                 {/* Vorschau beim Aufziehen und Zeichnen */}
@@ -4333,4 +4517,13 @@ const SIDE_ICON: Record<string, string> = {
   fx: 'graphicdialog',
   grid: 'gridvisible',
   type: 'fontdialog',
+  sel: SEL_ICON.rect,
+  clone: SEL_ICON.clone,
 };
+
+/** Kreis in Größe der Stempelspitze als Mauszeiger (höchstens 120 Bildpunkte) */
+function cloneCursor(px: number): string {
+  const d = Math.max(6, Math.min(120, Math.round(px))), r = d / 2;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${d + 2}" height="${d + 2}"><circle cx="${r + 1}" cy="${r + 1}" r="${r}" fill="none" stroke="#fff" stroke-width="2"/><circle cx="${r + 1}" cy="${r + 1}" r="${r}" fill="none" stroke="#111"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${Math.round(r + 1)} ${Math.round(r + 1)}, crosshair`;
+}
