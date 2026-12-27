@@ -1227,7 +1227,10 @@ function Parallel(ctx: LineCtx) {
         const open = !shut.has(rk);
         return (
         <Fragment key={rk}>
-        <div className={g.row} data-prow={i}>
+        <div
+          className={`${g.row} ${ctx.cardsOf && unfolded.has((r.left ?? r.right)!.key) && !(taking && taking.key === (r.left ?? r.right)!.key) ? `${r.left ? g.openL : ''} ${r.right ? g.openR : ''}` : ''}`}
+          data-prow={i}
+        >
           <div className={`${g.left} ${g.mirror}`} data-side="left">
             {cell('praes', r.left, dzA, i, r.right)}
           </div>
@@ -1369,6 +1372,19 @@ export function GliederungBoard(props0: GliederungProps & { mode: 'both' | LineK
   const put = (next: Lines) => send({ type: 'lines', lines: next });
   const hasItems = (['praes', 'ausarb'] as const).some((k) => flatPoints(lines[k].points).some((r) => r.p.items.length));
   const ctx: LineCtx = { ...props, lines, editable, put, mine, compare };
+  // neue Notiz aus dem Plus einer Karte: an den Punkt hängen
+  const latest = useRef({ lines, put, meId: props.meId });
+  latest.current = { lines, put, meId: props.meId };
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ note?: { id: number; title: string; kind: string }; attach?: NoteAttach }>).detail;
+      if (!d?.note || !d.attach) return;
+      const { lines: l, put: send, meId } = latest.current;
+      void send(addItem(l, d.attach.kind, d.attach.point, { note: d.note.id, card: null, label: (d.note.title || 'Notiz').slice(0, 200), kind: d.note.kind, visible: true, by: meId }));
+    };
+    addEventListener('collegare:notiz-angelegt', on);
+    return () => removeEventListener('collegare:notiz-angelegt', on);
+  }, []);
   // Sperre und Filter: im Kopf der Seite, wenn sie einen Platz dafür gibt (Jo, 9. Dezember 2026), sonst über der Fläche
   const tools = (
     <div className={`${g.boardTools} ${props.toolsSlot ? g.inHeader : ''}`}>
@@ -1432,6 +1448,21 @@ export function LinePreview({ rows, color, onClose, onTake, taken }: { rows: { i
   );
 }
 
+/**
+ * Material über das Plus an der Karte (Jo, 27. Dezember 2026): dasselbe Fenster wie beim Anlegen einer Notiz, die
+ * Notiz ist dann für die Gruppe sichtbar und hängt an der Karte. Die Notizen hören auf „collegare:notiz-neu“ und
+ * melden mit „collegare:notiz-angelegt“ zurück ({ note: { id, title, kind }, attach }).
+ */
+export interface NoteAttach {
+  kind: LineKind;
+  point: string;
+}
+function newNoteFor(kind: LineKind, point: string) {
+  dispatchEvent(new CustomEvent('collegare:seite', { detail: 'notes' }));
+  // die Seitenleiste braucht einen Augenblick, bis die Notizen hören
+  setTimeout(() => dispatchEvent(new CustomEvent('collegare:notiz-neu', { detail: { visibility: 'group', attach: { kind, point } satisfies NoteAttach } })), 60);
+}
+
 /** Notiz-Arten mit Datei, die sich als Bild zeigen lassen */
 const PICTURE = new Set(['image', 'photo', 'hand', 'scan']);
 
@@ -1441,6 +1472,7 @@ const PICTURE = new Set(['image', 'photo', 'hand', 'scan']);
  * lassen sie sich in den Text ziehen.
  */
 function CardTabs({ ctx, kind, points, children }: { ctx: LineCtx; kind: LineKind; points: (LinePoint | null)[]; children: React.ReactNode }) {
+  const self = points[0];
   const [tab, setTab] = useState<'text' | 'kit'>('text');
   const seen = new Set<string>();
   const kit: LineItem[] = [];
@@ -1477,6 +1509,30 @@ function CardTabs({ ctx, kind, points, children }: { ctx: LineCtx; kind: LineKin
           })}
         </div>
       )}
+      {/* Plus unten rechts: Material hinzufügen (Jo, 27. Dezember 2026) */}
+      {ctx.editable && self && (
+        <button
+          type="button"
+          className={`btn icon ${g.cardAdd}`}
+          onClick={() => newNoteFor(kind, self.id)}
+          title="Material hinzufügen: neue Notiz für die Gruppe, sie hängt danach an dieser Karte"
+          aria-label="Material hinzufügen"
+        >
+          <Icon name="plus" size={14} />
+        </button>
+      )}
+      {/* Pfeil nach unten unten in der Mitte der Karte; der nach oben sitzt oben in der Mitte (Jo, 27. Dezember 2026) */}
+      {ctx.editable && self && (
+        <button
+          type="button"
+          className={`btn icon ${g.cardDown}`}
+          onClick={() => void ctx.put(movePoint(ctx.lines, kind, self.id, 1))}
+          title="Nach unten"
+          aria-label="Karte nach unten"
+        >
+          <Icon name="down" size={13} />
+        </button>
+      )}
       {/* „Material“ erst, wenn es welches gibt; sonst nur ein Plus (Jo, 27. Dezember 2026) */}
       {kit.length ? (
         <div className={g.cardTabRow} role="tablist" aria-label="Seite der Karte" style={{ ['--metro' as string]: LINE_COLOR[kind] }}>
@@ -1487,19 +1543,8 @@ function CardTabs({ ctx, kind, points, children }: { ctx: LineCtx; kind: LineKin
             Material · {kit.length}
           </button>
         </div>
-      ) : (
-        <div className={`${g.cardTabRow} ${g.cardPlusRow}`}>
-          <button
-            type="button"
-            className={`${g.cardTab} ${g.cardPlus}`}
-            onClick={() => dispatchEvent(new CustomEvent('collegare:seite', { detail: 'notes' }))}
-            title="Material anhängen: Notizen öffnen und eine Notiz auf den Punkt an der Linie ziehen"
-            aria-label="Material anhängen"
-          >
-            +
-          </button>
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }
+

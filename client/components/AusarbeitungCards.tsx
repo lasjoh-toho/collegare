@@ -561,6 +561,7 @@ export function AusarbeitungCards({
                   return (
                     <div key={'b' + d.id} className={wrap}>
                       <WriteCard
+                        joined={!!only}
                         doc={twin}
                         meId={me.id}
                         kind={other}
@@ -613,6 +614,7 @@ export function AusarbeitungCards({
                       />
                     )}
                     <WriteCard
+                      joined={!!only}
                       doc={d}
                       flip={flip}
                       onBracket={kind === 'praes' && pairOn && sec.id !== OUTSIDE && canEdit(d) ? (md, cut) => setBracketAsk({ base: d, side: kind, md, cut }) : undefined}
