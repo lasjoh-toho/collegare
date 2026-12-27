@@ -908,6 +908,23 @@ function Ribbon({ onPlay, tab, setTab, doc, task, change, setTask, addTask, make
                       </span>
                     </div>
                   </G>
+                  <G label="Hintergrund">
+                    <ImgBtn px={1600} cls={rb.big} onImg={(bgImg) => setL({ bgImg })} onError={onError} title="Hintergrundbild der Fläche hinter dem Strahl: Datei, Zwischenablage oder Adresse im Netz">
+                      <Icon name="image" size={20} />
+                      Bild ▾
+                    </ImgBtn>
+                    <div className={rb.col}>
+                      <label className={rb.row} title="Farbe der Fläche; mit Bild erscheint sie hinter dem Bild (z. B. bei durchsichtigen Stellen)">
+                        <span className={rb.check}>Farbe</span>
+                        <input type="color" value={L.bgColor ?? '#ffffff'} onChange={(e) => setL({ bgColor: e.target.value })} aria-label="Hintergrundfarbe" className={st.bgColor} />
+                      </label>
+                      {(L.bgImg || L.bgColor) && (
+                        <button className={`btn ${st.bgOff}`} onClick={() => setL({ bgImg: undefined, bgColor: undefined })} title="Hintergrundbild und -farbe entfernen">
+                          Entfernen
+                        </button>
+                      )}
+                    </div>
+                  </G>
                   <G label="Skala">
                     <div className={rb.col}>
                       <select value={L.scale ?? 'linear'} onChange={(e) => {

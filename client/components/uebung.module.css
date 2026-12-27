@@ -596,3 +596,7 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 .tlCard3.tlBare { background: none !important; box-shadow: none !important; border-color: transparent !important; }
 .tlCard3.tlBare .tlFace { background: none; }
 .tlImgGrow .zoomWrap { height: 100%; display: flex; justify-content: center; }
+/* Hintergrund der Zeitstrahl-Fläche (Jo, 27. Dezember 2026): Bild deckend eingepasst, Farbe dahinter */
+.tlBoardBg { background-size: cover; background-position: center; background-repeat: no-repeat; padding-top: 10px; }
+/* auf eigenem Hintergrund bleiben Beschriftungen lesbar: kleine helle Schildchen */
+.tlBoardBg .tlTickLabel3, .tlBoardBg .tlUnit3, .tlBoardBg .tlBare .tlText3, .tlBoardBg .tlVGrid span { background: color-mix(in srgb, var(--bg-elev, #fff) 88%, transparent); color: var(--fg); padding: 0 4px; border-radius: 4px; }

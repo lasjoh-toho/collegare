@@ -1862,7 +1862,8 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     <div className={st.timeline}>
       <div className={st.tlScroll}>
         <div
-          className={`${st.tlBoard} ${Y ? st.tlBoardV : ''} ${picked ? st.slotReady : ''}`}
+          className={`${st.tlBoard} ${Y ? st.tlBoardV : ''} ${l.bgImg || l.bgColor ? st.tlBoardBg : ''} ${picked ? st.slotReady : ''}`}
+          style={l.bgImg || l.bgColor ? { backgroundColor: l.bgColor, backgroundImage: l.bgImg ? `url("${l.bgImg.replace(/"/g, '%22')}")` : undefined } : undefined}
           data-drop="line"
           tabIndex={0}
           role="button"

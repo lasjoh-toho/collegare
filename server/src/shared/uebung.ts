@@ -57,6 +57,9 @@ export interface LineDef {
   /** Werte zusätzlich senkrecht zeigen (Größenverhältnisse, „Powers of Ten“): Kärtchen stehen so hoch wie ihr Wert
    *  (lin, log) oder ihre Bilder wachsen mit dem Wert (imgLin, imgLog) */
   vertical?: 'lin' | 'log' | 'imgLin' | 'imgLog';
+  /** Hintergrund der Fläche: Bild (deckend eingepasst) und Farbe, die hinter dem Bild bzw. allein erscheint */
+  bgImg?: string;
+  bgColor?: string;
 }
 
 export interface LineItem extends Item {
