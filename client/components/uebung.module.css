@@ -573,3 +573,9 @@ span.dotBtn { display: inline-grid; place-items: center; cursor: default; }
 .task:has(.timeline):not(:has(.taskFoot)) { padding-bottom: 10px; }
 .tlAxisBox { height: 30px; }
 .tlScroll { padding-bottom: 0; overflow-y: hidden; }
+
+/* Zeitstrahl ohne Ablage (Jo, 27. Dezember 2026): nicht angefasste Kärtchen liegen gleich auf der Fläche, obenauf,
+   mit haarfeinem gelbem Rand; nach dem Prüfen steigen falsch gelegte rot gerandet wieder nach oben, bis sie neu liegen */
+.tlCard3.tlUntouched { position: absolute; z-index: 3; border: 1px solid #e2b93b; margin: 1px 1px 0; transition: left 0.2s, bottom 0.2s; }
+.tlCard3.tlWrongTop { z-index: 3; border: 1px solid var(--danger); margin: 1px; }
+.tlCard3.tlUntouched.tlActive, .tlCard3.tlWrongTop.tlActive, .tlCard3.tlLift { z-index: 5; }

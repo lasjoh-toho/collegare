@@ -826,7 +826,7 @@ export function taskHint(t: U.Task): string | null {
     const what = l.kind === 'year' ? 'das Jahr' : l.kind === 'date' ? 'das Datum (auch nur Monat und Jahr oder nur das Jahr)' : 'den Wert';
     const marks = l.marks ? ' (von Termin zu Termin, die Punkte auf dem Strahl)' : '';
     const tol = l.tol ? ` Bis ${U.fmtValue(l.tol)}${l.kind === 'date' ? ' Tage' : ''} daneben zählt als richtig.` : '';
-    return `Zieh jedes Kärtchen an seine Stelle auf dem Strahl; beim Ziehen siehst du ${what}. Mit − und + oder durch Eintippen stellst du genau ein${marks}. Du kannst ein Kärtchen auch antippen und dann auf den Strahl tippen; mit der Tastatur: Kärtchen wählen, Strahl wählen, Enter.${tol}`;
+    return `Die Kärtchen liegen schon über dem Strahl; noch nicht gelegte haben einen gelben Rand. Schieb jedes an seine Stelle; beim Ziehen siehst du ${what}. Mit − und + oder durch Eintippen stellst du genau ein${marks}. Du kannst ein Kärtchen auch antippen und dann auf den Strahl tippen; mit der Tastatur: Kärtchen wählen, Strahl wählen, Enter.${tol}`;
   }
   return null;
 }
@@ -1635,10 +1635,11 @@ function Hotspot({ t, a, v, change }: P<'hotspot'>) {
 }
 
 /**
- * Zeit- und Zahlenstrahl. Oben liegen die Kärtchen, darunter der Strahl (Jos Skizze vom 8. Dezember 2026). Seit dem
+ * Zeit- und Zahlenstrahl. Seit dem 27. Dezember 2026 (Jo) liegen alle Kärtchen gleich über dem Strahl, die noch nicht
+ * gelegten obenauf mit gelbem Rand, nach dem Prüfen die falschen rot, bis sie neu liegen. Seit dem
  * 26. Dezember 2026 (Jo, wie bei LearningApps): Kärtchen werden auf den Strahl gezogen; beim Ziehen zeigt das Kärtchen
  * die Zahl an der Stelle und ändert sie mit. Abgelegte Kärtchen stehen über ihrer Stelle (bei Gedränge übereinander)
- * und lassen sich weiterschieben oder mit − und + genau einstellen; zurück in die Ablage nimmt sie wieder herunter.
+ * und lassen sich weiterschieben oder mit − und + genau einstellen.
  * Mit „Stellen vorgeben“ rasten sie an den Terminen (Punkten) ein. Ohne Ziehen: antippen, dann auf den Strahl tippen;
  * mit der Tastatur Kärtchen wählen, Strahl wählen und Enter, dann die Zahl im Feld ändern.
  */
@@ -1667,7 +1668,13 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
   // aktueller Stand für Gedrückthalten der Pfeile (sonst zählte jede Wiederholung vom alten Wert aus)
   const cur = useRef(a);
   cur.current = a;
+  // nach dem Prüfen falsch gelegte Kärtchen: bleiben rot und obenauf, bis sie neu gelegt sind (Jo, 27. Dezember 2026)
+  const [wrong, setWrong] = useState<string[]>([]);
+  useEffect(() => {
+    if (v) setWrong(Object.keys(v.marks).filter((k) => v.marks[k] === false));
+  }, [v]);
   const put = (id: string, value: number | null, prec?: U.DatePrec) => {
+    setWrong((w) => (w.includes(id) ? w.filter((k) => k !== id) : w));
     const a = cur.current;
     const at = { ...a.at };
     const pr = { ...(a.prec ?? {}) };
@@ -1704,7 +1711,6 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
       setOver(null);
       setLift(null);
       setPicked(null);
-      if (target?.dataset.drop === 'pool') return put(id, null);
       if (overLine(d.x, d.y)) put(id, valueAt(d.x));
     },
   });
@@ -1730,19 +1736,42 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
     laneOf[x.id] = k;
     leftOf[x.id] = left;
   }
-  const standH = lanes.length ? lanes.length * laneH + 26 : 18;
+  // noch nicht angefasste Kärtchen liegen gleich auf der Fläche, gleichmäßig verteilt und über den gelegten (Jo, 27. Dezember 2026)
   const pool = items.filter((x) => a.at[x.id] === undefined);
+  // feste Plätze für alle Kärtchen, damit die übrigen nicht springen, wenn eines gelegt wird
+  const allRows = Math.max(1, Math.min(3, Math.ceil((items.length * cw * 0.8) / Math.max(w, 1))));
+  const perRow = Math.ceil(items.length / allRows);
+  const homeOf: Record<string, { left: number; row: number }> = {};
+  items.forEach((x, i) => {
+    if (a.at[x.id] !== undefined) return;
+    const row = Math.floor(i / perRow);
+    const k = i % perRow;
+    const n = Math.min(perRow, items.length - row * perRow);
+    const cx = ((k + 0.5) / n) * w;
+    homeOf[x.id] = { left: Math.max(-16, Math.min(w - cw + 16, cx - cw / 2)), row };
+  });
+  const homeRows = pool.length ? Math.max(...pool.map((x) => homeOf[x.id].row)) + 1 : 0;
+  const standH = Math.max(lanes.length, homeRows) ? Math.max(lanes.length, homeRows) * laneH + 26 : 18;
+  /** Wert unter der Mitte eines liegenden, noch nicht gelegten Kärtchens: dort setzen die Pfeile an */
+  const homeValue = (id: string) => {
+    const h = homeOf[id];
+    if (!h) return start;
+    const x = snapTo(l.min + ((h.left + cw / 2) / Math.max(w, 1)) * (l.max - l.min));
+    return dots.length ? dots.reduce((best, d) => (Math.abs(d - x) < Math.abs(best - x) ? d : best), dots[0]) : x;
+  };
   const shown = (id: string) => (drag?.id === id && over !== null ? over : a.at[id]);
   const card = (x: U.LineItem, onLine: boolean) => {
     const active = picked === x.id || drag?.id === x.id;
     const live = drag?.id === x.id && over !== null ? over : a.at[x.id];
+    const home = onLine ? null : homeOf[x.id];
+    const isWrong = onLine && !v && wrong.includes(x.id);
     return (
       <div
         key={x.id}
         data-k={x.id}
         data-tl={x.id}
-        className={`${st.tlCard3} ${onLine ? st.tlOnLine : ''} ${active ? st.tlActive : ''} ${loggedIn(x.id) ? st.tlIn : ''} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)} ${drag?.id === x.id ? st.tlLift : ''}`}
-        style={{ width: cw, ...(onLine ? { left: leftOf[x.id], bottom: laneOf[x.id] * laneH + 26 } : {}), ...moved(x.id) }}
+        className={`${st.tlCard3} ${onLine ? st.tlOnLine : ''} ${active ? st.tlActive : ''} ${loggedIn(x.id) ? st.tlIn : ''} ${picked === x.id ? st.cardPicked : ''} ${markCls(v, x.id)} ${home ? st.tlUntouched : ''} ${isWrong || (onLine && v?.marks[x.id] === false) ? st.tlWrongTop : ''} ${drag?.id === x.id ? st.tlLift : ''}`}
+        style={{ width: cw, ...(onLine ? { left: leftOf[x.id], bottom: laneOf[x.id] * laneH + 26 } : home ? { left: home.left, bottom: home.row * laneH + 26 } : {}), ...moved(x.id) }}
         onDragStart={(e) => e.preventDefault()}
         {...bind(x.id)}
       >
@@ -1757,17 +1786,13 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
         )}
         {/* Eingabefeld unter dem Objekt; die Pfeile daneben erscheinen, wenn es gewählt ist oder gezogen wird (Jo, 26. Dezember 2026) */}
         <span data-nodrag className={st.tlStep}>
-          <YearStep side value={live} prec={a.prec?.[x.id]} kind={l.kind} unit={l.unit} step={unit} stops={dots.length ? dots : undefined} start={start} min={l.min} max={l.max} label={x.text || `Kärtchen ${num(x.id)}`} onChange={(nv, pr) => put(x.id, nv, pr)} />
+          <YearStep side value={live} prec={a.prec?.[x.id]} kind={l.kind} unit={l.unit} step={unit} stops={dots.length ? dots : undefined} start={home ? homeValue(x.id) : start} min={l.min} max={l.max} label={x.text || `Kärtchen ${num(x.id)}`} onChange={(nv, pr) => put(x.id, nv, pr)} />
         </span>
       </div>
     );
   };
   return (
     <div className={st.timeline}>
-      <div className={`${st.tlPool} ${picked && a.at[picked] !== undefined ? st.slotReady : ''}`} data-drop="pool" role="group" aria-label="Kärtchen" onClick={(e) => picked && a.at[picked] !== undefined && !(e.target as HTMLElement).closest('[data-k]') && (put(picked, null), setPicked(null))}>
-        {pool.map((x) => card(x, false))}
-        {!pool.length && <span className="muted">{picked ? 'Hierher zurücklegen' : 'Alle Kärtchen liegen am Strahl.'}</span>}
-      </div>
       <div className={st.tlScroll}>
         <div
           className={`${st.tlBoard} ${picked ? st.slotReady : ''}`}
@@ -1790,6 +1815,7 @@ function Timeline({ t, a, v, seed, change }: P<'timeline'> & { seed: number }) {
               return <span key={'s' + x.id} className={`${st.tlStem} ${loggedIn(x.id) ? st.tlStemIn : ''} ${markCls(v, x.id)}`} style={{ left: cx, height: laneOf[x.id] * laneH + 26, display: drag?.id === x.id ? 'none' : undefined }} />;
             })}
             {placed.map((x) => card(x, true))}
+            {pool.map((x) => card(x, false))}
           </div>
           <div ref={axisRef} className={st.tlAxisBox}>
             <span className={st.tlAxis3} />
@@ -1850,7 +1876,8 @@ function YearStep({ side, value, prec, kind, unit, step, stops, start, min, max,
   };
   useEffect(() => halt, []);
   const bump = (dir: 1 | -1) => {
-    const base = live.current;
+    // am Strahl liegende, noch nicht gelegte Kärtchen: der erste Klick zählt schon von der Stelle aus, an der es liegt
+    const base = live.current ?? (side ? start : undefined);
     let next: number;
     if (stops?.length) {
       // von Termin zu Termin; ohne Wert der erste (−: der letzte)
