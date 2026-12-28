@@ -16,7 +16,7 @@ import { editToTufte, glossHtml, imageHtml, noteHtml, tufteToEdit, videoHtml } f
 import { videoEmbed } from '@/lib/tufte';
 import { ApiError, get, href, patch } from '@/lib/api';
 import { deflateText, inflateAbs } from '@/lib/layoutAssets';
-import { toLernseite, type MoodleDoc } from '@/lib/moodleImport';
+import { partsToMd, type Staged } from '@/lib/moodleImport';
 import { MoodleImport } from '@/components/MoodleImport';
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
@@ -210,13 +210,15 @@ export default function SeitePage() {
     }
   }
 
-  /** Aus Moodle übernehmen: leere Seite füllen, sonst als neuen Abschnitt anhängen (nichts geht verloren) */
-  function takeMoodle(d: MoodleDoc) {
+  /** Entwurf aus Moodle übernehmen: leere Seite füllen, sonst als neuen Abschnitt anhängen (nichts geht verloren) */
+  function takeMoodle(d: Staged) {
     setMoodle(false);
-    const r = toLernseite(d, id);
-    setBody(body.trim() ? `${body.trimEnd()}\n\n${d.sections.length > 1 ? '' : `## ${d.title}\n\n`}${r.md}` : r.md);
-    if (!title.trim() || title === 'Neue Seite') setTitle(d.title);
-    const lost = [d.missing ? `${d.missing} Bild${d.missing === 1 ? '' : 'er'} kam${d.missing === 1 ? '' : 'en'} nicht` : '', r.skipped ? `${r.skipped} eingebettete${r.skipped === 1 ? 's Element' : ' Elemente'} (z. B. H5P) blieb${r.skipped === 1 ? '' : 'en'} draußen` : ''].filter(Boolean);
+    const empty = !body.trim();
+    const pageTitle = empty && (!title.trim() || title === 'Neue Seite') ? d.title : title;
+    const md = partsToMd(d.parts, empty ? pageTitle : '');
+    setBody(empty ? md : `${body.trimEnd()}\n\n${md}`);
+    if (empty) setTitle(pageTitle);
+    const lost = [d.missing ? `${d.missing} Bild${d.missing === 1 ? '' : 'er'} kam${d.missing === 1 ? '' : 'en'} nicht` : '', d.skipped ? `${d.skipped} eingebettete${d.skipped === 1 ? 's Element' : ' Elemente'} (z. B. H5P) blieb${d.skipped === 1 ? '' : 'en'} draußen` : ''].filter(Boolean);
     setMsg(`Aus Moodle übernommen${d.images ? `, ${d.images} Bild${d.images === 1 ? '' : 'er'}` : ''}. ${lost.length ? lost.join(', ') + '. ' : ''}Bitte prüfen und speichern.`);
   }
 
@@ -446,7 +448,7 @@ export default function SeitePage() {
           </div>
         </div>
       )}
-      {moodle && <MoodleImport project={id} what="Lernseite" onDone={takeMoodle} onClose={() => setMoodle(false)} />}
+      {moodle && <MoodleImport project={id} what="die Lernseite" onDone={takeMoodle} onClose={() => setMoodle(false)} />}
     </ProjectShell>
   );
 }

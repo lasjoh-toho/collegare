@@ -10,9 +10,9 @@
 import { post } from './api';
 import { assetUrl } from './layoutAssets';
 import { editToTufte, imageHtml, videoHtml } from './tufteEdit';
-import { videoEmbed } from './tufte';
+import { renderTufte, videoEmbed } from './tufte';
 
-export type MoodleSection = { title: string; html: string };
+export type MoodleSection = { title: string; html: string; /** 2 = Unterabschnitt */ level?: 1 | 2 };
 export type MoodleDoc = { kind: 'doc'; title: string; url: string; sections: MoodleSection[]; images: number; missing: number };
 export type MoodleCourseItem = { cmid: number; name: string; mod: string; url: string; section: string };
 export type MoodleCourse = { kind: 'course'; title: string; url: string; items: MoodleCourseItem[] };
@@ -97,7 +97,7 @@ export function cleanMoodleHtml(html: string, project: number, top = 2): Cleaned
     if (tag === 'IMG') {
       const src = el.getAttribute('src') ?? '';
       const h = /^ag-bild:([0-9a-f]{64})$/.exec(src)?.[1];
-      if (!h && !/^https:\/\//.test(src)) return void el.remove();
+      if (!h && !/^https:\/\//.test(src) && !/^https?:\/\/[^\s]*\/api\/projects\/\d+\/materials\/bild\/[0-9a-f]{64}$/.test(src)) return void el.remove();
       const alt = el.getAttribute('alt') ?? '';
       for (const a of [...el.attributes]) el.removeAttribute(a.name);
       el.setAttribute('src', h ? absAsset(project, h) : src);
@@ -197,7 +197,7 @@ function storyHtml(d: MoodleDoc, project: number): { html: string; skipped: numb
   const out: string[] = [];
   let skipped = 0;
   for (const s of d.sections) {
-    if (multi && s.title.trim()) out.push(`<h2>${esc(s.title.trim())}</h2>`);
+    if (multi && s.title.trim()) out.push(s.level === 2 ? `<h3>${esc(s.title.trim())}</h3>` : `<h2>${esc(s.title.trim())}</h2>`);
     const c = cleanMoodleHtml(s.html, project, multi ? 3 : 2);
     skipped += c.skipped;
     const doc = c.body.ownerDocument;
@@ -262,3 +262,141 @@ export function joinDocs(title: string, url: string, docs: MoodleDoc[]): MoodleD
   return { kind: 'doc', title, url, sections, images: docs.reduce((a, d) => a + d.images, 0), missing: docs.reduce((a, d) => a + d.missing, 0) };
 }
 
+
+/*
+ * Zwischenansicht (Wunsch Jo, 28. Dezember 2026): Der geholte Inhalt kommt erst in eine vorläufige Ausarbeitung.
+ * Überschriften werden Abschnitte (Ebene 1) und Unterabschnitte (Ebene 2), wie die Punkte der Gliederung. Dort lassen
+ * sie sich verbinden (Plus zwischen zwei Karten), an einer Trennmarke teilen, umbenennen, eine Ebene höher oder tiefer
+ * setzen und weglassen. Erst dann geht alles in die Lernseite oder ins Layout.
+ */
+export type Part = { id: string; level: 1 | 2; title: string; md: string; skip?: boolean };
+export type Staged = { title: string; url: string; parts: Part[]; images: number; missing: number; skipped: number };
+
+const pid = () => Math.random().toString(36).slice(2, 10);
+
+/** Titel aus dem Anfang eines Textes (erster Satz, höchstens 50 Zeichen), wie in der Gliederung */
+export function titleFrom(md: string): string {
+  const line = md.split('\n').find((l) => l.trim() && !/^!\[|^---$|^https?:\/\//.test(l.trim()))?.replace(/^[#>\-\d.)\s]+/, '') ?? '';
+  const plain = line.replace(/\\(.)/g, '$1').replace(/\*\*|\*|==|\+\+|`/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\^\^?\[[^\]]*\]/g, '').replace(/\{([^|}]*)\|[^}]*\}/g, '$1').trim();
+  const first = /^(.{8,}?[.!?])\s/.exec(plain + ' ')?.[1] ?? plain;
+  return first.length > 50 ? first.slice(0, 48).replace(/\s+\S*$/, '') + ' …' : first || 'Neuer Abschnitt';
+}
+
+/** Markdown in Teile: „## “ = Abschnitt, „### “ = Unterabschnitt; Text davor bekommt den Titel des Inhalts */
+export function partsFromMd(md: string, title: string): Part[] {
+  const parts: Part[] = [];
+  let cur: Part | null = null;
+  for (const line of md.split('\n')) {
+    const h = /^(#{2,3}) (.+)$/.exec(line);
+    if (h) {
+      const t = h[2].trim();
+      const sub = h[1].length === 3 || t.startsWith('\u2002');
+      cur = { id: pid(), level: sub ? 2 : 1, title: t.replace(/^\u2002/, ''), md: '' };
+      parts.push(cur);
+      continue;
+    }
+    if (!cur) {
+      if (!line.trim()) continue;
+      cur = { id: pid(), level: 1, title, md: '' };
+      parts.push(cur);
+    }
+    cur.md += line + '\n';
+  }
+  for (const p of parts) p.md = p.md.replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  // Unterabschnitt ganz am Anfang: wird Abschnitt
+  if (parts[0]?.level === 2) parts[0].level = 1;
+  return parts.length ? parts : [{ id: pid(), level: 1, title, md: '' }];
+}
+
+export function stage(d: MoodleDoc, project: number): Staged {
+  const r = toLernseite(d, project);
+  return { title: d.title, url: d.url, parts: partsFromMd(r.md, d.title), images: d.images, missing: d.missing, skipped: r.skipped };
+}
+
+/** Teil an Trennmarken („---“) teilen; die neuen Teile heißen nach ihrem ersten Satz */
+export function splitAtMarks(p: Part): Part[] {
+  const pieces = p.md.split(/^---$/m).map((x) => x.trim());
+  if (pieces.length < 2) return [p];
+  // eine fette Zeile direkt vor der Marke ist meist die Überschrift des neuen Teils; am Anfang eines Teils wird sie sein Titel
+  const BOLD = /^\*\*([^*\n]+)\*\*$/;
+  for (let i = 0; i < pieces.length - 1; i++) {
+    const lines = pieces[i].split('\n');
+    const last = lines[lines.length - 1].trim();
+    if (BOLD.test(last) && lines.length > 1) {
+      pieces[i] = lines.slice(0, -1).join('\n').trim();
+      pieces[i + 1] = `${last}\n\n${pieces[i + 1]}`;
+    }
+  }
+  return pieces.map((md, i) => {
+    if (i === 0) return { ...p, md: md + '\n' };
+    const m = BOLD.exec(md.split('\n')[0].trim());
+    const body = m ? md.split('\n').slice(1).join('\n').trim() : md;
+    return { id: pid(), level: p.level, title: m ? m[1].trim() : titleFrom(md), md: body + '\n' };
+  });
+}
+
+/** zwei Teile verbinden: der Titel des zweiten bleibt als fette Zeile im Text, damit nichts verloren geht */
+export function joinParts(a: Part, b: Part): Part {
+  const head = b.title.trim() && b.title.trim() !== a.title.trim() ? `**${b.title.trim().replace(/\*/g, '')}**\n\n` : '';
+  return { ...a, md: `${a.md.trim()}\n\n${head}${b.md.trim()}\n` };
+}
+
+/** Teile → Markdown der Lernseite; der erste Abschnitt ohne Überschrift, wenn er so heißt wie die Seite */
+export function partsToMd(parts: Part[], pageTitle: string): string {
+  return (
+    parts
+      .filter((p) => !p.skip)
+      .map((p, i) => {
+        const omit = i === 0 && p.level === 1 && p.title.trim() === pageTitle.trim();
+        return `${omit ? '' : `${p.level === 2 ? '###' : '##'} ${p.title.trim() || 'Ohne Titel'}\n\n`}${p.md.trim()}`;
+      })
+      .join('\n\n') + '\n'
+  );
+}
+
+/**
+ * Teile → Inhalt fürs Layout: je Teil das HTML der Lernseite, Randnotizen und Worterklärungen in Klammern, Bild-
+ * unterschriften als figcaption (der Layout-Editor kennt keine Randspalte für freie Texte).
+ */
+export function partsToDoc(st: Staged): MoodleDoc {
+  const sections: MoodleSection[] = st.parts
+    .filter((p) => !p.skip)
+    .map((p) => {
+      const doc = new DOMParser().parseFromString(`<body>${renderTufte(p.md)}</body>`, 'text/html');
+      doc.querySelectorAll('figure').forEach((f) => {
+        const cap = f.querySelector('span.marginnote, span.sidenote');
+        if (cap) {
+          const fc = doc.createElement('figcaption');
+          fc.textContent = cap.textContent ?? '';
+          cap.remove();
+          f.appendChild(fc);
+        }
+      });
+      doc.querySelectorAll('span.sidenote, span.marginnote').forEach((n) => n.replaceWith(doc.createTextNode(` (${(n.textContent ?? '').trim()})`)));
+      doc.querySelectorAll('label.glossnote').forEach((n) => n.replaceWith(doc.createTextNode(` (${(n.textContent ?? '').trim()})`)));
+      doc.querySelectorAll('label.margin-toggle, input').forEach((n) => n.remove());
+      return { title: p.title, level: p.level, html: doc.body.innerHTML };
+    });
+  return { kind: 'doc', title: st.title, url: st.url, sections, images: st.images, missing: st.missing };
+}
+
+/**
+ * Rohmaterial (Jo, 28. Dezember 2026): Übernommenes bleibt als eigener Eintrag in der Materialübersicht, bis daraus
+ * eine Lernseite oder Broschüre wird. „Entwurf“ heißt derselbe Eintrag, sobald er als eigene Arbeit geführt wird.
+ * Bilder stehen darin als ag-bild: (Bilderablage des Projekts).
+ */
+export type RawKind = 'roh' | 'entwurf';
+export const RAW_LABEL: Record<RawKind, string> = { roh: 'Rohmaterial', entwurf: 'Entwurf' };
+export function rawBody(s: Staged): string {
+  return JSON.stringify({ v: 'ag-roh/1', ...s });
+}
+export function parseRaw(body: string): Staged | null {
+  try {
+    const j = JSON.parse(body) as Partial<Staged> & { v?: string };
+    if (j.v !== 'ag-roh/1' || !Array.isArray(j.parts)) return null;
+    const parts = j.parts.filter((p) => p && typeof p.md === 'string').map((p) => ({ id: String(p.id || pid()), level: p.level === 2 ? 2 : 1, title: String(p.title ?? ''), md: p.md, skip: !!p.skip }) as Part);
+    return { title: String(j.title ?? ''), url: String(j.url ?? ''), parts, images: Number(j.images) || 0, missing: Number(j.missing) || 0, skipped: Number(j.skipped) || 0 };
+  } catch {
+    return null;
+  }
+}

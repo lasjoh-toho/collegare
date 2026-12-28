@@ -36,7 +36,7 @@ export const MATERIAL_TYPES: Record<string, string> = {
 
 export interface MaterialView {
   id: number;
-  kind: 'link' | 'video' | 'file' | 'page' | 'blatt' | 'uebung' | 'layout';
+  kind: 'link' | 'video' | 'file' | 'page' | 'blatt' | 'uebung' | 'layout' | 'roh' | 'entwurf';
   title: string;
   url: string | null;
   note: string;
@@ -117,7 +117,7 @@ export class Materials {
   /** Material des Projekts, soweit die Person es sehen darf (Lehrkräfte alles) */
   async list(projectId: number, viewer: Viewer = { teacher: true }): Promise<MaterialView[]> {
     const rows = await this.db.selectFrom('materials').select([...COLS]).where('project_id', '=', projectId).orderBy('position').orderBy('id').execute();
-    return rows.map((r) => view(r as Row)).filter((m) => reaches(m, viewer));
+    return rows.map((r) => view(r as Row)).filter((m) => reaches(m, viewer) && (viewer.teacher || (m.kind !== 'roh' && m.kind !== 'entwurf')));
   }
 
   /** Bild eines Layouts ablegen (gleicher Inhalt im selben Projekt nur einmal); Antwort ist der sha256 */
@@ -281,18 +281,24 @@ export class Materials {
    * Lernseite anlegen (Text als Markdown mit Randnotizen; Bilder als data:-Adressen eingebettet) oder Arbeitsblatt
    * bzw. Klassenarbeit (Art „blatt“, Jo 22. November 2026: JSON „ag-blatt/1“, gesetzt und gedruckt im Browser).
    */
-  async addPage(projectId: number, by: number, title: string, body: string, note = '', kind: 'page' | 'blatt' | 'uebung' | 'layout' = 'page'): Promise<number> {
+  async addPage(projectId: number, by: number, title: string, body: string, note = '', kind: 'page' | 'blatt' | 'uebung' | 'layout' | 'roh' | 'entwurf' = 'page'): Promise<number> {
     const res = await this.db
       .insertInto('materials')
-      .values({ project_id: projectId, kind, title: title.trim().slice(0, 200) || (kind === 'blatt' ? 'Neues Arbeitsblatt' : kind === 'uebung' ? 'Neue Übung' : kind === 'layout' ? 'Neues Layout' : 'Neue Seite'), url: null, body, note, file_name: null, mime: null, size: body.length, data: null, position: await this.nextPosition(projectId), created_by: by, created_at: this.now() })
+      .values({ project_id: projectId, kind, title: title.trim().slice(0, 200) || (kind === 'blatt' ? 'Neues Arbeitsblatt' : kind === 'uebung' ? 'Neue Übung' : kind === 'layout' ? 'Neues Layout' : kind === 'roh' ? 'Rohmaterial' : kind === 'entwurf' ? 'Entwurf' : 'Neue Seite'), url: null, body, note, file_name: null, mime: null, size: body.length, data: null, position: await this.nextPosition(projectId), created_by: by, created_at: this.now() })
       .executeTakeFirstOrThrow();
     return Number(res.insertId);
   }
 
   async page(projectId: number, id: number): Promise<(MaterialView & { body: string }) | null> {
-    const r = await this.db.selectFrom('materials').selectAll().where('id', '=', id).where('project_id', '=', projectId).where('kind', 'in', ['page', 'blatt', 'uebung', 'layout']).executeTakeFirst();
+    const r = await this.db.selectFrom('materials').selectAll().where('id', '=', id).where('project_id', '=', projectId).where('kind', 'in', ['page', 'blatt', 'uebung', 'layout', 'roh', 'entwurf']).executeTakeFirst();
     if (!r) return null;
     return { ...view(r as unknown as Row), body: r.body ?? '' };
+  }
+
+  /** Rohmaterial ⇄ Entwurf (Jo, 28. Dezember 2026): nur zwischen diesen beiden Arten umklassifizieren */
+  async reclassify(projectId: number, id: number, kind: 'roh' | 'entwurf') {
+    const r = await this.db.updateTable('materials').set({ kind }).where('id', '=', id).where('project_id', '=', projectId).where('kind', 'in', ['roh', 'entwurf']).executeTakeFirst();
+    if (!Number(r.numUpdatedRows)) throw new MaterialError('Nur Rohmaterial und Entwurf lassen sich umklassifizieren', 400);
   }
 
   async update(projectId: number, id: number, patch: { title?: string; note?: string; position?: number; body?: string; visible?: boolean; tags?: string[]; audience?: Audience | null; subject?: string; grade?: string }) {

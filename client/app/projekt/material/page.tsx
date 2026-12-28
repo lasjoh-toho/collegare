@@ -120,19 +120,24 @@ export default function MaterialPage() {
               <div className={m.row}>
                 <span className={m.kind}>{kindLabel(x)}</span>
                 <strong className={m.title}>{x.title}</strong>
-                {canEdit && (
+                {canEdit && raw(x) && (
+                  <span className={`chip ${m.hiddenChip}`} title="Rohmaterial und Entwürfe sehen nur Lehrkräfte. Für die Lernenden wird daraus eine Lernseite oder Broschüre.">
+                    nur für Lehrkräfte
+                  </span>
+                )}
+                {canEdit && !raw(x) && (
                   <span className={`chip ${x.visible ? m.shownChip : m.hiddenChip}`} title={x.visible ? 'Die Lernenden sehen dieses Material' : 'Nur Lehrkräfte sehen dieses Material'}>
                     {x.visible ? 'sichtbar' : 'noch unsichtbar'}
                   </span>
                 )}
-                {canEdit && (
+                {canEdit && !raw(x) && (
                   <button className={`chip ${m.audChip}`} onClick={() => setForWhom(x)} title="Für wen ist das Material? Alle Lernenden, bestimmte Gruppen oder Einzelne">
                     {audienceText(x.audience, target)}
                   </button>
                 )}
                 <span className="grow" />
                 <OpenButtons projectId={id} x={x} canEdit={canEdit} open={open.has(x.id)} onToggle={() => toggle(x.id)} />
-                {canEdit && (
+                {canEdit && !raw(x) && (
                   <button className={`btn ${x.visible ? '' : 'primary'}`} onClick={() => setVisible(x, !x.visible)} title={x.visible ? 'Wieder unsichtbar für die Lernenden' : 'Für die Lernenden sichtbar machen (alle oder die unter „Für wen“ gewählten)'}>
                     {x.visible ? 'Verbergen' : 'Freigeben'}
                   </button>
@@ -186,3 +191,6 @@ export default function MaterialPage() {
     </ProjectShell>
   );
 }
+
+/** Rohmaterial und Entwurf (Jo, 28. Dezember 2026): nie für Lernende, daher ohne Freigeben und „Für wen“ */
+const raw = (x: { kind: string }) => x.kind === 'roh' || x.kind === 'entwurf';

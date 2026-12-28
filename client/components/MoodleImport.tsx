@@ -2,19 +2,56 @@
 /**
  * Fenster „Aus Moodle übernehmen“ (Wunsch Jo, 28. Dezember 2026) für Lernseite und Layout-Editor: Adresse einer
  * Moodle-Textseite, eines Buchs, eines Textfelds oder eines Kurses (auch eines Abschnitts, #section-4) eingeben. Bei
- * einem Kurs wählt man die Teile aus; sie werden nacheinander geholt und zu Abschnitten.
+ * einem Kurs wählt man die Teile aus; sie werden nacheinander geholt und zu Abschnitten. Danach kommt alles erst als
+ * Rohmaterial in eine Ausarbeitung (MoodleStaging), dort werden Abschnitte verbunden, geteilt und geordnet. Das
+ * Rohmaterial bleibt in der Materialübersicht, auch wenn man hier abbricht (Jo, 28. Dezember 2026).
  */
 import { useState } from 'react';
-import { ApiError } from '@/lib/api';
-import { fetchMoodle, joinDocs, MOD_LABEL, type MoodleCourse, type MoodleDoc } from '@/lib/moodleImport';
+import { ApiError, patch, post } from '@/lib/api';
+import { deflateText } from '@/lib/layoutAssets';
+import { RAW_LABEL, fetchMoodle, joinDocs, MOD_LABEL, rawBody, stage, type MoodleCourse, type MoodleDoc, type RawKind, type Staged } from '@/lib/moodleImport';
+import { MoodleStaging } from './MoodleStaging';
 import { Icon } from './Icon';
 import st from './uebungImport.module.css';
 
-type State = { ask: true } | { busy: string } | { error: string } | { course: MoodleCourse; pick: Set<number> };
+type State = { ask: true } | { busy: string } | { error: string } | { course: MoodleCourse; pick: Set<number> } | { staged: Staged; mid: number | null };
 
-export function MoodleImport({ project, what, onDone, onClose }: { project: number; what: string; onDone: (d: MoodleDoc) => void; onClose: () => void }) {
+export function MoodleImport({ project, what, onDone, onClose }: { project: number; what: string; onDone: (d: Staged) => void; onClose: () => void }) {
   const [url, setUrl] = useState('');
   const [state, setState] = useState<State>({ ask: true });
+  const [kind, setKind] = useState<RawKind>('roh');
+  const [saved, setSaved] = useState('');
+
+  /** Geholtes gleich als Rohmaterial ablegen, damit nichts verloren geht */
+  async function keep(d: Staged) {
+    let mid: number | null = null;
+    try {
+      mid = (await post<{ id: number }>(`/api/projects/${project}/materials/page`, { kind: 'roh', title: d.title, visible: false, note: d.url ? `Aus Moodle: ${d.url}` : '', body: await deflateText(rawBody(d), project) })).id;
+      setSaved('Als Rohmaterial in der Materialübersicht');
+    } catch (e) {
+      setSaved(`Nicht gespeichert: ${e instanceof ApiError ? e.message : String(e)}`);
+    }
+    setState({ staged: d, mid });
+  }
+  async function store(mid: number | null, d: Staged) {
+    if (mid === null) return;
+    try {
+      await patch(`/api/projects/${project}/materials/${mid}`, { title: d.title, body: await deflateText(rawBody(d), project) });
+      setSaved(`Gespeichert als ${RAW_LABEL[kind]}`);
+    } catch (e) {
+      setSaved(`Nicht gespeichert: ${e instanceof ApiError ? e.message : String(e)}`);
+    }
+  }
+  async function reclass(mid: number | null, k: RawKind) {
+    setKind(k);
+    if (mid === null) return;
+    try {
+      await patch(`/api/projects/${project}/materials/${mid}`, { kind: k });
+      setSaved(`Jetzt ${RAW_LABEL[k]}`);
+    } catch (e) {
+      setSaved(`Nicht umklassifiziert: ${e instanceof ApiError ? e.message : String(e)}`);
+    }
+  }
 
   async function get(u: string) {
     setState({ busy: 'Moodle wird gefragt …' });
@@ -24,7 +61,7 @@ export function MoodleImport({ project, what, onDone, onClose }: { project: numb
         if (!r.items.length) return setState({ error: 'In diesem Kurs (oder Abschnitt) gibt es keine Textseiten, Bücher oder Textfelder.' });
         return setState({ course: r, pick: new Set(r.items.map((x) => x.cmid)) });
       }
-      onDone(r);
+      await keep(stage(r, project));
     } catch (e) {
       setState({ error: e instanceof ApiError ? e.message : String(e) });
     }
@@ -42,9 +79,13 @@ export function MoodleImport({ project, what, onDone, onClose }: { project: numb
       }
     }
     if (!docs.length) return setState({ error: 'Es kam nichts.' });
-    onDone(joinDocs(c.title || docs[0].title, c.url, docs));
+    await keep(stage(joinDocs(c.title || docs[0].title, c.url, docs), project));
   }
 
+  if ('staged' in state) {
+    const mid = state.mid;
+    return <MoodleStaging staged={state.staged} takes={[{ label: `In ${what} übernehmen`, run: onDone }]} meId={0} onBack={() => setState({ ask: true })} onClose={onClose} onChange={(d) => void store(mid, d)} kind={kind} onKind={(k) => void reclass(mid, k)} status={saved} />;
+  }
   const sections = 'course' in state ? [...new Set(state.course.items.map((x) => x.section))] : [];
   return (
     <div className={st.bg} role="dialog" aria-modal="true" aria-label="Aus Moodle übernehmen" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -52,7 +93,7 @@ export function MoodleImport({ project, what, onDone, onClose }: { project: numb
         <div className={st.head}>
           <Icon name="download" size={18} />
           <strong>Aus Moodle übernehmen</strong>
-          <span className="muted">als {what}</span>
+          <span className="muted">für {what}</span>
           <span className="grow" />
           <button className="btn icon" onClick={onClose} aria-label="Schließen">
             <Icon name="close" size={16} />

@@ -20,7 +20,7 @@ export interface Audience {
 
 export interface Material {
   id: number;
-  kind: 'link' | 'video' | 'file' | 'page' | 'blatt' | 'uebung' | 'layout';
+  kind: 'link' | 'video' | 'file' | 'page' | 'blatt' | 'uebung' | 'layout' | 'roh' | 'entwurf';
   title: string;
   url: string | null;
   note: string;
@@ -70,6 +70,10 @@ export const kindLabel = (x: Material) =>
         ? 'Übung'
         : x.kind === 'layout'
           ? 'Layout'
+        : x.kind === 'roh'
+          ? 'Rohmaterial'
+        : x.kind === 'entwurf'
+          ? 'Entwurf'
         : x.kind === 'link'
           ? 'Webseite'
           : x.kind === 'video'
@@ -86,7 +90,7 @@ export const kindLabel = (x: Material) =>
  * Art eines Materials als Schlüssel für Farbe und Zeichen (Materialübersicht, Jo 25. Dezember 2026: vorne ein
  * farbcodiertes Zeichen statt Text). Die Bezeichnung steht im Tooltip und in den Typ-Filtern, die so zur Legende werden.
  */
-export type KindKey = 'page' | 'blatt' | 'uebung' | 'layout' | 'link' | 'video' | 'pdf' | 'image' | 'audio' | 'doc';
+export type KindKey = 'page' | 'blatt' | 'uebung' | 'layout' | 'roh' | 'entwurf' | 'link' | 'video' | 'pdf' | 'image' | 'audio' | 'doc';
 export const kindKey = (x: Material): KindKey =>
   x.kind === 'file'
     ? x.mime === 'application/pdf'
@@ -104,6 +108,8 @@ export const KINDS: Record<KindKey, { label: string; icon: string; color: string
   blatt: { label: 'Arbeitsblatt', icon: 'pen', color: '#217346' },
   uebung: { label: 'Übung', icon: 'puzzle', color: '#7a4fb5' },
   layout: { label: 'Layout', icon: 'grid', color: '#b0407a' },
+  roh: { label: 'Rohmaterial', icon: 'download', color: '#8a7a5c' },
+  entwurf: { label: 'Entwurf', icon: 'outline', color: '#3f6f73' },
   link: { label: 'Webseite', icon: 'globe', color: '#2f7f9e' },
   video: { label: 'Video', icon: 'video', color: '#c8551f' },
   pdf: { label: 'PDF', icon: 'clip', color: '#b3261e' },
@@ -213,6 +219,11 @@ export function OpenButtons({ projectId, x, canEdit, open, onToggle }: { project
           </a>
           {canEdit && <CopyMenu projectId={projectId} id={x.id} />}
         </>
+      )}
+      {canEdit && (x.kind === 'roh' || x.kind === 'entwurf') && (
+        <a className="btn primary" href={href(`/projekt/material/roh/?id=${projectId}&m=${x.id}`)}>
+          Ordnen
+        </a>
       )}
       {x.kind === 'layout' && (
         <a className="btn primary" href={href(`/projekt/material/layout/?id=${projectId}&m=${x.id}`)}>

@@ -24,8 +24,9 @@ import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import { boardToFrames, type PinBoard } from '@/lib/pinImport';
 import { PinImport } from './PinImport';
+import { inflateAbs } from '@/lib/layoutAssets';
 import { MoodleImport } from '@/components/MoodleImport';
-import { toStoryHtml, type MoodleDoc } from '@/lib/moodleImport';
+import { parseRaw, partsToDoc, toStoryHtml, type Staged } from '@/lib/moodleImport';
 import { GridPanel, LyRibbon, TypePanel } from './LyRibbon';
 import { FontManager } from './FontManager';
 import { SEC_COLORS, TeamSetup, type TeamInfo } from './TeamSetup';
@@ -168,6 +169,9 @@ export default function LayoutPage() {
   const [me] = useMe();
   const idParam = useQuery('id');
   const mParam = useQuery('m');
+  // ?roh=<Material>: Rohmaterial oder Entwurf gleich nach dem Öffnen einsetzen (aus der Ansicht „Ordnen“)
+  const rohParam = useQuery('roh');
+  const rohDone = useRef(false);
   const id = idParam ? Number(idParam) : NaN;
   const mid = mParam ? Number(mParam) : NaN;
   const [project, setProject] = useState<ProjectView | null>(null);
@@ -2242,8 +2246,21 @@ export default function LayoutPage() {
    * Moodle-Inhalt als Geschichte ab der aktuellen (leeren) Seite: Titel, Herkunft, Text mit Bildern; Seiten kommen
    * dazu, bis alles passt (Story.grow). Bilder liegen schon in der Ablage des Projekts.
    */
-  async function importMoodle(md: MoodleDoc) {
+  useEffect(() => {
+    if (!rohParam || !doc || !canEdit || rohDone.current) return;
+    rohDone.current = true;
+    get<{ page: { body: string } }>(`/api/projects/${id}/materials/${Number(rohParam)}`).then(
+      (r) => {
+        const st = parseRaw(inflateAbs(r.page.body, id));
+        if (st) void importMoodle(st);
+      },
+      () => {},
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rohParam, doc, canEdit]);
+  async function importMoodle(staged: Staged) {
     setMoodleOpen(false);
+    const md = partsToDoc(staged);
     const d0 = docRef.current!;
     const pi = d0.pages[cur]?.frames.length ? cur + 1 : cur;
     const g = gridLines(d0, Math.min(pi, d0.pages.length - 1));
@@ -2264,7 +2281,7 @@ export default function LayoutPage() {
     });
     setOpenThreads((o) => new Set(o).add(sid));
     setTimeout(() => goPage(pi), 60);
-    const lost = [md.missing ? `${md.missing} Bild${md.missing === 1 ? '' : 'er'} kam${md.missing === 1 ? '' : 'en'} nicht` : '', r.skipped ? `${r.skipped} eingebettete${r.skipped === 1 ? 's Element' : ' Elemente'} (z. B. H5P) blieb${r.skipped === 1 ? '' : 'en'} draußen` : ''].filter(Boolean);
+    const lost = [md.missing ? `${md.missing} Bild${md.missing === 1 ? '' : 'er'} kam${md.missing === 1 ? '' : 'en'} nicht` : '', staged.skipped ? `${staged.skipped} eingebettete${staged.skipped === 1 ? 's Element' : ' Elemente'} (z. B. H5P) blieb${staged.skipped === 1 ? '' : 'en'} draußen` : ''].filter(Boolean);
     if (lost.length) setError(`Aus Moodle übernommen. ${lost.join(', ')}.`);
   }
 
@@ -3865,7 +3882,7 @@ export default function LayoutPage() {
           />
         );
       })()}
-      {moodleOpen && doc && <MoodleImport project={id} what={LY_KIND_LABEL[doc.kind]} onDone={(d) => void importMoodle(d)} onClose={() => setMoodleOpen(false)} />}
+      {moodleOpen && doc && <MoodleImport project={id} what={({ zine: 'das Fanzine', broschuere: 'die Broschüre', poster: 'das Poster', flyer: 'den Flyer' } as const)[doc.kind]} onDone={(d) => void importMoodle(d)} onClose={() => setMoodleOpen(false)} />}
       {pinOpen && doc && <PinImport projectId={id} pageEmpty={!doc.pages[cur]?.frames.length} onCancel={() => setPinOpen(false)} onPick={importBoard} />}
       {printing && doc && <PrintSheets d={doc} flow={flow} />}
     </ProjectShell>

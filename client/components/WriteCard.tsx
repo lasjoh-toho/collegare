@@ -128,6 +128,8 @@ export function WriteCard({
   flip,
   onBracket,
   joined,
+  local = false,
+  head,
 }: {
   doc: WriteDoc;
   meId: number;
@@ -158,6 +160,10 @@ export function WriteCard({
   onBracket?: (md: string, cut: () => void) => void;
   /** an den Titel der Gliederung angesetzt: ohne eigenen Titel und obere Kante (Jo, 27. Dezember 2026) */
   joined?: boolean;
+  /** nur im Browser (Zwischenansicht „Aus Moodle übernehmen“): nichts speichern, nur onBody melden */
+  local?: boolean;
+  /** eigener Kopf statt des Titels (Zwischenansicht: Titel, Ebene, Weglassen) */
+  head?: ReactNode;
 }) {
   const [postit, setPostit] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
@@ -218,6 +224,7 @@ export function WriteCard({
     latest.current = md;
     setBody(md);
     onBody(doc.id, md);
+    if (local) return;
     setState('dirty');
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void save(), 1200);
@@ -226,14 +233,14 @@ export function WriteCard({
   // beim Verlassen der Seite noch sichern
   useEffect(() => {
     const flush = () => {
-      if (latest.current !== savedBody.current) void save(true);
+      if (!local && latest.current !== savedBody.current) void save(true);
     };
     addEventListener('pagehide', flush);
     return () => {
       removeEventListener('pagehide', flush);
       flush();
     };
-  }, [save]);
+  }, [save, local]);
 
   // neuer Stand von anderen: übernehmen, solange hier nichts Ungespeichertes liegt
   useEffect(() => {
@@ -493,8 +500,8 @@ export function WriteCard({
     <article ref={card} className={`${w.card} ${joined ? w.joined : ''} ${doc.doneAt ? w.done : ''} ${focused ? w.focus : ''}`} data-doc={doc.id}>
       <header className={w.head}>
         {flip && <FlipDot flip={flip} />}
-        <h3 className={w.title}>{doc.title}</h3>
-        <div className={w.meta}>
+        {head ?? <h3 className={w.title}>{doc.title}</h3>}
+        {!local && <div className={w.meta}>
           {doc.doneAt ? <span className={w.doneChip}>✓ fertig</span> : owner && !joined && <span>{owner}</span>}
           {status && <span className={`${w.state} ${state === 'error' ? w.err : ''}`}>{status}</span>}
           <span className={w.menuWrap}>
@@ -524,7 +531,7 @@ export function WriteCard({
               </div>
             )}
           </span>
-        </div>
+        </div>}
       </header>
       {comments(doc.comments ?? [])}
       {postit !== null && (

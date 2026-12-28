@@ -200,7 +200,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     }
     return null;
   }
-  const PageBody = z.object({ kind: z.enum(['page', 'blatt', 'uebung', 'layout']).default('page'), visible: z.boolean().default(true), title: z.string().max(200).default(''), body: z.string().max(UEBUNG_MAX).default(''), note: z.string().max(5000).default('') });
+  const PageBody = z.object({ kind: z.enum(['page', 'blatt', 'uebung', 'layout', 'roh', 'entwurf']).default('page'), visible: z.boolean().default(true), title: z.string().max(200).default(''), body: z.string().max(UEBUNG_MAX).default(''), note: z.string().max(5000).default('') });
   app.post<{ Params: { id: string } }>('/api/projects/:id/materials/page', { bodyLimit: BODY_LIMIT }, async (req, reply) => {
     const a = await member(req, reply, 'teacher');
     if (!a) return;
@@ -209,7 +209,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     const big = sizeProblem(body.data.kind, body.data.body);
     if (big) return reply.code(400).send({ error: big });
     const id = await s.materials.addPage(a.projectId, a.userId, body.data.title, body.data.body, body.data.note, body.data.kind);
-    if (!body.data.visible) await s.materials.update(a.projectId, id, { visible: false });
+    if (!body.data.visible || body.data.kind === 'roh' || body.data.kind === 'entwurf') await s.materials.update(a.projectId, id, { visible: false });
     if (body.data.kind === 'uebung') await toKartei(a, id);
     await s.audit.append({ actorId: a.userId, action: 'material.added', projectId: a.projectId, data: { id, kind: body.data.kind } });
     return { id };
@@ -220,7 +220,8 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     if (!a) return;
     const p = await s.materials.page(a.projectId, Number(req.params.mid));
     const v = await viewer(a);
-    if (!p || !reaches(p, v)) return reply.code(404).send({ error: 'Seite nicht gefunden' });
+    // Rohmaterial und Entwurf (Jo, 28. Dezember 2026) sehen nur Lehrkräfte
+    if (!p || !reaches(p, v) || ((p.kind === 'roh' || p.kind === 'entwurf') && a.role !== 'teacher')) return reply.code(404).send({ error: 'Seite nicht gefunden' });
     const team = p.kind === 'layout' ? teamOf(p.body) : undefined;
     if (team || (p.kind === 'layout' && a.role === 'teacher')) {
       const r = teamRole(team, { teacher: a.role === 'teacher', userId: a.userId, groupId: v.teacher ? null : v.groupId });
@@ -472,7 +473,7 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     return reply.header('content-type', 'application/octet-stream').header('cache-control', 'no-store').send(t);
   });
 
-  const Patch = z.object({ visible: z.boolean().optional(), title: z.string().max(200).optional(), note: z.string().max(5000).optional(), body: z.string().max(UEBUNG_MAX).optional(), order: z.array(z.number().int()).max(500).optional(), tags: z.array(z.string().max(60)).max(30).optional(), audience: AudienceBody.optional(), subject: z.string().max(60).optional(), grade: z.string().max(30).optional() });
+  const Patch = z.object({ visible: z.boolean().optional(), title: z.string().max(200).optional(), note: z.string().max(5000).optional(), body: z.string().max(UEBUNG_MAX).optional(), order: z.array(z.number().int()).max(500).optional(), tags: z.array(z.string().max(60)).max(30).optional(), audience: AudienceBody.optional(), subject: z.string().max(60).optional(), grade: z.string().max(30).optional(), kind: z.enum(['roh', 'entwurf']).optional() });
   app.patch<{ Params: { id: string; mid: string } }>('/api/projects/:id/materials/:mid', { bodyLimit: BODY_LIMIT }, async (req, reply) => {
     const a = await member(req, reply, 'teacher');
     if (!a) return;
@@ -485,6 +486,10 @@ export function materialRoutes(app: FastifyInstance, s: Services) {
     }
     try {
       if (body.data.order) await s.materials.reorder(a.projectId, body.data.order);
+      if (body.data.kind) {
+        await s.materials.reclassify(a.projectId, Number(req.params.mid), body.data.kind);
+        await s.audit.append({ actorId: a.userId, action: 'material.reclassified', projectId: a.projectId, data: { id: Number(req.params.mid), kind: body.data.kind } });
+      }
       const audience = body.data.audience === undefined ? undefined : await cleanAudience(a.projectId, body.data.audience);
       await s.materials.update(a.projectId, Number(req.params.mid), { title: body.data.title, note: body.data.note, body: body.data.body, visible: body.data.visible, tags: body.data.tags, audience, subject: body.data.subject, grade: body.data.grade });
       if (body.data.body !== undefined) await toKartei(a, Number(req.params.mid));

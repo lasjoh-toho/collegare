@@ -361,3 +361,11 @@
 @media (hover: none) { .levelBtn { opacity: .6; } }
 .head > .title:has(+ .levelBtn) { flex: 0 1 auto; }
 .head > .title + .levelBtn { margin-inline-end: auto; }
+/* Plus zwischen zwei Punkten: mit dem Punkt darüber verbinden (Jo, 28. Dezember 2026); erscheint beim Darüberfahren */
+.joinPlus {
+  position: absolute; inset-inline-start: calc(var(--cx) + 22px); top: 0; transform: translateY(-50%); z-index: 4;
+  width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1.5px solid var(--metro); background: var(--bg-elev, #fff);
+  color: var(--metro); font: 700 13px/1 system-ui, sans-serif; display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity 0.12s;
+}
+.point:hover > .joinPlus, .joinPlus:focus-visible { opacity: 1; }
+.joinPlus:hover { background: var(--metro); color: #fff; }

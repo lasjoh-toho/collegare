@@ -397,7 +397,7 @@ export interface MaterialAssetsTable {
 export interface MaterialsTable {
   id: Generated<number>;
   project_id: number;
-  kind: 'link' | 'video' | 'file' | 'page' | 'blatt' | 'uebung' | 'layout';
+  kind: 'link' | 'video' | 'file' | 'page' | 'blatt' | 'uebung' | 'layout' | 'roh' | 'entwurf';
   title: string;
   url: string | null;
   /** Lernseite: Markdown mit Randnotizen (^[…], ^^[…]); Arbeitsblatt: JSON im Format „ag-blatt/1“ */

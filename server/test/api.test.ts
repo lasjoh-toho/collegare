@@ -207,6 +207,16 @@ describe('Anmeldung', () => {
     expect((await fetch(`${base}/api/projects/${project}/materials/${((await hf.json()) as J).id}/datei`, { headers: { authorization: 'Bearer ' + anna } })).status).toBe(404);
     expect((await call('PATCH', `/api/projects/${project}/materials/${hid.json.id}`, t, { visible: true })).status).toBe(200);
     expect((await call('GET', `/api/projects/${project}/materials/${hid.json.id}`, anna)).json).toMatchObject({ page: { title: 'Entwurf' } });
+    // Rohmaterial (übernommen) und Entwurf: nur für Lehrkräfte, auch wenn sichtbar geschaltet; nur untereinander umklassifizieren
+    const roh = await call('POST', `/api/projects/${project}/materials/page`, t, { kind: 'roh', title: 'Aus Moodle', body: '{"v":"ag-roh/1","parts":[]}' });
+    expect((await call('GET', `/api/projects/${project}/materials`, t)).json.materials.find((m: J) => m.id === roh.json.id)).toMatchObject({ kind: 'roh', visible: false });
+    expect((await call('PATCH', `/api/projects/${project}/materials/${roh.json.id}`, t, { visible: true })).status).toBe(200);
+    expect((await call('GET', `/api/projects/${project}/materials`, anna)).json.materials.some((m: J) => m.id === roh.json.id)).toBe(false);
+    expect((await call('GET', `/api/projects/${project}/materials/${roh.json.id}`, anna)).status).toBe(404);
+    expect((await call('PATCH', `/api/projects/${project}/materials/${roh.json.id}`, t, { kind: 'entwurf' })).status).toBe(200);
+    expect((await call('GET', `/api/projects/${project}/materials/${roh.json.id}`, t)).json.page.kind).toBe('entwurf');
+    expect((await call('PATCH', `/api/projects/${project}/materials/${pg.json.id}`, t, { kind: 'roh' })).status).toBe(400);
+    expect((await call('PATCH', `/api/projects/${project}/materials/${roh.json.id}`, anna, { kind: 'roh' })).status).toBe(403);
     // Arbeitsblatt bzw. Klassenarbeit (Art „blatt“): JSON im Format ag-blatt/1, gelesen wie eine Lernseite
     const doc = JSON.stringify({ format: 'ag-blatt/1', page: { size: 'a5', booklet: true }, blocks: [{ id: 'b1', type: 'task', md: 'Geben Sie wieder.', points: '50%' }] });
     const bl = await call('POST', `/api/projects/${project}/materials/page`, t, { kind: 'blatt', title: '', body: doc });

@@ -223,6 +223,27 @@ const deleteIn = (pts: LinePoint[], id: string) => {
   const hit = findPoint(pts, id);
   if (hit) hit.list.splice(hit.list.indexOf(hit.p), 1);
 };
+/**
+ * Punkt mit dem Punkt darüber verbinden (Plus zwischen zwei Punkten, Jo 28. Dezember 2026): Objekte und Unterpunkte
+ * wandern zum oberen Punkt, der untere bleibt als „entfernt“ stehen (zurückholbar, sein Text in der Ausarbeitung bleibt).
+ * Nur zwischen Geschwistern derselben Ebene; Unterpunkte nur, solange die Ebenen reichen.
+ */
+export function joinWithPrev(l0: Lines, kind: LineKind, id: string): Lines {
+  const l = clone(l0);
+  const hit = findPoint(l[kind].points, id);
+  if (!hit) return l;
+  const live = hit.list.filter((x) => !x.removed);
+  const i = live.indexOf(hit.p);
+  if (i < 1) return l0;
+  const a = live[i - 1];
+  const b = hit.p;
+  a.items.push(...b.items);
+  a.sub.push(...b.sub);
+  b.items = [];
+  b.sub = [];
+  b.removed = true;
+  return l;
+}
 /** endgültig löschen (nur eigene Punkte der Gliederung oder schon entfernte) */
 export function deletePoint(l0: Lines, kind: LineKind, id: string): Lines {
   const l = clone(l0);

@@ -46,6 +46,7 @@ import {
   type LineKind,
   type LinePoint,
   type Lines,
+  joinWithPrev,
 } from '@/lib/lines';
 import type { Socket } from 'socket.io-client';
 import type { MapOp, MindMap } from '@/lib/types';
@@ -706,8 +707,22 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
     else await put(patchPoint(lines, kind, p.id, (x) => (x.title = t.slice(0, 200))));
   }
 
+  // Plus zwischen diesem und dem Punkt darüber: verbinden (Jo, 28. Dezember 2026)
+  const prevSib = pos > 0 ? sib[pos - 1] : null;
+  const joinBtn = editable && prevSib && !lines.locked && (
+    <button
+      type="button"
+      className={g.joinPlus}
+      onClick={() => void put(joinWithPrev(lines, kind, p.id))}
+      title={`„${titleOf(map, p)}“ mit „${titleOf(map, prevSib.p)}“ verbinden: Objekte und Unterpunkte wandern nach oben, der Punkt kommt unter „Entfernt“`}
+      aria-label="Mit dem Punkt darüber verbinden"
+    >
+      +
+    </button>
+  );
   return (
     <li className={`${g.point} ${g['l' + level]} ${active ? g.active : ''} ${p.card ? '' : g.dashed} ${p.hidden ? g.hiddenPt : ''} ${p.color ? g.colored : ''} ${kids > 0 && isFolded ? g.foldedPt : ''}`} style={p.color ? { ['--pc' as string]: p.color } : undefined}>
+      {joinBtn}
       <div
         className={`${g.head} ${dz.over === key ? g.over : ''}`}
         data-row={p.id}

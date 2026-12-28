@@ -567,6 +567,7 @@ function editUrl(w: number, x: Material): string | null {
   if (x.kind === 'page') return href(`/projekt/material/seite/?id=${w}&m=${x.id}&bearbeiten=1`);
   if (x.kind === 'blatt') return href(`/projekt/material/blatt/?id=${w}&m=${x.id}`);
   if (x.kind === 'layout') return href(`/projekt/material/layout/?id=${w}&m=${x.id}`);
+  if (x.kind === 'roh' || x.kind === 'entwurf') return href(`/projekt/material/roh/?id=${w}&m=${x.id}`);
   if (x.kind === 'uebung') return href(`/projekt/material/uebung/?id=${w}&m=${x.id}`);
   if ((x.mime ?? '').startsWith('audio/')) return href(`/projekt/material/audio/?id=${w}&m=${x.id}`);
   return null;

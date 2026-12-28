@@ -1,0 +1,30 @@
+/* Entwurf aus Moodle: vorläufige Ausarbeitung mit Gliederung links (Wunsch Jo, 28. Dezember 2026) */
+.wrap { position: fixed; inset: 0; z-index: 110; display: flex; flex-direction: column; background: var(--bg); }
+.top { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--bg-elev); font-size: 13px; white-space: nowrap; }
+.top > * { flex-shrink: 0; }
+.top > .count { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.docTitle { font-size: 15px; font-weight: 600; min-width: 220px; padding: 4px 8px; }
+.msg { color: var(--fg-muted); max-width: 300px; flex-shrink: 1 !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.main { flex: 1; min-height: 0; display: grid; grid-template-columns: 260px 1fr; }
+.outline { overflow: auto; padding: 12px 10px 24px 14px; border-right: 1px solid var(--line); font-size: 13px; }
+.hint { margin: 0 0 12px; color: var(--fg-muted); font-size: 12px; line-height: 1.4; }
+.point { display: flex; align-items: flex-start; gap: 6px; padding: 3px 0; }
+.point.sub { padding-left: 22px; }
+.pointBtn { all: unset; cursor: pointer; line-height: 1.3; }
+.pointBtn:hover { text-decoration: underline; }
+.num { color: var(--fg-muted); font-variant-numeric: tabular-nums; margin-right: 2px; }
+.skipped { opacity: 0.5; }
+.cards { overflow: auto; padding: 18px 28px 80px; display: flex; flex-direction: column; gap: 26px; }
+.slot { position: relative; max-width: 1000px; width: 100%; margin: 0 auto; }
+.slotSub { padding-left: 36px; box-sizing: border-box; }
+/* Plus zwischen zwei Karten: verbinden */
+.join { position: absolute; left: 50%; top: -24px; transform: translateX(-50%); z-index: 2; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--bg-elev); color: var(--fg-muted); font: 600 16px/1 var(--font, system-ui); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.join:hover { border-color: var(--accent); color: var(--accent); }
+.head { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-family: var(--font, system-ui); font-size: 13px; }
+.level { color: var(--fg-muted); font-size: 12px; min-width: 96px; }
+.title { flex: 1; min-width: 0; font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; font-style: italic; font-size: 1.25rem; padding: 2px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; }
+.title:hover, .title:focus { border-color: var(--line); background: var(--bg); }
+@media (max-width: 760px) { .main { grid-template-columns: 1fr; } .outline { display: none; } }
+.page { position: static; height: calc(100dvh - var(--shell-head, 48px)); }
+.kind { display: inline-flex; gap: 2px; }
+.kind :global(.btn.on) { background: var(--accent); color: #fff; }
