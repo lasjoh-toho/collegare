@@ -382,3 +382,14 @@
 }
 :global(:root[data-theme='dark']) .lift { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 12px rgba(0, 0, 0, 0.35); }
 @media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light'])) .lift { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 12px rgba(0, 0, 0, 0.35); } }
+/* Knöpfe eines Punkts oben rechts, direkt unter dem Rand und nah am Außenrand (Jo, 28. Dezember 2026) */
+@media (hover: hover) {
+  .line .head:hover .actions, .line .head:focus-within .actions {
+    position: absolute; top: 0; inset-inline-end: 0; z-index: 3; padding: 0 1px; gap: 0;
+    border-radius: 0 9px 0 8px; background: color-mix(in srgb, var(--bg-elev, #fff) 92%, transparent);
+  }
+  /* Platz für die Knöpfe freihalten, damit sie nichts überdecken (vorher standen sie in der Zeile) */
+  .line .head:hover, .line .head:focus-within { padding-inline-end: var(--act-w, 92px); }
+  .line .actions :global(.btn.icon) { width: 20px; height: 20px; padding: 0; min-width: 0; }
+  .line .actions .ownerSel { height: 20px; font-size: 11.5px; }
+}
