@@ -2,8 +2,9 @@
 /**
  * Lernseite (Material, Art „page“): Lernende lesen im Tufte-Stil, Lehrkräfte schreiben „wie in Word“ (Werkzeuge über
  * der Markierung, anheftbar) mit Vorschau daneben; Markdown nur über den Knopf „Markdown“ für Profis.
- * Word-Dateien lassen sich übernehmen (mammoth im Browser, nichts verlässt das Gerät); Bilder werden verkleinert
- * und in die Seite eingebettet.
+ * Word-Dateien lassen sich übernehmen (mammoth im Browser, nichts verlässt das Gerät), ebenso Inhalte aus Moodle
+ * (Adresse eingeben, components/MoodleImport.tsx). Bilder liegen in der Bilderablage des Projekts (lib/layoutAssets.ts,
+ * je Inhalt einmal, Jo 28. Dezember 2026); im gespeicherten Text steht nur `ag-bild:<sha256>`.
  */
 import { ImageMenu } from '@/components/ImageMenu';
 import { useEffect, useRef, useState } from 'react';
@@ -14,6 +15,9 @@ import { TufteView } from '@/components/TufteView';
 import { editToTufte, glossHtml, imageHtml, noteHtml, tufteToEdit, videoHtml } from '@/lib/tufteEdit';
 import { videoEmbed } from '@/lib/tufte';
 import { ApiError, get, href, patch } from '@/lib/api';
+import { deflateText, inflateAbs } from '@/lib/layoutAssets';
+import { toLernseite, type MoodleDoc } from '@/lib/moodleImport';
+import { MoodleImport } from '@/components/MoodleImport';
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import st from './seite.module.css';
@@ -81,6 +85,7 @@ export default function SeitePage() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [msg, setMsg] = useState('');
+  const [moodle, setMoodle] = useState(false);
   const [error, setError] = useState('');
   const area = useRef<HTMLTextAreaElement>(null);
   const [markdown, setMarkdown] = useState(false);
@@ -127,9 +132,10 @@ export default function SeitePage() {
     get<ProjectView>(`/api/projects/${id}`).then(setProject, (e) => setError(String(e.message ?? e)));
     get<{ page: Page; canEdit: boolean }>(`/api/projects/${id}/materials/${mid}`).then(
       (r) => {
-        setPage(r.page);
-        setTitle(r.page.title);
-        setBody(r.page.body);
+        const p = { ...r.page, body: inflateAbs(r.page.body, id) };
+        setPage(p);
+        setTitle(p.title);
+        setBody(p.body);
         setCanEdit(r.canEdit);
       },
       (e) => setError(e instanceof ApiError ? e.message : String(e)),
@@ -149,7 +155,8 @@ export default function SeitePage() {
   async function save() {
     setError('');
     try {
-      await patch(`/api/projects/${id}/materials/${mid}`, { title: title.trim() || 'Ohne Titel', body });
+      // eingebettete Bilder in die Ablage, Adressen der Ablage zu Verweisen
+      await patch(`/api/projects/${id}/materials/${mid}`, { title: title.trim() || 'Ohne Titel', body: await deflateText(body, id) });
       setPage({ ...page!, title: title.trim() || 'Ohne Titel', body });
       setMsg('Gespeichert');
       setTimeout(() => setMsg(''), 2000);
@@ -201,6 +208,16 @@ export default function SeitePage() {
       setError('Word-Datei nicht lesbar: ' + (e instanceof Error ? e.message : String(e)));
       setMsg('');
     }
+  }
+
+  /** Aus Moodle übernehmen: leere Seite füllen, sonst als neuen Abschnitt anhängen (nichts geht verloren) */
+  function takeMoodle(d: MoodleDoc) {
+    setMoodle(false);
+    const r = toLernseite(d, id);
+    setBody(body.trim() ? `${body.trimEnd()}\n\n${d.sections.length > 1 ? '' : `## ${d.title}\n\n`}${r.md}` : r.md);
+    if (!title.trim() || title === 'Neue Seite') setTitle(d.title);
+    const lost = [d.missing ? `${d.missing} Bild${d.missing === 1 ? '' : 'er'} kam${d.missing === 1 ? '' : 'en'} nicht` : '', r.skipped ? `${r.skipped} eingebettete${r.skipped === 1 ? 's Element' : ' Elemente'} (z. B. H5P) blieb${r.skipped === 1 ? '' : 'en'} draußen` : ''].filter(Boolean);
+    setMsg(`Aus Moodle übernommen${d.images ? `, ${d.images} Bild${d.images === 1 ? '' : 'er'}` : ''}. ${lost.length ? lost.join(', ') + '. ' : ''}Bitte prüfen und speichern.`);
   }
 
   const extraTools = (api: EditorApi) => (
@@ -278,6 +295,9 @@ export default function SeitePage() {
                 Word übernehmen
                 <input type="file" accept=".docx" hidden onChange={(e) => e.target.files?.[0] && void importDocx(e.target.files[0])} />
               </label>
+              <button type="button" className="btn" onClick={() => setMoodle(true)} title="Textseite, Buch oder Kursabschnitt aus Moodle übernehmen">
+                Aus Moodle übernehmen
+              </button>
               {msg && <span className={st.msg}>{msg}</span>}
               <span className="grow" />
               <button type="button" className={`btn ${markdown ? 'on' : ''}`} onClick={toggleMarkdown} aria-pressed={markdown} title="Markdown">
@@ -426,6 +446,7 @@ export default function SeitePage() {
           </div>
         </div>
       )}
+      {moodle && <MoodleImport project={id} what="Lernseite" onDone={takeMoodle} onClose={() => setMoodle(false)} />}
     </ProjectShell>
   );
 }

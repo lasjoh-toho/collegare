@@ -46,6 +46,8 @@ export type Story = {
   baseline?: boolean;
   weight?: 400 | 700;
   italic?: boolean;
+  /** Seiten anfügen, bis der Text passt (Text aus Moodle; verbundene Texte: link.grow) */
+  grow?: boolean;
   /** verbunden mit der Ausarbeitung (lib/layoutLink.ts): Text kommt von dort, Elemente stehen am Rand */
   link?: import('./layoutLink').StoryLink;
 };

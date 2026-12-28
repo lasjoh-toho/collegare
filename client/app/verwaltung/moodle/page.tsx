@@ -2,7 +2,7 @@
 /** Seite „Moodle-Verbindung“ wie in Autogra.fi: Werte für Moodle anzeigen, Plattform aus Moodle eintragen. */
 import { useEffect, useState } from 'react';
 import { PortalHead, PortalShell } from '@/components/PortalShell';
-import { ApiError, del, get, post } from '@/lib/api';
+import { ApiError, del, get, post, put } from '@/lib/api';
 import { useMe } from '@/lib/useMe';
 import s from '../../start.module.css';
 import m from './moodle.module.css';
@@ -36,10 +36,25 @@ export default function MoodlePage() {
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [form, setForm] = useState(EMPTY);
   const [error, setError] = useState('');
+  // Webdienst-Schlüssel je Moodle (Aus Moodle übernehmen, 28. Dezember 2026)
+  const [keys, setKeys] = useState<Record<number, { site: string; user: string; at: number }>>({});
+  const [keyIn, setKeyIn] = useState<Record<number, string>>({});
+  const [keyMsg, setKeyMsg] = useState<Record<number, string>>({});
   const load = () =>
-    get<{ tool: Tool; platforms: Platform[] }>('/api/admin/lti')
-      .then((r) => (setTool(r.tool), setPlatforms(r.platforms)))
+    Promise.all([get<{ tool: Tool; platforms: Platform[] }>('/api/admin/lti'), get<typeof keys>('/api/admin/lti/schluessel')])
+      .then(([r, k]) => (setTool(r.tool), setPlatforms(r.platforms), setKeys(k)))
       .catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
+  async function saveKey(p: Platform, token: string) {
+    setKeyMsg({ ...keyMsg, [p.id]: 'Wird geprüft …' });
+    try {
+      const r = await put<{ ok: boolean; user?: string; missing?: string[] }>(`/api/admin/lti/platforms/${p.id}/schluessel`, { token });
+      setKeyIn({ ...keyIn, [p.id]: '' });
+      setKeyMsg({ ...keyMsg, [p.id]: !token ? 'Schlüssel entfernt.' : r.missing?.length ? `Gespeichert, aber dem Dienst fehlen Funktionen: ${r.missing.join(', ')}` : `Gespeichert. Moodle antwortet als „${r.user}“.` });
+      await load();
+    } catch (e) {
+      setKeyMsg({ ...keyMsg, [p.id]: e instanceof ApiError ? e.message : String(e) });
+    }
+  }
   useEffect(() => void load(), []);
 
   // Aus der Moodle-Plattform-URL die üblichen Endpunkte ableiten
@@ -119,6 +134,18 @@ export default function MoodlePage() {
           </div>
         </section>
         <section className={`panel ${m.box}`}>
+          <h2>3. Inhalte aus Moodle übernehmen (freiwillig)</h2>
+          <p className="muted">
+            Lehrkräfte können Textseiten, Bücher und Textfelder aus Moodle als Lernseite oder Broschüre übernehmen. Die Inhalte liegen hinter der Anmeldung, deshalb fragt
+            Collegare Moodle über dessen Webdienst. Collegare gibt nur Kurse heraus, in denen die Lehrkraft in Moodle eingeschrieben ist.
+          </p>
+          <ol className={`muted ${m.steps}`}>
+            <li>Website-Administration › Server › Webservices › Übersicht: Webservices und das REST-Protokoll aktivieren (für die Moodle-App meist schon an).</li>
+            <li>Website-Administration › Server › Webservices › Tokens verwalten › „Token erstellen“: als Nutzer ein Konto mit Administrationsrechten (es muss alle Kurse und Einschreibungen sehen), Dienst „Moodle mobile web service“.</li>
+            <li>Den Schlüssel unten bei der Plattform eintragen. Collegare prüft ihn sofort.</li>
+          </ol>
+        </section>
+        <section className={`panel ${m.box}`}>
           <h2>Eingetragene Plattformen</h2>
           {platforms.length === 0 && <p className="muted">Noch keine.</p>}
           {platforms.map((p) => (
@@ -132,6 +159,25 @@ export default function MoodlePage() {
               <button className="btn danger" onClick={() => confirm(`${p.title} entfernen? Starts aus diesem Moodle gehen dann nicht mehr.`) && del(`/api/admin/lti/platforms/${p.id}`).then(load)}>
                 Entfernen
               </button>
+              <div className={m.key}>
+                <span className="label">Inhalte übernehmen</span>
+                {keys[p.id] ? (
+                  <span className="muted">
+                    Schlüssel eingetragen (Moodle antwortet als „{keys[p.id].user}“).{' '}
+                    <button className="btn" onClick={() => confirm('Schlüssel entfernen? Dann lassen sich nur noch Seiten mit Gastzugang übernehmen.') && void saveKey(p, '')}>
+                      Entfernen
+                    </button>
+                  </span>
+                ) : (
+                  <span className="row">
+                    <input value={keyIn[p.id] ?? ''} onChange={(e) => setKeyIn({ ...keyIn, [p.id]: e.target.value })} placeholder="Schlüssel für den Moodle-Webdienst" aria-label="Schlüssel für den Moodle-Webdienst" />
+                    <button className="btn primary" disabled={!(keyIn[p.id] ?? '').trim()} onClick={() => void saveKey(p, (keyIn[p.id] ?? '').trim())}>
+                      Prüfen und speichern
+                    </button>
+                  </span>
+                )}
+                {keyMsg[p.id] && <span className="muted">{keyMsg[p.id]}</span>}
+              </div>
             </div>
           ))}
         </section>

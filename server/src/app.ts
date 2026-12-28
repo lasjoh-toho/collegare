@@ -26,6 +26,7 @@ import { bentoRoutes } from './routes/bento.js';
 import { geogebraRoutes, geogebraSocket } from './routes/geogebra.js';
 import { pasteRoutes } from './routes/pastes.js';
 import { webImageRoutes } from './routes/webImages.js';
+import { moodleImportRoutes } from './routes/moodleImport.js';
 import { authorizeDoc, documentRoutes } from './routes/documents.js';
 import { collabId, parseCollabId } from './projects/documents.js';
 import type { Services } from './services.js';
@@ -105,7 +106,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<App> {
   http.get('/api/health', async () => ({ ok: true }));
 
   // Entwicklung: Oberfläche läuft auf einem eigenen Port (Next-Dev-Server) und schickt das Cookie mit
-  if (opts.corsOrigin) await http.register(cors, { origin: opts.corsOrigin, credentials: true });
+  if (opts.corsOrigin) await http.register(cors, { origin: opts.corsOrigin, credentials: true, methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] });
 
   if (opts.officeDir && existsSync(opts.officeDir)) {
     await http.register(fstatic, {
@@ -171,6 +172,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<App> {
     geogebraRoutes(http, s);
     pasteRoutes(http, s);
     webImageRoutes(http, s, opts.webAllowed);
+    moodleImportRoutes(http, s, opts.webAllowed);
     aiRoutes(http, s);
     chatRoutes(http, s);
     mapRoutes(http, s);

@@ -86,6 +86,9 @@
 .host :global(.ly-story p:empty::before), .host :global(.ly-box[contenteditable='true'] p:only-child:has(> br:only-child)::before) { content: 'Text …'; color: #aaa; }
 .host :global(.ly-box p:only-child:has(> br:only-child)::before) { content: 'Text …'; color: #bbb; }
 .host :global(.ly-story a) { color: inherit; }
+/* Bilder im Text (aus Moodle): eigener Absatz, Größe steht am Bild */
+.host :global(.ly-story p.ly-fig) { text-indent: 0; margin: 0.5em 0; text-align: center; }
+.host :global(.ly-story p.ly-fig img) { display: inline-block; max-width: 100%; object-fit: contain; vertical-align: top; }
 
 /* Druck */
 .print { display: none; }

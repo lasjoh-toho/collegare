@@ -80,3 +80,26 @@ export async function embed(text: string, _project?: number): Promise<string> {
   }
   return text.replace(ANY_RE, (all) => data.get(all) ?? all);
 }
+
+/*
+ * Lernseiten (Markdown) nutzen dieselbe Ablage (Jo, 28. Dezember 2026: Bilder „in einem Ordner speichern …
+ * deduplizieren“). Die Lernseite nimmt nur http(s)-Adressen, deshalb hier absolute Adressen.
+ */
+const absBase = () => (/^https?:/.test(API_URL) ? '' : typeof location !== 'undefined' ? location.origin : '');
+/** gespeicherter Text → Text für Editor und Anzeige, mit absoluten Adressen */
+export function inflateAbs(text: string, project: number): string {
+  return text.includes(TOKEN) ? text.replace(/ag-bild:([0-9a-f]{64})/g, (_, h: string) => absBase() + assetUrl(project, h)) : text;
+}
+const DATA_ANY = /data:image\/(png|jpeg|webp|gif|avif);base64,[A-Za-z0-9+/=]{4000,}/g;
+/** Text (auch Markdown) zum Speichern: eingebettete Bilder hochladen, Adressen der Ablage wieder zu Verweisen */
+export async function deflateText(text: string, project: number): Promise<string> {
+  const found = new Map<string, string>();
+  for (const m of text.matchAll(DATA_ANY)) found.set(m[0], `image/${m[1]}`);
+  const hashes = new Map<string, string>();
+  for (const [url, mime] of found) hashes.set(url, await upload(project, url, mime));
+  let out = found.size ? text.replace(DATA_ANY, (all) => (hashes.has(all) ? TOKEN + hashes.get(all) : all)) : text;
+  const path = `${API_URL.replace(/^https?:\/\/[^/]+/, '')}${BASE_PATH}/api/projects/${project}/materials/bild/`;
+  const re = new RegExp('(?:https?://[^/\\s"\'()]+)?' + escapeRe(path) + '([0-9a-f]{64})', 'g');
+  out = out.replace(re, (_, h: string) => TOKEN + h);
+  return out;
+}

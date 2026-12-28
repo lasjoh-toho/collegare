@@ -24,6 +24,8 @@ import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import { boardToFrames, type PinBoard } from '@/lib/pinImport';
 import { PinImport } from './PinImport';
+import { MoodleImport } from '@/components/MoodleImport';
+import { toStoryHtml, type MoodleDoc } from '@/lib/moodleImport';
 import { GridPanel, LyRibbon, TypePanel } from './LyRibbon';
 import { FontManager } from './FontManager';
 import { SEC_COLORS, TeamSetup, type TeamInfo } from './TeamSetup';
@@ -245,6 +247,7 @@ export default function LayoutPage() {
   const [cutout, setCutout] = useState<string | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
   const [bentoOpen, setBentoOpen] = useState(false);
+  const [moodleOpen, setMoodleOpen] = useState(false);
   const [pwEd, setPwEd] = useState<{ kind: PwKind; fid?: string; data: string } | null>(null);
   const [tplOpen, setTplOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -2229,6 +2232,42 @@ export default function LayoutPage() {
     setTimeout(() => goPage(asNew ? cur + 1 : cur), 60);
     if (skipped) setError(`${skipped} Element${skipped === 1 ? '' : 'e'} (Tabellen, Videos) ließ${skipped === 1 ? '' : 'en'} sich nicht übernehmen.`);
   }
+  // ---------- Aus Moodle übernehmen (Wunsch Jo, 28. Dezember 2026) ----------
+  /** Textrahmen im Satzspiegel einer Seite für eine Geschichte, die sich Seiten anfügt */
+  function growFrame(d: LayoutDoc, pi: number, sid: string): Frame {
+    const g = gridLines(d, pi);
+    return withLayer({ id: uid(), type: 'text', story: sid, x: g.l, y: g.t, w: g.r - g.l, h: g.b - g.t, cols: d.kind === 'poster' || d.kind === 'flyer' ? d.grid.cols : 1, gap: d.grid.gutter, pad: 0 });
+  }
+  /**
+   * Moodle-Inhalt als Geschichte ab der aktuellen (leeren) Seite: Titel, Herkunft, Text mit Bildern; Seiten kommen
+   * dazu, bis alles passt (Story.grow). Bilder liegen schon in der Ablage des Projekts.
+   */
+  async function importMoodle(md: MoodleDoc) {
+    setMoodleOpen(false);
+    const d0 = docRef.current!;
+    const pi = d0.pages[cur]?.frames.length ? cur + 1 : cur;
+    const g = gridLines(d0, Math.min(pi, d0.pages.length - 1));
+    const cols = d0.kind === 'poster' || d0.kind === 'flyer' ? d0.grid.cols : 1;
+    const colW = (g.r - g.l - (cols - 1) * d0.grid.gutter) / cols;
+    const r = await toStoryHtml(md, id, colW, Math.min(90, (g.b - g.t) * 0.55));
+    const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const head = `<h1>${esc(md.title)}</h1><p class="ly-small">Aus Moodle: <a href="${esc(md.url)}">${esc(md.title)}</a></p>`;
+    const sid = uid();
+    const base = newTextFrame(d0, 0, 0, 10, 10, { size: Math.max(8.5, baseSize(d0) * 0.95), hyph: true, align: 'justify' }).story;
+    change((d) => {
+      const pages = [...d.pages];
+      if (pi >= pages.length || pages[pi].frames.length) pages.splice(pi, 0, { id: uid(), frames: [], bg: d.pages[cur]?.bg });
+      const f = growFrame(d, pi, sid);
+      pages[pi] = { ...pages[pi], frames: [...pages[pi].frames, f] };
+      const st: Story = { ...base, id: sid, html: head + r.html, frames: [f.id], grow: true };
+      return { ...d, pages, stories: { ...d.stories, [sid]: st } };
+    });
+    setOpenThreads((o) => new Set(o).add(sid));
+    setTimeout(() => goPage(pi), 60);
+    const lost = [md.missing ? `${md.missing} Bild${md.missing === 1 ? '' : 'er'} kam${md.missing === 1 ? '' : 'en'} nicht` : '', r.skipped ? `${r.skipped} eingebettete${r.skipped === 1 ? 's Element' : ' Elemente'} (z. B. H5P) blieb${r.skipped === 1 ? '' : 'en'} draußen` : ''].filter(Boolean);
+    if (lost.length) setError(`Aus Moodle übernommen. ${lost.join(', ')}.`);
+  }
+
   // ---------- Ausarbeitung als Broschüre (Wunsch Jo, 24. Dezember 2026) ----------
   /** Texte der Ausarbeitung eines Bereichs (Gruppe) holen */
   async function fetchAus(scope: string | null) {
@@ -2296,19 +2335,22 @@ export default function LayoutPage() {
     for (const s of Object.values(doc.stories)) if (s.link) void refreshAus(s.id, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc]);
-  // Seiten anfügen, bis der verbundene Text passt (höchstens 120 Seiten)
+  // Seiten anfügen, bis der verbundene Text (oder ein Text aus Moodle) passt (höchstens 120 Seiten)
   useEffect(() => {
     if (!doc || !flow) return;
-    const s = Object.values(doc.stories).find((x) => x.link?.grow && flow.over[x.id] && (!doc.team || !doc.pages[pageOfFrame(doc, x.frames[x.frames.length - 1])]?.sec));
+    const s = Object.values(doc.stories).find((x) => (x.link?.grow || x.grow) && flow.over[x.id] && (!doc.team || !doc.pages[pageOfFrame(doc, x.frames[x.frames.length - 1])]?.sec));
     if (!s || doc.pages.length >= 120) return;
     const t = setTimeout(() => {
       live((d) => {
         // neue Seite direkt hinter der Seite des letzten Rahmens
         const last = d.stories[s.id].frames[d.stories[s.id].frames.length - 1];
         const pi = Math.max(0, pageOfFrame(d, last)) + 1;
-        const f = linkedFrame(d, pi, s.id);
+        const linked = !!d.stories[s.id].link;
+        const f = linked ? linkedFrame(d, pi, s.id) : growFrame(d, pi, s.id);
         const pages = [...d.pages];
-        pages.splice(pi, 0, { id: uid(), frames: [f], bg: d.pages[pi - 1]?.bg });
+        // Text aus Moodle: leere Seite dahinter nutzen (die neue Broschüre hat schon Seiten), sonst eine neue
+        if (!linked && pages[pi] && !pages[pi].frames.length && !pages[pi].sec) pages[pi] = { ...pages[pi], frames: [f] };
+        else pages.splice(pi, 0, { id: uid(), frames: [f], bg: d.pages[pi - 1]?.bg });
         return { ...d, pages, stories: { ...d.stories, [s.id]: { ...d.stories[s.id], frames: [...d.stories[s.id].frames, f.id] } } };
       });
     }, 30);
@@ -3211,6 +3253,7 @@ export default function LayoutPage() {
         openAus: () => {
           fetchAus(null).then((r) => (r.scopes.length > 1 ? setAusOpen(r) : importAus(r.scope)), () => setError('Die Ausarbeitung ließ sich nicht laden.'));
         },
+        openMoodle: () => setMoodleOpen(true),
         toggleFree: () => toggleFree(cur),
         pageFree: !!doc.pages[cur]?.free,
         openInfo: (fid) => setInfoEd({ fid: fid ?? null }),
@@ -3822,6 +3865,7 @@ export default function LayoutPage() {
           />
         );
       })()}
+      {moodleOpen && doc && <MoodleImport project={id} what={LY_KIND_LABEL[doc.kind]} onDone={(d) => void importMoodle(d)} onClose={() => setMoodleOpen(false)} />}
       {pinOpen && doc && <PinImport projectId={id} pageEmpty={!doc.pages[cur]?.frames.length} onCancel={() => setPinOpen(false)} onPick={importBoard} />}
       {printing && doc && <PrintSheets d={doc} flow={flow} />}
     </ProjectShell>

@@ -45,6 +45,8 @@ export type Ed = {
   typeOpen: boolean;
   /** Text der Ausarbeitung verbunden einsetzen */
   openAus: () => void;
+  /** Textseite, Buch oder Kursabschnitt aus Moodle einsetzen */
+  openMoodle: () => void;
   /** Anordnung der Elemente auf der aktuellen Seite aufheben */
   toggleFree: () => void;
   pageFree: boolean;

@@ -459,7 +459,7 @@ function InsertTab({ ed }: { ed: Ed }) {
         </Group>
       )}
       <Group label="Import">
-        <ImportDrop onPin={ed.openPinImport} onMindmap={ed.openMindmap} onSlides={ed.openSlides} onText={ed.openAus} />
+        <ImportDrop onPin={ed.openPinImport} onMindmap={ed.openMindmap} onSlides={ed.openSlides} onText={ed.openAus} onMoodle={ed.openMoodle} />
         <RB big icon={SVG_ICON} label="SVG" onClick={ed.importSvg} title="SVG-Datei als bearbeitbare Formen einsetzen" />
       </Group>
       <Group label="Seiten">
