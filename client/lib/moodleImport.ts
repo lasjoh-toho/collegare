@@ -67,6 +67,34 @@ export type Cleaned = { body: HTMLElement; skipped: number };
  * HTML aus Moodle aufräumen. shift: Überschriften so weit tiefer, dass die höchste Stufe `top` wird.
  * Bilder: ag-bild:<sha256> wird die Adresse der Ablage; leere Bilder (kamen nicht) fallen weg.
  */
+/**
+ * Sternchen, die als Text im Moodle-Inhalt stehen (oft aus KI-Texten kopiert), werden zu echter Auszeichnung
+ * (Jo, 29. Dezember 2026): **fett**, __fett__, *kursiv*. Nur innerhalb eines Textknotens, damit nichts verrutscht.
+ */
+export function markdownMarks(root: HTMLElement) {
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (/\*|__/.test(n.nodeValue ?? '') && !(n.parentElement?.closest('code,pre'))) nodes.push(n as Text);
+  const re = /\*\*(?=\S)([^*]+?)(?<=\S)\*\*|__(?=\S)([^_]+?)(?<=\S)__|(?<![\w*])\*(?=\S)([^*]+?)(?<=\S)\*(?![\w*])/g;
+  for (const t of nodes) {
+    const v = t.nodeValue ?? '';
+    if (!re.test(v)) continue;
+    re.lastIndex = 0;
+    const frag = doc.createDocumentFragment();
+    let at = 0;
+    for (const m of v.matchAll(re)) {
+      frag.append(v.slice(at, m.index));
+      const el = doc.createElement(m[3] !== undefined ? 'em' : 'strong');
+      el.textContent = m[1] ?? m[2] ?? m[3];
+      frag.append(el);
+      at = m.index! + m[0].length;
+    }
+    frag.append(v.slice(at));
+    t.replaceWith(frag);
+  }
+}
+
 export function cleanMoodleHtml(html: string, project: number, top = 2, tables: 'keep' | 'rows' = 'keep'): Cleaned {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const body = doc.body;
@@ -85,6 +113,7 @@ export function cleanMoodleHtml(html: string, project: number, top = 2, tables: 
     }
   });
   body.querySelectorAll(DROP).forEach((n) => n.remove());
+  markdownMarks(body);
   // Tabellen (Jo, 28. Dezember 2026: Struktur behalten): schlicht mit Kopfzeile, Bilder kommen dahinter.
   // Fürs Layout (tables = 'rows') wie bisher je Zeile ein Absatz, Zellen mit „·“.
   if (tables === 'keep') body.querySelectorAll('table').forEach((t) => {
@@ -455,11 +484,14 @@ export const RAW_LABEL: Record<RawKind, string> = { roh: 'Rohmaterial', entwurf:
 export function rawBody(s: Staged): string {
   return JSON.stringify({ v: 'ag-roh/1', ...s });
 }
+/** früher geholtes Rohmaterial: als Text maskierte Sternchen (\\*\\*fett\\*\\*) werden zu echter Auszeichnung */
+export const unescapeMarks = (md: string) => md.replace(/\\\*\\\*(?=\S)((?:(?!\\\*).)+?)(?<=\S)\\\*\\\*/g, '**$1**');
+
 export function parseRaw(body: string): Staged | null {
   try {
     const j = JSON.parse(body) as Partial<Staged> & { v?: string };
     if (j.v !== 'ag-roh/1' || !Array.isArray(j.parts)) return null;
-    const parts = j.parts.filter((p) => p && typeof p.md === 'string').map((p) => ({ id: String(p.id || pid()), level: Math.min(4, Math.max(1, Math.round(Number(p.level) || 1))) as Part['level'], title: String(p.title ?? ''), md: p.md, skip: !!p.skip, removed: !!p.removed }) as Part);
+    const parts = j.parts.filter((p) => p && typeof p.md === 'string').map((p) => ({ id: String(p.id || pid()), level: Math.min(4, Math.max(1, Math.round(Number(p.level) || 1))) as Part['level'], title: String(p.title ?? ''), md: unescapeMarks(p.md), skip: !!p.skip, removed: !!p.removed }) as Part);
     return { title: String(j.title ?? ''), url: String(j.url ?? ''), parts, images: Number(j.images) || 0, missing: Number(j.missing) || 0, skipped: Number(j.skipped) || 0 };
   } catch {
     return null;

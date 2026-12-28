@@ -139,18 +139,21 @@ export function MoodleStaging({ staged, takes, meId, onBack, onClose, onChange, 
                 local
                 head={
                   <div className={st.head}>
-                    <button className="btn icon" disabled={p.level === 1} onClick={() => set(p.id, { level: (p.level - 1) as Part['level'] })} title="Eine Ebene höher" aria-label="Eine Ebene höher">
-                      ←
-                    </button>
-                    <button className="btn icon" disabled={p.level === 4 || i === 0 || p.level > live[i - 1].level} onClick={() => set(p.id, { level: (p.level + 1) as Part['level'] })} title="Eine Ebene tiefer" aria-label="Eine Ebene tiefer">
-                      →
-                    </button>
-                    <span className={st.level}>
-                      {numbering(live, i)} {p.level === 1 ? 'Abschnitt' : 'Unterabschnitt'}
+                    <span className={st.lvl}>
+                      <button className={st.arrow} disabled={p.level === 1} onClick={() => set(p.id, { level: (p.level - 1) as Part['level'] })} title="Eine Ebene höher" aria-label="Eine Ebene höher">
+                        ←
+                      </button>
+                      <span className={st.level}>{numbering(live, i)}</span>
+                      <button className={st.arrow} disabled={p.level === 4 || i === 0 || p.level > live[i - 1].level} onClick={() => set(p.id, { level: (p.level + 1) as Part['level'] })} title="Eine Ebene tiefer" aria-label="Eine Ebene tiefer">
+                        →
+                      </button>
                     </span>
                     <input className={st.title} value={p.title} onChange={(e) => set(p.id, { title: e.target.value })} aria-label="Titel des Abschnitts" />
-                    <button className={`btn ${p.skip ? 'on' : ''}`} onClick={() => set(p.id, { skip: !p.skip })} title={p.skip ? 'Doch übernehmen' : 'Diesen Abschnitt nicht übernehmen'}>
-                      {p.skip ? 'Weggelassen' : 'Weglassen'}
+                    <button className={`btn icon ${p.skip ? 'on' : ''}`} onClick={() => set(p.id, { skip: !p.skip })} title={p.skip ? 'Wieder einblenden' : 'Ausblenden: bleibt im Rohmaterial, wird aber nicht übernommen'} aria-label={p.skip ? 'Wieder einblenden' : 'Ausblenden'} aria-pressed={!!p.skip}>
+                      <Icon name={p.skip ? 'eyeOff' : 'eye'} size={16} />
+                    </button>
+                    <button className="btn icon" onClick={() => set(p.id, { removed: true })} title="Weglassen: Abschnitt aus dem Rohmaterial nehmen" aria-label="Weglassen">
+                      <Icon name="trash" size={16} />
                     </button>
                   </div>
                 }

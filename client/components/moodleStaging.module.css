@@ -15,7 +15,13 @@
 .join { position: absolute; left: 50%; top: -24px; transform: translateX(-50%); z-index: 2; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--bg-elev); color: var(--fg-muted); font: 600 16px/1 var(--font, system-ui); cursor: pointer; display: grid; place-items: center; padding: 0; }
 .join:hover { border-color: var(--accent); color: var(--accent); }
 .head { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-family: var(--font, system-ui); font-size: 13px; }
-.level { color: var(--fg-muted); font-size: 12px; min-width: 96px; }
+.level { color: var(--fg-muted); font-size: 12px; min-width: 2.2em; text-align: center; font-variant-numeric: tabular-nums; }
+.lvl { display: inline-flex; align-items: center; gap: 0; }
+.arrow { border: 0; background: none; color: var(--fg-muted); padding: 2px 4px; font-size: 14px; cursor: pointer; opacity: 0; transition: opacity 0.12s; border-radius: 4px; }
+.arrow:disabled { cursor: default; }
+.head:hover .arrow:not(:disabled), .head:focus-within .arrow:not(:disabled) { opacity: 1; }
+.arrow:hover:not(:disabled) { background: var(--bg-soft, rgba(0,0,0,0.06)); }
+@media (hover: none) { .arrow:not(:disabled) { opacity: 1; } }
 .title { flex: 1; min-width: 0; font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; font-style: italic; font-size: 1.25rem; padding: 2px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; }
 .title:hover, .title:focus { border-color: var(--line); background: var(--bg); }
 @media (max-width: 760px) { .main { grid-template-columns: 1fr; } .outline { display: none; } }
