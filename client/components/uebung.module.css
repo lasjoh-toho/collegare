@@ -108,6 +108,44 @@ select.gap { padding-right: 18px; }
 .zoneReady { border-color: var(--ue); background: color-mix(in srgb, var(--ue) 18%, transparent); }
 .zoneBtn { width: 100%; height: 100%; border: 0; background: none; font-size: 20px; font-weight: 700; color: var(--ue); cursor: pointer; }
 .zoneBtn:disabled { cursor: default; }
+/* Marker mit Auswahl (Begriffe aufs Bild, Darstellung „Marker“) */
+.pinsWrap { position: relative; width: fit-content; min-width: min(100%, 420px); max-width: 100%; align-self: flex-start; }
+.pinsWrap .hotImg { display: block; }
+.pinsWrap .hotImg img { width: 100%; height: auto; object-fit: contain; }
+.pinAt { position: absolute; width: 0; height: 0; z-index: 2; }
+.pinOpen { z-index: 5; }
+.marker { position: absolute; left: -12px; top: -30px; width: 24px; height: 32px; padding: 0; border: 0; background: none; cursor: pointer; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45)); }
+.marker path { fill: var(--ue); stroke: #fff; stroke-width: 1.5; }
+.marker circle { fill: #fff; }
+.marker:hover path, .marker[aria-expanded='true'] path { fill: color-mix(in srgb, var(--ue) 75%, #000); }
+.marker:focus-visible { outline: 2px solid var(--ue); outline-offset: 2px; border-radius: 4px; }
+.markerSet circle { fill: var(--ue); stroke: #fff; stroke-width: 2.5; }
+.marker.mRight path { fill: var(--state-done); }
+.marker.mWrong path { fill: var(--danger); }
+.pinTag { position: absolute; left: 14px; top: -26px; width: max-content; max-width: 220px; font-size: 12.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: #fff; color: #222; border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); pointer-events: none; }
+.pinTag:has(button) { pointer-events: auto; }
+.pinTag.mRight { border-color: var(--state-done); background: color-mix(in srgb, var(--state-done) 14%, #fff); }
+.pinTag.mWrong { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, #fff); }
+.pinMenu { position: absolute; left: -90px; top: 6px; width: 180px; max-height: 260px; overflow: auto; background: #fff; color: #222; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+.pinMenuUp { top: auto; bottom: 36px; }
+.pinMenuLeft { left: auto; right: -12px; }
+.pinMenuRight { left: -12px; }
+.pinOpt { padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+.pinOpt:hover, .pinOpt:focus-visible { background: color-mix(in srgb, var(--ue) 14%, transparent); outline: none; }
+.pinOptOn { background: color-mix(in srgb, var(--ue) 22%, transparent); font-weight: 600; }
+.pinClear { color: var(--muted, #666); font-size: 12.5px; border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; }
+/* Begriffe nacheinander */
+.seqBar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 48px; }
+.seqCard { min-height: 40px; padding: 6px 14px; font-size: 16px; font-weight: 600; cursor: default; }
+.seqFree { cursor: crosshair !important; }
+.markerReady svg { animation: markerHop 1.6s ease-in-out infinite; }
+@keyframes markerHop { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-3px); } }
+.marker:disabled { cursor: default; }
+.dot { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: var(--ue); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
+.dot.mRight { background: var(--state-done); }
+.dot.mWrong { background: var(--danger); }
+.pinTagDot { left: 10px; top: -12px; }
+.pinBack { all: unset; cursor: pointer; }
 .zoneCard { min-height: 32px; padding: 3px 8px; font-size: 13px; }
 
 /* gespeicherte Ergebnisse (Lernende) */

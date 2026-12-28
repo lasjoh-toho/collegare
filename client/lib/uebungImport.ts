@@ -1075,7 +1075,9 @@ export function fromLearningApp(app: LearningAppData): ImportResult {
           return { id: uid(), x: Math.max(0, Math.min(94, x - 3)), y: Math.max(0, Math.min(94, y - 3)), w: 6, h: 6, label };
         })
         .filter((s) => Number.isFinite(s.x) && Number.isFinite(s.y) && s.label);
-      tasks.push({ id: uid(), type: 'hotspot', prompt: task || (app.tool === '83' ? 'Ziehe die Begriffe an die richtige Stelle.' : 'Finde die Stellen auf dem Bild.'), image: img, spots, spotMode: app.tool === '83' ? 'place' : 'find' });
+      // LearningApps zeigt bei „Zuordnung auf Bild“ Ortsmarken mit einer Auswahl: als Marker übernehmen
+      const pins: Partial<Task> = app.tool === '83' ? { spotView: 'pins', ...(/alle/i.test(f.splitMode ?? '') ? { pinChoices: 0 } : {}) } : {};
+      tasks.push({ id: uid(), type: 'hotspot', prompt: task || (app.tool === '83' ? 'Wähle an jeder Marke den passenden Begriff.' : 'Finde die Stellen auf dem Bild.'), image: img, spots, spotMode: app.tool === '83' ? 'place' : 'find', ...pins });
       done(`${name} → Bild markieren (${spots.length} Stellen)`, ['Punkte werden zu kleinen Rahmen, bitte Größe prüfen']);
       break;
     }

@@ -996,7 +996,7 @@ function TaskBody({ t, a, v, seed, multi, change }: { t: U.Task; a: U.Answer; v:
       {t.type === 'cloze' && a.type === 'cloze' && <Cloze t={t} a={a} v={v} seed={seed} change={change} />}
       {t.type === 'timeline' && a.type === 'timeline' && <Timeline t={t} a={a} v={v} seed={seed} change={change} />}
       {t.type === 'hotspot' && a.type === 'hotspot' && <Hotspot t={t} a={a} v={v} change={change} />}
-      {t.type === 'hotspot' && a.type === 'place' && <PlaceOnImage t={t} a={a} v={v} seed={seed} change={change} />}
+      {t.type === 'hotspot' && a.type === 'place' && (t.spotView && t.spotView !== 'drag' ? <PinsOnImage t={t} a={a} v={v} seed={seed} change={change} /> : <PlaceOnImage t={t} a={a} v={v} seed={seed} change={change} />)}
     </div>
   );
 }
@@ -2019,6 +2019,187 @@ function YearStep({ side, value, prec, kind, unit, step, stops, start, nudge, mi
 }
 
 /** Begriffe und Töne auf die richtigen Stellen eines Bildes legen */
+/**
+ * Begriffe aufs Bild ohne Ziehen (Jo, 28. Dezember 2026):
+ *  - pins: Marker auf dem Bild, Antippen öffnet eine Auswahl von Begriffen (wie die Ortsmarken bei LearningApps)
+ *  - seq: die Begriffe kommen nacheinander (mit Ton), Antippen eines Markers setzt den aktuellen
+ *  - seqFree: ebenso, aber ohne Marker: Antippen irgendwo im Bild, gewertet wird die Stelle darunter
+ */
+function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
+  const spots = t.spots!;
+  const view = t.spotView ?? 'pins';
+  const seq = view === 'seq' || view === 'seqFree';
+  const [open, setOpen] = useState<string | null>(null);
+  const [cur, setCur] = useState<string | null>(null);
+  const [taps, setTaps] = useState<Record<string, { x: number; y: number }>>({});
+  const img = useRef<HTMLDivElement>(null);
+  const mk = (id: string) => (!v || v.marks[id] === undefined ? '' : v.marks[id] ? st.mRight : st.mWrong);
+  const key = (s: U.Spot) => `${s.label.trim().toLocaleLowerCase('de')}|${s.audio ?? ''}`;
+  const order = useMemo(() => U.shuffled(spots, seed, false), [spots, seed]);
+  const queue = order.filter((x) => !a.to[x.id]);
+  const now = seq ? queue.find((x) => x.id === cur) ?? queue[0] ?? null : null;
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: PointerEvent) => !(e.target as HTMLElement).closest?.('[data-pin]') && setOpen(null);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(null);
+    document.addEventListener('pointerdown', off);
+    document.addEventListener('keydown', esc);
+    return () => (document.removeEventListener('pointerdown', off), document.removeEventListener('keydown', esc));
+  }, [open]);
+  // neuer Begriff: Ton einmal abspielen (nach dem ersten Antippen erlauben Browser das)
+  const nowId = now?.id;
+  const nowAudio = now?.audio;
+  useEffect(() => {
+    if (!seq || !nowAudio || v) return;
+    const au = new Audio(nowAudio);
+    au.play().catch(() => undefined);
+    return () => au.pause();
+  }, [seq, nowId, nowAudio, v]);
+  const cardAt = (zid: string) => {
+    const cid = Object.keys(a.to).find((k) => a.to[k] === zid);
+    return cid ? spots.find((x) => x.id === cid) ?? null : null;
+  };
+  /** Kärtchen cid an Ziel (Stelle oder freier Punkt) legen; was dort lag, kommt zurück */
+  const putCard = (cid: string, target: string) => {
+    const to = { ...a.to };
+    if (!target.startsWith('x:')) for (const k of Object.keys(to)) if (to[k] === target) delete to[k];
+    to[cid] = target;
+    change({ ...a, to });
+    setCur(null);
+  };
+  // Auswahl am Marker: ein Kärtchen mit diesem Begriff, zuerst ein freies
+  const choose = (zid: string, opt: U.Spot | null) => {
+    const to = { ...a.to };
+    for (const k of Object.keys(to)) if (to[k] === zid) delete to[k];
+    if (opt) {
+      const same = spots.filter((x) => key(x) === key(opt));
+      const c = same.find((x) => !to[x.id]) ?? same[0];
+      to[c.id] = zid;
+    }
+    change({ ...a, to });
+    setOpen(null);
+  };
+  const back = (cid: string) => {
+    const to = { ...a.to };
+    delete to[cid];
+    change({ ...a, to });
+    setCur(cid);
+  };
+  const skip = () => {
+    if (!now || queue.length < 2) return;
+    const i = queue.findIndex((x) => x.id === now.id);
+    setCur(queue[(i + 1) % queue.length].id);
+  };
+  const tapFree = (e: React.MouseEvent) => {
+    if (!now || v) return;
+    const r = img.current!.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * 100;
+    const y = ((e.clientY - r.top) / r.height) * 100;
+    const hits = spots.filter((z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h).sort((p, q) => p.w * p.h - q.w * q.h);
+    // freie Stelle: frei = nicht schon belegt; sonst die kleinste darunter
+    const z = hits.find((h) => !cardAt(h.id)) ?? hits[0];
+    setTaps((m) => ({ ...m, [now.id]: { x, y } }));
+    putCard(now.id, z ? z.id : `x:${x.toFixed(1)},${y.toFixed(1)}`);
+  };
+  const tag = (c: U.Spot, extra = '') => (
+    <span className={`${st.pinTag} ${extra} ${mk(c.id)}`}>
+      {seq && !v ? (
+        <button type="button" className={st.pinBack} onClick={(e) => (e.stopPropagation(), back(c.id))} title="Zurücknehmen">
+          <ItemView x={{ text: c.label, audio: c.audio }} />
+        </button>
+      ) : (
+        <ItemView x={{ text: c.label, audio: c.audio }} />
+      )}
+    </span>
+  );
+  return (
+    <div className={st.hotspot}>
+      {seq && !v && (
+        <div className={st.seqBar} aria-live="polite">
+          {now ? (
+            <>
+              <span className="muted">{view === 'seq' ? 'Tippe auf die passende Marke:' : 'Tippe auf die passende Stelle im Bild:'}</span>
+              <span className={`${st.card} ${st.seqCard}`}>
+                <ItemView x={{ text: now.label, audio: now.audio }} />
+              </span>
+              <span className="muted">
+                noch {queue.length}
+              </span>
+              {queue.length > 1 && (
+                <button type="button" className={st.slotBtn} onClick={skip}>
+                  Später
+                </button>
+              )}
+            </>
+          ) : (
+            <span className="muted">Alle Begriffe liegen. Antippen eines Begriffs nimmt ihn zurück.</span>
+          )}
+        </div>
+      )}
+      <div className={st.pinsWrap}>
+        <div ref={img} className={`${st.hotImg} ${view === 'seqFree' && now && !v ? st.seqFree : ''}`} style={view === 'seqFree' ? undefined : { cursor: 'default' }} onClick={view === 'seqFree' ? tapFree : undefined}>
+          <img src={t.image} alt="" draggable={false} />
+        </div>
+        {view === 'seqFree' &&
+          spots.map((c) => {
+            const to = a.to[c.id];
+            if (!to) return null;
+            const z = spots.find((x) => x.id === to);
+            const m = /^x:([\d.]+),([\d.]+)$/.exec(to);
+            const pt = taps[c.id] ?? (z ? { x: z.x + z.w / 2, y: z.y + z.h / 2 } : m ? { x: +m[1], y: +m[2] } : null);
+            if (!pt) return null;
+            return (
+              <div key={c.id} className={st.pinAt} style={{ left: `${pt.x}%`, top: `${pt.y}%` }}>
+                <span className={`${st.dot} ${mk(c.id)}`} />
+                {tag(c, st.pinTagDot)}
+              </div>
+            );
+          })}
+        {view !== 'seqFree' &&
+          spots.map((z, i) => {
+            const c = cardAt(z.id);
+            const cx = z.x + z.w / 2;
+            const cy = z.y + z.h / 2;
+            const isOpen = open === z.id;
+            const ready = seq && !!now && !v;
+            return (
+              <div key={z.id} className={`${st.pinAt} ${isOpen ? st.pinOpen : ''}`} style={{ left: `${cx}%`, top: `${cy}%` }} data-pin>
+                <button
+                  type="button"
+                  className={`${st.marker} ${c ? st.markerSet : ''} ${c ? mk(c.id) : ''} ${ready ? st.markerReady : ''}`}
+                  aria-expanded={seq ? undefined : isOpen}
+                  aria-label={`Marke ${i + 1}${c ? `: ${c.label || 'Ton'}` : ''}`}
+                  disabled={seq && !ready}
+                  onClick={() => (seq ? now && putCard(now.id, z.id) : setOpen(isOpen ? null : z.id))}
+                >
+                  <svg viewBox="0 0 24 32" width="24" height="32" aria-hidden="true">
+                    <path d="M12 1C6 1 1.5 5.4 1.5 11.2 1.5 19 12 31 12 31s10.5-12 10.5-19.8C22.5 5.4 18 1 12 1z" />
+                    <circle cx="12" cy="11" r="4" />
+                  </svg>
+                </button>
+                {c && !isOpen && tag(c)}
+                {isOpen && (
+                  <div className={`${st.pinMenu} ${cy > 55 ? st.pinMenuUp : ''} ${cx > 70 ? st.pinMenuLeft : cx < 30 ? st.pinMenuRight : ''}`} role="menu">
+                    {U.pinOptions(spots, z, t.pinChoices ?? 6, seed).map((o) => (
+                      <div key={o.id} role="menuitemradio" aria-checked={!!c && key(c) === key(o)} tabIndex={0} className={`${st.pinOpt} ${c && key(c) === key(o) ? st.pinOptOn : ''}`} onClick={() => choose(z.id, o)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), choose(z.id, o))}>
+                        <ItemView x={{ text: o.label, audio: o.audio }} />
+                      </div>
+                    ))}
+                    {c && (
+                      <div role="menuitem" tabIndex={0} className={`${st.pinOpt} ${st.pinClear}`} onClick={() => choose(z.id, null)} onKeyDown={(e) => e.key === 'Enter' && choose(z.id, null)}>
+                        leeren
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+      </div>
+    </div>
+  );
+}
+
 function PlaceOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
   const { picked, setPicked, drag, drop } = usePick();
   const spots = t.spots!;

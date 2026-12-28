@@ -939,10 +939,29 @@ function Ribbon({ onPlay, tab, setTab, doc, task, change, setTask, addTask, make
             })()}
             {task.type === 'hotspot' && (
               <G label="Lernende">
+                <div className={rb.col}>
                 <select value={task.spotMode ?? 'find'} onChange={(e) => set((t) => ({ ...t, spotMode: e.target.value as 'find' | 'place' }))} aria-label="Was Lernende tun">
                   <option value="find">tippen die Stellen an</option>
                   <option value="place">ziehen Begriffe und Töne aufs Bild</option>
                 </select>
+                {task.spotMode === 'place' && (
+                  <select
+                    value={task.spotView === 'pins' ? (task.pinChoices === 0 ? 'all' : 'pins') : task.spotView ?? 'drag'}
+                    onChange={(e) => {
+                      const x = e.target.value;
+                      set((t) => ({ ...t, spotView: x === 'drag' ? undefined : x === 'all' ? 'pins' : (x as 'pins' | 'seq' | 'seqFree'), pinChoices: x === 'all' ? 0 : undefined }));
+                    }}
+                    aria-label="Darstellung"
+                    title="Kärtchen ziehen; Marker auf dem Bild mit einer Auswahl von Begriffen (hilft bei vielen oder dicht liegenden Stellen); oder die Begriffe kommen nacheinander, mit Ton, und werden per Antippen gesetzt (auf einen Marker oder frei ins Bild)"
+                  >
+                    <option value="drag">Kärtchen ziehen</option>
+                    <option value="pins">Marker, 6 Begriffe zur Wahl</option>
+                    <option value="all">Marker, alle Begriffe zur Wahl</option>
+                    <option value="seq">nacheinander, Marker antippen</option>
+                    <option value="seqFree">nacheinander, Stelle antippen</option>
+                  </select>
+                )}
+                </div>
               </G>
             )}
             {(task.type === 'choice' || task.type === 'pairs' || task.type === 'order') && (

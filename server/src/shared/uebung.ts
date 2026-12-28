@@ -90,6 +90,11 @@ export interface Task extends Media {
   spots?: Spot[];
   /** Stellen antippen (find) oder Begriffe und Töne auf die Stellen ziehen (place) */
   spotMode?: 'find' | 'place';
+  /** Begriffe aufs Bild (Jo, 28. Dezember 2026): ziehen (Standard); Marker mit Auswahl; Begriffe nacheinander, Antippen
+   *  eines Markers (seq) oder einer Stelle im Bild ohne Marker (seqFree) */
+  spotView?: 'drag' | 'pins' | 'seq' | 'seqFree';
+  /** Marker: so viele Begriffe zur Auswahl (der richtige und andere); 0 = alle */
+  pinChoices?: number;
   /** Zeit- oder Zahlenstrahl: Bereich, Teilung, Kärtchen, Toleranz */
   line?: LineDef;
   lineItems?: LineItem[];
@@ -316,6 +321,18 @@ export function rng(seed: number) {
 }
 
 /** gemischte Kopie; nie zufällig schon die richtige Folge, wenn es mehr als ein Element gibt */
+/** Auswahl an einem Marker: der richtige Begriff und bis zu n−1 andere (n = 0: alle), feste Folge je Marker */
+export function pinOptions(spots: Spot[], zone: Spot, n: number, seed: number): Spot[] {
+  const key = (s: Spot) => `${s.label.trim().toLocaleLowerCase('de')}|${s.audio ?? ''}`;
+  const seen = new Set<string>();
+  const uniq = spots.filter((s) => (seen.has(key(s)) ? false : (seen.add(key(s)), true)));
+  if (!n || n >= uniq.length) return shuffled(uniq, seed, false);
+  const right = uniq.find((s) => key(s) === key(zone)) ?? zone;
+  const h = [...zone.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, seed >>> 0);
+  const others = shuffled(uniq.filter((s) => s !== right), h, false).slice(0, n - 1);
+  return shuffled([right, ...others], h + 7, false);
+}
+
 export function shuffled<T>(list: T[], seed: number, avoidSame = true): T[] {
   const r = rng(seed);
   const out = [...list];

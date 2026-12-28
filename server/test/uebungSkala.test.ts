@@ -40,3 +40,14 @@ describe('Zeitstrahl-Skalen', () => {
     expect(v.marks).toEqual({ k0: true, k1: false, k2: true });
   });
 });
+
+describe('Marker mit Auswahl', () => {
+  it('pinOptions: der richtige Begriff und andere, ohne doppelte', () => {
+    const sp = ['Auge', 'Auge', 'Mund', 'Nase', 'Ohr', 'Kinn', 'Stirn', 'Wange', 'Hals'].map((label, i) => ({ id: 'z' + i, x: 0, y: 0, w: 1, h: 1, label }));
+    const six = U.pinOptions(sp, sp[2], 6, 3);
+    expect(six).toHaveLength(6);
+    expect(six.map((s) => s.label)).toContain('Mund');
+    expect(new Set(six.map((s) => s.label)).size).toBe(6);
+    expect(U.pinOptions(sp, sp[2], 0, 3)).toHaveLength(8);
+  });
+});
