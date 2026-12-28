@@ -28,16 +28,16 @@ const fromBase64 = (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0
 async function embedImages(r: ImportResult): Promise<ImportResult> {
   let lost = 0;
   const todo: Promise<void>[] = [];
-  const visit = (o: unknown) => {
+  const visit = (o: unknown, parent = '') => {
     if (!o || typeof o !== 'object') return;
-    if (Array.isArray(o)) return o.forEach(visit);
+    if (Array.isArray(o)) return o.forEach((x) => visit(x));
     const rec = o as Record<string, unknown>;
     for (const key of ['img', 'image']) {
       const v = rec[key];
       if (typeof v !== 'string' || !v) continue;
       const remote = /^https?:\/\//.test(v);
       // Hintergrund: Bild über der Aufgabe oder bei „Bild markieren“; sonst Kärtchenbild
-      const art: BildArt = key === 'image' || 'prompt' in rec ? 'hintergrund' : 'objekt';
+      const art: BildArt = key === 'image' || 'prompt' in rec || parent === 'bg' ? 'hintergrund' : 'objekt';
       if (!remote && !(v.startsWith('data:image/') && !v.startsWith('data:image/svg') && v.length * 0.75 > BILD_MASS[art].bytes)) continue;
       todo.push(
         (async () => {
@@ -51,7 +51,7 @@ async function embedImages(r: ImportResult): Promise<ImportResult> {
         })(),
       );
     }
-    for (const [k, v] of Object.entries(rec)) if (k !== 'img' && k !== 'image') visit(v);
+    for (const [k, v] of Object.entries(rec)) if (k !== 'img' && k !== 'image') visit(v, k);
   };
   visit(r.tasks);
   await Promise.all(todo);

@@ -951,7 +951,7 @@ export function fromLearningApp(app: LearningAppData): ImportResult {
       const sub = laMedia(f.untertitel, lost);
       tasks.push({ id: uid(), type: 'cloze', prompt: [task, title.text, sub.text].filter(Boolean).join('\n'), img: title.img ?? sub.img, text, gapMode: mode === 'list' ? (anyAlt ? 'pick' : 'bank') : mode, exact: f.casesense === 'true' });
       if (!tasks[0].img) delete tasks[0].img;
-      done(`${name}${mode === 'list' && !anyAlt ? ' (Auswahl aus Liste → Wörter einsetzen)' : ''}`, f.backgroundImage ? ['Hintergrundbild fällt weg'] : []);
+      done(`${name}${mode === 'list' && !anyAlt ? ' (Auswahl aus Liste → Wörter einsetzen)' : ''}`);
       break;
     }
     case '143':
@@ -1051,6 +1051,10 @@ export function fromLearningApp(app: LearningAppData): ImportResult {
     default:
       skip('diese Vorlage kennt der Import noch nicht');
   }
+  // Hintergrund der App (backgroundImage „image|Adresse|…“, ggf. Farbe) gilt für jede übernommene Aufgabe
+  const bgImg = f.backgroundImage ? laMedia(f.backgroundImage, new Set()).img : undefined;
+  const bgCol = [f.backgroundColor, f.bgcolor, f.backgroundcolor].map((c) => (c ?? '').trim()).find((c) => /^#?[0-9a-f]{6}$/i.test(c));
+  if (bgImg || bgCol) for (const t of tasks) t.bg = { ...(bgImg ? { img: bgImg } : {}), ...(bgCol ? { color: bgCol.startsWith('#') ? bgCol : `#${bgCol}` } : {}) };
   // leere Aufgaben (z. B. ohne Kärtchen) nicht einfügen
   const keep = tasks.filter((t) => (t.pairs?.length ?? 1) && (t.groups?.length ?? 1) && (t.items?.length ?? 1) && (t.options?.length ?? 1) && (t.spots?.length ?? 1));
   if (keep.length < tasks.length && notes.at(-1)) notes.push({ level: 'skip', what: `${tasks.length - keep.length} leere Aufgaben`, why: 'ohne Inhalt weggelassen' });

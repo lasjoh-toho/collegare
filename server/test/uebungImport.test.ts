@@ -78,5 +78,9 @@ Erzähle. {}`);
     const img = fromLearningApp({ tool: '83', title: 'T', tasktext: '', fields: { baseimage: 'image|https://x.example/k.jpg', m1pos: '2.85;67.64;red', m1lsg: 'text|Genf|' } });
     expect(img.tasks[0]).toMatchObject({ type: 'hotspot', spotMode: 'place', image: 'https://x.example/k.jpg', spots: [{ x: 0, y: 64.64, w: 6, h: 6, label: 'Genf' }] });
     expect(fromLearningApp({ tool: '38', title: 'T', tasktext: '', fields: {} }).notes[0].level).toBe('skip');
+    // Hintergrund der App wird Hintergrund jeder Aufgabe (Jo, 28. Dezember 2026)
+    const bg = fromLearningApp({ tool: '140', title: 'T', tasktext: '', fields: { type: 'Auswahl aus Liste', clozetext: 'Es gibt -1- Planeten.', cloze1: '8;9', backgroundImage: 'image|https://x.example/m101.jpg|' } });
+    expect(bg.tasks[0].bg).toEqual({ img: 'https://x.example/m101.jpg' });
+    expect(bg.notes[0].level).toBe('ok');
   });
 });
