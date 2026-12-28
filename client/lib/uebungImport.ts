@@ -647,7 +647,7 @@ export function fromH5p(library: string, params: J, file: FileUrl, title?: strin
         add({ id: uid(), type: 'order', prompt: plain(p.taskDescription), ...mediaExtra, items: ((p.paragraphs ?? []) as string[]).map((x) => it(plain(x))) }, 'Reihenfolge');
         break;
       case 'H5P.ImageSequencing':
-        add({ id: uid(), type: 'order', prompt: plain(p.taskDescription), items: ((p.sequenceImages ?? []) as J[]).map((x) => it(plain(x.imageDescription), imgOf(x.image, file))) }, 'Bilder ordnen → Reihenfolge');
+        add({ id: uid(), type: 'order', prompt: plain(p.taskDescription), orderView: 'polaroid', items: ((p.sequenceImages ?? []) as J[]).map((x) => it(plain(x.imageDescription), imgOf(x.image, file))) }, 'Bilder ordnen → Reihenfolge');
         break;
       case 'H5P.Dialogcards':
       case 'H5P.Flashcards': {

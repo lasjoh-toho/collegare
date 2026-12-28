@@ -74,6 +74,20 @@
 /* Reihenfolge */
 .order { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .orderRow { display: flex; align-items: center; gap: 6px; }
+.polaroids { list-style: none; margin: 0; padding: 6px 0 0; display: flex; flex-wrap: wrap; gap: 22px 18px; justify-content: center; }
+.polaroidAt { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 180px; }
+.polaroid { position: relative; width: 100%; padding: 10px 10px 8px; background: #fdfdfb; border: 0; border-radius: 2px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.05); transform: rotate(var(--tilt, 0deg)); transition: transform 0.15s, box-shadow 0.15s; cursor: grab; color: #2b2b2b; }
+.polaroid:hover, .polaroid.cardPicked { transform: rotate(0deg) translateY(-3px); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28); }
+.polaroid.cardPicked { outline: 3px solid var(--ue); outline-offset: 2px; }
+.polaroid .itemInner { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.polaroid .itemImg { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 0; max-height: none; background: #eee; }
+.polaroid .itemText { min-height: 2.6em; display: flex; align-items: center; justify-content: center; text-align: center; font-family: 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive; font-size: 14px; line-height: 1.25; }
+.polaroidText .itemText { min-height: 140px; font-size: 16px; }
+.polaroidNum { position: absolute; top: -9px; left: -9px; z-index: 1; width: 24px; height: 24px; border-radius: 50%; background: var(--ue); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.polaroid.right { box-shadow: 0 0 0 3px var(--state-done), 0 2px 6px rgba(0, 0, 0, 0.2); }
+.polaroid.wrong { box-shadow: 0 0 0 3px var(--danger), 0 2px 6px rgba(0, 0, 0, 0.2); }
+.polaroidMove { display: flex; gap: 6px; }
+@media (max-width: 600px) { .polaroidAt { width: calc(50% - 10px); } }
 .orderNum { width: 24px; text-align: right; color: var(--fg-muted); font-weight: 600; }
 
 /* Lückentext */

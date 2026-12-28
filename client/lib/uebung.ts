@@ -105,6 +105,8 @@ export interface Task extends Media {
   lineItems?: LineItem[];
   /** Hintergrund des Antwortbereichs (alle Formate, Jo 27. Dezember 2026): Bild deckend eingepasst, Farbe dahinter */
   bg?: { img?: string; color?: string };
+  /** Reihenfolge: als Liste (Streifen, Standard) oder als Polaroids nebeneinander (Jo, 28. Dezember 2026) */
+  orderView?: 'list' | 'polaroid';
   /** Antworten, Paare, Kärtchen gemischt zeigen (Standard: ja) */
   shuffle?: boolean;
   /** Rückmeldung nach dem Prüfen */

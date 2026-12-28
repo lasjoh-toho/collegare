@@ -57,6 +57,8 @@ const PATHS: Record<string, string> = {
   /* Gliederung (Konzept 8h) */
   up: 'M12 19V5M5 12l7-7 7 7',
   down: 'M12 5v14M19 12l-7 7-7-7',
+  left: 'M19 12H5M12 5l-7 7 7 7',
+  right: 'M5 12h14M12 5l7 7-7 7',
   plus: 'M12 5v14M5 12h14',
   chart: 'M3 3v18h18M7 16v-4M11 16V8M15 16v-6M19 16V5',
   // Achsenkreuz mit Parabel und Punkt (GeoGebra)

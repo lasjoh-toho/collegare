@@ -999,6 +999,12 @@ function Ribbon({ onPlay, tab, setTab, doc, task, change, setTask, addTask, make
                 <label className={rb.check} title={task.type === 'order' ? 'Aus bleibt die eingetragene Folge stehen (nur sinnvoll zum Vorführen)' : 'Antworten bzw. linke Seite in zufälliger Folge zeigen'}>
                   <input type="checkbox" checked={task.shuffle !== false} onChange={(e) => set((t) => ({ ...t, shuffle: e.target.checked }))} /> Mischen
                 </label>
+                {task.type === 'order' && (
+                  <select value={task.orderView ?? 'list'} onChange={(e) => set((t) => ({ ...t, orderView: e.target.value === 'polaroid' ? 'polaroid' : undefined }))} aria-label="Darstellung der Reihenfolge" title="Streifen untereinander oder Polaroids nebeneinander (gut für Bilder)">
+                    <option value="list">als Streifen</option>
+                    <option value="polaroid">als Polaroids</option>
+                  </select>
+                )}
               </G>
             )}
             <G label="Hintergrund">

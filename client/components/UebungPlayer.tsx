@@ -1484,6 +1484,43 @@ function Order({ t, a, v, change }: P<'order'>) {
     o.splice(Math.max(0, Math.min(o.length, to)), 0, id);
     change({ ...a, order: o });
   };
+  if (t.orderView === 'polaroid')
+    return (
+      <ol className={st.polaroids}>
+        {a.order.map((id, i) => {
+          const x = items.get(id);
+          if (!x) return null;
+          return (
+            <li key={id} className={st.polaroidAt} style={{ ['--tilt' as string]: `${((seedOf(id) % 7) - 3) * 0.7}deg` }} {...drop((d) => move(d, i))}>
+              <button
+                type="button"
+                className={`${st.polaroid} ${!x.img ? st.polaroidText : ''} ${picked === id ? st.cardPicked : ''} ${markCls(v, id)}`}
+                aria-pressed={picked === id}
+                onClick={() => {
+                  if (picked && picked !== id) {
+                    move(picked, i);
+                    setPicked(null);
+                  } else setPicked(picked === id ? null : id);
+                }}
+                {...drag(id)}
+                aria-label={`${x.text || 'Bild'}, Platz ${i + 1}. ${picked && picked !== id ? 'Gewähltes Bild hierher setzen' : 'Wählen, dann auf einen anderen Platz tippen'}`}
+              >
+                <span className={st.polaroidNum}>{i + 1}</span>
+                <ItemView x={x} />
+              </button>
+              <span className={st.polaroidMove}>
+                <button type="button" className="btn icon" onClick={() => move(id, i - 1)} disabled={i === 0} aria-label="Nach vorn">
+                  <Icon name="left" size={14} />
+                </button>
+                <button type="button" className="btn icon" onClick={() => move(id, i + 1)} disabled={i === a.order.length - 1} aria-label="Nach hinten">
+                  <Icon name="right" size={14} />
+                </button>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    );
   return (
     <ol className={st.order}>
       {a.order.map((id, i) => {
