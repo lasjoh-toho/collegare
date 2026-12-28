@@ -75,12 +75,14 @@ interface Props {
   outline?: { on: boolean; toggle: () => void };
   /** steht oben links statt des Namens, z. B. die Auswahl der Notizen: eigener Name, Gruppe oder Projekt (Wunsch Jo, 10. Dezember 2026) */
   underName?: React.ReactNode;
+  /** Auswahl der Gruppe (Bereich): steht in allen Werkzeugen links hinter dem Namen (Jo, 28. Dezember 2026) */
+  group?: React.ReactNode;
   /** Handy: Leistenknöpfe in der Kopfzeile ausblenden, z. B. beim Üben (Jo, 25. Dezember 2026) */
   quietNarrow?: boolean;
   children: React.ReactNode;
 }
 
-export function ProjectShell({ me, project, where, phase = null, actions, docs, fill = false, info, crumbs, center, undo, outline, underName, quietNarrow = false, children }: Props) {
+export function ProjectShell({ me, project, where, phase = null, actions, docs, fill = false, info, crumbs, center, undo, outline, underName, group, quietNarrow = false, children }: Props) {
   const [open, setOpen] = useState(false);
   const [pinPref, setPinPref] = useState(false);
   const [wide, setWide] = useState(false);
@@ -315,6 +317,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
             {!underName && <span className={sh.whoName}>{me.name}</span>}
           </button>
           {underName && <div className={sh.nameSlot}>{underName}</div>}
+          {group && <div className={sh.groupSlot}>{group}</div>}
         </div>
         {project.werkstatt && (
           // Werkstatt: der Kopf führt zurück ins Portal (Jo, 22. November 2026), sonst hängt man in den Werkzeugen fest

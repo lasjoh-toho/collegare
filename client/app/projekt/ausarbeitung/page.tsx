@@ -114,7 +114,7 @@ export default function Ausarbeitung() {
       docs={data}
       fill
       info={INFO}
-      crumbs={
+      group={
         data && data.scopes.length > 1 ? (
           <select className={s.scope} value={data.scope ?? ''} onChange={(e) => setScope(e.target.value)} title="Ausarbeitung welcher Gruppe?">
             {data.scopes.map((x) => (

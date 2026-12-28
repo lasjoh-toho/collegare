@@ -230,6 +230,23 @@ export default function GeogebraPage() {
         title: 'GeoGebra',
         text: '## GeoGebra der Gruppe\nKonstruktionen und Funktionsgraphen, die alle in der Gruppe sehen und bearbeiten. Jede Änderung wird von selbst gespeichert.\n\n- Mit „Neu“ legt ihr weitere Konstruktionen an, z. B. eine je Aufgabe.\n- In der Folien-Präsentation fügt ihr eine Konstruktion als Bild ein; ein Doppelklick darauf holt den neuesten Stand.\n- GeoGebra läuft auf dem Schulserver, nichts geht an geogebra.org.',
       }}
+      group={list && list.scopes.length > 1 && (
+            <select
+              className={s.select}
+              value={scope ?? ''}
+              onChange={(e) => {
+                setScope(e.target.value);
+                setItemId(null);
+              }}
+              title="GeoGebra welcher Gruppe?"
+            >
+              {list.scopes.map((x) => (
+                <option key={x.scope} value={x.scope}>
+                  {x.title}
+                </option>
+              ))}
+            </select>
+          )}
       actions={
         <>
           {item && loaded?.write && (
@@ -261,23 +278,6 @@ export default function GeogebraPage() {
             <button className={`btn ${picking ? 'on' : ''}`} onClick={() => setPicking((v) => !v)} title="Weitere Konstruktion anlegen">
               Neu
             </button>
-          )}
-          {list && list.scopes.length > 1 && (
-            <select
-              className={s.select}
-              value={scope ?? ''}
-              onChange={(e) => {
-                setScope(e.target.value);
-                setItemId(null);
-              }}
-              title="GeoGebra welcher Gruppe?"
-            >
-              {list.scopes.map((x) => (
-                <option key={x.scope} value={x.scope}>
-                  {x.title}
-                </option>
-              ))}
-            </select>
           )}
         </>
       }

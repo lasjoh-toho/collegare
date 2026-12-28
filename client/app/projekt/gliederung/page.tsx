@@ -48,6 +48,30 @@ export default function GliederungPage() {
   const [sock, setSock] = useState<Socket | null>(null);
   // Platz im Kopf für Sperre und Filter der Gliederung (Jo, 9. Dezember 2026: oben über der Fläche störten sie)
   const [toolsEl, setToolsEl] = useState<HTMLSpanElement | null>(null);
+  // Überlappung vermeiden (Jo, 28. Dezember 2026): reicht der Platz rechts neben den Linienschaltern nicht, wandern
+  // „Texte vergleichen“ und „nur meine“ aus der Kopfzeile über die Fläche
+  const switchRef = useRef<HTMLDivElement | null>(null);
+  const [toolsInHead, setToolsInHead] = useState(true);
+  const toolsW = useRef(0);
+  useEffect(() => {
+    const check = () => {
+      const sw = switchRef.current?.getBoundingClientRect();
+      const bar = toolsEl?.parentElement?.getBoundingClientRect();
+      if (!sw || !bar || !toolsEl) return;
+      setToolsInHead((inHead) => {
+        if (inHead) {
+          toolsW.current = toolsEl.getBoundingClientRect().width;
+          return bar.left - sw.right >= 12;
+        }
+        return bar.left - sw.right - toolsW.current >= 28;
+      });
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(document.body);
+    if (switchRef.current) ro.observe(switchRef.current);
+    return () => ro.disconnect();
+  }, [toolsEl, toolsInHead]);
   const version = useRef(0);
   // Präsentation und Ausarbeitung im Kopf genau über ihren Linien, auch wenn ein Seitenmenü die Fläche verschiebt
   // (Jo, 22. November 2026): die Linie beginnt direkt unter dem Knopf und berührt ihn
@@ -169,7 +193,7 @@ export default function GliederungPage() {
       info={info}
       center={
         both ? (
-          <div className={`${s.switch} ${pos && shown === 'both' ? s.pinned : ''}`} role="group" aria-label="Welche Gliederung?" style={pos && shown === 'both' ? ({ '--red': pos.red + 'px', '--blue': pos.blue + 'px', '--vw': pos.w + 'px' } as React.CSSProperties) : undefined}>
+          <div ref={switchRef} className={`${s.switch} ${pos && shown === 'both' ? s.pinned : ''}`} role="group" aria-label="Welche Gliederung?" style={pos && shown === 'both' ? ({ '--red': pos.red + 'px', '--blue': pos.blue + 'px', '--vw': pos.w + 'px' } as React.CSSProperties) : undefined}>
             {/* Knopf „beides“ nur, solange eine Linie mit ihren Karten offen ist (Jo, 27. Dezember 2026); bei beiden Linien
                 braucht es ihn nicht, ein zweiter Klick auf die aktive Linie holt beide ebenfalls zurück */}
             {lineBtn('praes', 'Präsentation')}
@@ -182,10 +206,7 @@ export default function GliederungPage() {
           </div>
         ) : undefined
       }
-      actions={
-        <>
-        <span ref={setToolsEl} className={s.tools} />
-        {join?.scopes && join.scopes.length > 1 ? (
+      group={join?.scopes && join.scopes.length > 1 ? (
           <select className={s.scope} value={scope ?? ''} onChange={(e) => sock && doJoin(sock, e.target.value)} title="Welche Gruppe?" aria-label="Welche Gruppe?">
             {join.scopes
               .filter((x) => x.scope !== 'p')
@@ -196,6 +217,9 @@ export default function GliederungPage() {
               ))}
           </select>
         ) : null}
+      actions={
+        <>
+        <span ref={setToolsEl} className={s.tools} />
         </>
       }
     >
@@ -203,7 +227,7 @@ export default function GliederungPage() {
       {map && scope && (
         <div className={shown === 'both' ? s.both : s.split} key={shown}>
           <div className={shown === 'both' ? s.bothCol : s.lineCol}>
-            <GliederungBoard map={map} send={send} people={join?.people ?? []} canEdit={!join?.readOnly && mayWrite(project, 'outline')} meId={me.id} kinds={kinds} tab={shown === 'both' ? 'ausarb' : shown} onTab={() => {}} onOpen={(k, section) => (choose(k, true), setFocus((f) => ({ section, n: (f?.n ?? 0) + 1 })))} cardsOf={(k, section, card) => <AusarbeitungCards project={project} scope={scope} me={me} sock={sock} kind={k} show={show} only={section} onlyCard={card} pair={false} />} show={show} mode={shown} toolsSlot={toolsEl} docs={{ project: id, scope }} teacher={teacherGroup({ role: project.role, scope, scopes: join?.scopes, sock, projectId: id })} notes={noteAccess(sock, id)} />
+            <GliederungBoard map={map} send={send} people={join?.people ?? []} canEdit={!join?.readOnly && mayWrite(project, 'outline')} meId={me.id} kinds={kinds} tab={shown === 'both' ? 'ausarb' : shown} onTab={() => {}} onOpen={(k, section) => (choose(k, true), setFocus((f) => ({ section, n: (f?.n ?? 0) + 1 })))} cardsOf={(k, section, card) => <AusarbeitungCards project={project} scope={scope} me={me} sock={sock} kind={k} show={show} only={section} onlyCard={card} pair={false} />} show={show} mode={shown} toolsSlot={toolsInHead ? toolsEl : null} docs={{ project: id, scope }} teacher={teacherGroup({ role: project.role, scope, scopes: join?.scopes, sock, projectId: id })} notes={noteAccess(sock, id)} />
           </div>
           {shown !== 'both' && (
             <div className={s.work}>
