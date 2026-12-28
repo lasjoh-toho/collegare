@@ -703,6 +703,72 @@ function PlayMenu({ onPlay, task, doc }: { onPlay: RibbonProps['onPlay']; task: 
   );
 }
 
+/** Kleine Bilder für die Darstellungs-Menüs (Jo, 28. Dezember 2026: Optionen so, dass man sie findet) */
+const PIN = (x: number, y: number, k = 1) => <path d={`M${x} ${y}c-${2.2 * k} 0-${3.4 * k}-${1.6 * k}-${3.4 * k}-${3.4 * k} 0-${2.4 * k} ${3.4 * k}-${5.6 * k} ${3.4 * k}-${5.6 * k}s${3.4 * k} ${3.2 * k} ${3.4 * k} ${5.6 * k}c0 ${1.8 * k}-${1.2 * k} ${3.4 * k}-${3.4 * k} ${3.4 * k}z`} transform={`translate(0 ${-3 * k})`} fill="currentColor" />;
+const PICS: Record<string, React.ReactNode> = {
+  find: (<><rect x="2" y="3" width="28" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" /><circle cx="18" cy="11" r="4" fill="none" stroke="currentColor" strokeWidth="1.5" /><path d="M21 14l4 4" stroke="currentColor" strokeWidth="1.5" /></>),
+  place: (<><rect x="10" y="3" width="20" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" /><rect x="2" y="8" width="9" height="5" rx="1" fill="currentColor" /><path d="M12 10.5h6" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5" /><rect x="19" y="8" width="7" height="5" rx="1" fill="none" stroke="currentColor" strokeDasharray="1.5 1" /></>),
+  drag: (<><rect x="12" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" /><rect x="2" y="4" width="8" height="5" rx="1" fill="currentColor" /><rect x="2" y="11" width="8" height="5" rx="1" fill="currentColor" opacity=".55" /><rect x="18" y="9" width="8" height="5" rx="1" fill="none" stroke="currentColor" strokeDasharray="1.5 1" /></>),
+  pins: (<><rect x="2" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />{PIN(8, 11)}{PIN(15, 17)}<rect x="12" y="6" width="17" height="13" rx="1.5" fill="var(--bg-elev, #fff)" stroke="currentColor" /><path d="M15 9.5h10M15 12.5h8M15 15.5h9" stroke="currentColor" strokeWidth="1.3" /></>),
+  step: (<><rect x="2" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />{PIN(11, 13, 1.2)}<rect x="22" y="4" width="8" height="4" rx="1" fill="currentColor" /><rect x="22" y="10" width="8" height="4" rx="1" fill="currentColor" opacity=".55" /><rect x="22" y="16" width="8" height="4" rx="1" fill="currentColor" opacity=".55" /></>),
+  seq: (<><rect x="10" y="1" width="12" height="5" rx="1" fill="currentColor" /><rect x="2" y="8" width="28" height="15" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />{PIN(9, 17)}{PIN(16, 21)}{PIN(24, 16)}</>),
+  showPins: (<><rect x="2" y="3" width="28" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />{PIN(10, 13)}{PIN(22, 17)}</>),
+  showZones: (<><rect x="2" y="3" width="28" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" /><rect x="6" y="7" width="8" height="6" rx="1" fill="currentColor" opacity=".2" stroke="currentColor" strokeDasharray="1.5 1" /><rect x="18" y="12" width="8" height="6" rx="1" fill="currentColor" opacity=".2" stroke="currentColor" strokeDasharray="1.5 1" /></>),
+  showNone: (<><rect x="2" y="3" width="28" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" /><circle cx="17" cy="12" r="2" fill="currentColor" /><circle cx="17" cy="12" r="5" fill="none" stroke="currentColor" opacity=".5" /></>),
+  list: (<><rect x="4" y="3" width="24" height="5" rx="1" fill="currentColor" /><rect x="4" y="10" width="24" height="5" rx="1" fill="currentColor" opacity=".7" /><rect x="4" y="17" width="24" height="5" rx="1" fill="currentColor" opacity=".45" /></>),
+  polaroid: (<><g transform="rotate(-6 8 12)"><rect x="2" y="5" width="11" height="14" fill="var(--bg-elev, #fff)" stroke="currentColor" /><rect x="3.5" y="6.5" width="8" height="8" fill="currentColor" opacity=".6" /></g><g transform="rotate(5 23 12)"><rect x="18" y="5" width="11" height="14" fill="var(--bg-elev, #fff)" stroke="currentColor" /><rect x="19.5" y="6.5" width="8" height="8" fill="currentColor" opacity=".6" /></g></>),
+};
+const Pic = ({ k, size = 32 }: { k: string; size?: number }) => (
+  <svg viewBox="0 0 32 24" width={size} height={(size * 3) / 4} aria-hidden="true">
+    {PICS[k]}
+  </svg>
+);
+
+interface ViewOpt {
+  v: string;
+  pic: string;
+  title: string;
+  desc: string;
+}
+/** Großer Knopf mit Bild der gewählten Darstellung, öffnet eine Liste mit Bildern und kurzer Erklärung */
+function ViewMenu({ label, value, opts, onPick }: { label: string; value: string; opts: ViewOpt[]; onPick: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', off);
+    document.addEventListener('keydown', esc);
+    return () => (document.removeEventListener('mousedown', off), document.removeEventListener('keydown', esc));
+  }, [open]);
+  const cur = opts.find((o) => o.v === value) ?? opts[0];
+  return (
+    <div className={st.viewMenu} ref={box}>
+      <button className={`btn ${rb.big} ${st.viewBtn}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title={`${label}: ${cur.title}. ${cur.desc}`}>
+        <Pic k={cur.pic} />
+        <span className={st.viewLabel}>
+          {label} <Icon name="chevronDown" size={11} />
+        </span>
+        <span className={st.viewCur}>{cur.title}</span>
+      </button>
+      {open && (
+        <div className={st.viewList} role="menu" aria-label={label}>
+          {opts.map((o) => (
+            <button key={o.v} role="menuitemradio" aria-checked={o.v === cur.v} className={o.v === cur.v ? st.viewOn : ''} onClick={() => (onPick(o.v), setOpen(false))}>
+              <Pic k={o.pic} size={40} />
+              <span>
+                <b>{o.title}</b>
+                <span className="muted">{o.desc}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function G({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className={rb.group}>
@@ -937,56 +1003,70 @@ function Ribbon({ onPlay, tab, setTab, doc, task, change, setTask, addTask, make
                 </>
               );
             })()}
-            {task.type === 'hotspot' && (
-              <G label="Lernende">
-                <div className={rb.col}>
-                <select value={task.spotMode ?? 'find'} onChange={(e) => set((t) => ({ ...t, spotMode: e.target.value as 'find' | 'place' }))} aria-label="Was Lernende tun">
-                  <option value="find">tippen die Stellen an</option>
-                  <option value="place">ziehen Begriffe und Töne aufs Bild</option>
-                </select>
-                {task.spotMode === 'place' &&
-                  (() => {
-                    const flow = task.spotView === 'seqFree' ? 'seq' : task.spotView ?? 'drag';
-                    const show = task.spotView === 'seqFree' ? 'none' : task.spotShow ?? 'pins';
-                    const setFlow = (f: string) =>
-                      set((t) => {
-                        const sh = t.spotView === 'seqFree' ? 'none' : t.spotShow;
-                        return { ...t, spotView: f === 'drag' ? undefined : (f as 'pins' | 'step' | 'seq'), spotShow: sh === 'none' && f !== 'seq' ? undefined : sh };
-                      });
-                    return (
-                      <>
-                        <select value={flow} onChange={(e) => setFlow(e.target.value)} aria-label="Ablauf" title="Wie Lernende die Begriffe setzen. Bei Marke für Marke und Begriff für Begriff wird ein Ton beim Zeigen abgespielt.">
-                          <option value="drag">Kärtchen ziehen</option>
-                          <option value="pins">Auswahl an jeder Stelle</option>
-                          <option value="step">Stelle für Stelle, Begriff wählen</option>
-                          <option value="seq">Begriff für Begriff, Stelle antippen</option>
+            {task.type === 'hotspot' &&
+              (() => {
+                const flow = task.spotView === 'seqFree' ? 'seq' : task.spotView ?? 'drag';
+                const show = task.spotView === 'seqFree' ? 'none' : task.spotShow ?? 'pins';
+                const setFlow = (f: string) =>
+                  set((t) => {
+                    const sh = t.spotView === 'seqFree' ? 'none' : t.spotShow;
+                    return { ...t, spotView: f === 'drag' ? undefined : (f as 'pins' | 'step' | 'seq'), spotShow: sh === 'none' && f !== 'seq' ? undefined : sh };
+                  });
+                return (
+                  <G label="Lernende">
+                    <ViewMenu
+                      label="Aufgabe"
+                      value={task.spotMode ?? 'find'}
+                      onPick={(x) => set((t) => ({ ...t, spotMode: x as 'find' | 'place' }))}
+                      opts={[
+                        { v: 'find', pic: 'find', title: 'Stellen finden', desc: 'Lernende tippen die gesuchten Stellen auf dem Bild an.' },
+                        { v: 'place', pic: 'place', title: 'Begriffe zuordnen', desc: 'Begriffe und Töne kommen an die richtigen Stellen des Bildes.' },
+                      ]}
+                    />
+                    {task.spotMode === 'place' && (
+                      <ViewMenu
+                        label="Ablauf"
+                        value={flow}
+                        onPick={setFlow}
+                        opts={[
+                          { v: 'drag', pic: 'drag', title: 'Kärtchen ziehen', desc: 'Alle Begriffe liegen bereit und werden auf die Felder gezogen oder getippt.' },
+                          { v: 'pins', pic: 'pins', title: 'Auswahl an jeder Stelle', desc: 'Antippen einer Stelle öffnet eine Liste mit Begriffen.' },
+                          { v: 'step', pic: 'step', title: 'Stelle für Stelle', desc: 'Immer eine Stelle ist zu sehen, daneben die Begriffe zur Wahl. Der Ton spielt beim Zeigen.' },
+                          { v: 'seq', pic: 'seq', title: 'Begriff für Begriff', desc: 'Die Begriffe kommen einzeln, mit Ton; dann die passende Stelle antippen.' },
+                        ]}
+                      />
+                    )}
+                    {task.spotMode === 'place' && flow !== 'drag' && (
+                      <ViewMenu
+                        label="Auf dem Bild"
+                        value={show}
+                        onPick={(x) => set((t) => ({ ...t, spotView: t.spotView === 'seqFree' ? 'seq' : t.spotView, spotShow: x === 'pins' ? undefined : (x as 'zones' | 'none') }))}
+                        opts={[
+                          { v: 'pins', pic: 'showPins', title: 'Marker', desc: 'Ortsmarken zeigen die Stellen; Größe und Farbe in der Gruppe Marker.' },
+                          { v: 'zones', pic: 'showZones', title: 'Felder', desc: 'Die Felder der Stellen sind als Rahmen zu sehen.' },
+                          ...(flow === 'seq' ? [{ v: 'none', pic: 'showNone', title: 'Nichts', desc: 'Frei ins Bild tippen; gewertet wird die Stelle darunter oder dicht daneben.' }] : []),
+                        ]}
+                      />
+                    )}
+                    {task.spotMode === 'place' && (flow === 'pins' || flow === 'step') && (
+                      <label className={`${rb.col} ${st.viewSmall}`}>
+                        <span className={rb.check}>Zur Wahl</span>
+                        <select value={task.pinChoices === 0 ? 'all' : '6'} onChange={(e) => set((t) => ({ ...t, pinChoices: e.target.value === 'all' ? 0 : undefined }))} aria-label="Begriffe zur Wahl">
+                          <option value="6">6 Begriffe</option>
+                          <option value="all">alle Begriffe</option>
                         </select>
-                        {flow !== 'drag' && (
-                          <select value={show} onChange={(e) => set((t) => ({ ...t, spotView: t.spotView === 'seqFree' ? 'seq' : t.spotView, spotShow: e.target.value === 'pins' ? undefined : (e.target.value as 'zones' | 'none') }))} aria-label="Auf dem Bild">
-                            <option value="pins">Marker sichtbar</option>
-                            <option value="zones">Felder sichtbar</option>
-                            {flow === 'seq' && <option value="none">nichts sichtbar, frei antippen</option>}
-                          </select>
-                        )}
-                        {(flow === 'pins' || flow === 'step') && (
-                          <select value={task.pinChoices === 0 ? 'all' : '6'} onChange={(e) => set((t) => ({ ...t, pinChoices: e.target.value === 'all' ? 0 : undefined }))} aria-label="Begriffe zur Wahl">
-                            <option value="6">6 Begriffe zur Wahl</option>
-                            <option value="all">alle Begriffe zur Wahl</option>
-                          </select>
-                        )}
-                      </>
-                    );
-                  })()}
-                </div>
-              </G>
-            )}
+                      </label>
+                    )}
+                  </G>
+                );
+              })()}
             {task.type === 'hotspot' && task.spotMode === 'place' && task.spotView && task.spotView !== 'drag' && task.spotView !== 'seqFree' && (task.spotShow ?? 'pins') === 'pins' && (
               <G label="Marker">
                 <div className={rb.col}>
                   <select value={task.pinSize ?? 'm'} onChange={(e) => set((t) => ({ ...t, pinSize: e.target.value === 'm' ? undefined : (e.target.value as 's' | 'l') }))} aria-label="Größe der Marker">
-                    <option value="s">klein</option>
-                    <option value="m">mittel</option>
-                    <option value="l">groß</option>
+                    <option value="s">Größe: klein</option>
+                    <option value="m">Größe: mittel</option>
+                    <option value="l">Größe: groß</option>
                   </select>
                   <label className={rb.check} title="Farbe der Marker">
                     <input type="color" value={task.pinColor ?? '#a8336b'} onChange={(e) => set((t) => ({ ...t, pinColor: e.target.value }))} aria-label="Farbe der Marker" /> Farbe
@@ -994,17 +1074,24 @@ function Ribbon({ onPlay, tab, setTab, doc, task, change, setTask, addTask, make
                 </div>
               </G>
             )}
+            {task.type === 'order' && (
+              <G label="Darstellung">
+                <ViewMenu
+                  label="Darstellung"
+                  value={task.orderView ?? 'list'}
+                  onPick={(x) => set((t) => ({ ...t, orderView: x === 'polaroid' ? 'polaroid' : undefined }))}
+                  opts={[
+                    { v: 'list', pic: 'list', title: 'Streifen', desc: 'Kärtchen untereinander, gut für Texte.' },
+                    { v: 'polaroid', pic: 'polaroid', title: 'Polaroids', desc: 'Bilder mit Rand und Beschriftung nebeneinander, gut für Bildfolgen.' },
+                  ]}
+                />
+              </G>
+            )}
             {(task.type === 'choice' || task.type === 'pairs' || task.type === 'order') && (
               <G label="Anzeige">
                 <label className={rb.check} title={task.type === 'order' ? 'Aus bleibt die eingetragene Folge stehen (nur sinnvoll zum Vorführen)' : 'Antworten bzw. linke Seite in zufälliger Folge zeigen'}>
                   <input type="checkbox" checked={task.shuffle !== false} onChange={(e) => set((t) => ({ ...t, shuffle: e.target.checked }))} /> Mischen
                 </label>
-                {task.type === 'order' && (
-                  <select value={task.orderView ?? 'list'} onChange={(e) => set((t) => ({ ...t, orderView: e.target.value === 'polaroid' ? 'polaroid' : undefined }))} aria-label="Darstellung der Reihenfolge" title="Streifen untereinander oder Polaroids nebeneinander (gut für Bilder)">
-                    <option value="list">als Streifen</option>
-                    <option value="polaroid">als Polaroids</option>
-                  </select>
-                )}
               </G>
             )}
             <G label="Hintergrund">
