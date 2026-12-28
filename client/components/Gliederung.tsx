@@ -28,6 +28,7 @@ import {
   alignRows,
   alignPoint,
   movePointAfter,
+  movePointInto,
   clone,
   copyPoint,
   deletePoint,
@@ -206,6 +207,7 @@ export function Gliederung(props0: GliederungProps) {
   useSideSlide(side);
   const [both, setBoth] = useState(false);
   const [mine, setMine] = useState(false);
+  const { folded, fold } = useFold();
   const hasItems = (['praes', 'ausarb'] as const).some((k) => flatPoints(lines[k].points).some((r) => r.p.items.length));
   const editable = props.canEdit && !lines.locked;
   const put = (next: Lines) => send({ type: 'lines', lines: next });
@@ -252,7 +254,7 @@ export function Gliederung(props0: GliederungProps) {
           )}
         </div>
       </div>
-      <Line {...props} kind={tab} lines={lines} editable={editable} put={put} mine={mine} />
+      <Line {...props} kind={tab} lines={lines} editable={editable} put={put} mine={mine} folded={folded} fold={fold} />
       {both && (
         <div className={g.full} role="dialog" aria-label="Präsentation und Ausarbeitung nebeneinander">
           <div className={g.fullHead}>
@@ -271,7 +273,7 @@ export function Gliederung(props0: GliederungProps) {
               <Icon name="close" size={14} /> Schließen
             </button>
           </div>
-          <Parallel {...props} lines={lines} editable={editable} put={put} mine={mine} />
+          <Parallel {...props} lines={lines} editable={editable} put={put} mine={mine} folded={folded} fold={fold} />
         </div>
       )}
       {ask.dialog}
@@ -286,6 +288,9 @@ interface LineCtx extends GliederungProps {
   mine: boolean;
   /** Parallelansicht: Texte der Abschnitte zum Vergleich ausklappen */
   compare?: boolean;
+  /** eingeklappte Punkte (Schlüssel, gilt in beiden Linien): ihre Unterpunkte sind verborgen */
+  folded: Set<string>;
+  fold: (key: string) => void;
 }
 
 /** Texte der Abschnitte beider Linien (für „Texte vergleichen“), nach Abschnitt; lädt alle 15 Sekunden neu */
@@ -353,6 +358,11 @@ function useDrops(ctx: LineCtx, kind: LineKind) {
     if (pointRaw) {
       // Punkt auf die Linie gezogen: dort einsetzen; auf einen Punkt gezogen: dahinter; ans Ende: ans Ende
       const pm = JSON.parse(pointRaw) as { kind: LineKind; id: string };
+      // auf einen anderen Punkt derselben Linie: wird sein Unterpunkt (Jo, 28. Dezember 2026); dazwischen = auf die Linie
+      if (point && after === undefined && pm.kind === kind && pm.id !== point) {
+        const into = movePointInto(lines, kind, pm.id, point);
+        if (into !== lines) return void put(into);
+      }
       const rows = flatPoints(lines[kind].points);
       const at = after !== undefined ? after : point ? point : rows.length ? '^' + lines[kind].points[lines[kind].points.length - 1].id : null;
       if (at === pm.id || at === '^' + pm.id) return;
@@ -560,11 +570,33 @@ function PointSearch({ ctx, kind, after, onDone }: { ctx: LineCtx; kind: LineKin
   );
 }
 
+/** Ebenen ein- und ausklappen (Jo, 28. Dezember 2026); gilt für den Punkt in beiden Linien */
+function useFold() {
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const fold = (key: string) =>
+    setFolded((f) => {
+      const n = new Set(f);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
+  return { folded, fold };
+}
+
+/** Punkte unter eingeklappten Punkten (ids) */
+function foldedAway(points: LinePoint[], folded: Set<string>): Set<string> {
+  const out = new Set<string>();
+  const walk = (list: LinePoint[], gone: boolean) => list.forEach((p) => (gone && out.add(p.id), walk(p.sub, gone || folded.has(p.key))));
+  walk(points, false);
+  return out;
+}
+
 function Line(ctx: LineCtx & { kind: LineKind }) {
   const { kind, lines, editable, put } = ctx;
   const pts = lines[kind].points;
   const rows = useMemo(() => flatPoints(pts), [pts]);
   const gone = useMemo(() => allRemoved(pts), [pts]);
+  const away = useMemo(() => foldedAway(pts, ctx.folded), [pts, ctx.folded]);
   const dz = useDrops(ctx, kind);
 
   return (
@@ -572,9 +604,9 @@ function Line(ctx: LineCtx & { kind: LineKind }) {
       {!rows.length && <p className={`muted ${g.hint}`}>{lines.locked ? 'Die Gliederung ist gesperrt.' : 'Noch leer.'}</p>}
       <ol className={g.track}>
         {editable && <Rail ctx={ctx} kind={kind} dz={dz} />}
-        {rows.map((r, i) => (
-          <PointView key={r.p.id} ctx={ctx} kind={kind} p={r.p} level={r.level} rows={rows} index={i} dz={dz} />
-        ))}
+        {rows.map((r, i) =>
+          away.has(r.p.id) ? null : <PointView key={r.p.id} ctx={ctx} kind={kind} p={r.p} level={r.level} rows={rows} index={i} dz={dz} />,
+        )}
         {editable && <EndPlus ctx={ctx} kind={kind} dz={dz} />}
       </ol>
       {gone.length > 0 && (
@@ -659,6 +691,11 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
   const pos = sib.findIndex((r) => r.p.id === p.id);
   const prevSame = rows.slice(0, index).reverse().find((r) => r.level <= level);
   const canIndent = !!prevSame && prevSame.level === level && level + depthBelow(p) < MAX_LEVELS - 1;
+  const kids = allPoints(p.sub).filter((x) => !x.removed).length;
+  const isFolded = ctx.folded.has(p.key);
+  const clickT = useRef<number | undefined>(undefined);
+  const openCard = () => ctx.onOpen?.(kind, p.card && map.cards[p.card] ? p.card : p.id, p.key);
+  const startRename = () => editable && (setDraft(titleOf(map, p)), setEdit(true));
 
   async function rename() {
     setEdit(false);
@@ -670,7 +707,7 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
   }
 
   return (
-    <li className={`${g.point} ${g['l' + level]} ${active ? g.active : ''} ${p.card ? '' : g.dashed} ${p.hidden ? g.hiddenPt : ''} ${p.color ? g.colored : ''}`} style={p.color ? { ['--pc' as string]: p.color } : undefined}>
+    <li className={`${g.point} ${g['l' + level]} ${active ? g.active : ''} ${p.card ? '' : g.dashed} ${p.hidden ? g.hiddenPt : ''} ${p.color ? g.colored : ''} ${kids > 0 && isFolded ? g.foldedPt : ''}`} style={p.color ? { ['--pc' as string]: p.color } : undefined}>
       <div
         className={`${g.head} ${dz.over === key ? g.over : ''}`}
         data-row={p.id}
@@ -693,12 +730,25 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
             type="button"
             className={`${g.stop} ${g.stopOpen}`}
             data-stop
-            onClick={() => ctx.onOpen!(kind, p.card && map.cards[p.card] ? p.card : p.id, p.key)}
-            title={`Karte „${titleOf(map, p)}“ öffnen`}
-            aria-label={`Karte „${titleOf(map, p)}“ öffnen`}
+            onClick={() => (kids > 0 ? ctx.fold(p.key) : openCard())}
+            aria-expanded={kids > 0 ? !isFolded : undefined}
+            title={kids > 0 ? (isFolded ? `${kids} Unterpunkte ausklappen` : 'Unterpunkte einklappen') : `Karte „${titleOf(map, p)}“ öffnen`}
+            aria-label={kids > 0 ? (isFolded ? 'Unterpunkte ausklappen' : 'Unterpunkte einklappen') : `Karte „${titleOf(map, p)}“ öffnen`}
           />
         ) : (
           <span className={g.stop} data-stop aria-hidden />
+        )}
+        {kids > 0 && !ctx.onOpen && (
+          <button
+            type="button"
+            className={`${g.fold} ${isFolded ? g.folded : ''}`}
+            onClick={() => ctx.fold(p.key)}
+            aria-expanded={!isFolded}
+            title={isFolded ? `${kids} Unterpunkte ausklappen` : 'Unterpunkte einklappen'}
+            aria-label={isFolded ? 'Unterpunkte ausklappen' : 'Unterpunkte einklappen'}
+          >
+            <Icon name="chevronDown" size={12} />
+          </button>
         )}
         {edit ? (
           <textarea
@@ -722,8 +772,14 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
         ) : (
           <span
             className={`${g.title} ${editable ? g.editableTitle : ''}`}
-            onClick={() => editable && (setDraft(titleOf(map, p)), setEdit(true))}
-            title={`${titleOf(map, p)}\n${p.card ? 'aus der Mindmap' : 'nur in der Gliederung (nicht in der Mindmap)'}${editable ? ' · Klicken zum Bearbeiten' : ''}`}
+            onClick={() => {
+              if (!ctx.onOpen) return startRename();
+              // Wort öffnet die Karte, Doppelklick benennt um (Jo, 28. Dezember 2026); der Kreis klappt Ebenen
+              clearTimeout(clickT.current);
+              clickT.current = window.setTimeout(openCard, 230);
+            }}
+            onDoubleClick={() => ctx.onOpen && (clearTimeout(clickT.current), startRename())}
+            title={`${titleOf(map, p)}\n${p.card ? 'aus der Mindmap' : 'nur in der Gliederung (nicht in der Mindmap)'}${ctx.onOpen ? ' · Klicken: Karte öffnen' + (editable ? ' · Doppelklick: umbenennen' : '') : editable ? ' · Klicken zum Bearbeiten' : ''}`}
           >
             {titleOf(map, p)}
           </span>
@@ -1077,6 +1133,27 @@ function Parallel(ctx: LineCtx) {
     flatPoints(lines.praes.points.filter((p) => !p.removed)).map((r) => r.p),
     flatPoints(lines.ausarb.points.filter((p) => !p.removed)).map((r) => r.p),
   );
+  // eingeklappte Ebenen ausblenden; aufgeklappte Punkte mit Unterpunkten rahmen ihre Gruppe ein (Jo, 28. Dezember 2026)
+  const awayL = useMemo(() => foldedAway(lines.praes.points, ctx.folded), [lines.praes.points, ctx.folded]);
+  const awayR = useMemo(() => foldedAway(lines.ausarb.points, ctx.folded), [lines.ausarb.points, ctx.folded]);
+  const frames = useMemo(() => {
+    const out: Record<'L' | 'R', ({ top: boolean; end: boolean } | undefined)[]> = { L: [], R: [] };
+    for (const sd of ['L', 'R'] as const) {
+      const at = (j: number) => (sd === 'L' ? rows[j].left : rows[j].right);
+      const away = sd === 'L' ? awayL : awayR;
+      for (let i = 0; i < rows.length; i++) {
+        const p = at(i);
+        if (!p || out[sd][i] || !unfolded.has(p.key) || ctx.folded.has(p.key) || away.has(p.id)) continue;
+        const kids = new Set(allPoints(p.sub).filter((x) => !x.removed).map((x) => x.id));
+        if (!kids.size) continue;
+        let last = i;
+        for (let j = i + 1; j < rows.length; j++) if (at(j) && kids.has(at(j)!.id)) last = j;
+        if (last === i) continue;
+        for (let j = i; j <= last; j++) out[sd][j] = { top: j === i, end: j === last };
+      }
+    }
+    return out;
+  }, [rows, unfolded, ctx.folded, awayL, awayR]);
   const dzA = useDrops(ctx, 'praes');
   const dzB = useDrops(ctx, 'ausarb');
   /** Übernahme über den Knubbel: Ziel-Linie, Zwilling, Text der bestehenden Seite, Markierungen */
@@ -1231,18 +1308,34 @@ function Parallel(ctx: LineCtx) {
       {rows.map((r, i) => {
         const rk = (r.left?.id ?? '') + (r.right?.id ?? '');
         const open = !shut.has(rk);
+        if ((!r.left || awayL.has(r.left.id)) && (!r.right || awayR.has(r.right.id))) return null;
+        // eingeklappt nur auf einer Seite: dort eine Lücke, kein Knubbel
+        const hideL = !!r.left && awayL.has(r.left.id);
+        const hideR = !!r.right && awayR.has(r.right.id);
+        const cardOpen = !!ctx.cardsOf && unfolded.has((r.left ?? r.right)!.key);
+        const fr = (card: boolean) =>
+          (['L', 'R'] as const)
+            .map((sd) => {
+              const f = frames[sd][i];
+              if (!f) return '';
+              // oben nur an der Zeile des Punkts, unten an der letzten sichtbaren Zeile der Gruppe
+              const top = f.top && !card;
+              const end = f.end && (card || !cardOpen);
+              return `${g['fr' + sd]} ${top ? g['fr' + sd + 'Top'] : ''} ${end ? g['fr' + sd + 'End'] : ''}`;
+            })
+            .join(' ');
         return (
         <Fragment key={rk}>
         <div
-          className={`${g.row} ${ctx.cardsOf && unfolded.has((r.left ?? r.right)!.key) && !(taking && taking.key === (r.left ?? r.right)!.key) ? `${r.left ? g.openL : ''} ${r.right ? g.openR : ''}` : ''}`}
+          className={`${fr(false)} ${g.row} ${ctx.cardsOf && unfolded.has((r.left ?? r.right)!.key) && !(taking && taking.key === (r.left ?? r.right)!.key) ? `${r.left ? g.openL : ''} ${r.right ? g.openR : ''}` : ''}`}
           data-prow={i}
         >
           <div className={`${g.left} ${g.mirror}`} data-side="left">
-            {cell('praes', r.left, dzA, i, r.right)}
+            {cell('praes', hideL ? null : r.left, dzA, i, hideL ? null : r.right)}
           </div>
           <div className={g.bridge} aria-hidden data-bridge>
             {/* Verbindung = Schalter: Ausarbeitung als Zusatzmaterial der Folie freigeben (Jo, 27. Dezember 2026) */}
-            {r.left && r.right && (
+            {r.left && r.right && !hideL && !hideR && (
               <button
                 type="button"
                 className={`${g.connector} ${g.extraLink} ${r.left.extra ? g.extraOn : ''}`}
@@ -1256,11 +1349,11 @@ function Parallel(ctx: LineCtx) {
             {!!r.left !== !!r.right && <span className={`${g.connector} ${g.knobLink}`} />}
           </div>
           <div className={g.right} data-side="right">
-            {cell('ausarb', r.right, dzB, i, r.left)}
+            {cell('ausarb', hideR ? null : r.right, dzB, i, hideR ? null : r.left)}
           </div>
         </div>
         {ctx.cardsOf && unfolded.has((r.left ?? r.right)!.key) && (
-          <div className={`${g.row} ${g.textRow} ${g.cardRow}`}>
+          <div className={`${fr(true)} ${g.row} ${g.textRow} ${g.cardRow}`}>
             {(['praes', 'ausarb'] as const).map((k) => {
               const p = k === 'praes' ? r.left : r.right;
               const twin = k === 'praes' ? r.right : r.left;
@@ -1377,7 +1470,8 @@ export function GliederungBoard(props0: GliederungProps & { mode: 'both' | LineK
   const editable = props.canEdit && !lines.locked;
   const put = (next: Lines) => send({ type: 'lines', lines: next });
   const hasItems = (['praes', 'ausarb'] as const).some((k) => flatPoints(lines[k].points).some((r) => r.p.items.length));
-  const ctx: LineCtx = { ...props, lines, editable, put, mine, compare };
+  const { folded, fold } = useFold();
+  const ctx: LineCtx = { ...props, lines, editable, put, mine, compare, folded, fold };
   // neue Notiz aus dem Plus einer Karte: an den Punkt hängen
   const latest = useRef({ lines, put, meId: props.meId });
   latest.current = { lines, put, meId: props.meId };

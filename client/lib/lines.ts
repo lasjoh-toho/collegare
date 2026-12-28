@@ -253,6 +253,22 @@ export function movePointAfter(l0: Lines, kind: LineKind, from: LineKind, id: st
 }
 
 /**
+ * Punkt per Ziehen zum Unterpunkt machen (Jo, 28. Dezember 2026): `id` wandert samt Unterpunkten ans Ende der
+ * Unterpunkte von `parent`. Nur innerhalb einer Linie; nicht in sich selbst und nicht tiefer als MAX_LEVELS.
+ */
+export function movePointInto(l0: Lines, kind: LineKind, id: string, parent: string): Lines {
+  if (id === parent) return l0;
+  const l = clone(l0);
+  const hit = findPoint(l[kind].points, id);
+  const host = findPoint(l[kind].points, parent);
+  if (!hit || !host || allPoints(hit.p.sub).some((x) => x.id === parent)) return l0;
+  if (host.level + depthOf(hit.p) > MAX_LEVELS - 1) return l0;
+  hit.list.splice(hit.list.indexOf(hit.p), 1);
+  findPoint(l[kind].points, parent)!.p.sub.push(hit.p);
+  return l;
+}
+
+/**
  * Vertauschte Punkte wieder gegenüberstellen: den Hauptpunkt `id` der Linie `kind` so verschieben, dass er neben
  * seinem Gegenstück in der anderen Linie steht. `rows` ist die Ausrichtung der Ansicht „beides“.
  */

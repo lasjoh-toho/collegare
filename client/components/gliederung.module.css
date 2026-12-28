@@ -339,3 +339,19 @@
 .row:has(> .left .l2) .connector, .row:has(> .left .l3) .connector { left: -12px; }
 .row:has(> .right .l2) .connector, .row:has(> .right .l3) .connector { right: -12px; }
 .pTrack .l1 > .head, .pTrack .l2 > .head, .pTrack .l3 > .head { min-height: 34px; }
+/* Ebenen einklappen: Pfeil neben dem Titel, eingeklappt mit Zahl der Unterpunkte (Jo, 28. Dezember 2026) */
+.fold { display: inline-flex; align-items: center; gap: 2px; flex: none; height: 20px; min-width: 20px; padding: 0 3px; border: 0; border-radius: 10px; background: none; color: var(--fg-muted); font: inherit; font-size: 11px; cursor: pointer; }
+.fold:hover { background: color-mix(in srgb, var(--metro) 14%, transparent); color: var(--fg); }
+.fold svg { transition: transform .15s; }
+.folded svg { transform: rotate(-90deg); }
+.mirror .folded svg { transform: rotate(90deg); }
+.folded { background: color-mix(in srgb, var(--metro) 12%, transparent); color: var(--fg); }
+/* Rahmen um eine aufgeklappte Gruppe: Punkt mit seinen Unterpunkten (Jo, 28. Dezember 2026) */
+.frL, .frR { position: relative; }
+.frL::before, .frR::after { content: ''; position: absolute; top: 0; bottom: 0; width: calc((100% - 28px) / 2 - 18px); border: 1.5px solid color-mix(in srgb, var(--metro, #888) 55%, transparent); border-block-width: 0; pointer-events: none; z-index: 0; }
+.frL::before { left: -8px; --metro: #c43e1c; }
+.frR::after { right: -8px; --metro: #2b579a; }
+.frLTop::before, .frRTop::after { top: -4px; border-top-width: 1.5px; border-top-left-radius: 16px; border-top-right-radius: 16px; }
+.frLEnd::before, .frREnd::after { bottom: -6px; border-bottom-width: 1.5px; border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
+/* eingeklappter Punkt: ein zweiter Kreis legt sich um den Kreis (Jo, 28. Dezember 2026) */
+.foldedPt > .head .stop { box-shadow: 0 0 0 2.5px var(--bg, #fff), 0 0 0 4.5px var(--metro); }
