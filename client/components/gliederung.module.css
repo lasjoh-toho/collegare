@@ -183,7 +183,7 @@
 .mirror .l3 .stop { transform: translateY(-50%); }
 .bridge { position: relative; }
 /* Querverbindung zwischen gleichen Punkten, von Linienmitte zu Linienmitte */
-.connector { position: absolute; left: -15px; right: -15px; top: 19px; height: 4px; margin-top: -2px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 18%, var(--bg)); }
+.connector { position: absolute; left: -4px; right: -4px; top: 17px; height: 4px; margin-top: -2px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 18%, var(--bg)); }
 /* vertauschte Punkte: graue Linie mit zwei Bögen; Klick stellt sie einander gegenüber */
 .arcs { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: 2; }
 .arc { fill: none; stroke: color-mix(in srgb, var(--fg) 35%, var(--bg)); stroke-width: 3.5; stroke-linecap: round; }
@@ -292,7 +292,7 @@
 .extraLink:hover:not(:disabled) { background: color-mix(in srgb, var(--fg) 35%, var(--bg)); }
 .extraLink:disabled { cursor: default; }
 .extraOn, .extraOn:hover:not(:disabled) { background: #2b579a; }
-.extraOn::after { content: ''; position: absolute; left: 17px; top: 50%; transform: translateY(-50%); border-block: 5px solid transparent; border-inline-end: 7px solid #2b579a; }
+.extraOn::after { content: ''; position: absolute; left: 6px; top: 50%; transform: translateY(-50%); border-block: 5px solid transparent; border-inline-end: 7px solid #2b579a; }
 .cardPlusRow { grid-template-columns: 44px; justify-content: center; }
 .cardPlusRow .cardPlus { border-left: 1px solid var(--line); border-radius: 0 0 10px 10px; font-size: 16px; line-height: 1; }
 /* aufgeklappte Karte: die Zeile mit dem Titel wird ihr Kopf, der Titel erscheint nicht doppelt */
@@ -333,3 +333,9 @@
 /* aufgeklappt: Titel mit Abstand zur Ecke der Karte (Jo, 28. Dezember 2026) */
 .openR > .right .head .title { padding-inline-start: 12px; }
 .openL > .left .head .title { padding-inline-end: 12px; }
+/* Steg genau von Kreisrand zu Kreisrand, auch bei kleineren Kreisen der Unterpunkte (Jo, 28. Dezember 2026) */
+.row:has(> .left .l1) .connector { left: -7.5px; }
+.row:has(> .right .l1) .connector { right: -7.5px; }
+.row:has(> .left .l2) .connector, .row:has(> .left .l3) .connector { left: -12px; }
+.row:has(> .right .l2) .connector, .row:has(> .right .l3) .connector { right: -12px; }
+.pTrack .l1 > .head, .pTrack .l2 > .head, .pTrack .l3 > .head { min-height: 34px; }
