@@ -41,7 +41,7 @@ function videoOf(src: string): string | null {
   }
 }
 
-const KEEP = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'B', 'STRONG', 'I', 'EM', 'U', 'A', 'BR', 'IMG', 'FIGURE', 'FIGCAPTION', 'SUB', 'SUP', 'HR', 'MARK', 'CODE']);
+const KEEP = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'B', 'STRONG', 'I', 'EM', 'U', 'A', 'BR', 'IMG', 'FIGURE', 'FIGCAPTION', 'SUB', 'SUP', 'HR', 'MARK', 'CODE', 'TABLE', 'TBODY', 'TR', 'TH', 'TD']);
 const BLOCKS = /^(H[1-6]|P|UL|OL|BLOCKQUOTE|FIGURE|HR|DIV|SECTION|ARTICLE|TABLE)$/;
 const DROP = 'script,style,noscript,template,form,input,button,select,textarea,svg,math,object,embed,audio,video,canvas,link,meta,.sr-only,.accesshide';
 
@@ -51,7 +51,7 @@ export type Cleaned = { body: HTMLElement; skipped: number };
  * HTML aus Moodle aufräumen. shift: Überschriften so weit tiefer, dass die höchste Stufe `top` wird.
  * Bilder: ag-bild:<sha256> wird die Adresse der Ablage; leere Bilder (kamen nicht) fallen weg.
  */
-export function cleanMoodleHtml(html: string, project: number, top = 2): Cleaned {
+export function cleanMoodleHtml(html: string, project: number, top = 2, tables: 'keep' | 'rows' = 'keep'): Cleaned {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const body = doc.body;
   let skipped = 0;
@@ -69,8 +69,31 @@ export function cleanMoodleHtml(html: string, project: number, top = 2): Cleaned
     }
   });
   body.querySelectorAll(DROP).forEach((n) => n.remove());
-  // Tabellen: je Zeile ein Absatz, Zellen mit „·“
-  body.querySelectorAll('table').forEach((t) => {
+  // Tabellen (Jo, 28. Dezember 2026: Struktur behalten): schlicht mit Kopfzeile, Bilder kommen dahinter.
+  // Fürs Layout (tables = 'rows') wie bisher je Zeile ein Absatz, Zellen mit „·“.
+  if (tables === 'keep') body.querySelectorAll('table').forEach((t) => {
+    const rows = [...t.querySelectorAll('tr')].filter((tr) => tr.closest('table') === t);
+    const imgs = [...t.querySelectorAll('img')];
+    const out = doc.createElement('table');
+    const tb = out.appendChild(doc.createElement('tbody'));
+    rows.forEach((tr, ri) => {
+      const cells = [...tr.children].filter((c) => /^T[HD]$/.test(c.tagName));
+      if (!cells.length) return;
+      const row = tb.appendChild(doc.createElement('tr'));
+      for (const c of cells) {
+        c.querySelectorAll('img,table').forEach((x) => x.remove());
+        const cell = row.appendChild(doc.createElement(ri === 0 || c.tagName === 'TH' ? 'th' : 'td'));
+        // Blöcke in der Zelle werden Zeilen mit Abstand
+        c.querySelectorAll('p,div,li,br').forEach((b) => b.after(doc.createTextNode(' ')));
+        cell.append(...c.childNodes);
+      }
+    });
+    const frag = doc.createDocumentFragment();
+    if (tb.children.length) frag.appendChild(out);
+    for (const img of imgs) frag.appendChild(doc.createElement('p')).appendChild(img);
+    t.replaceWith(frag);
+  });
+  else body.querySelectorAll('table').forEach((t) => {
     const frag = doc.createDocumentFragment();
     t.querySelectorAll('tr').forEach((tr) => {
       const cells = [...tr.children].map((c) => (c.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
@@ -119,6 +142,20 @@ export function cleanMoodleHtml(html: string, project: number, top = 2): Cleaned
     }
   };
   walk(body);
+  // in Tabellenzellen nur Text mit Auszeichnung
+  body.querySelectorAll('th p, td p, th ul, td ul, th ol, td ol, th li, td li, th h1, th h2, th h3, th h4, th h5, th h6, td h1, td h2, td h3, td h4, td h5, td h6, th blockquote, td blockquote, th figure, td figure').forEach((x) => x.replaceWith(...x.childNodes));
+  // Überschriften (Jo, 28. Dezember 2026, echtes Moodle): Bilder darin kommen dahinter, Fett und Kursiv fallen weg,
+  // sonst stünden Sternchen und „ohne Unterschrift“ im Titel
+  body.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((h) => {
+    const imgs = [...h.querySelectorAll('img')];
+    for (const img of imgs.reverse()) {
+      const p = doc.createElement('p');
+      p.appendChild(img);
+      h.after(p);
+    }
+    h.querySelectorAll('strong,b,em,i,u,mark').forEach((x) => x.replaceWith(...x.childNodes));
+    h.normalize();
+  });
   // leere Absätze weg
   body.querySelectorAll('p,h1,h2,h3,li').forEach((p) => {
     if (!p.textContent?.replace(/\u00a0/g, ' ').trim() && !p.querySelector('img')) p.remove();
@@ -151,7 +188,8 @@ export function toLernseite(d: MoodleDoc, project: number): { md: string; skippe
       const node = t.content.firstElementChild!;
       // Bild mitten im Absatz: Absatz davor und danach teilen
       const host = fig ?? img;
-      const block = host.parentElement && host.parentElement !== c.body && /^(P|LI|H[1-6])$/.test(host.parentElement.tagName) ? host.parentElement : null;
+      // auch wenn das Bild in <strong>, <a> oder <span> steckt: der ganze Absatz zählt
+      const block = (host.parentElement?.closest('p,li,h1,h2,h3,h4,h5,h6') as HTMLElement | null) ?? null;
       if (block) block.after(node), host.remove();
       else host.replaceWith(node);
     });
@@ -201,7 +239,7 @@ function storyHtml(d: MoodleDoc, project: number): { html: string; skipped: numb
       const h = Math.min(5, (s.level ?? 1) + 1);
       out.push(`<h${h}>${esc(s.title.trim())}</h${h}>`);
     }
-    const c = cleanMoodleHtml(s.html, project, multi ? 3 : 2);
+    const c = cleanMoodleHtml(s.html, project, multi ? 3 : 2, 'rows');
     skipped += c.skipped;
     const doc = c.body.ownerDocument;
     c.body.querySelectorAll('img').forEach((img) => {
@@ -286,6 +324,11 @@ export function titleFrom(md: string): string {
   return first.length > 50 ? first.slice(0, 48).replace(/\s+\S*$/, '') + ' …' : first || 'Neuer Abschnitt';
 }
 
+/** Titel ohne Auszeichnung (Sternchen, Unterstriche) */
+export function plainTitle(t: string): string {
+  return t.replace(/\*\*|__|(?<![\w*])\*(?!\s)|(?<!\s)\*(?![\w*])/g, '').replace(/\s+/g, ' ').trim();
+}
+
 /** Markdown in Teile: „## “ = Abschnitt, „### “ = Unterabschnitt; Text davor bekommt den Titel des Inhalts */
 export function partsFromMd(md: string, title: string): Part[] {
   const parts: Part[] = [];
@@ -293,7 +336,7 @@ export function partsFromMd(md: string, title: string): Part[] {
   for (const line of md.split('\n')) {
     const h = /^(#{2,5}) (.+)$/.exec(line);
     if (h) {
-      const t = h[2].trim();
+      const t = plainTitle(h[2]);
       const lv = Math.max(h[1].length - 1, t.startsWith('\u2002') ? 2 : 1) as Part['level'];
       cur = { id: pid(), level: lv, title: t.replace(/^\u2002/, ''), md: '' };
       parts.push(cur);

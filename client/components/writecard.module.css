@@ -195,3 +195,8 @@
 .joined .title { visibility: hidden; height: 0; }
 .joined .head { margin-bottom: 0; min-height: 0; }
 .joined .head { margin-top: -2px; }
+
+/* Tabellen im Editor (Jo, 28. Dezember 2026): Zellen direkt bearbeiten */
+.write :global(table.ed-table) { border-collapse: collapse; margin: 0.6em 0 1em; font-size: 0.95em; max-width: 100%; }
+.write :global(table.ed-table) th, .write :global(table.ed-table) td { border: 1px solid var(--line); padding: 4px 8px; vertical-align: top; text-align: left; min-width: 3em; }
+.write :global(table.ed-table) th { font-weight: 600; background: color-mix(in srgb, var(--fg) 5%, transparent); }

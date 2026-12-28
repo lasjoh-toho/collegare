@@ -4,7 +4,7 @@
  * im Feld als Bausteine, die man antippt, um sie zu ändern; Worterklärungen als markiertes Wort.
  * Wie renderTufte wird alles maskiert; Adressen nur https/http, Bilder zusätzlich data:image.
  */
-import { videoEmbed } from './tufte';
+import { readTable, tableCell, videoEmbed } from './tufte';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -127,7 +127,7 @@ function inline(s: string, notes = true): string {
   return out;
 }
 
-const blockStart = /^(#{1,3} |> ?|[-*] |\d+[.)] |!\[|```|---$)/;
+const blockStart = /^(#{1,5} |> ?|[-*] |\d+[.)] |!\[|```|---$|\|)/;
 /** Trennmarke: das Thema der Karte teilt sich hier, etwa in zwei Folien (Jo, 27. Dezember 2026) */
 export const SPLIT_HTML = '<hr class="ed-split" contenteditable="false" title="Trennmarke: hier teilt sich das Thema">';
 
@@ -142,9 +142,9 @@ export function tufteToEdit(src: string): string {
       i++;
       continue;
     }
-    const h = /^(#{1,3}) (.*)$/.exec(t);
+    const h = /^(#{1,5}) (.*)$/.exec(t);
     if (h) {
-      const tag = h[1].length <= 2 ? 'h2' : 'h3';
+      const tag = h[1].length <= 2 ? 'h2' : `h${h[1].length}`;
       out.push(`<${tag}>${inline(h[2])}</${tag}>`);
       i++;
       continue;
@@ -184,6 +184,15 @@ export function tufteToEdit(src: string): string {
       }
       out.push(`<${ordered ? 'ol' : 'ul'}>${items.join('')}</${ordered ? 'ol' : 'ul'}>`);
       continue;
+    }
+    if (t.startsWith('|')) {
+      const tb = readTable(lines, i);
+      if (tb) {
+        const n = Math.max(...tb.rows.map((r) => r.length));
+        out.push(`<table class="ed-table"><tbody>${tb.rows.map((r, ri) => `<tr>${Array.from({ length: n }, (_, k) => `<${ri ? 'td' : 'th'}>${inline(r[k] ?? '') || '<br>'}</${ri ? 'td' : 'th'}>`).join('')}</tr>`).join('')}</tbody></table>`);
+        i = tb.next;
+        continue;
+      }
     }
     if (t === '---') {
       out.push(SPLIT_HTML);
@@ -233,7 +242,7 @@ export function editToTufte(root: Node): string {
       .split('\n')
       .map((l) => l.replace(/\s+/g, ' ').trim())
       .filter(Boolean)
-      .map((l) => l.replace(/^(#{1,3} |> ?|[-+] |!\[)/, '\\$1').replace(/^(\d+)([.)] )/, '$1\\$2'))
+      .map((l) => l.replace(/^(#{1,5} |> ?|[-+] |!\[|\|)/, '\\$1').replace(/^(\d+)([.)] )/, '$1\\$2'))
       .join('\n\n');
   const listItems = (el: Element, ordered: boolean, depth = 0): string[] => {
     const out: string[] = [];
@@ -279,11 +288,20 @@ export function editToTufte(root: Node): string {
       if (n.dataset.url) blocks.push(n.dataset.url);
       return;
     }
+    if (tag === 'TABLE') {
+      flushRun();
+      const rows = [...n.querySelectorAll('tr')].map((tr) => [...tr.children].map((c) => tableCell([...c.childNodes].map(inline).join(''))));
+      const w = Math.max(0, ...rows.map((r) => r.length));
+      if (!w) return;
+      const line = (r: string[]) => `| ${Array.from({ length: w }, (_, k) => r[k] ?? '').join(' | ')} |`;
+      blocks.push([line(rows[0]), line(Array(w).fill('---')), ...rows.slice(1).map(line)].join('\n'));
+      return;
+    }
     if (!/^(P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|PRE|FIGURE)$/.test(tag)) return void (run += inline(n));
     flushRun();
     if (/^H[1-6]$/.test(tag)) {
       const text = [...n.childNodes].map(inline).join('').replace(/\s+/g, ' ').trim();
-      if (text) blocks.push((Number(tag[1]) >= 3 ? '### ' : '## ') + text);
+      if (text) blocks.push('#'.repeat(Math.max(2, Math.min(5, Number(tag[1])))) + ' ' + text);
       return;
     }
     if (tag === 'UL' || tag === 'OL') {
@@ -306,7 +324,7 @@ export function editToTufte(root: Node): string {
       return;
     }
     // Absatz (oder Container, in dem der Browser weitere Blöcke abgelegt hat)
-    if ([...n.children].some((c) => /^(P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|FIGURE)$/.test(c.tagName) || c.classList.contains('ed-img') || c.classList.contains('ed-video'))) {
+    if ([...n.children].some((c) => /^(P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|FIGURE|TABLE)$/.test(c.tagName) || c.classList.contains('ed-img') || c.classList.contains('ed-video'))) {
       for (const c of n.childNodes) block(c);
       flushRun();
       return;

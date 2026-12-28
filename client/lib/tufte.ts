@@ -159,7 +159,24 @@ function inline(s: string, ctx: Ctx, notes = true): string {
   return out;
 }
 
-const blockStart = /^(#{1,3} |> ?|[-*] |\d+[.)] |!\[|```|---$)/;
+const blockStart = /^(#{1,5} |> ?|[-*] |\d+[.)] |!\[|```|---$|\|)/;
+
+/**
+ * Tabelle im Markdown (Jo, 28. Dezember 2026): Zeilen „| a | b |“, die erste ist die Kopfzeile, danach
+ * „| --- | --- |“. Ein „|“ im Text steht als „\|“. Gibt die Zellen (roh) und die nächste Zeilennummer zurück.
+ */
+export function readTable(lines: string[], i: number): { rows: string[][]; next: number } | null {
+  const rows: string[][] = [];
+  let j = i;
+  while (j < lines.length && /^\|/.test(lines[j].trim())) {
+    const t = lines[j].trim().replace(/^\|/, '').replace(/(?<!\\)\|\s*$/, '');
+    const cells = t.split(/(?<!\\)\|/).map((c) => c.trim());
+    if (!cells.every((c) => /^:?-{3,}:?$/.test(c))) rows.push(cells);
+    j++;
+  }
+  return rows.length ? { rows, next: j } : null;
+}
+export const tableCell = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/(?<!\\)\|/g, '\\|');
 
 /** Markdown der Lernseite zu HTML (für die Anzeige im Tufte-Stil). */
 export function renderTufte(src: string): string {
@@ -181,14 +198,15 @@ export function renderTufte(src: string): string {
       i++;
       continue;
     }
-    const h = /^(#{1,3}) (.*)$/.exec(t);
+    const h = /^(#{1,5}) (.*)$/.exec(t);
     if (h) {
       if (h[1].length <= 2 && sectionOpen) {
         out.push('</section>');
         sectionOpen = false;
       }
       openSection();
-      const tag = h[1].length === 1 ? 'h2' : h[1].length === 2 ? 'h2' : 'h3';
+      // Unterabschnitte bis zur vierten Ebene (Gliederung): ### h3, #### h4, ##### h5
+      const tag = h[1].length <= 2 ? 'h2' : `h${h[1].length}`;
       out.push(`<${tag}>${inline(h[2], ctx)}</${tag}>`);
       i++;
       continue;
@@ -240,6 +258,17 @@ export function renderTufte(src: string): string {
       }
       out.push(`<${ordered ? 'ol' : 'ul'}>${items.join('')}</${ordered ? 'ol' : 'ul'}>`);
       continue;
+    }
+    if (t.startsWith('|')) {
+      const tb = readTable(lines, i);
+      if (tb) {
+        const [head, ...body] = tb.rows;
+        const n = Math.max(...tb.rows.map((r) => r.length));
+        const row = (r: string[], tag: string) => `<tr>${Array.from({ length: n }, (_, k) => `<${tag}>${inline(r[k] ?? '', ctx, false)}</${tag}>`).join('')}</tr>`;
+        out.push(`<div class="table-wrapper"><table><thead>${row(head, 'th')}</thead><tbody>${body.map((r) => row(r, 'td')).join('')}</tbody></table></div>`);
+        i = tb.next;
+        continue;
+      }
     }
     // Trennmarke einer Karte (Thema geteilt, z. B. zwei Folien): im Lesetext unsichtbar
     if (t === '---') {

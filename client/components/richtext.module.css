@@ -50,3 +50,8 @@
   display: flex; flex-direction: column; gap: 8px; width: max-content; max-width: min(460px, calc(100vw - 16px)); background: var(--bg-elev); box-shadow: var(--shadow), 0 0 0 1px var(--line);
 }
 .insert.below { transform: translate(-50%, 0); }
+
+/* Tabellen im Editor (Jo, 28. Dezember 2026): Zellen direkt bearbeiten */
+.box :global(table.ed-table) { border-collapse: collapse; margin: 0.6em 0 1em; font-size: 0.95em; max-width: 100%; }
+.box :global(table.ed-table) th, .box :global(table.ed-table) td { border: 1px solid var(--line); padding: 4px 8px; vertical-align: top; text-align: left; min-width: 3em; }
+.box :global(table.ed-table) th { font-weight: 600; background: color-mix(in srgb, var(--fg) 5%, transparent); }
