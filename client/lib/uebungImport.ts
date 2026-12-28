@@ -680,17 +680,86 @@ export function fromH5p(library: string, params: J, file: FileUrl, title?: strin
       }
       case 'H5P.ImageHotspotQuestion':
       case 'H5P.ImageMultipleHotspotQuestion': {
-        const bg = imgOf(p.backgroundImageSettings?.backgroundImage ?? p.backgroundImageSettings, file);
-        const hs = ((p.hotspotSettings?.hotspot ?? []) as J[]).filter((h) => h.userSettings?.correct);
-        const spots: Spot[] = hs.map((h) => {
+        // Die Felder stehen in einer Gruppe imageHotspotQuestion bzw. imageMultipleHotspotQuestion
+        const q = (p.imageHotspotQuestion ?? p.imageMultipleHotspotQuestion ?? p) as J;
+        const bg = imgOf(q.backgroundImageSettings?.backgroundImage ?? q.backgroundImageSettings, file);
+        const all = (q.hotspotSettings?.hotspot ?? []) as J[];
+        const hs = all.filter((h) => h.userSettings?.correct);
+        const spots: Spot[] = hs.map((h, i) => {
           const c = h.computedSettings ?? {};
-          return { id: uid(), x: Number(c.x) || 0, y: Number(c.y) || 0, w: Number(c.width) || 10, h: Number(c.height) || 10, label: plain(h.userSettings?.feedbackText) || 'Stelle' };
+          return { id: uid(), x: Number(c.x) || 0, y: Number(c.y) || 0, w: Number(c.width) || 10, h: Number(c.height) || 10, label: plain(h.userSettings?.feedbackText) || `Stelle ${i + 1}` };
         });
         if (!bg) {
           notes.push({ level: 'skip', what: what('Bild markieren'), why: 'Bild fehlt' });
           break;
         }
-        add({ id: uid(), type: 'hotspot', prompt: plain(p.hotspotSettings?.taskDescription ?? p.taskDescription), image: bg, spots, spotMode: 'find' }, 'Bild markieren', ['Rückmeldungen zu falschen Stellen fallen weg', ...(hs.some((h) => h.computedSettings?.figure === 'circle') ? ['Kreise werden zu Rechtecken'] : [])]);
+        if (!spots.length) {
+          notes.push({ level: 'skip', what: what('Bild markieren'), why: 'keine richtige Stelle angegeben' });
+          break;
+        }
+        const want = Number(q.hotspotSettings?.numberHotspots) || 0;
+        add({ id: uid(), type: 'hotspot', prompt: plain(q.hotspotSettings?.taskDescription ?? q.taskDescription), image: bg, spots, spotMode: 'find' }, 'Bild markieren', [
+          ...(all.length > hs.length ? ['falsche Stellen und ihre Rückmeldungen fallen weg'] : []),
+          ...(want && want < spots.length ? [`statt ${want} sind alle ${spots.length} richtigen Stellen zu finden`] : []),
+          ...(hs.some((h) => h.computedSettings?.figure === 'ellipse' || h.computedSettings?.figure === 'circle') ? ['runde Stellen werden zu Rechtecken'] : []),
+        ]);
+        break;
+      }
+      case 'H5P.DragQuestion': {
+        // Felder auf einem Bild; x/y in % der Fläche, Breite/Höhe in em bei 16 px Schrift auf settings.size
+        const q = (p.question ?? {}) as J;
+        const size = q.settings?.size ?? {};
+        const sw = Number(size.width) || 620;
+        const sh = Number(size.height) || 310;
+        const bg = imgOf(q.settings?.background, file);
+        const els = (q.task?.elements ?? []) as J[];
+        const zones = (q.task?.dropZones ?? []) as J[];
+        const elText = (e: J) => plain(e.type?.params?.text ?? e.type?.params?.alt ?? '');
+        const elImg = (e: J) => imgOf(e.type?.params?.file, file);
+        const elLib = (e: J) => String(e.type?.library ?? '').split(' ')[0];
+        const drag = els.map((e, i) => ({ e, i })).filter((x) => ((x.e.dropZones ?? []) as unknown[]).length > 0);
+        const fixedText = els.filter((e) => !((e.dropZones ?? []) as unknown[]).length && /Text$/.test(elLib(e))).map(elText).filter(Boolean);
+        // richtige Felder je Element
+        const goal = new Map<number, number[]>();
+        zones.forEach((z, zi) => ((z.correctElements ?? []) as unknown[]).forEach((c) => goal.set(Number(c), [...(goal.get(Number(c)) ?? []), zi])));
+        const extra = drag.filter((x) => !goal.get(x.i)?.length);
+        const used = drag.filter((x) => goal.get(x.i)?.length);
+        if (!used.length) {
+          notes.push({ level: 'skip', what: what('Drag and Drop'), why: 'keine richtigen Zuordnungen angegeben' });
+          break;
+        }
+        const zoneName = (z: J, zi: number) => plain(z.label) || `Feld ${zi + 1}`;
+        const prompt = fixedText.join(' ') || plain(p.taskDescription ?? '') || 'Ziehe die Kärtchen auf die richtigen Felder.';
+        const why: string[] = [];
+        if (extra.length) why.push(`${extra.length} Kärtchen ohne richtiges Feld fallen weg`);
+        if (used.some((x) => (goal.get(x.i) ?? []).length > 1)) why.push('Kärtchen mit mehreren richtigen Feldern zählen nur beim ersten');
+        if (els.some((e) => !((e.dropZones ?? []) as unknown[]).length && !/Text$/.test(elLib(e)))) why.push('feste Bilder auf der Fläche fallen weg');
+        // Mit Hintergrund und nur Text-Kärtchen, höchstens eins je Feld: Begriffe aufs Bild ziehen
+        const perZone = new Map<number, number>();
+        for (const x of used) perZone.set(goal.get(x.i)![0], (perZone.get(goal.get(x.i)![0]) ?? 0) + 1);
+        const onImage = !!bg && used.every((x) => !elImg(x.e) && elText(x.e)) && [...perZone.values()].every((c) => c === 1);
+        if (onImage) {
+          const pc = (v: unknown, of: number) => Math.max(0, Math.min(100, ((Number(v) || 0) * 16 * 100) / of));
+          const spots: Spot[] = used.map((x) => {
+            const z = zones[goal.get(x.i)![0]];
+            return { id: uid(), x: Number(z.x) || 0, y: Number(z.y) || 0, w: pc(z.width, sw) || 10, h: pc(z.height, sh) || 10, label: elText(x.e) };
+          });
+          add({ id: uid(), type: 'hotspot', prompt, image: bg, spots, spotMode: 'place' }, 'Begriffe aufs Bild ziehen', [...why, ...(zones.length > used.length ? ['leere Felder fallen weg'] : [])]);
+          break;
+        }
+        // sonst: Felder werden Gruppen, Kärtchen mit Text oder Bild
+        const groups = zones
+          .map((z, zi) => ({
+            id: uid(),
+            title: zoneName(z, zi),
+            items: used.filter((x) => goal.get(x.i)![0] === zi).map((x) => ({ id: uid(), text: elText(x.e), ...(elImg(x.e) ? { img: elImg(x.e) } : {}) })),
+          }))
+          .filter((g) => g.items.length);
+        add({ id: uid(), type: 'groups', prompt, ...(bg ? { img: bg } : {}), groups }, 'Gruppen zuordnen', [
+          'Felder auf dem Bild werden Gruppen',
+          ...why,
+          ...(bg ? ['das Hintergrundbild steht über der Aufgabe'] : []),
+        ]);
         break;
       }
       case 'H5P.QuestionSet':
@@ -724,9 +793,6 @@ export function fromH5p(library: string, params: J, file: FileUrl, title?: strin
         break;
       case 'H5P.MarkTheWords':
         notes.push({ level: 'skip', what: what('Wörter markieren'), why: 'dieses Format gibt es in Übungen noch nicht' });
-        break;
-      case 'H5P.DragQuestion':
-        notes.push({ level: 'skip', what: what('Drag and Drop'), why: 'noch nicht übernehmbar; mit „Bild markieren“ oder „Gruppen zuordnen“ nachbauen' });
         break;
       case 'H5P.InteractiveVideo':
         notes.push({ level: 'skip', what: what('Interaktives Video'), why: 'Videos mit Fragen gibt es in Übungen nicht' });

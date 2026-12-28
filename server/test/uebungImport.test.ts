@@ -65,6 +65,41 @@ Erzähle. {}`);
     ]);
   });
 
+  it('H5P: Bild-Hotspots (Felder in Gruppen) und Drag and Drop', () => {
+    const f = (p: string) => `https://x.example/${p}`;
+    const one = fromH5p('H5P.ImageHotspotQuestion 1.8', {
+      imageHotspotQuestion: {
+        backgroundImageSettings: { path: 'images/bg.jpg' },
+        hotspotSettings: { taskDescription: '<p>Wo ist der Hund?</p>', hotspot: [
+          { userSettings: { correct: true, feedbackText: 'Ja' }, computedSettings: { x: 10, y: 20, width: 30, height: 40, figure: 'ellipse' } },
+          { userSettings: { correct: false, feedbackText: 'Nein' }, computedSettings: { x: 60, y: 20, width: 10, height: 10, figure: 'rectangle' } },
+        ] },
+      },
+    }, f);
+    expect(one.tasks[0]).toMatchObject({ type: 'hotspot', spotMode: 'find', prompt: 'Wo ist der Hund?', image: 'https://x.example/images/bg.jpg', spots: [{ x: 10, y: 20, w: 30, h: 40, label: 'Ja' }] });
+    const many = fromH5p('H5P.ImageMultipleHotspotQuestion 1.0', {
+      imageMultipleHotspotQuestion: { backgroundImageSettings: { backgroundImage: { path: 'images/m.png' } }, hotspotSettings: { numberHotspots: 2, hotspot: [1, 2].map((i) => ({ userSettings: { correct: true }, computedSettings: { x: i, y: i, width: 5, height: 5 } })) } },
+    }, f);
+    expect(many.tasks[0]).toMatchObject({ type: 'hotspot', image: 'https://x.example/images/m.png', spots: [{ x: 1 }, { x: 2 }] });
+    const txt = (t: string, zones: string[]) => ({ dropZones: zones, x: 0, y: 0, width: 5, height: 2, type: { library: 'H5P.AdvancedText 1.1', params: { text: `<p>${t}</p>` } } });
+    const place = fromH5p('H5P.DragQuestion 1.14', {
+      question: {
+        settings: { size: { width: 640, height: 320 }, background: { path: 'images/karte.png' } },
+        task: {
+          elements: [txt('Berlin', ['0', '1']), txt('Rom', ['0', '1']), txt('Paris', ['0', '1']), { dropZones: [], type: { library: 'H5P.AdvancedText 1.1', params: { text: 'Ziehe die Städte' } } }],
+          dropZones: [{ x: 50, y: 10, width: 8, height: 4, label: '<div>Nord</div>', correctElements: ['0'] }, { x: 40, y: 70, width: 8, height: 4, label: 'Süd', correctElements: ['1'] }],
+        },
+      },
+    }, f);
+    expect(place.tasks[0]).toMatchObject({ type: 'hotspot', spotMode: 'place', prompt: 'Ziehe die Städte', image: 'https://x.example/images/karte.png', spots: [{ x: 50, y: 10, w: 20, h: 20, label: 'Berlin' }, { x: 40, y: 70, label: 'Rom' }] });
+    expect(place.notes[0]).toMatchObject({ level: 'part', why: '1 Kärtchen ohne richtiges Feld fallen weg' });
+    const img = { dropZones: ['0', '1'], type: { library: 'H5P.Image 1.1', params: { file: { path: 'images/h.png' }, alt: 'Hund' } } };
+    const grp = fromH5p('H5P.DragQuestion 1.14', {
+      question: { settings: { size: { width: 640, height: 320 } }, task: { elements: [img, txt('Katze', ['0', '1']), txt('Kuh', ['0', '1'])], dropZones: [{ label: 'Haustier', correctElements: ['0', '1'] }, { label: 'Nutztier', correctElements: ['2'] }] } },
+    }, f);
+    expect(grp.tasks[0]).toMatchObject({ type: 'groups', groups: [{ title: 'Haustier', items: [{ text: 'Hund', img: 'https://x.example/images/h.png' }, { text: 'Katze' }] }, { title: 'Nutztier', items: [{ text: 'Kuh' }] }] });
+  });
+
   it('LearningApps: Vorlagen werden zu Übungsformaten', () => {
     const pairs = fromLearningApp({ tool: '71', title: 'T', tasktext: '<b>Ordne</b> zu', fields: { v1_1: 'text|Hund||0', v2_1: 'image|https://x.example/d.png||0', v1_2: 'text|Katze|', v2_2: 'text|cat|', feedback: 'gut' } });
     expect(pairs.tasks[0]).toMatchObject({ type: 'pairs', prompt: 'Ordne zu', pairs: [{ a: { text: 'Hund' }, b: { text: '', img: 'https://x.example/d.png' } }, { a: { text: 'Katze' }, b: { text: 'cat' } }] });
