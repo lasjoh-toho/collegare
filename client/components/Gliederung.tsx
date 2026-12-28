@@ -87,6 +87,8 @@ export interface GliederungProps {
   teacher?: TeacherGroup;
   /** eingezogene Notizen aufklappen und bearbeiten (Jo, 9. Dezember 2026) */
   notes?: NoteAccess;
+  /** Plus zwischen zwei Punkten selbst behandeln (Rohmaterial: Texte verbinden), sonst joinWithPrev */
+  onJoin?: (id: string) => void;
 }
 
 /** Zugriff auf einzelne Notizen aus der Gliederung heraus */
@@ -713,7 +715,7 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
     <button
       type="button"
       className={g.joinPlus}
-      onClick={() => void put(joinWithPrev(lines, kind, p.id))}
+      onClick={() => (ctx.onJoin ? ctx.onJoin(p.id) : void put(joinWithPrev(lines, kind, p.id)))}
       title={`„${titleOf(map, p)}“ mit „${titleOf(map, prevSib.p)}“ verbinden: Objekte und Unterpunkte wandern nach oben, der Punkt kommt unter „Entfernt“`}
       aria-label="Mit dem Punkt darüber verbinden"
     >
@@ -1671,3 +1673,42 @@ function CardTabs({ ctx, kind, points, children }: { ctx: LineCtx; kind: LineKin
   );
 }
 
+
+/**
+ * Gliederung ohne Mindmap (Jo, 28. Dezember 2026: „was spricht gegen die Ansicht aus der Gliederung?“): dieselbe Linie
+ * mit Haltestellen, Ein- und Ausrücken, Ziehen, Plus zum Verbinden und Ausblenden, nur im Browser. Gebraucht beim
+ * Ordnen von Rohmaterial; `onLines` bekommt jede neue Fassung, `onOpen` den angeklickten Punkt.
+ */
+export function LocalOutline({ lines, meId, onLines, onOpen, onJoin, title }: { lines: Lines; meId: number; onLines: (l: Lines) => void; onOpen: (id: string) => void; onJoin: (id: string) => void; title?: string }) {
+  const { folded, fold } = useFold();
+  const map = useMemo<MindMap>(() => ({ v: 1, cards: {}, roots: [], links: [], outline: null, lines } as MindMap), [lines]);
+  const send = async (op: MapOp) => {
+    if (op.type === 'lines') onLines(op.lines);
+    return true;
+  };
+  const put = (l: Lines) => send({ type: 'lines', lines: l });
+  return (
+    <div className={g.local} style={{ ['--metro' as string]: LINE_COLOR.ausarb }}>
+      {title && <h3 className={g.single}>{title}</h3>}
+      <Line
+        map={map}
+        send={send}
+        people={[]}
+        canEdit
+        meId={meId}
+        kinds={['ausarb']}
+        tab="ausarb"
+        onTab={() => {}}
+        onOpen={(_k, section) => onOpen(section)}
+        onJoin={onJoin}
+        kind="ausarb"
+        lines={lines}
+        editable
+        put={put}
+        mine={false}
+        folded={folded}
+        fold={fold}
+      />
+    </div>
+  );
+}

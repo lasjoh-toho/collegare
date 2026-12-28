@@ -369,3 +369,6 @@
 }
 .point:hover > .joinPlus, .joinPlus:focus-visible { opacity: 1; }
 .joinPlus:hover { background: var(--metro); color: #fff; }
+/* Gliederung ohne Mindmap (Rohmaterial ordnen) */
+.local { --ink: var(--fg); display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.local > .single { padding: 10px 10px 0; }

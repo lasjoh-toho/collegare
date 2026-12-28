@@ -14,6 +14,8 @@
 export type StagingTake = { label: string; run: (s: Staged) => void };
 import { useEffect, useRef, useState } from 'react';
 import { WriteCard, type WriteDoc } from './WriteCard';
+import { LocalOutline } from './Gliederung';
+import type { LinePoint, Lines } from '@/lib/lines';
 import { RAW_LABEL, joinParts, splitAtMarks, type Part, type RawKind, type Staged } from '@/lib/moodleImport';
 import { Icon } from './Icon';
 import st from './moodleStaging.module.css';
@@ -48,16 +50,23 @@ export function MoodleStaging({ staged, takes, meId, onBack, onClose, onChange, 
       setMsg(`„${p.title}“ ist in ${pieces.length} Abschnitte geteilt.`);
     } else set(id, { md });
   }
-  function join(i: number) {
-    const a = parts[i - 1];
-    const b = parts[i];
+  const live = parts.filter((p) => !p.removed);
+  /** Teil mit dem Teil davor verbinden (Plus zwischen Karten und in der Gliederung) */
+  function join(id: string) {
+    const i = live.findIndex((p) => p.id === id);
+    const a = live[i - 1];
+    const b = live[i];
     if (!a || !b) return;
-    setParts((ps) => [...ps.slice(0, i - 1), joinParts(a, b), ...ps.slice(i + 1)]);
+    setParts((ps) => ps.flatMap((x) => (x.id === a.id ? [joinParts(a, b)] : x.id === b.id ? [] : [x])));
     bump(a.id);
     setMsg(`„${b.title}“ hängt jetzt an „${a.title}“.`);
   }
+  const lines = toLines(parts);
+  function fromOutline(l: Lines) {
+    setParts((ps) => fromLines(l, ps));
+  }
   const jump = (id: string) => document.getElementById(`ms-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  const taken = parts.filter((p) => !p.skip).length;
+  const taken = live.filter((p) => !p.skip).length;
 
   const doc = (p: Part, i: number): WriteDoc => ({ id: i + 1, sectionId: p.id, sectionTitle: p.title, cardId: null, title: p.title, ownerId: null, doneAt: null, body: p.md, rev: 0, textBy: null, textAt: null, office: false });
 
@@ -101,21 +110,14 @@ export function MoodleStaging({ staged, takes, meId, onBack, onClose, onChange, 
       </header>
       <div className={st.main}>
         <nav className={st.outline} aria-label="Gliederung">
-          <p className={st.hint}>Plus zwischen zwei Karten verbindet sie. Eine Trennmarke im Text (Doppelklick › Trennmarke setzen) teilt die Karte dort. Die Pfeile machen aus einem Abschnitt einen Unterabschnitt und zurück.</p>
-          {parts.map((p, i) => (
-            <div key={p.id} className={`${st.point} ${p.level === 2 ? st.sub : ''} ${p.skip ? st.skipped : ''}`}>
-              <input type="checkbox" checked={!p.skip} onChange={(e) => set(p.id, { skip: !e.target.checked })} aria-label={`${p.title} übernehmen`} title="Übernehmen" />
-              <button className={st.pointBtn} onClick={() => jump(p.id)}>
-                <span className={st.num}>{numbering(parts, i)}</span> {p.title || 'Ohne Titel'}
-              </button>
-            </div>
-          ))}
+          <LocalOutline lines={lines} meId={meId} onLines={fromOutline} onOpen={jump} onJoin={join} title="Gliederung" />
+          <p className={st.hint}>Plus zwischen zwei Punkten oder Karten verbindet sie. Eine Trennmarke im Text (Doppelklick in der Karte) teilt sie dort. Punkte lassen sich ziehen, ein- und ausrücken und ausblenden; Ausgeblendetes wird nicht übernommen.</p>
         </nav>
         <div className={st.cards}>
-          {parts.map((p, i) => (
-            <div key={p.id} id={`ms-${p.id}`} className={`${st.slot} ${p.level === 2 ? st.slotSub : ''} ${p.skip ? st.skipped : ''}`}>
+          {live.map((p, i) => (
+            <div key={p.id} id={`ms-${p.id}`} className={`${st.slot} ${p.skip ? st.skipped : ''}`} style={{ paddingLeft: (p.level - 1) * 36 }}>
               {i > 0 && (
-                <button className={st.join} onClick={() => join(i)} title={`„${p.title}“ mit „${parts[i - 1].title}“ verbinden`} aria-label={`Mit dem Abschnitt darüber verbinden`}>
+                <button className={st.join} onClick={() => join(p.id)} title={`„${p.title}“ mit „${live[i - 1].title}“ verbinden`} aria-label={`Mit dem Abschnitt darüber verbinden`}>
                   +
                 </button>
               )}
@@ -137,13 +139,15 @@ export function MoodleStaging({ staged, takes, meId, onBack, onClose, onChange, 
                 local
                 head={
                   <div className={st.head}>
-                    <button className="btn icon" disabled={p.level === 1} onClick={() => set(p.id, { level: 1 })} title="Abschnitt (eine Ebene höher)" aria-label="Eine Ebene höher">
+                    <button className="btn icon" disabled={p.level === 1} onClick={() => set(p.id, { level: (p.level - 1) as Part['level'] })} title="Eine Ebene höher" aria-label="Eine Ebene höher">
                       ←
                     </button>
-                    <button className="btn icon" disabled={p.level === 2 || i === 0} onClick={() => set(p.id, { level: 2 })} title="Unterabschnitt (eine Ebene tiefer)" aria-label="Eine Ebene tiefer">
+                    <button className="btn icon" disabled={p.level === 4 || i === 0 || p.level > live[i - 1].level} onClick={() => set(p.id, { level: (p.level + 1) as Part['level'] })} title="Eine Ebene tiefer" aria-label="Eine Ebene tiefer">
                       →
                     </button>
-                    <span className={st.level}>{p.level === 2 ? 'Unterabschnitt' : 'Abschnitt'}</span>
+                    <span className={st.level}>
+                      {numbering(live, i)} {p.level === 1 ? 'Abschnitt' : 'Unterabschnitt'}
+                    </span>
                     <input className={st.title} value={p.title} onChange={(e) => set(p.id, { title: e.target.value })} aria-label="Titel des Abschnitts" />
                     <button className={`btn ${p.skip ? 'on' : ''}`} onClick={() => set(p.id, { skip: !p.skip })} title={p.skip ? 'Doch übernehmen' : 'Diesen Abschnitt nicht übernehmen'}>
                       {p.skip ? 'Weggelassen' : 'Weglassen'}
@@ -159,13 +163,40 @@ export function MoodleStaging({ staged, takes, meId, onBack, onClose, onChange, 
   );
 }
 
-/** Nummern wie in der Gliederung: 1, 1.1, 1.2, 2 … */
+/** Nummern wie in der Gliederung: 1, 1.1, 1.1.1, 2 … */
 function numbering(parts: Part[], i: number): string {
-  let a = 0;
-  let b = 0;
+  const n = [0, 0, 0, 0];
   for (let k = 0; k <= i; k++) {
-    if (parts[k].level === 1) (a++, (b = 0));
-    else b++;
+    const lv = parts[k].level - 1;
+    n[lv]++;
+    for (let j = lv + 1; j < 4; j++) n[j] = 0;
   }
-  return parts[i].level === 2 ? `${Math.max(1, a)}.${b}` : String(a);
+  return n.slice(0, parts[i].level).map((x) => Math.max(1, x)).join('.');
+}
+
+/** Teile → Linie der Gliederung (Ebenen als Unterpunkte, Weglassen = ausgeblendet, entfernt bleibt entfernt) */
+function toLines(parts: Part[]): Lines {
+  const top: LinePoint[] = [];
+  const stack: LinePoint[] = [];
+  for (const p of parts) {
+    const pt: LinePoint = { id: p.id, key: p.id, card: null, title: p.title || 'Ohne Titel', owner: null, hidden: !!p.skip, removed: !!p.removed, items: [], sub: [] };
+    const depth = Math.min(p.level - 1, stack.length);
+    stack.length = depth;
+    (depth ? stack[depth - 1].sub : top).push(pt);
+    stack.push(pt);
+  }
+  return { praes: { points: [] }, ausarb: { points: top }, locked: false, at: null };
+}
+/** neue Fassung der Linie → Teile: Reihenfolge, Ebene, Titel, Ausblenden; neue Punkte werden leere Teile */
+function fromLines(l: Lines, old: Part[]): Part[] {
+  const byId = new Map(old.map((p) => [p.id, p]));
+  const out: Part[] = [];
+  const walk = (list: LinePoint[], depth: number) =>
+    list.forEach((pt) => {
+      const was = byId.get(pt.id);
+      out.push({ ...(was ?? { id: pt.id, md: '' }), level: Math.min(4, depth + 1) as Part['level'], title: pt.title, skip: pt.hidden, removed: pt.removed });
+      walk(pt.sub, depth + 1);
+    });
+  walk(l.ausarb.points, 0);
+  return out;
 }

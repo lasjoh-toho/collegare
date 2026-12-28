@@ -12,7 +12,7 @@ import { assetUrl } from './layoutAssets';
 import { editToTufte, imageHtml, videoHtml } from './tufteEdit';
 import { renderTufte, videoEmbed } from './tufte';
 
-export type MoodleSection = { title: string; html: string; /** 2 = Unterabschnitt */ level?: 1 | 2 };
+export type MoodleSection = { title: string; html: string; /** 2 bis 4 = Unterabschnitt */ level?: number };
 export type MoodleDoc = { kind: 'doc'; title: string; url: string; sections: MoodleSection[]; images: number; missing: number };
 export type MoodleCourseItem = { cmid: number; name: string; mod: string; url: string; section: string };
 export type MoodleCourse = { kind: 'course'; title: string; url: string; items: MoodleCourseItem[] };
@@ -197,7 +197,10 @@ function storyHtml(d: MoodleDoc, project: number): { html: string; skipped: numb
   const out: string[] = [];
   let skipped = 0;
   for (const s of d.sections) {
-    if (multi && s.title.trim()) out.push(s.level === 2 ? `<h3>${esc(s.title.trim())}</h3>` : `<h2>${esc(s.title.trim())}</h2>`);
+    if (multi && s.title.trim()) {
+      const h = Math.min(5, (s.level ?? 1) + 1);
+      out.push(`<h${h}>${esc(s.title.trim())}</h${h}>`);
+    }
     const c = cleanMoodleHtml(s.html, project, multi ? 3 : 2);
     skipped += c.skipped;
     const doc = c.body.ownerDocument;
@@ -269,7 +272,8 @@ export function joinDocs(title: string, url: string, docs: MoodleDoc[]): MoodleD
  * sie sich verbinden (Plus zwischen zwei Karten), an einer Trennmarke teilen, umbenennen, eine Ebene höher oder tiefer
  * setzen und weglassen. Erst dann geht alles in die Lernseite oder ins Layout.
  */
-export type Part = { id: string; level: 1 | 2; title: string; md: string; skip?: boolean };
+/** Ebene 1 = Abschnitt, 2 bis 4 = Unterabschnitte (wie die vier Ebenen der Gliederung) */
+export type Part = { id: string; level: 1 | 2 | 3 | 4; title: string; md: string; skip?: boolean; /** in der Gliederung entfernt (zurückholbar) */ removed?: boolean };
 export type Staged = { title: string; url: string; parts: Part[]; images: number; missing: number; skipped: number };
 
 const pid = () => Math.random().toString(36).slice(2, 10);
@@ -287,11 +291,11 @@ export function partsFromMd(md: string, title: string): Part[] {
   const parts: Part[] = [];
   let cur: Part | null = null;
   for (const line of md.split('\n')) {
-    const h = /^(#{2,3}) (.+)$/.exec(line);
+    const h = /^(#{2,5}) (.+)$/.exec(line);
     if (h) {
       const t = h[2].trim();
-      const sub = h[1].length === 3 || t.startsWith('\u2002');
-      cur = { id: pid(), level: sub ? 2 : 1, title: t.replace(/^\u2002/, ''), md: '' };
+      const lv = Math.max(h[1].length - 1, t.startsWith('\u2002') ? 2 : 1) as Part['level'];
+      cur = { id: pid(), level: lv, title: t.replace(/^\u2002/, ''), md: '' };
       parts.push(cur);
       continue;
     }
@@ -304,7 +308,9 @@ export function partsFromMd(md: string, title: string): Part[] {
   }
   for (const p of parts) p.md = p.md.replace(/\n{3,}/g, '\n\n').trim() + '\n';
   // Unterabschnitt ganz am Anfang: wird Abschnitt
-  if (parts[0]?.level === 2) parts[0].level = 1;
+  if (parts[0] && parts[0].level > 1) parts[0].level = 1;
+  // keine Sprünge um mehr als eine Ebene
+  for (let i = 1; i < parts.length; i++) if (parts[i].level > parts[i - 1].level + 1) parts[i].level = (parts[i - 1].level + 1) as Part['level'];
   return parts.length ? parts : [{ id: pid(), level: 1, title, md: '' }];
 }
 
@@ -345,10 +351,10 @@ export function joinParts(a: Part, b: Part): Part {
 export function partsToMd(parts: Part[], pageTitle: string): string {
   return (
     parts
-      .filter((p) => !p.skip)
+      .filter((p) => !p.skip && !p.removed)
       .map((p, i) => {
         const omit = i === 0 && p.level === 1 && p.title.trim() === pageTitle.trim();
-        return `${omit ? '' : `${p.level === 2 ? '###' : '##'} ${p.title.trim() || 'Ohne Titel'}\n\n`}${p.md.trim()}`;
+        return `${omit ? '' : `${'#'.repeat(p.level + 1)} ${p.title.trim() || 'Ohne Titel'}\n\n`}${p.md.trim()}`;
       })
       .join('\n\n') + '\n'
   );
@@ -360,7 +366,7 @@ export function partsToMd(parts: Part[], pageTitle: string): string {
  */
 export function partsToDoc(st: Staged): MoodleDoc {
   const sections: MoodleSection[] = st.parts
-    .filter((p) => !p.skip)
+    .filter((p) => !p.skip && !p.removed)
     .map((p) => {
       const doc = new DOMParser().parseFromString(`<body>${renderTufte(p.md)}</body>`, 'text/html');
       doc.querySelectorAll('figure').forEach((f) => {
@@ -394,7 +400,7 @@ export function parseRaw(body: string): Staged | null {
   try {
     const j = JSON.parse(body) as Partial<Staged> & { v?: string };
     if (j.v !== 'ag-roh/1' || !Array.isArray(j.parts)) return null;
-    const parts = j.parts.filter((p) => p && typeof p.md === 'string').map((p) => ({ id: String(p.id || pid()), level: p.level === 2 ? 2 : 1, title: String(p.title ?? ''), md: p.md, skip: !!p.skip }) as Part);
+    const parts = j.parts.filter((p) => p && typeof p.md === 'string').map((p) => ({ id: String(p.id || pid()), level: Math.min(4, Math.max(1, Math.round(Number(p.level) || 1))) as Part['level'], title: String(p.title ?? ''), md: p.md, skip: !!p.skip, removed: !!p.removed }) as Part);
     return { title: String(j.title ?? ''), url: String(j.url ?? ''), parts, images: Number(j.images) || 0, missing: Number(j.missing) || 0, skipped: Number(j.skipped) || 0 };
   } catch {
     return null;
