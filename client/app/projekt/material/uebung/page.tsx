@@ -944,24 +944,53 @@ function Ribbon({ onPlay, tab, setTab, doc, task, change, setTask, addTask, make
                   <option value="find">tippen die Stellen an</option>
                   <option value="place">ziehen Begriffe und Töne aufs Bild</option>
                 </select>
-                {task.spotMode === 'place' && (
-                  <select
-                    value={task.spotView === 'pins' ? (task.pinChoices === 0 ? 'all' : 'pins') : task.spotView ?? 'drag'}
-                    onChange={(e) => {
-                      const x = e.target.value;
-                      set((t) => ({ ...t, spotView: x === 'drag' ? undefined : x === 'all' ? 'pins' : (x as 'pins' | 'seq' | 'seqFree' | 'step'), pinChoices: x === 'all' ? 0 : undefined }));
-                    }}
-                    aria-label="Darstellung"
-                    title="Kärtchen ziehen; Marker auf dem Bild mit einer Auswahl von Begriffen (hilft bei vielen oder dicht liegenden Stellen); oder die Begriffe kommen nacheinander, mit Ton, und werden per Antippen gesetzt (auf einen Marker oder frei ins Bild)"
-                  >
-                    <option value="drag">Kärtchen ziehen</option>
-                    <option value="pins">Marker, 6 Begriffe zur Wahl</option>
-                    <option value="all">Marker, alle Begriffe zur Wahl</option>
-                    <option value="step">Marke für Marke, Begriff wählen</option>
-                    <option value="seq">nacheinander, Marker antippen</option>
-                    <option value="seqFree">nacheinander, Stelle antippen</option>
+                {task.spotMode === 'place' &&
+                  (() => {
+                    const flow = task.spotView === 'seqFree' ? 'seq' : task.spotView ?? 'drag';
+                    const show = task.spotView === 'seqFree' ? 'none' : task.spotShow ?? 'pins';
+                    const setFlow = (f: string) =>
+                      set((t) => {
+                        const sh = t.spotView === 'seqFree' ? 'none' : t.spotShow;
+                        return { ...t, spotView: f === 'drag' ? undefined : (f as 'pins' | 'step' | 'seq'), spotShow: sh === 'none' && f !== 'seq' ? undefined : sh };
+                      });
+                    return (
+                      <>
+                        <select value={flow} onChange={(e) => setFlow(e.target.value)} aria-label="Ablauf" title="Wie Lernende die Begriffe setzen. Bei Marke für Marke und Begriff für Begriff wird ein Ton beim Zeigen abgespielt.">
+                          <option value="drag">Kärtchen ziehen</option>
+                          <option value="pins">Auswahl an jeder Stelle</option>
+                          <option value="step">Stelle für Stelle, Begriff wählen</option>
+                          <option value="seq">Begriff für Begriff, Stelle antippen</option>
+                        </select>
+                        {flow !== 'drag' && (
+                          <select value={show} onChange={(e) => set((t) => ({ ...t, spotView: t.spotView === 'seqFree' ? 'seq' : t.spotView, spotShow: e.target.value === 'pins' ? undefined : (e.target.value as 'zones' | 'none') }))} aria-label="Auf dem Bild">
+                            <option value="pins">Marker sichtbar</option>
+                            <option value="zones">Felder sichtbar</option>
+                            {flow === 'seq' && <option value="none">nichts sichtbar, frei antippen</option>}
+                          </select>
+                        )}
+                        {(flow === 'pins' || flow === 'step') && (
+                          <select value={task.pinChoices === 0 ? 'all' : '6'} onChange={(e) => set((t) => ({ ...t, pinChoices: e.target.value === 'all' ? 0 : undefined }))} aria-label="Begriffe zur Wahl">
+                            <option value="6">6 Begriffe zur Wahl</option>
+                            <option value="all">alle Begriffe zur Wahl</option>
+                          </select>
+                        )}
+                      </>
+                    );
+                  })()}
+                </div>
+              </G>
+            )}
+            {task.type === 'hotspot' && task.spotMode === 'place' && task.spotView && task.spotView !== 'drag' && task.spotView !== 'seqFree' && (task.spotShow ?? 'pins') === 'pins' && (
+              <G label="Marker">
+                <div className={rb.col}>
+                  <select value={task.pinSize ?? 'm'} onChange={(e) => set((t) => ({ ...t, pinSize: e.target.value === 'm' ? undefined : (e.target.value as 's' | 'l') }))} aria-label="Größe der Marker">
+                    <option value="s">klein</option>
+                    <option value="m">mittel</option>
+                    <option value="l">groß</option>
                   </select>
-                )}
+                  <label className={rb.check} title="Farbe der Marker">
+                    <input type="color" value={task.pinColor ?? '#a8336b'} onChange={(e) => set((t) => ({ ...t, pinColor: e.target.value }))} aria-label="Farbe der Marker" /> Farbe
+                  </label>
                 </div>
               </G>
             )}

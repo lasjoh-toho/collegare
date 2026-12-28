@@ -4,7 +4,7 @@
  * Kärtchen wählen, dann den Platz; Ziehen mit der Maus ist nur eine Abkürzung (WCAG 2.2, 2.5.7). Tastatur: Tab
  * und Enter oder Leertaste, bei „Bild markieren“ Pfeiltasten für das Fadenkreuz.
  */
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import * as U from '@/lib/uebung';
 import { Icon } from './Icon';
@@ -2027,8 +2027,21 @@ function YearStep({ side, value, prec, kind, unit, step, stops, start, nudge, mi
  */
 function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
   const spots = t.spots!;
-  const view = t.spotView ?? 'pins';
-  const seq = view === 'seq' || view === 'seqFree';
+  const view = t.spotView === 'seqFree' ? 'seq' : t.spotView ?? 'pins';
+  const seq = view === 'seq';
+  // Auf dem Bild: Marker, Zonen oder nichts (frei antippen, nur bei Begriff für Begriff)
+  const show = t.spotView === 'seqFree' ? 'none' : seq ? t.spotShow ?? 'pins' : t.spotShow === 'zones' ? 'zones' : 'pins';
+  const free = seq && show === 'none';
+  const pinW = t.pinSize === 's' ? 18 : t.pinSize === 'l' ? 34 : 24;
+  // Ton beim Zeigen auf einen Begriff
+  const voice = useRef<HTMLAudioElement | null>(null);
+  const say = (src?: string) => {
+    voice.current?.pause();
+    if (!src) return;
+    voice.current = new Audio(src);
+    voice.current.play().catch(() => undefined);
+  };
+  useEffect(() => () => voice.current?.pause(), []);
   const step = view === 'step';
   const [tall, setTall] = useState(false);
   const [curZ, setCurZ] = useState<string | null>(null);
@@ -2130,7 +2143,7 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
           <span className="muted">Welcher Begriff gehört zur markierten Stelle?</span>
           <div className={st.stepOpts} role="group" aria-label="Begriffe">
             {U.pinOptions(spots, zNow, t.pinChoices ?? 6, seed).map((o) => (
-              <button key={o.id} type="button" className={st.card} onClick={() => choose(zNow.id, o)}>
+              <button key={o.id} type="button" className={st.card} onClick={() => choose(zNow.id, o)} onPointerEnter={() => say(o.audio)} onFocus={() => say(o.audio)}>
                 <ItemView x={{ text: o.label, audio: o.audio }} />
               </button>
             ))}
@@ -2148,7 +2161,7 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
         <div className={st.seqBar} aria-live="polite">
           {now ? (
             <>
-              <span className="muted">{view === 'seq' ? 'Tippe auf die passende Marke:' : 'Tippe auf die passende Stelle im Bild:'}</span>
+              <span className="muted">{show === 'pins' ? 'Tippe auf die passende Marke:' : show === 'zones' ? 'Tippe auf das passende Feld:' : 'Tippe auf die passende Stelle im Bild:'}</span>
               <span className={`${st.card} ${st.seqCard}`}>
                 <ItemView x={{ text: now.label, audio: now.audio }} />
               </span>
@@ -2166,11 +2179,11 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
           )}
         </div>
       )}
-      <div className={st.pinsWrap}>
-        <div ref={img} className={`${st.hotImg} ${view === 'seqFree' && now && !v ? st.seqFree : ''}`} style={view === 'seqFree' ? undefined : { cursor: 'default' }} onClick={view === 'seqFree' ? tapFree : undefined}>
+      <div className={st.pinsWrap} style={{ ['--pin-w' as string]: `${pinW}px`, ...(t.pinColor ? { ['--pin-c' as string]: t.pinColor } : {}) }}>
+        <div ref={img} className={`${st.hotImg} ${free && now && !v ? st.seqFree : ''}`} style={free ? undefined : { cursor: 'default' }} onClick={free ? tapFree : undefined}>
           <img src={t.image} alt="" draggable={false} onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth * 1.1)} />
         </div>
-        {view === 'seqFree' &&
+        {free &&
           spots.map((c) => {
             const to = a.to[c.id];
             if (!to) return null;
@@ -2185,7 +2198,7 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
               </div>
             );
           })}
-        {view !== 'seqFree' &&
+        {!free &&
           spots.map((z, i) => {
             const c = cardAt(z.id);
             const cx = z.x + z.w / 2;
@@ -2194,8 +2207,21 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
             const ready = seq && !!now && !v;
             if (step && !c && zNow?.id !== z.id) return null;
             return (
-              <div key={z.id} className={`${st.pinAt} ${isOpen ? st.pinOpen : ''}`} style={{ left: `${cx}%`, top: `${cy}%` }} data-pin>
+              <Fragment key={z.id}>
+              {show === 'zones' && (
                 <button
+                  type="button"
+                  data-pin
+                  className={`${st.zoneBox} ${c ? mk(c.id) : ''} ${ready || zNow?.id === z.id ? st.zoneBoxReady : ''}`}
+                  style={{ left: `${z.x}%`, top: `${z.y}%`, width: `${z.w}%`, height: `${z.h}%` }}
+                  aria-expanded={seq || step ? undefined : isOpen}
+                  aria-label={`Feld ${i + 1}${c ? `: ${c.label || 'Ton'}` : ''}`}
+                  disabled={seq && !ready}
+                  onClick={() => (step ? !v && setCurZ(z.id) : seq ? now && putCard(now.id, z.id) : setOpen(isOpen ? null : z.id))}
+                />
+              )}
+              <div className={`${st.pinAt} ${isOpen ? st.pinOpen : ''} ${show === 'zones' ? st.pinAtZone : ''}`} style={{ left: `${cx}%`, top: `${cy}%` }} data-pin>
+                {show === 'pins' && <button
                   type="button"
                   className={`${st.marker} ${c ? st.markerSet : ''} ${c ? mk(c.id) : ''} ${ready || zNow?.id === z.id ? st.markerReady : ''} ${zNow?.id === z.id ? st.markerNow : ''}`}
                   aria-expanded={seq || step ? undefined : isOpen}
@@ -2203,16 +2229,16 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
                   disabled={seq && !ready}
                   onClick={() => (step ? !v && setCurZ(z.id) : seq ? now && putCard(now.id, z.id) : setOpen(isOpen ? null : z.id))}
                 >
-                  <svg viewBox="0 0 24 32" width="24" height="32" aria-hidden="true">
+                  <svg viewBox="0 0 24 32" aria-hidden="true">
                     <path d="M12 1C6 1 1.5 5.4 1.5 11.2 1.5 19 12 31 12 31s10.5-12 10.5-19.8C22.5 5.4 18 1 12 1z" />
                     <circle cx="12" cy="11" r="4" />
                   </svg>
-                </button>
+                </button>}
                 {c && !isOpen && (step && !v ? <span onClick={() => setCurZ(z.id)}>{tag(c, st.pinTagTap)}</span> : tag(c))}
                 {isOpen && (
                   <div className={`${st.pinMenu} ${cy > 55 ? st.pinMenuUp : ''} ${cx > 70 ? st.pinMenuLeft : cx < 30 ? st.pinMenuRight : ''}`} role="menu">
                     {U.pinOptions(spots, z, t.pinChoices ?? 6, seed).map((o) => (
-                      <div key={o.id} role="menuitemradio" aria-checked={!!c && key(c) === key(o)} tabIndex={0} className={`${st.pinOpt} ${c && key(c) === key(o) ? st.pinOptOn : ''}`} onClick={() => choose(z.id, o)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), choose(z.id, o))}>
+                      <div key={o.id} onPointerEnter={() => say(o.audio)} onFocus={() => say(o.audio)} role="menuitemradio" aria-checked={!!c && key(c) === key(o)} tabIndex={0} className={`${st.pinOpt} ${c && key(c) === key(o) ? st.pinOptOn : ''}`} onClick={() => choose(z.id, o)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), choose(z.id, o))}>
                         <ItemView x={{ text: o.label, audio: o.audio }} />
                       </div>
                     ))}
@@ -2224,6 +2250,7 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
                   </div>
                 )}
               </div>
+              </Fragment>
             );
           })}
       </div>

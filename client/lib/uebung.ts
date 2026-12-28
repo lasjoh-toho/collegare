@@ -95,6 +95,11 @@ export interface Task extends Media {
   spotView?: 'drag' | 'pins' | 'seq' | 'seqFree' | 'step';
   /** Marker: so viele Begriffe zur Auswahl (der richtige und andere); 0 = alle */
   pinChoices?: number;
+  /** Auf dem Bild sichtbar: Marker (Standard), Zonen oder nichts (nur bei Begriff für Begriff: frei antippen) */
+  spotShow?: 'pins' | 'zones' | 'none';
+  /** Marker: Größe und Farbe */
+  pinSize?: 's' | 'm' | 'l';
+  pinColor?: string;
   /** Zeit- oder Zahlenstrahl: Bereich, Teilung, Kärtchen, Toleranz */
   line?: LineDef;
   lineItems?: LineItem[];

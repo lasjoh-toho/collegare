@@ -114,12 +114,13 @@ select.gap { padding-right: 18px; }
 .pinsWrap .hotImg img { width: 100%; height: auto; object-fit: contain; }
 .pinAt { position: absolute; width: 0; height: 0; z-index: 2; }
 .pinOpen { z-index: 5; }
-.marker { position: absolute; left: -12px; top: -30px; width: 24px; height: 32px; padding: 0; border: 0; background: none; cursor: pointer; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45)); }
-.marker path { fill: var(--ue); stroke: #fff; stroke-width: 1.5; }
+.marker { position: absolute; left: calc(var(--pin-w, 24px) / -2); top: calc(var(--pin-w, 24px) * -1.25); width: var(--pin-w, 24px); height: calc(var(--pin-w, 24px) * 4 / 3); padding: 0; border: 0; background: none; cursor: pointer; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45)); }
+.marker svg { display: block; width: 100%; height: 100%; }
+.marker path { fill: var(--pin-c, var(--ue)); stroke: #fff; stroke-width: 1.5; }
 .marker circle { fill: #fff; }
-.marker:hover path, .marker[aria-expanded='true'] path { fill: color-mix(in srgb, var(--ue) 75%, #000); }
+.marker:hover path, .marker[aria-expanded='true'] path { fill: color-mix(in srgb, var(--pin-c, var(--ue)) 75%, #000); }
 .marker:focus-visible { outline: 2px solid var(--ue); outline-offset: 2px; border-radius: 4px; }
-.markerSet circle { fill: var(--ue); stroke: #fff; stroke-width: 2.5; }
+.markerSet circle { fill: var(--pin-c, var(--ue)); stroke: #fff; stroke-width: 2.5; }
 .marker.mRight path { fill: var(--state-done); }
 .marker.mWrong path { fill: var(--danger); }
 .pinTag { position: absolute; left: 14px; top: -26px; width: max-content; max-width: 220px; font-size: 12.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: #fff; color: #222; border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); pointer-events: none; }
@@ -146,6 +147,13 @@ select.gap { padding-right: 18px; }
 .dot.mWrong { background: var(--danger); }
 .pinTagDot { left: 10px; top: -12px; }
 .pinBack { all: unset; cursor: pointer; }
+.zoneBox { position: absolute; z-index: 1; padding: 0; border: 2px dashed var(--pin-c, var(--ue)); border-radius: 6px; background: color-mix(in srgb, var(--pin-c, var(--ue)) 12%, transparent); cursor: pointer; }
+.zoneBox:hover, .zoneBox[aria-expanded='true'], .zoneBoxReady { background: color-mix(in srgb, var(--pin-c, var(--ue)) 26%, transparent); border-style: solid; }
+.zoneBox:disabled { cursor: default; }
+.zoneBox.mRight { border: 2px solid var(--state-done); }
+.zoneBox.mWrong { border: 2px solid var(--danger); }
+.pinAtZone .pinTag { left: 0; top: 0; transform: translate(-50%, -50%); }
+.pinAtZone .pinMenu { top: 14px; }
 .pinTagTap { pointer-events: auto; cursor: pointer; }
 .markerNow { transform: scale(1.25); transform-origin: 50% 100%; }
 .stepPanel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
