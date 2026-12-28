@@ -949,7 +949,7 @@ function Ribbon({ onPlay, tab, setTab, doc, task, change, setTask, addTask, make
                     value={task.spotView === 'pins' ? (task.pinChoices === 0 ? 'all' : 'pins') : task.spotView ?? 'drag'}
                     onChange={(e) => {
                       const x = e.target.value;
-                      set((t) => ({ ...t, spotView: x === 'drag' ? undefined : x === 'all' ? 'pins' : (x as 'pins' | 'seq' | 'seqFree'), pinChoices: x === 'all' ? 0 : undefined }));
+                      set((t) => ({ ...t, spotView: x === 'drag' ? undefined : x === 'all' ? 'pins' : (x as 'pins' | 'seq' | 'seqFree' | 'step'), pinChoices: x === 'all' ? 0 : undefined }));
                     }}
                     aria-label="Darstellung"
                     title="Kärtchen ziehen; Marker auf dem Bild mit einer Auswahl von Begriffen (hilft bei vielen oder dicht liegenden Stellen); oder die Begriffe kommen nacheinander, mit Ton, und werden per Antippen gesetzt (auf einen Marker oder frei ins Bild)"
@@ -957,6 +957,7 @@ function Ribbon({ onPlay, tab, setTab, doc, task, change, setTask, addTask, make
                     <option value="drag">Kärtchen ziehen</option>
                     <option value="pins">Marker, 6 Begriffe zur Wahl</option>
                     <option value="all">Marker, alle Begriffe zur Wahl</option>
+                    <option value="step">Marke für Marke, Begriff wählen</option>
                     <option value="seq">nacheinander, Marker antippen</option>
                     <option value="seqFree">nacheinander, Stelle antippen</option>
                   </select>

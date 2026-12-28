@@ -2029,6 +2029,9 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
   const spots = t.spots!;
   const view = t.spotView ?? 'pins';
   const seq = view === 'seq' || view === 'seqFree';
+  const step = view === 'step';
+  const [tall, setTall] = useState(false);
+  const [curZ, setCurZ] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [cur, setCur] = useState<string | null>(null);
   const [taps, setTaps] = useState<Record<string, { x: number; y: number }>>({});
@@ -2037,6 +2040,8 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
   const key = (s: U.Spot) => `${s.label.trim().toLocaleLowerCase('de')}|${s.audio ?? ''}`;
   const order = useMemo(() => U.shuffled(spots, seed, false), [spots, seed]);
   const queue = order.filter((x) => !a.to[x.id]);
+  // Marken nacheinander: in Lesefolge (oben links zuerst)
+  const zoneOrder = useMemo(() => [...spots].sort((p, q) => p.y + p.h / 2 - (q.y + q.h / 2) || p.x - q.x), [spots]);
   const now = seq ? queue.find((x) => x.id === cur) ?? queue[0] ?? null : null;
   useEffect(() => {
     if (!open) return;
@@ -2059,6 +2064,8 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
     const cid = Object.keys(a.to).find((k) => a.to[k] === zid);
     return cid ? spots.find((x) => x.id === cid) ?? null : null;
   };
+  const zFree = zoneOrder.filter((z) => !cardAt(z.id));
+  const zNow = step && !v ? zoneOrder.find((z) => z.id === curZ) ?? zFree[0] ?? null : null;
   /** Kärtchen cid an Ziel (Stelle oder freier Punkt) legen; was dort lag, kommt zurück */
   const putCard = (cid: string, target: string) => {
     const to = { ...a.to };
@@ -2078,6 +2085,7 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
     }
     change({ ...a, to });
     setOpen(null);
+    setCurZ(null);
   };
   const back = (cid: string) => {
     const to = { ...a.to };
@@ -2095,7 +2103,10 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
     const r = img.current!.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * 100;
     const y = ((e.clientY - r.top) / r.height) * 100;
-    const hits = spots.filter((z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h).sort((p, q) => p.w * p.h - q.w * q.h);
+    // getroffen: Stelle unter dem Finger, sonst die nächste in der Nähe (kleine Stellen, etwa aus LearningApps-Punkten)
+    const r2 = img.current!.clientHeight / img.current!.clientWidth;
+    const gap = (z: U.Spot) => Math.hypot(Math.max(z.x - x, 0, x - z.x - z.w), Math.max(z.y - y, 0, y - z.y - z.h) * r2);
+    const hits = spots.filter((z) => gap(z) <= 4).sort((p, q) => gap(p) - gap(q) || p.w * p.h - q.w * q.h);
     // freie Stelle: frei = nicht schon belegt; sonst die kleinste darunter
     const z = hits.find((h) => !cardAt(h.id)) ?? hits[0];
     setTaps((m) => ({ ...m, [now.id]: { x, y } }));
@@ -2113,7 +2124,26 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
     </span>
   );
   return (
-    <div className={st.hotspot}>
+    <div className={`${st.hotspot} ${tall ? st.hotTall : ''}`}>
+      {step && zNow && (
+        <div className={st.stepPanel}>
+          <span className="muted">Welcher Begriff gehört zur markierten Stelle?</span>
+          <div className={st.stepOpts} role="group" aria-label="Begriffe">
+            {U.pinOptions(spots, zNow, t.pinChoices ?? 6, seed).map((o) => (
+              <button key={o.id} type="button" className={st.card} onClick={() => choose(zNow.id, o)}>
+                <ItemView x={{ text: o.label, audio: o.audio }} />
+              </button>
+            ))}
+          </div>
+          <span className="muted">noch {zFree.length}</span>
+          {zFree.length > 1 && (
+            <button type="button" className={st.slotBtn} onClick={() => setCurZ(zFree[(zFree.findIndex((z) => z.id === zNow.id) + 1) % zFree.length].id)}>
+              Später
+            </button>
+          )}
+        </div>
+      )}
+      {step && !zNow && !v && <span className="muted">Alle Stellen sind benannt. Antippen eines Begriffs fragt die Stelle noch einmal.</span>}
       {seq && !v && (
         <div className={st.seqBar} aria-live="polite">
           {now ? (
@@ -2138,7 +2168,7 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
       )}
       <div className={st.pinsWrap}>
         <div ref={img} className={`${st.hotImg} ${view === 'seqFree' && now && !v ? st.seqFree : ''}`} style={view === 'seqFree' ? undefined : { cursor: 'default' }} onClick={view === 'seqFree' ? tapFree : undefined}>
-          <img src={t.image} alt="" draggable={false} />
+          <img src={t.image} alt="" draggable={false} onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth * 1.1)} />
         </div>
         {view === 'seqFree' &&
           spots.map((c) => {
@@ -2162,22 +2192,23 @@ function PinsOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) {
             const cy = z.y + z.h / 2;
             const isOpen = open === z.id;
             const ready = seq && !!now && !v;
+            if (step && !c && zNow?.id !== z.id) return null;
             return (
               <div key={z.id} className={`${st.pinAt} ${isOpen ? st.pinOpen : ''}`} style={{ left: `${cx}%`, top: `${cy}%` }} data-pin>
                 <button
                   type="button"
-                  className={`${st.marker} ${c ? st.markerSet : ''} ${c ? mk(c.id) : ''} ${ready ? st.markerReady : ''}`}
-                  aria-expanded={seq ? undefined : isOpen}
+                  className={`${st.marker} ${c ? st.markerSet : ''} ${c ? mk(c.id) : ''} ${ready || zNow?.id === z.id ? st.markerReady : ''} ${zNow?.id === z.id ? st.markerNow : ''}`}
+                  aria-expanded={seq || step ? undefined : isOpen}
                   aria-label={`Marke ${i + 1}${c ? `: ${c.label || 'Ton'}` : ''}`}
                   disabled={seq && !ready}
-                  onClick={() => (seq ? now && putCard(now.id, z.id) : setOpen(isOpen ? null : z.id))}
+                  onClick={() => (step ? !v && setCurZ(z.id) : seq ? now && putCard(now.id, z.id) : setOpen(isOpen ? null : z.id))}
                 >
                   <svg viewBox="0 0 24 32" width="24" height="32" aria-hidden="true">
                     <path d="M12 1C6 1 1.5 5.4 1.5 11.2 1.5 19 12 31 12 31s10.5-12 10.5-19.8C22.5 5.4 18 1 12 1z" />
                     <circle cx="12" cy="11" r="4" />
                   </svg>
                 </button>
-                {c && !isOpen && tag(c)}
+                {c && !isOpen && (step && !v ? <span onClick={() => setCurZ(z.id)}>{tag(c, st.pinTagTap)}</span> : tag(c))}
                 {isOpen && (
                   <div className={`${st.pinMenu} ${cy > 55 ? st.pinMenuUp : ''} ${cx > 70 ? st.pinMenuLeft : cx < 30 ? st.pinMenuRight : ''}`} role="menu">
                     {U.pinOptions(spots, z, t.pinChoices ?? 6, seed).map((o) => (
@@ -2214,8 +2245,9 @@ function PlaceOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) 
   };
   const free = cards.filter((x) => !a.to[x.id]);
   const asItem = (s: U.Spot) => ({ text: s.label, audio: s.audio });
+  const [tall, setTall] = useState(false);
   return (
-    <div className={st.hotspot}>
+    <div className={`${st.hotspot} ${tall ? st.hotTall : ''}`}>
       <Pool label="Begriffe und Töne" drop={drop((id) => put(id, null))}>
         {free.map((x) => (
           <Card key={x.id} x={asItem(x)} id={x.id} picked={picked} setPicked={setPicked} drag={drag} />
@@ -2228,7 +2260,7 @@ function PlaceOnImage({ t, a, v, seed, change }: P<'place'> & { seed: number }) 
         {!free.length && !picked && <span className="muted">Alle Kärtchen liegen.</span>}
       </Pool>
       <div className={st.hotImg} style={{ cursor: 'default' }}>
-        <img src={t.image} alt="" draggable={false} />
+        <img src={t.image} alt="" draggable={false} onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth * 1.1)} />
         {spots.map((z, i) => {
           const cid = Object.keys(a.to).find((k) => a.to[k] === z.id);
           const c = cid ? spots.find((x) => x.id === cid) : null;

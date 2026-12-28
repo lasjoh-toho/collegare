@@ -91,8 +91,8 @@ export interface Task extends Media {
   /** Stellen antippen (find) oder Begriffe und Töne auf die Stellen ziehen (place) */
   spotMode?: 'find' | 'place';
   /** Begriffe aufs Bild (Jo, 28. Dezember 2026): ziehen (Standard); Marker mit Auswahl; Begriffe nacheinander, Antippen
-   *  eines Markers (seq) oder einer Stelle im Bild ohne Marker (seqFree) */
-  spotView?: 'drag' | 'pins' | 'seq' | 'seqFree';
+   *  eines Markers (seq) oder einer Stelle im Bild ohne Marker (seqFree); eine Marke nach der anderen mit Auswahl (step) */
+  spotView?: 'drag' | 'pins' | 'seq' | 'seqFree' | 'step';
   /** Marker: so viele Begriffe zur Auswahl (der richtige und andere); 0 = alle */
   pinChoices?: number;
   /** Zeit- oder Zahlenstrahl: Bereich, Teilung, Kärtchen, Toleranz */
