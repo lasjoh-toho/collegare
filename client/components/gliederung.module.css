@@ -355,3 +355,9 @@
 .frLEnd::before, .frREnd::after { bottom: -6px; border-bottom-width: 1.5px; border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
 /* eingeklappter Punkt: ein zweiter Kreis legt sich um den Kreis (Jo, 28. Dezember 2026) */
 .foldedPt > .head .stop { box-shadow: 0 0 0 2.5px var(--bg, #fff), 0 0 0 4.5px var(--metro); }
+/* Ein- und Ausrücken neben dem Titel, nur beim Darüberfahren (Jo, 28. Dezember 2026) */
+.levelBtn { flex: none; width: 22px; height: 22px; opacity: 0; transition: opacity .12s; }
+.head:hover .levelBtn, .levelBtn:focus-visible { opacity: 1; }
+@media (hover: none) { .levelBtn { opacity: .6; } }
+.head > .title:has(+ .levelBtn) { flex: 0 1 auto; }
+.head > .title + .levelBtn { margin-inline-end: auto; }

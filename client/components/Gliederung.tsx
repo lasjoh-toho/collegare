@@ -770,6 +770,13 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
             aria-label="Titel des Punkts"
           />
         ) : (
+          <>
+          {/* Ein- und Ausrücken direkt neben dem Titel, nur beim Darüberfahren (Jo, 28. Dezember 2026) */}
+          {editable && level > 0 && (
+            <button type="button" className={`btn icon ${g.levelBtn}`} onClick={() => void put(indentPoint(lines, kind, p.id, -1))} title="Ausrücken: eine Ebene höher" aria-label="Ausrücken">
+              <Icon name="outdent" size={13} />
+            </button>
+          )}
           <span
             className={`${g.title} ${editable ? g.editableTitle : ''}`}
             onClick={() => {
@@ -783,6 +790,12 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
           >
             {titleOf(map, p)}
           </span>
+          {editable && canIndent && (
+            <button type="button" className={`btn icon ${g.levelBtn}`} onClick={() => void put(indentPoint(lines, kind, p.id, 1))} title="Einrücken: Unterpunkt des Punkts davor" aria-label="Einrücken">
+              <Icon name="indent" size={13} />
+            </button>
+          )}
+          </>
         )}
         {/* Rückseite: der Name als farblose Pille dreht die Karte um, kein Punkt in der Gegenfarbe (Jo, 27. Dezember 2026) */}
         {shared ? (
@@ -820,16 +833,6 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
             {ctx.kinds.length > 1 && !shared && (
               <button className="btn icon" onClick={() => void put(copyPoint(lines, kind, p.id))} title={`Auch in die ${LINE_LABEL[other]} übernehmen`} aria-label={`In die ${LINE_LABEL[other]}`}>
                 <Icon name="copy" size={13} />
-              </button>
-            )}
-            {level > 0 && (
-              <button className="btn icon" onClick={() => void put(indentPoint(lines, kind, p.id, -1))} title="Eine Ebene höher" aria-label="Ausrücken">
-                <Icon name="outdent" size={13} />
-              </button>
-            )}
-            {canIndent && (
-              <button className="btn icon" onClick={() => void put(indentPoint(lines, kind, p.id, 1))} title="Eine Ebene tiefer (unter den Punkt davor)" aria-label="Einrücken">
-                <Icon name="indent" size={13} />
               </button>
             )}
             <button className="btn icon" disabled={pos <= 0} onClick={() => void put(movePoint(lines, kind, p.id, -1))} title="Nach oben" aria-label="Nach oben">
