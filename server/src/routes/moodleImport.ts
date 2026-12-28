@@ -1,7 +1,9 @@
 /**
  * Aus Moodle übernehmen (Wunsch Jo, 28. Dezember 2026), siehe projects/moodleImport.ts.
  *
- *   POST /api/projects/:id/moodle-holen {url}        Lehrkräfte: Inhalt einer Moodle-Adresse, Bilder in der Ablage
+ *   POST /api/projects/:id/moodle-holen {url}        Lehrkräfte: Inhalt einer Moodle-Adresse, Bilder in der Ablage;
+ *                                                    andere Adressen: Haupttext der Webseite mit Quellen (webArticle)
+ *   POST /api/projects/:id/web-einfuegen {html, page} Lehrkräfte: kopierter Ausschnitt einer Webseite, Bilder mit Quellen
  *   GET  /api/admin/lti/schluessel                   Administration: welche Moodle-Verbindung einen Schlüssel hat
  *   PUT  /api/admin/lti/platforms/:id/schluessel     Administration: Schlüssel prüfen und speichern (leer = löschen)
  */
@@ -9,9 +11,17 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireSession } from '../http/auth.js';
 import { checkToken, fetchMoodle, MOODLE_TOKEN_KEY, parseMoodleUrl, type MoodleError } from '../projects/moodleImport.js';
+import { fetchWebPage, fromPasted, type WebError } from '../projects/webArticle.js';
 import type { Services } from '../services.js';
 
 type Stored = { token: string; site: string; user: string; at: number };
+
+const WEB_MSG: Record<WebError['error'], [number, string]> = {
+  invalid: [400, 'Diese Adresse lässt sich nicht abrufen (nur öffentliche http- und https-Adressen).'],
+  download: [502, 'Die Seite hat nicht geantwortet oder gibt ihren Inhalt nicht heraus.'],
+  notpage: [415, 'Unter dieser Adresse liegt keine Webseite.'],
+  empty: [422, 'Auf der Seite war kein Text zu finden. Kopiere den Teil, den du brauchst, und setze ihn hier ein.'],
+};
 
 const MSG: Record<MoodleError['error'], [number, string]> = {
   nomoodle: [400, 'Das ist keine Adresse einer Moodle-Seite. Kopiere die Adresse aus der Adresszeile, während die Seite, das Buch oder der Kurs in Moodle offen ist.'],
@@ -47,19 +57,30 @@ export function moodleImportRoutes(app: FastifyInstance, s: Services, allowed?: 
 
   const Body = z.object({ url: z.string().min(8).max(2000) });
   const perUser = new Map<number, number[]>();
+  /** höchstens 30 Abrufe in 10 Minuten je Person (Moodle und Netz zusammen) */
+  function limited(userId: number, reply: FastifyReply): boolean {
+    const now = Date.now();
+    const recent = (perUser.get(userId) ?? []).filter((t) => now - t < 600_000);
+    if (recent.length >= 30) return void reply.code(429).send({ error: 'Zu viele Abrufe in kurzer Zeit. Bitte in ein paar Minuten noch einmal.' }), false;
+    perUser.set(userId, [...recent, now]);
+    return true;
+  }
   app.post<{ Params: { id: string } }>('/api/projects/:id/moodle-holen', async (req, reply) => {
     const a = await teacher(req, reply);
     if (!a) return;
     const body = Body.safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'Bitte eine Adresse eingeben.' });
-    // höchstens 30 Abrufe in 10 Minuten je Person
-    const now = Date.now();
-    const recent = (perUser.get(a.userId) ?? []).filter((t) => now - t < 600_000);
-    if (recent.length >= 30) return reply.code(429).send({ error: 'Zu viele Abrufe in kurzer Zeit. Bitte in ein paar Minuten noch einmal.' });
-    perUser.set(a.userId, [...recent, now]);
+    if (!limited(a.userId, reply)) return;
+    const put = (mime: string, data: Buffer) => s.materials.putAsset(a.projectId, mime, data);
 
     const link = parseMoodleUrl(body.data.url);
-    if (!link) return reply.code(400).send({ error: MSG.nomoodle[1], code: 'nomoodle' });
+    if (!link) {
+      // keine Moodle-Adresse: Webseite (Jo, 28. Dezember 2026); nur öffentliche Adressen
+      const w = await fetchWebPage(body.data.url.trim(), { putImage: put, allowed });
+      if ('error' in w) return reply.code(WEB_MSG[w.error][0]).send({ error: WEB_MSG[w.error][1], code: w.error });
+      await s.audit.append({ actorId: a.userId, action: 'material.web_fetch', projectId: a.projectId, data: { url: w.url } });
+      return w;
+    }
     const platform = (await s.lti.platforms()).find((p) => norm(p.issuer) === norm(link.base)) ?? null;
     const key = platform ? await stored(platform.id) : null;
     const user = await s.db.selectFrom('users').select(['issuer', 'subject']).where('id', '=', a.userId).executeTakeFirst();
@@ -68,7 +89,7 @@ export function moodleImportRoutes(app: FastifyInstance, s: Services, allowed?: 
       trusted: !!platform,
       moodleUser: platform && user && norm(user.issuer) === norm(platform.issuer) ? user.subject : null,
       admin: await s.users.isSystemAdmin(a.userId),
-      putImage: (mime, data) => s.materials.putAsset(a.projectId, mime, data),
+      putImage: put,
       allowed,
     });
     if ('error' in r) {
@@ -77,6 +98,20 @@ export function moodleImportRoutes(app: FastifyInstance, s: Services, allowed?: 
     }
     await s.audit.append({ actorId: a.userId, action: 'material.moodle_fetch', projectId: a.projectId, data: { url: body.data.url, kind: r.kind } });
     return r;
+  });
+
+  const Paste = z.object({ html: z.string().min(1).max(3_000_000), page: z.string().max(2000).nullable().default(null) });
+  app.post<{ Params: { id: string } }>('/api/projects/:id/web-einfuegen', { bodyLimit: 4 * 1024 * 1024 }, async (req, reply) => {
+    const a = await teacher(req, reply);
+    if (!a) return;
+    const body = Paste.safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'Der eingefügte Ausschnitt ist zu groß oder leer.' });
+    if (!limited(a.userId, reply)) return;
+    const page = body.data.page?.trim() || null;
+    const w = await fromPasted(body.data.html, page && /^https?:\/\//i.test(page) ? page : null, { putImage: (mime, data) => s.materials.putAsset(a.projectId, mime, data), allowed });
+    if ('error' in w) return reply.code(WEB_MSG[w.error][0]).send({ error: WEB_MSG[w.error][1], code: w.error });
+    await s.audit.append({ actorId: a.userId, action: 'material.web_paste', projectId: a.projectId, data: { page } });
+    return w;
   });
 
   async function admin(req: FastifyRequest, reply: FastifyReply) {

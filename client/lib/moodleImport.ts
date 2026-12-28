@@ -20,6 +20,22 @@ export type MoodleCourse = { kind: 'course'; title: string; url: string; items: 
 export const MOD_LABEL: Record<string, string> = { page: 'Textseite', book: 'Buch', label: 'Textfeld' };
 
 export const fetchMoodle = (project: number, url: string) => post<MoodleDoc | MoodleCourse>(`/api/projects/${project}/moodle-holen`, { url });
+/**
+ * Ausschnitt von einer Webseite in der Zwischenablage? (Jo, 28. Dezember 2026: das Schreibfeld der Lernseite dient
+ * dann als Importfeld.) Ja bei Bildern, Tabellen, Überschriften oder mehreren Absätzen; ein einzelner Satz bleibt
+ * ein normales Einfügen mit Quellenfrage.
+ */
+export function webClip(html: string): { html: string; chars: number; imgs: number } | null {
+  if (!html || typeof DOMParser === 'undefined') return null;
+  const d = new DOMParser().parseFromString(html, 'text/html');
+  const chars = (d.body.textContent ?? '').trim().length;
+  const imgs = d.querySelectorAll('img').length;
+  const blocks = d.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,table,figure,blockquote').length;
+  if (!imgs && !d.querySelector('table,h1,h2,h3,h4') && blocks < 2 && chars < 400) return null;
+  return { html, chars, imgs };
+}
+/** kopierter Ausschnitt einer Webseite (Jo, 28. Dezember 2026); page = Seite, von der er stammt (für die Quellen) */
+export const pasteWeb = (project: number, html: string, page: string | null) => post<MoodleDoc>(`/api/projects/${project}/web-einfuegen`, { html, page });
 
 /** Adresse eines abgelegten Bildes, auch absolut (die Lernseite nimmt nur http(s)-Adressen) */
 export function absAsset(project: number, hash: string): string {

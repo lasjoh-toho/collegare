@@ -18,7 +18,7 @@ export function ImportDrop({ onPin, onMindmap, onSlides, onText, onMoodle }: { o
       {onMoodle && (
         <>
           <MH>Von außen</MH>
-          <MI icon="insertdoc" label="Aus Moodle" hint="Textseite, Buch oder Kursabschnitt über die Adresse; Bilder kommen mit, Seiten kommen dazu, bis der Text passt" onClick={onMoodle} />
+          <MI icon="insertdoc" label="Aus Moodle oder dem Netz" hint="Moodle-Seite, Buch, Kursabschnitt oder Webseite über die Adresse, auch ein kopierter Ausschnitt; Bilder kommen mit Quellennotiz" onClick={onMoodle} />
         </>
       )}
     </Drop>

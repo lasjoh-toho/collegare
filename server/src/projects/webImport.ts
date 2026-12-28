@@ -182,7 +182,7 @@ export function parsePage(html: string, pageUrl: string): PageInfo {
   return { url: pageUrl, title: title.slice(0, 300), site: site.slice(0, 200), author: author.slice(0, 300), license: license.slice(0, 200), licenseUrl, images };
 }
 
-function decodeHtml(data: Buffer, mime: string): string {
+export function decodeHtml(data: Buffer, mime: string): string {
   const cs = (/charset=([\w-]+)/i.exec(mime)?.[1] ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(data.subarray(0, 4096).toString('latin1'))?.[1] ?? 'utf-8').toLowerCase();
   try {
     return new TextDecoder(cs === 'iso-8859-1' || cs === 'latin1' ? 'windows-1252' : cs).decode(data);

@@ -9,16 +9,35 @@
 import { useState } from 'react';
 import { ApiError, patch, post } from '@/lib/api';
 import { deflateText } from '@/lib/layoutAssets';
-import { RAW_LABEL, fetchMoodle, joinDocs, MOD_LABEL, rawBody, stage, type MoodleCourse, type MoodleDoc, type RawKind, type Staged } from '@/lib/moodleImport';
+import { RAW_LABEL, fetchMoodle, pasteWeb, webClip, joinDocs, MOD_LABEL, rawBody, stage, type MoodleCourse, type MoodleDoc, type RawKind, type Staged } from '@/lib/moodleImport';
 import { MoodleStaging } from './MoodleStaging';
 import { Icon } from './Icon';
 import st from './uebungImport.module.css';
 
-type State = { ask: true } | { busy: string } | { error: string } | { course: MoodleCourse; pick: Set<number> } | { staged: Staged; mid: number | null };
+type State = { ask: true } | { pasted: { html: string; chars: number; imgs: number } } | { busy: string } | { error: string } | { course: MoodleCourse; pick: Set<number> } | { staged: Staged; mid: number | null };
 
-export function MoodleImport({ project, what, onDone, onClose }: { project: number; what: string; onDone: (d: Staged) => void; onClose: () => void }) {
+export function MoodleImport({ project, what, onDone, onClose, pasted }: { project: number; what: string; onDone: (d: Staged) => void; onClose: () => void; pasted?: { html: string; chars: number; imgs: number } }) {
   const [url, setUrl] = useState('');
-  const [state, setState] = useState<State>({ ask: true });
+  const [page, setPage] = useState('');
+  /** Ausschnitt aus einer Webseite eingefügt (HTML aus der Zwischenablage) statt einer Adresse */
+  function onPaste(e: React.ClipboardEvent<HTMLInputElement>) {
+    const html = e.clipboardData.getData('text/html');
+    const text = e.clipboardData.getData('text/plain').trim();
+    if (!html || (/^https?:\/\/\S+$/.test(text) && !/<img\b/i.test(html))) return;
+    e.preventDefault();
+    const c = webClip(html);
+    const d = new DOMParser().parseFromString(html, 'text/html');
+    setState({ pasted: c ?? { html, chars: (d.body.textContent ?? '').trim().length, imgs: d.querySelectorAll('img').length } });
+  }
+  async function takePaste(html: string) {
+    setState({ busy: 'Ausschnitt und Bilder werden geholt …' });
+    try {
+      await keep(stage(await pasteWeb(project, html, page.trim() || null), project));
+    } catch (e) {
+      setState({ error: e instanceof ApiError ? e.message : String(e) });
+    }
+  }
+  const [state, setState] = useState<State>(pasted ? { pasted } : { ask: true });
   const [kind, setKind] = useState<RawKind>('roh');
   const [saved, setSaved] = useState('');
 
@@ -26,7 +45,7 @@ export function MoodleImport({ project, what, onDone, onClose }: { project: numb
   async function keep(d: Staged) {
     let mid: number | null = null;
     try {
-      mid = (await post<{ id: number }>(`/api/projects/${project}/materials/page`, { kind: 'roh', title: d.title, visible: false, note: d.url ? `Aus Moodle: ${d.url}` : '', body: await deflateText(rawBody(d), project) })).id;
+      mid = (await post<{ id: number }>(`/api/projects/${project}/materials/page`, { kind: 'roh', title: d.title, visible: false, note: d.url ? `Quelle: ${d.url}` : '', body: await deflateText(rawBody(d), project) })).id;
       setSaved('Als Rohmaterial in der Materialübersicht');
     } catch (e) {
       setSaved(`Nicht gespeichert: ${e instanceof ApiError ? e.message : String(e)}`);
@@ -88,11 +107,11 @@ export function MoodleImport({ project, what, onDone, onClose }: { project: numb
   }
   const sections = 'course' in state ? [...new Set(state.course.items.map((x) => x.section))] : [];
   return (
-    <div className={st.bg} role="dialog" aria-modal="true" aria-label="Aus Moodle übernehmen" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={st.bg} role="dialog" aria-modal="true" aria-label="Aus Moodle oder dem Netz übernehmen" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={st.box}>
         <div className={st.head}>
           <Icon name="download" size={18} />
-          <strong>Aus Moodle übernehmen</strong>
+          <strong>Aus Moodle oder dem Netz übernehmen</strong>
           <span className="muted">für {what}</span>
           <span className="grow" />
           <button className="btn icon" onClick={onClose} aria-label="Schließen">
@@ -109,12 +128,34 @@ export function MoodleImport({ project, what, onDone, onClose }: { project: numb
                   if (url.trim()) void get(url.trim());
                 }}
               >
-                <input type="url" autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://moodle.schule.de/mod/page/view.php?id=…" aria-label="Adresse in Moodle" />
+                <input type="text" inputMode="url" data-paste-free autoFocus value={url} onChange={(e) => setUrl(e.target.value)} onPaste={onPaste} placeholder="Adresse aus Moodle oder einer Webseite, oder einen kopierten Ausschnitt einsetzen" aria-label="Adresse in Moodle" />
                 <button className="btn primary" type="submit" disabled={!url.trim()}>
                   Holen
                 </button>
               </form>
-              <p className={st.formats}>Adresse aus der Adresszeile, während in Moodle eine Textseite, ein Buch, ein Kurs oder ein Kursabschnitt offen ist. Bilder kommen mit und liegen danach einmal in der Bilderablage des Projekts.</p>
+              <p className={st.formats}>
+                Moodle: Adresse aus der Adresszeile, während eine Textseite, ein Buch, ein Kurs oder ein Kursabschnitt offen ist. Webseite: ihre Adresse holt den Haupttext; oder markiere auf der Seite, was du brauchst, kopiere es und setze es hier ein. Bilder kommen mit Quellennotiz (Urheber, Lizenz, Seite) und liegen danach einmal in der Bilderablage des Projekts.
+              </p>
+            </>
+          )}
+          {'pasted' in state && (
+            <>
+              <p className={st.sum}>
+                Eingefügt: {state.pasted.chars} Zeichen{state.pasted.imgs ? `, ${state.pasted.imgs} Bild${state.pasted.imgs === 1 ? '' : 'er'}` : ''}. Von welcher Seite stammt der Ausschnitt? Dann stehen Urheber und Lizenz gleich in den Quellennotizen.
+              </p>
+              <form
+                className={st.urlRow}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void takePaste(state.pasted.html);
+                }}
+              >
+                <input type="text" inputMode="url" data-paste-free autoFocus value={page} onChange={(e) => setPage(e.target.value)} placeholder="https://… (Adresse der Seite, für die Quellenangabe)" aria-label="Adresse der Seite" />
+                <button className="btn primary" type="submit">
+                  Übernehmen
+                </button>
+              </form>
+              <p className={st.formats}>Ohne Adresse steht unter dem Text „Quelle: bitte ergänzen“.</p>
             </>
           )}
           {'busy' in state && <p className={st.busy}>{state.busy}</p>}

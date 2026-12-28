@@ -2,6 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkToken, elementAt, fetchMoodle, parseMoodleUrl } from '../src/projects/moodleImport.js';
+import { fetchWebPage, fromPasted, mainPart } from '../src/projects/webArticle.js';
 
 // kleinstes PNG (1×1)
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -64,6 +65,11 @@ describe('Aus Moodle übernehmen', () => {
         return res.writeHead(200, { 'content-type': 'text/html' }).end(`<html><head><title>Gast</title><script>M.cfg = {}</script></head><body id="page-mod-page-view" class="path-mod-page"><div role="main"><h2>Offene Seite</h2><div class="box py-3 generalbox center clearfix"><div class="no-overflow"><p>Für alle</p><div>innen</div></div></div></div></body></html>`);
       if (u.pathname === '/moodle/mod/page/view.php') return res.writeHead(303, { location: `${web}/moodle/login/index.php` }).end();
       if (u.pathname === '/moodle/login/index.php') return res.writeHead(200, { 'content-type': 'text/html' }).end('<title>Anmelden</title>');
+      if (u.pathname === '/artikel')
+        return res
+          .writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+          .end(`<html><head><title>Kolonien – Lexikon</title><meta name="author" content="Erika Muster"><link rel="license" href="https://creativecommons.org/licenses/by-sa/4.0/"><meta property="og:site_name" content="Lexikon"></head><body><nav><a href="/">Start</a> Menü Menü</nav><article><h1>Kolonien</h1><p>Die Zeit des Imperialismus reichte etwa von 1870 bis 1914 und veränderte die Welt grundlegend, weil europäische Mächte große Gebiete beanspruchten.</p><figure><img src="/bild.png" width="400" height="300" alt="Karte"><figcaption>Karte der Kolonien</figcaption></figure><img src="/pixel.gif" width="1" height="1"><table><tr><th>Macht</th><th>Gebiet</th></tr><tr><td>A</td><td>B</td></tr></table></article><footer>Impressum</footer></body></html>`);
+      if (u.pathname === '/bild.png') return res.writeHead(200, { 'content-type': 'image/png' }).end(PNG);
       res.writeHead(404).end();
     });
     await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
@@ -126,6 +132,36 @@ describe('Aus Moodle übernehmen', () => {
     if (!('sections' in r)) throw new Error();
     expect(r.sections[0].html).toContain('<p>Für alle</p><div>innen</div>');
     expect(await fetchMoodle(`${web}/moodle/mod/page/view.php?id=51`, ctx({ token: null }))).toEqual({ error: 'login' });
+  });
+
+  it('Webseite: Haupttext, Bilder mit Quellennotiz, Quellenzeile', async () => {
+    const r = await fetchWebPage(`${web}/artikel`, { putImage: async () => 'e'.repeat(64), allowed: any });
+    if ('error' in r) throw new Error(r.error);
+    expect(r).toMatchObject({ kind: 'doc', title: 'Kolonien', images: 1, missing: 0 });
+    const h = r.sections[0].html;
+    expect(h).not.toContain('Menü');
+    expect(h).not.toContain('Impressum');
+    expect(h).not.toContain('<h1');
+    expect(h).toContain(`<img src="ag-bild:${'e'.repeat(64)}"`);
+    expect(h).toContain(`<figcaption>Karte der Kolonien · Bild: Erika Muster, CC BY-SA 4.0 · Quelle: ${web}/artikel</figcaption>`);
+    expect(h).not.toContain('pixel.gif');
+    expect(h).toContain('<table>');
+    expect(h).toContain(`Quelle: <a href="${web}/artikel">Kolonien – Lexikon</a>, Lexikon, Erika Muster, CC BY-SA 4.0`);
+    // nur öffentliche Adressen, wenn nichts anderes erlaubt ist
+    expect(await fetchWebPage(`${web}/artikel`, { putImage: async () => 'x' })).toEqual({ error: 'invalid' });
+    expect(mainPart('<body><div><p>kurz</p></div><div><p>' + 'lang '.repeat(80) + '</p></div></body>')).toContain('lang');
+  });
+
+  it('kopierter Ausschnitt: Bilder relativ zur angegebenen Seite, ohne Seite „Quelle: bitte ergänzen“', async () => {
+    const frag = '<html><body><!--StartFragment--><h2>Ziele</h2><p>Rohstoffe und Absatzmärkte.</p><img src="/bild.png" alt="x"><!--EndFragment--></body></html>';
+    const r = await fromPasted(frag, `${web}/artikel`, { putImage: async () => 'd'.repeat(64), allowed: any });
+    if ('error' in r) throw new Error(r.error);
+    expect(r).toMatchObject({ title: 'Ziele', images: 1, url: `${web}/artikel` });
+    expect(r.sections[0].html).toContain('Bild: Erika Muster, CC BY-SA 4.0');
+    const n = await fromPasted('<p>Nur Text ohne Herkunft.</p>', null, { putImage: async () => 'd', allowed: any });
+    if ('error' in n) throw new Error(n.error);
+    expect(n.sections[0].html).toContain('Quelle: bitte ergänzen');
+    expect(await fromPasted('<p> </p>', null, { putImage: async () => 'd' })).toEqual({ error: 'empty' });
   });
 
   it('prüft den Schlüssel', async () => {

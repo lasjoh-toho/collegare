@@ -16,7 +16,8 @@ import { editToTufte, glossHtml, imageHtml, noteHtml, tufteToEdit, videoHtml } f
 import { videoEmbed } from '@/lib/tufte';
 import { ApiError, get, href, patch } from '@/lib/api';
 import { deflateText, inflateAbs } from '@/lib/layoutAssets';
-import { partsToMd, type Staged } from '@/lib/moodleImport';
+import { partsToMd, webClip, type Staged } from '@/lib/moodleImport';
+import { clipOrigin } from '@/lib/clip';
 import { MoodleImport } from '@/components/MoodleImport';
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
@@ -86,6 +87,8 @@ export default function SeitePage() {
   const [body, setBody] = useState('');
   const [msg, setMsg] = useState('');
   const [moodle, setMoodle] = useState(false);
+  /** Ausschnitt einer Webseite ins Schreibfeld eingefügt → Import wie „Aus Moodle oder dem Netz“ */
+  const [clip, setClip] = useState<ReturnType<typeof webClip>>(null);
   const [error, setError] = useState('');
   const area = useRef<HTMLTextAreaElement>(null);
   const [markdown, setMarkdown] = useState(false);
@@ -213,6 +216,7 @@ export default function SeitePage() {
   /** Entwurf aus Moodle übernehmen: leere Seite füllen, sonst als neuen Abschnitt anhängen (nichts geht verloren) */
   function takeMoodle(d: Staged) {
     setMoodle(false);
+    setClip(null);
     const empty = !body.trim();
     const pageTitle = empty && (!title.trim() || title === 'Neue Seite') ? d.title : title;
     const md = partsToMd(d.parts, empty ? pageTitle : '');
@@ -298,7 +302,7 @@ export default function SeitePage() {
                 <input type="file" accept=".docx" hidden onChange={(e) => e.target.files?.[0] && void importDocx(e.target.files[0])} />
               </label>
               <button type="button" className="btn" onClick={() => setMoodle(true)} title="Textseite, Buch oder Kursabschnitt aus Moodle übernehmen">
-                Aus Moodle übernehmen
+                Aus Moodle oder dem Netz
               </button>
               {msg && <span className={st.msg}>{msg}</span>}
               <span className="grow" />
@@ -382,6 +386,14 @@ export default function SeitePage() {
                   value={body}
                   onChange={setBody}
                   onImagePaste={async (f, api) => api.insertHtml(imageHtml(await shrink(f), '', false), true)}
+                  onPaste={(ev) => {
+                    const data = ev.clipboardData;
+                    if (clipOrigin(data, id, data.getData('text/plain'))) return;
+                    const c = webClip(data.getData('text/html'));
+                    if (!c) return;
+                    ev.preventDefault();
+                    setClip(c);
+                  }}
                   max={4_000_000}
                   label="Text der Lernseite"
                   render={tufteToEdit}
@@ -448,7 +460,7 @@ export default function SeitePage() {
           </div>
         </div>
       )}
-      {moodle && <MoodleImport project={id} what="die Lernseite" onDone={takeMoodle} onClose={() => setMoodle(false)} />}
+      {(moodle || clip) && <MoodleImport project={id} what="die Lernseite" pasted={clip ?? undefined} onDone={takeMoodle} onClose={() => { setMoodle(false); setClip(null); }} />}
     </ProjectShell>
   );
 }

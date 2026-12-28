@@ -2268,7 +2268,7 @@ export default function LayoutPage() {
     const colW = (g.r - g.l - (cols - 1) * d0.grid.gutter) / cols;
     const r = await toStoryHtml(md, id, colW, Math.min(90, (g.b - g.t) * 0.55));
     const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const head = `<h1>${esc(md.title)}</h1><p class="ly-small">Aus Moodle: <a href="${esc(md.url)}">${esc(md.title)}</a></p>`;
+    const head = `<h1>${esc(md.title)}</h1>${md.url ? `<p class="ly-small">Quelle: <a href="${esc(md.url)}">${esc(md.title)}</a></p>` : ''}`;
     const sid = uid();
     const base = newTextFrame(d0, 0, 0, 10, 10, { size: Math.max(8.5, baseSize(d0) * 0.95), hyph: true, align: 'justify' }).story;
     change((d) => {
