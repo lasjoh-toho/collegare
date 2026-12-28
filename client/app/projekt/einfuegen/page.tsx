@@ -101,7 +101,7 @@ export default function PastesPage() {
       project={project}
       where="Arbeitsprozess"
       phase="research"
-      actions={
+      group={
         teacher && data && data.scopes.length > 1 ? (
           <select className={s.scope} value={filter} onChange={(e) => setFilter(e.target.value)} title="Welche Gruppe?">
             <option value="">Alle Gruppen</option>

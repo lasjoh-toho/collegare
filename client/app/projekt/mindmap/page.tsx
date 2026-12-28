@@ -577,7 +577,7 @@ Eine Karte direkt unter den Rand eines Clusters gezogen dockt an eine Linie an: 
         fill
         outline={isTopic ? undefined : { on: outlineOpen, toggle: toggleOutline }}
         info={info}
-        center={
+        group={
           join?.scopes && join.scopes.length > 1 ? (
             <select className={s.scopeCenter} value={scope ?? ''} onChange={(e) => doJoin(e.target.value)} title="Welche Mindmap?" aria-label="Welche Mindmap?">
               {join.scopes.map((x) => (

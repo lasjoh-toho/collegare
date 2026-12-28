@@ -126,6 +126,23 @@ export default function PinnwandPage() {
             }
           : undefined
       }
+      group={list && list.scopes.length > 1 && (
+            <select
+              className={s.scope}
+              value={scope ?? ''}
+              onChange={(e) => {
+                setScope(e.target.value);
+                setStale(null);
+              }}
+              title="Pinnwand welcher Gruppe?"
+            >
+              {list.scopes.map((x) => (
+                <option key={x.scope} value={x.scope}>
+                  {x.title}
+                </option>
+              ))}
+            </select>
+          )}
       actions={
         <>
           {people.length > 0 && (
@@ -156,23 +173,6 @@ export default function PinnwandPage() {
             >
               Aus der Mindmap
             </button>
-          )}
-          {list && list.scopes.length > 1 && (
-            <select
-              className={s.scope}
-              value={scope ?? ''}
-              onChange={(e) => {
-                setScope(e.target.value);
-                setStale(null);
-              }}
-              title="Pinnwand welcher Gruppe?"
-            >
-              {list.scopes.map((x) => (
-                <option key={x.scope} value={x.scope}>
-                  {x.title}
-                </option>
-              ))}
-            </select>
           )}
         </>
       }

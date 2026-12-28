@@ -181,3 +181,7 @@ div.phase { opacity: 0.75; }
 
 /* offene rechte Leiste: Vollbild wandert mit in ihren Kopf, neben Schließen (Jo, 25. Dezember 2026) */
 .sideOpen .head .fullscreen { display: none; }
+/* Auswahl der Gruppe links hinter dem Namen, in allen Werkzeugen (Jo, 28. Dezember 2026) */
+.groupSlot { display: flex; align-items: center; min-width: 0; margin-inline-start: 4px; }
+.groupSlot select { max-width: 200px; field-sizing: content; min-width: 0; }
+.groupSlot select { height: 30px; font-weight: 400; font-size: 13px; }
