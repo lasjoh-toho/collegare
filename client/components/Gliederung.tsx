@@ -601,11 +601,31 @@ function Line(ctx: LineCtx & { kind: LineKind }) {
   const gone = useMemo(() => allRemoved(pts), [pts]);
   const away = useMemo(() => foldedAway(pts, ctx.folded), [pts, ctx.folded]);
   const dz = useDrops(ctx, kind);
+  // Punkt mit Unterpunkten beim Darüberfahren leicht herausgehoben (Jo, 28. Dezember 2026)
+  const track = useRef<HTMLOListElement>(null);
+  const [lift, setLift] = useState<{ id: string; top: number; height: number } | null>(null);
+  function hover(e: React.MouseEvent) {
+    const head = (e.target as HTMLElement).closest<HTMLElement>('[data-row]');
+    const id = head?.dataset.row;
+    if (!id || !track.current) return;
+    if (lift?.id === id) return;
+    const vis = rows.filter((r) => !away.has(r.p.id));
+    const i = vis.findIndex((r) => r.p.id === id);
+    let j = i;
+    while (j + 1 < vis.length && vis[j + 1].level > vis[i].level) j++;
+    if (i < 0 || j === i) return setLift(null);
+    const a = head!.closest('li');
+    const b = track.current.querySelector(`[data-row="${CSS.escape(vis[j].p.id)}"]`)?.closest('li');
+    if (!a || !b) return setLift(null);
+    const top = (a as HTMLElement).offsetTop;
+    setLift({ id, top, height: (b as HTMLElement).offsetTop + (b as HTMLElement).offsetHeight - top });
+  }
 
   return (
     <div className={g.line}>
       {!rows.length && <p className={`muted ${g.hint}`}>{lines.locked ? 'Die Gliederung ist gesperrt.' : 'Noch leer.'}</p>}
-      <ol className={g.track}>
+      <ol className={g.track} ref={track} onMouseOver={hover} onMouseLeave={() => setLift(null)}>
+        {lift && <li className={g.lift} style={{ top: lift.top - 3, height: lift.height + 6 }} aria-hidden role="presentation" />}
         {editable && <Rail ctx={ctx} kind={kind} dz={dz} />}
         {rows.map((r, i) =>
           away.has(r.p.id) ? null : <PointView key={r.p.id} ctx={ctx} kind={kind} p={r.p} level={r.level} rows={rows} index={i} dz={dz} />,
@@ -831,7 +851,7 @@ function PointView({ ctx, kind, p, level, rows, index, dz }: { ctx: LineCtx; kin
         )}
         {editable && (
           <span className={g.actions}>
-            {!card && level === 0 && (
+            {!card && level === 0 && people.length > 0 && (
               <select
                 className={g.ownerSel}
                 value={p.owner ?? ''}
