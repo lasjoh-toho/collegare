@@ -126,13 +126,13 @@ export default function MaterialPage() {
                   </span>
                 )}
                 {canEdit && !raw(x) && (
-                  <span className={`chip ${x.visible ? m.shownChip : m.hiddenChip}`} title={x.visible ? 'Die Lernenden sehen dieses Material' : 'Nur Lehrkräfte sehen dieses Material'}>
-                    {x.visible ? 'sichtbar' : 'noch unsichtbar'}
-                  </span>
-                )}
-                {canEdit && !raw(x) && (
-                  <button className={`chip ${m.audChip}`} onClick={() => setForWhom(x)} title="Für wen ist das Material? Alle Lernenden, bestimmte Gruppen oder Einzelne">
-                    {audienceText(x.audience, target)}
+                  // ein gemeinsamer Knopf für Sichtbarkeit und „Für wen“ (Jo, 29. Dezember 2026)
+                  <button
+                    className={`chip ${x.visible ? m.shownChip : m.hiddenChip}`}
+                    onClick={() => setForWhom(x)}
+                    title={`${x.visible ? 'Die Lernenden sehen dieses Material' : 'Nur Lehrkräfte sehen dieses Material; nach dem Freigeben'} ${audienceText(x.audience, target)}. Klicken: für wen festlegen`}
+                  >
+                    {x.visible ? `sichtbar ${audienceText(x.audience, target)}` : `noch unsichtbar · ${audienceText(x.audience, target).replace(/^für /, 'dann für ')}`}
                   </button>
                 )}
                 <span className="grow" />
