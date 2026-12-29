@@ -478,7 +478,7 @@ export type AddKind = 'page' | 'blatt' | 'layout' | 'uebung' | 'audio' | 'link' 
 const STEPS: { k: AddKind | 'slides' | 'import'; icon: KindKey; title: string; line: string }[] = [
   { k: 'import', icon: 'roh', title: 'Material importieren', line: 'Aus Moodle, einer Webseite oder einem kopierten Ausschnitt, mit Bildquellen' },
   { k: 'page', icon: 'page', title: 'Webseite erstellen', line: 'Text, Bilder, Audios, Videos und Links an einem Ort' },
-  { k: 'slides', icon: 'slides', title: 'Präsentation', line: 'Folien für den Klassenbildschirm' },
+  { k: 'slides', icon: 'slides', title: 'Digitale Tafel gestalten', line: 'Für den Klassenbildschirm, zum Zeigen im Unterricht' },
   { k: 'layout', icon: 'layout', title: 'Ausdruck gestalten', line: 'Inhalt der Webseite schön gesetzt, als Heft oder Poster' },
   { k: 'uebung', icon: 'uebung', title: 'Übungen erstellen', line: 'Üben mit sofortiger Rückmeldung' },
   { k: 'blatt', icon: 'blatt', title: 'Arbeitsblatt oder Klassenarbeit', line: 'Zum Ausdrucken, auf Wunsch mit digitaler Rückmeldung' },
@@ -588,12 +588,20 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
                 <span className={m.stepLine}>{x.line}</span>
               </button>
             ) : x.k === 'slides' ? (
-              <a className={m.step} href={href(`/projekt/folien/?id=${projectId}${meId ? `&bereich=t${meId}` : ''}`)}>
+              <div className={m.step}>
                 <span className={m.stepNo}>{n}</span>
                 <KindIcon k={x.icon} size={30} />
                 <strong>{x.title}</strong>
                 <span className={m.stepLine}>{x.line}</span>
-              </a>
+                <span className={m.stepLinks}>
+                  <a className="btn" href={href(`/projekt/folien/?id=${projectId}${meId ? `&bereich=t${meId}` : ''}`)}>
+                    Folien
+                  </a>
+                  <a className="btn" href={href(`/projekt/pinnwand/?id=${projectId}${meId ? `&bereich=t${meId}` : ''}`)}>
+                    Pinnwand
+                  </a>
+                </span>
+              </div>
             ) : (
               <button role="radio" aria-checked={kind === x.k} className={`${m.step} ${kind === x.k ? m.on : ''}`} onClick={() => (setKind(x.k as AddKind), setFile(null))}>
                 <span className={m.stepNo}>{n}</span>

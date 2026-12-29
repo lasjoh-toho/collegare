@@ -64,7 +64,7 @@ button.tag { cursor: pointer; }
 
 /* Schritte beim Anlegen (Jo, 29. Dezember 2026) */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
-.steps > li { display: flex; }
+.steps > li { display: flex; min-width: 0; }
 .step { position: relative; flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 12px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-elev); color: var(--fg); font: inherit; text-align: left; cursor: pointer; text-decoration: none; }
 .step strong { font-size: 14px; line-height: 1.25; }
 .stepLine { color: var(--fg-muted); font-size: 12.5px; line-height: 1.35; }
@@ -74,3 +74,6 @@ button.tag { cursor: pointer; }
 .more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12.5px; }
 .moreBtn { border: 0; background: none; padding: 2px 0; font: inherit; color: var(--fg-muted); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
 .moreBtn:hover, .moreBtn.on { color: var(--fg); text-decoration-color: var(--accent); }
+.stepLinks { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; margin-top: auto; padding-top: 4px; }
+.stepLinks .btn { padding: 2px 8px; border: 1px solid var(--line); font-size: 12.5px; }
+div.step { cursor: default; }
