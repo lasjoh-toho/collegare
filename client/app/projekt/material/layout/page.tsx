@@ -26,7 +26,7 @@ import { boardToFrames, type PinBoard } from '@/lib/pinImport';
 import { PinImport } from './PinImport';
 import { inflateAbs } from '@/lib/layoutAssets';
 import { MoodleImport } from '@/components/MoodleImport';
-import { parseRaw, partsToDoc, toStoryHtml, type Staged } from '@/lib/moodleImport';
+import { parseRaw, partsFromMd, partsToDoc, toStoryHtml, type Staged } from '@/lib/moodleImport';
 import { GridPanel, LyRibbon, TypePanel } from './LyRibbon';
 import { FontManager } from './FontManager';
 import { SEC_COLORS, TeamSetup, type TeamInfo } from './TeamSetup';
@@ -171,6 +171,8 @@ export default function LayoutPage() {
   const mParam = useQuery('m');
   // ?roh=<Material>: Rohmaterial oder Entwurf gleich nach dem Öffnen einsetzen (aus der Ansicht „Ordnen“)
   const rohParam = useQuery('roh');
+  /** Ausdruck aus einer Webseite (Jo, 29. Dezember 2026): ?seite=<Material-Id> */
+  const seiteParam = useQuery('seite');
   const rohDone = useRef(false);
   const id = idParam ? Number(idParam) : NaN;
   const mid = mParam ? Number(mParam) : NaN;
@@ -2258,6 +2260,19 @@ export default function LayoutPage() {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rohParam, doc, canEdit]);
+  useEffect(() => {
+    if (!seiteParam || !doc || !canEdit || rohDone.current) return;
+    rohDone.current = true;
+    get<{ page: { title: string; body: string } }>(`/api/projects/${id}/materials/${Number(seiteParam)}`).then(
+      (r) => {
+        const md = inflateAbs(r.page.body, id);
+        const parts = partsFromMd(md, r.page.title);
+        if (parts.length) void importMoodle({ title: r.page.title, url: '', parts, images: 0, missing: 0, skipped: 0 });
+      },
+      () => {},
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seiteParam, doc, canEdit]);
   async function importMoodle(staged: Staged) {
     setMoodleOpen(false);
     const md = partsToDoc(staged);

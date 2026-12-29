@@ -412,7 +412,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
             <Icon name="grid" size={16} /> Übersicht aller Oberflächen
           </a>
           <a className={`${sh.overview} ${where === 'Material' ? sh.here : ''}`} href={href(`/projekt/material/?id=${project.id}`)}>
-            <Icon name="info" size={16} /> Material zum Einarbeiten
+            <Icon name="info" size={16} /> {teacher ? 'Lernmaterial erstellen' : 'Lernmaterial'}
           </a>
           {chatOn && (
             <a className={`${sh.overview} ${where === 'Chat' ? sh.here : ''}`} href={href(`/projekt/chat/?id=${project.id}`)}>

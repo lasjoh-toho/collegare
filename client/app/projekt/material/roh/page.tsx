@@ -88,7 +88,7 @@ export default function RohPage() {
         meId={me.id}
         takes={[
           { label: 'Neue Broschüre daraus', run: (s) => void toLayout(s) },
-          { label: 'Neue Lernseite daraus', run: (s) => void toPage(s) },
+          { label: 'Neue Webseite daraus', run: (s) => void toPage(s) },
         ]}
         onChange={(s) => void store(s)}
         kind={kind}

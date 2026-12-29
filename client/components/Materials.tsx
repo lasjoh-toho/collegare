@@ -12,6 +12,9 @@ import { Icon } from './Icon';
 import { blankDoc } from '@/lib/blatt';
 import { newLayout, LY_KIND_LABEL, type LyKind } from '@/lib/layout';
 import { blankUebung } from '@/lib/uebung';
+import { MoodleImport } from './MoodleImport';
+import { deflateText } from '@/lib/layoutAssets';
+import { partsToMd, type Staged } from '@/lib/moodleImport';
 
 export interface Audience {
   groups: number[];
@@ -63,7 +66,7 @@ export const fileUrl = (projectId: number, id: number, download = false) => `${A
 export const mb = (n: number | null) => (n === null ? '' : n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 export const kindLabel = (x: Material) =>
   x.kind === 'page'
-    ? 'Lernseite'
+    ? 'Webseite'
     : x.kind === 'blatt'
       ? 'Arbeitsblatt'
       : x.kind === 'uebung'
@@ -90,7 +93,7 @@ export const kindLabel = (x: Material) =>
  * Art eines Materials als Schlüssel für Farbe und Zeichen (Materialübersicht, Jo 25. Dezember 2026: vorne ein
  * farbcodiertes Zeichen statt Text). Die Bezeichnung steht im Tooltip und in den Typ-Filtern, die so zur Legende werden.
  */
-export type KindKey = 'page' | 'blatt' | 'uebung' | 'layout' | 'roh' | 'entwurf' | 'link' | 'video' | 'pdf' | 'image' | 'audio' | 'doc';
+export type KindKey = 'page' | 'blatt' | 'uebung' | 'layout' | 'roh' | 'entwurf' | 'link' | 'video' | 'pdf' | 'image' | 'audio' | 'doc' | 'slides';
 export const kindKey = (x: Material): KindKey =>
   x.kind === 'file'
     ? x.mime === 'application/pdf'
@@ -104,18 +107,19 @@ export const kindKey = (x: Material): KindKey =>
             : 'doc'
     : x.kind;
 export const KINDS: Record<KindKey, { label: string; icon: string; color: string }> = {
-  page: { label: 'Lernseite', icon: 'doc', color: '#2b579a' },
+  page: { label: 'Webseite', icon: 'doc', color: '#2b579a' },
   blatt: { label: 'Arbeitsblatt', icon: 'pen', color: '#217346' },
   uebung: { label: 'Übung', icon: 'puzzle', color: '#7a4fb5' },
   layout: { label: 'Layout', icon: 'grid', color: '#b0407a' },
   roh: { label: 'Rohmaterial', icon: 'download', color: '#8a7a5c' },
   entwurf: { label: 'Entwurf', icon: 'outline', color: '#3f6f73' },
-  link: { label: 'Webseite', icon: 'globe', color: '#2f7f9e' },
+  link: { label: 'Link', icon: 'globe', color: '#2f7f9e' },
   video: { label: 'Video', icon: 'video', color: '#c8551f' },
   pdf: { label: 'PDF', icon: 'clip', color: '#b3261e' },
   image: { label: 'Bild', icon: 'image', color: '#5f8a1e' },
   audio: { label: 'Ton', icon: 'wave', color: '#a87a00' },
   doc: { label: 'Dokument', icon: 'download', color: '#5f6b7a' },
+  slides: { label: 'Präsentation', icon: 'slides', color: '#c43e1c' },
 };
 export function KindIcon({ k, size = 26 }: { k: KindKey; size?: number }) {
   const d = KINDS[k];
@@ -470,7 +474,37 @@ export const loadTargets = () => get<{ projects: Target[] }>('/api/werkstatt/zie
 export type AddKind = 'page' | 'blatt' | 'layout' | 'uebung' | 'audio' | 'link' | 'video' | 'file';
 
 /** Formular zum Anlegen: Lernseite, Arbeitsblatt, Übung, Ton, Webseite, Video, Datei */
-export function AddForm({ projectId, maxMb, onAdded, onError, library = false, initial = 'page', initialLayout = 'poster' }: { projectId: number; maxMb: number; onAdded: () => void; onError: (e: unknown) => void; library?: boolean; initial?: AddKind; initialLayout?: LyKind }) {
+/** die Schritte beim Anlegen (Jo, 29. Dezember 2026) */
+const STEPS: { k: AddKind | 'slides' | 'import'; icon: KindKey; title: string; line: string }[] = [
+  { k: 'import', icon: 'roh', title: 'Material importieren', line: 'Aus Moodle, einer Webseite oder einem kopierten Ausschnitt, mit Bildquellen' },
+  { k: 'page', icon: 'page', title: 'Webseite erstellen', line: 'Text, Bilder, Audios, Videos und Links an einem Ort' },
+  { k: 'slides', icon: 'slides', title: 'Präsentation', line: 'Folien für den Klassenbildschirm' },
+  { k: 'layout', icon: 'layout', title: 'Ausdruck gestalten', line: 'Inhalt der Webseite schön gesetzt, als Heft oder Poster' },
+  { k: 'uebung', icon: 'uebung', title: 'Übungen erstellen', line: 'Üben mit sofortiger Rückmeldung' },
+  { k: 'blatt', icon: 'blatt', title: 'Arbeitsblatt oder Klassenarbeit', line: 'Zum Ausdrucken, auf Wunsch mit digitaler Rückmeldung' },
+];
+
+export function AddForm({ projectId, maxMb, onAdded, onError, library = false, initial = 'page', initialLayout = 'broschuere', meId }: { projectId: number; maxMb: number; onAdded: () => void; onError: (e: unknown) => void; library?: boolean; initial?: AddKind; initialLayout?: LyKind; meId?: number }) {
+  /** Webseiten des Projekts, aus denen ein Ausdruck seinen Inhalt holt */
+  const [pages, setPages] = useState<{ id: number; title: string }[]>([]);
+  const [fromPage, setFromPage] = useState(0);
+  /** Schritt 0 (Jo, 29. Dezember 2026): Material importieren → Rohmaterial ordnen → neue Webseite */
+  const [importing, setImporting] = useState(false);
+  async function importDone(d: Staged) {
+    try {
+      const body = await deflateText(partsToMd(d.parts, d.title), projectId);
+      const r = await post<{ id: number }>(`/api/projects/${projectId}/materials/page`, { title: d.title || 'Webseite', note: '', visible: false, body });
+      location.href = href(`/projekt/material/seite/?id=${projectId}&m=${r.id}&bearbeiten=1`);
+    } catch (e) {
+      onError(e);
+    }
+  }
+  useEffect(() => {
+    get<{ materials: Material[] }>(`/api/projects/${projectId}/materials`).then(
+      (r) => setPages(r.materials.filter((x) => x.kind === 'page').map((x) => ({ id: x.id, title: x.title || 'Webseite' }))),
+      () => {},
+    );
+  }, [projectId]);
   const [kind, setKind] = useState<AddKind>(initial);
   /** Fanzine, Broschüre, Poster oder Flyer (Wunsch Jo, 22. Dezember 2026): eigener Layout-Editor */
   const [layout, setLayout] = useState<LyKind>(initialLayout);
@@ -489,7 +523,7 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
     try {
       if (kind === 'layout') {
         const r = await post<{ id: number }>(`/api/projects/${projectId}/materials/page`, { kind: 'layout', title: title.trim() || LY_KIND_LABEL[layout], note, visible, body: JSON.stringify(newLayout(layout)) });
-        location.href = href(`/projekt/material/layout/?id=${projectId}&m=${r.id}`);
+        location.href = href(`/projekt/material/layout/?id=${projectId}&m=${r.id}${fromPage ? `&seite=${fromPage}` : ''}`);
         return;
       }
       if (kind === 'blatt') {
@@ -537,41 +571,83 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
   const ready = kind === 'page' || kind === 'blatt' || kind === 'layout' || kind === 'uebung' || kind === 'audio' ? true : kind === 'file' ? !!file : kind === 'video' ? !!file || url.trim().startsWith('http') : url.trim().startsWith('http');
   return (
     <section className={`panel ${m.add}`}>
-      {/* Art über die farbigen Zeichen der Übersicht (Jo, 26. Dezember 2026) */}
-      <div className={m.kindPick} role="radiogroup" aria-label="Art">
+      {importing && <MoodleImport project={projectId} what="eine neue Webseite" onDone={(d) => void importDone(d)} onClose={() => (setImporting(false), onAdded())} />}
+      {/*
+        Drei Schritte statt einer Liste von Arten (Jo, 29. Dezember 2026): Webseite als Mitte (Medien und Links gehören
+        dort hinein), daraus Präsentation, Ausdruck und Übungen, dann Arbeitsblatt oder Klassenarbeit. Einzelne Dateien
+        und Links nur noch klein darunter.
+      */}
+      <ol className={m.steps} role="radiogroup" aria-label="Was möchtest du erstellen?">
+        {STEPS.filter((x) => !(library && x.k === 'slides')).map((x, n) => (
+          <li key={x.k}>
+            {x.k === 'import' ? (
+              <button className={m.step} onClick={() => setImporting(true)}>
+                <span className={m.stepNo}>{n}</span>
+                <KindIcon k={x.icon} size={30} />
+                <strong>{x.title}</strong>
+                <span className={m.stepLine}>{x.line}</span>
+              </button>
+            ) : x.k === 'slides' ? (
+              <a className={m.step} href={href(`/projekt/folien/?id=${projectId}${meId ? `&bereich=t${meId}` : ''}`)}>
+                <span className={m.stepNo}>{n}</span>
+                <KindIcon k={x.icon} size={30} />
+                <strong>{x.title}</strong>
+                <span className={m.stepLine}>{x.line}</span>
+              </a>
+            ) : (
+              <button role="radio" aria-checked={kind === x.k} className={`${m.step} ${kind === x.k ? m.on : ''}`} onClick={() => (setKind(x.k as AddKind), setFile(null))}>
+                <span className={m.stepNo}>{n}</span>
+                <KindIcon k={x.icon} size={30} />
+                <strong>{x.title}</strong>
+                <span className={m.stepLine}>{x.line}</span>
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+      <div className={m.more} role="radiogroup" aria-label="Einzeln hinzufügen">
+        <span className="muted">Einzeln hinzufügen:</span>
         {(
           [
-            ['page', 'page', 'Lernseite'],
-            ['blatt', 'blatt', 'Arbeitsblatt, Klassenarbeit'],
-            ['layout', 'layout', 'Fanzine, Broschüre, Poster'],
-            ['uebung', 'uebung', 'Übung'],
-            ['audio', 'audio', 'Ton'],
-            ['link', 'link', 'Webseite'],
-            ['video', 'video', 'Video'],
-            ['file', 'pdf', 'PDF, Dokument, Bild'],
+            ['file', 'PDF, Dokument, Bild'],
+            ['audio', 'Ton'],
+            ['video', 'Video'],
+            ['link', 'Link'],
           ] as const
-        ).map(([k, icon, l]) => (
-          <button key={k} role="radio" aria-checked={kind === k} className={`${m.kindBtn} ${kind === k ? m.on : ''}`} onClick={() => (setKind(k), setFile(null))}>
-            <KindIcon k={icon} size={30} />
-            <span>{l}</span>
+        ).map(([k, l]) => (
+          <button key={k} role="radio" aria-checked={kind === k} className={`${m.moreBtn} ${kind === k ? m.on : ''}`} onClick={() => (setKind(k), setFile(null))}>
+            {l}
           </button>
         ))}
       </div>
       <div className={m.fields}>
         {kind === 'page' && (
           <p className={`muted ${m.span}`}>
-            Eine eigene Seite im Tufte-Stil: gut lesbar, mit Randnotizen, Bildern und Videos. Word-Dateien lassen sich im nächsten Schritt übernehmen.
+            Die Webseite ist die Mitte deines Materials: Text, Bilder, Audios, Videos und Links zu anderen Webseiten an einem Ort, am Handy wie am Bildschirm gut lesbar. Inhalte lassen sich aus Word, Moodle oder dem Netz übernehmen.
           </p>
+        )}
+        {kind === 'layout' && pages.length > 0 && (
+          <div className="field">
+            <label>Inhalt aus der Webseite</label>
+            <select value={fromPage} onChange={(e) => setFromPage(Number(e.target.value))}>
+              <option value={0}>leer beginnen</option>
+              {pages.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.title}
+                </option>
+              ))}
+            </select>
+          </div>
         )}
         {kind === 'blatt' && (
           <p className={`muted ${m.span}`}>
-            Zum Ausdrucken: Material mit Zeilenzählung, Bilder, Aufgaben, Schreiblinien oder Karos, auf Wunsch als Broschüre und mit persönlichem QR-Code aus Autogra.fi.
+            Zum Ausdrucken: Material mit Zeilenzählung, Bilder, Aufgaben, Schreiblinien oder Karos, auf Wunsch als Broschüre. Mit dem persönlichen QR-Code aus Autogra.fi geben die Lernenden ihr Blatt ab und bekommen eine digitale Rückmeldung.
           </p>
         )}
         {kind === 'layout' && (
           <div className={m.span}>
             <div className="seg" role="group" aria-label="Was entsteht">
-              {(['zine', 'broschuere', 'poster', 'flyer'] as const).map((k) => (
+              {(['broschuere', 'poster', 'zine', 'flyer'] as const).map((k) => (
                 <button key={k} className={`btn ${layout === k ? 'on' : ''}`} onClick={() => setLayout(k)}>
                   {LY_KIND_LABEL[k]}
                 </button>
@@ -601,7 +677,7 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
         )}
         {kind === 'file' && (
           <p className={`${m.hint} ${m.span}`}>
-            Überleg dir, auf welchen Geräten die Lernenden das Material ansehen werden. PDFs und Word-Dateien sind am Handy oft mühsam zu lesen; eine Lernseite passt sich
+            Überleg dir, auf welchen Geräten die Lernenden das Material ansehen werden. PDFs und Word-Dateien sind am Handy oft mühsam zu lesen; eine Webseite passt sich
             jedem Bildschirm an.
           </p>
         )}

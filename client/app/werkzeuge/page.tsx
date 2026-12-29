@@ -53,8 +53,8 @@ export default function Werkzeuge() {
             <span className={t.icon} style={{ color: 'var(--ui-accent)' }}>
               <Icon name="pen" size={26} />
             </span>
-            <span className={t.title}>Lernseite</span>
-            <span className={t.line}>Eine gut lesbare Seite mit Randnotizen, Bildern und Videos, z. B. als Einführung</span>
+            <span className={t.title}>Webseite</span>
+            <span className={t.line}>Text, Bilder, Audios, Videos und Links an einem Ort, z. B. als Einführung</span>
           </a>
           <a className={`${t.tile} ${t.released}`} href={href('/materialien/?neu=blatt')} style={{ '--tile-color': 'var(--office-word)' } as React.CSSProperties}>
             <span className={t.icon} style={{ color: 'var(--office-word)' }}>
@@ -108,7 +108,7 @@ export default function Werkzeuge() {
       )}
       {werkstatt !== null && (
         <p className="muted" style={{ marginTop: 22, maxWidth: 640 }}>
-          Lernseiten, Webseiten, Videos und Dateien sammelst du unter{' '}
+          Webseiten, Links, Videos und Dateien sammelst du unter{' '}
           <a href={href('/materialien/')}>
             <strong>Materialien</strong>
           </a>

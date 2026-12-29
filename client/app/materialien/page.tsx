@@ -380,7 +380,7 @@ export default function Materialien() {
                 <Icon name="search" size={15} />
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Schlagworte, Kommentare, Titel" aria-label="Suchen" />
               </span>
-              <label className={m.check} title="Zusätzlich Wörter im Text der Lernseiten, Blätter, Übungen und Layouts suchen">
+              <label className={m.check} title="Zusätzlich Wörter im Text der Webseiten, Blätter, Übungen und Layouts suchen">
                 <input type="checkbox" checked={deep} onChange={(e) => setDeep(e.target.checked)} /> auch im Inhalt
               </label>
               <span className="grow" />
@@ -450,7 +450,7 @@ export default function Materialien() {
 
         {list && list.length === 0 && !adding && (
           <p className="muted">
-            Noch kein Material. Leg mit „Neues Material“ eine Lernseite an, verlinke eine Webseite oder ein Video oder lade eine Datei hoch. Die Werkzeuge zum Ausprobieren
+            Noch kein Material. Leg mit „Neues Material“ eine Webseite an, verlinke eine Seite oder ein Video oder lade eine Datei hoch. Die Werkzeuge zum Ausprobieren
             findest du unter <a href={href('/werkzeuge/')}>Werkzeuge</a>.
           </p>
         )}

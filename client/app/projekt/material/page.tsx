@@ -95,10 +95,10 @@ export default function MaterialPage() {
     <ProjectShell me={me} project={project} where="Material">
       <div className={m.wrap}>
         <header className={m.head}>
-          <h1>Material zum Einarbeiten</h1>
+          <h1>{canEdit ? 'Lernmaterial erstellen' : 'Lernmaterial'}</h1>
           <p className="muted">
             {canEdit
-              ? 'Neues Material sehen zuerst nur Lehrkräfte. Erst mit „Freigeben“ sehen es die Lernenden des Projekts, auch beim Start aus Moodle: alle oder nur bestimmte Gruppen und Einzelne („Für wen“).'
+              ? 'Sie können das Material hier vorbereiten und dann gezielt freigeben.'
               : 'Hier hat deine Lehrkraft Material zusammengestellt, mit dem du dich in das Thema einarbeitest.'}
           </p>
         </header>
@@ -112,7 +112,7 @@ export default function MaterialPage() {
             </button>
           </div>
         )}
-        {canEdit && <AddForm projectId={id} maxMb={project.settings.maxFileMb} onAdded={() => (setError(''), void load())} onError={fail} />}
+        {canEdit && <AddForm projectId={id} meId={me.id} maxMb={project.settings.maxFileMb} onAdded={() => (setError(''), void load())} onError={fail} />}
         {list && list.length === 0 && <p className="muted">{canEdit ? 'Noch kein Material.' : 'Noch kein Material veröffentlicht.'}</p>}
         <ol className={m.list}>
           {list?.map((x, i) => (
@@ -121,7 +121,7 @@ export default function MaterialPage() {
                 <span className={m.kind}>{kindLabel(x)}</span>
                 <strong className={m.title}>{x.title}</strong>
                 {canEdit && raw(x) && (
-                  <span className={`chip ${m.hiddenChip}`} title="Rohmaterial und Entwürfe sehen nur Lehrkräfte. Für die Lernenden wird daraus eine Lernseite oder Broschüre.">
+                  <span className={`chip ${m.hiddenChip}`} title="Rohmaterial und Entwürfe sehen nur Lehrkräfte. Für die Lernenden wird daraus eine Webseite oder ein Heft.">
                     nur für Lehrkräfte
                   </span>
                 )}

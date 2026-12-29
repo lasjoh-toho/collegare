@@ -395,7 +395,7 @@ export default function SeitePage() {
                     setClip(c);
                   }}
                   max={4_000_000}
-                  label="Text der Lernseite"
+                  label="Text der Webseite"
                   render={tufteToEdit}
                   serialize={editToTufte}
                   tools={['heading', 'bold', 'italic', 'ul', 'ol', 'quote', 'link']}
@@ -460,7 +460,7 @@ export default function SeitePage() {
           </div>
         </div>
       )}
-      {(moodle || clip) && <MoodleImport project={id} what="die Lernseite" pasted={clip ?? undefined} onDone={takeMoodle} onClose={() => { setMoodle(false); setClip(null); }} />}
+      {(moodle || clip) && <MoodleImport project={id} what="die Webseite" pasted={clip ?? undefined} onDone={takeMoodle} onClose={() => { setMoodle(false); setClip(null); }} />}
     </ProjectShell>
   );
 }
