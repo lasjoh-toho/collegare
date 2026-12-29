@@ -67,10 +67,6 @@ export default function MaterialPage() {
     await del(`/api/projects/${id}/materials/${x.id}`).then(load, fail);
   }
 
-  async function setVisible(x: Material, visible: boolean) {
-    await patch(`/api/projects/${id}/materials/${x.id}`, { visible }).then(load, fail);
-  }
-
   async function openLibrary() {
     try {
       const { projectId: w } = await get<{ projectId: number }>('/api/werkstatt');
@@ -130,18 +126,13 @@ export default function MaterialPage() {
                   <button
                     className={`chip ${x.visible ? m.shownChip : m.hiddenChip}`}
                     onClick={() => setForWhom(x)}
-                    title={`${x.visible ? 'Die Lernenden sehen dieses Material' : 'Nur Lehrkräfte sehen dieses Material; nach dem Freigeben'} ${audienceText(x.audience, target)}. Klicken: für wen festlegen`}
+                    title={`${x.visible ? 'Die Lernenden sehen dieses Material' : 'Nur Lehrkräfte sehen dieses Material; nach dem Freigeben'} ${audienceText(x.audience, target)}. Klicken: freigeben und für wen festlegen`}
                   >
                     {x.visible ? `sichtbar ${audienceText(x.audience, target)}` : `noch unsichtbar · ${audienceText(x.audience, target).replace(/^für /, 'dann für ')}`}
                   </button>
                 )}
                 <span className="grow" />
                 <OpenButtons projectId={id} x={x} canEdit={canEdit} open={open.has(x.id)} onToggle={() => toggle(x.id)} />
-                {canEdit && !raw(x) && (
-                  <button className={`btn ${x.visible ? '' : 'primary'}`} onClick={() => setVisible(x, !x.visible)} title={x.visible ? 'Wieder unsichtbar für die Lernenden' : 'Für die Lernenden sichtbar machen (alle oder die unter „Für wen“ gewählten)'}>
-                    {x.visible ? 'Verbergen' : 'Freigeben'}
-                  </button>
-                )}
                 {canEdit && (
                   <span className={m.tools}>
                     <button className="btn icon" disabled={i === 0} onClick={() => move(i, -1)} title="Nach oben" aria-label="Nach oben">

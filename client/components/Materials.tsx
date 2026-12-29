@@ -358,16 +358,26 @@ export function AudiencePicker({ target, value, onChange }: { target: Target; va
 /** Fenster „Für wen?“ für ein Material im Projekt */
 export function AudienceDialog({ projectId, x, target, onClose, onSaved, onError }: { projectId: number; x: Material; target: Target; onClose: () => void; onSaved: () => void; onError: (e: unknown) => void }) {
   const [a, setA] = useState<Audience | null>(x.audience);
+  // Freigeben gehört mit in dieses Fenster (Jo, 29. Dezember 2026: ein Knopf statt Freigeben/Verbergen daneben)
+  const [visible, setVisible] = useState(x.visible);
   const empty = !!a && !a.groups.length && !a.users.length;
   async function save() {
-    await patch(`/api/projects/${projectId}/materials/${x.id}`, { audience: a && (a.groups.length || a.users.length) ? a : null }).then(onSaved, onError);
+    await patch(`/api/projects/${projectId}/materials/${x.id}`, { visible, audience: a && (a.groups.length || a.users.length) ? a : null }).then(onSaved, onError);
   }
   return (
     <div className="modal-bg" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-label="Für wen">
-        <h2>Für wen ist „{x.title}“?</h2>
+        <h2>Wer sieht „{x.title}“?</h2>
+        <div className="seg" role="radiogroup" aria-label="Freigabe" style={{ marginBottom: 10 }}>
+          <button className={`btn ${!visible ? 'on' : ''}`} role="radio" aria-checked={!visible} onClick={() => setVisible(false)}>
+            Noch unsichtbar
+          </button>
+          <button className={`btn ${visible ? 'on' : ''}`} role="radio" aria-checked={visible} onClick={() => setVisible(true)}>
+            Freigegeben
+          </button>
+        </div>
         <AudiencePicker target={target} value={a} onChange={setA} />
-        <p className="muted">{x.visible ? 'Das Material ist freigegeben.' : 'Das Material ist noch unsichtbar; die Auswahl gilt, sobald du es freigibst.'}</p>
+        <p className="muted">{visible ? 'Die Gewählten sehen das Material.' : 'Nur Lehrkräfte sehen es; die Auswahl gilt, sobald du es freigibst.'}</p>
         <div className="row">
           <span className="grow" />
           <button className="btn" onClick={onClose}>
