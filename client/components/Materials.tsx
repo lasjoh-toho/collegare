@@ -488,6 +488,16 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
   /** Webseiten des Projekts, aus denen ein Ausdruck seinen Inhalt holt */
   const [pages, setPages] = useState<{ id: number; title: string }[]>([]);
   const [fromPage, setFromPage] = useState(0);
+  /** Übungen aus der Webseite (Jo, 29. Dezember 2026): gibt es nur eine, öffnet sie sich gleich mit den Vorschlägen */
+  function pick(k: AddKind) {
+    setKind(k);
+    setFile(null);
+    if (k === 'uebung' && pages.length === 1 && !library) {
+      location.href = href(`/projekt/material/seite/?id=${projectId}&m=${pages[0].id}&uebung=1`);
+      return;
+    }
+    setFromPage(k === 'uebung' && pages.length ? pages[0].id : 0);
+  }
   /** Schritt 0 (Jo, 29. Dezember 2026): Material importieren → Rohmaterial ordnen → neue Webseite */
   const [importing, setImporting] = useState(false);
   async function importDone(d: Staged) {
@@ -529,6 +539,10 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
       if (kind === 'blatt') {
         const r = await post<{ id: number }>(`/api/projects/${projectId}/materials/page`, { kind: 'blatt', title, note, visible, body: JSON.stringify(blankDoc(title.trim())) });
         location.href = href(`/projekt/material/blatt/?id=${projectId}&m=${r.id}`);
+        return;
+      }
+      if (kind === 'uebung' && fromPage) {
+        location.href = href(`/projekt/material/seite/?id=${projectId}&m=${fromPage}&uebung=1`);
         return;
       }
       if (kind === 'uebung') {
@@ -603,7 +617,7 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
                 </span>
               </div>
             ) : (
-              <button role="radio" aria-checked={kind === x.k} className={`${m.step} ${kind === x.k ? m.on : ''}`} onClick={() => (setKind(x.k as AddKind), setFile(null))}>
+              <button role="radio" aria-checked={kind === x.k} className={`${m.step} ${kind === x.k ? m.on : ''}`} onClick={() => pick(x.k as AddKind)}>
                 <span className={m.stepNo}>{n}</span>
                 <KindIcon k={x.icon} size={30} />
                 <strong>{x.title}</strong>
@@ -634,11 +648,11 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
             Die Webseite ist die Mitte deines Materials: Text, Bilder, Audios, Videos und Links zu anderen Webseiten an einem Ort, am Handy wie am Bildschirm gut lesbar. Inhalte lassen sich aus Word, Moodle oder dem Netz übernehmen.
           </p>
         )}
-        {kind === 'layout' && pages.length > 0 && (
+        {(kind === 'layout' || kind === 'uebung') && pages.length > 0 && (
           <div className="field">
-            <label>Inhalt aus der Webseite</label>
+            <label>{kind === 'uebung' ? 'Übungen aus der Webseite' : 'Inhalt aus der Webseite'}</label>
             <select value={fromPage} onChange={(e) => setFromPage(Number(e.target.value))}>
-              <option value={0}>leer beginnen</option>
+              <option value={0}>{kind === 'uebung' ? 'ohne Webseite (leere Übung)' : 'leer beginnen'}</option>
               {pages.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.title}
@@ -718,7 +732,7 @@ export function AddForm({ projectId, maxMb, onAdded, onError, library = false, i
         )}
         <span className="grow" />
         <button className="btn primary" disabled={!ready || busy} onClick={add}>
-          {busy ? 'Lädt …' : kind === 'page' ? 'Seite anlegen' : kind === 'blatt' ? 'Blatt anlegen' : kind === 'layout' ? `${LY_KIND_LABEL[layout]} anlegen` : kind === 'uebung' ? 'Übung anlegen' : kind === 'audio' ? 'Audioeditor öffnen' : library ? 'Anlegen' : visible ? 'Veröffentlichen' : 'Anlegen (noch unsichtbar)'}
+          {busy ? 'Lädt …' : kind === 'page' ? 'Seite anlegen' : kind === 'blatt' ? 'Blatt anlegen' : kind === 'layout' ? `${LY_KIND_LABEL[layout]} anlegen` : kind === 'uebung' ? (fromPage ? 'Webseite öffnen' : 'Übung anlegen') : kind === 'audio' ? 'Audioeditor öffnen' : library ? 'Anlegen' : visible ? 'Veröffentlichen' : 'Anlegen (noch unsichtbar)'}
         </button>
       </div>
     </section>

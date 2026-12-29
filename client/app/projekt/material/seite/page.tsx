@@ -19,6 +19,7 @@ import { deflateText, inflateAbs } from '@/lib/layoutAssets';
 import { partsToMd, webClip, type Staged } from '@/lib/moodleImport';
 import { clipOrigin } from '@/lib/clip';
 import { MoodleImport } from '@/components/MoodleImport';
+import { UebungVorschlag } from '@/components/UebungVorschlag';
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import st from './seite.module.css';
@@ -77,6 +78,10 @@ export default function SeitePage() {
   const idParam = useQuery('id');
   const mParam = useQuery('m');
   const editParam = useQuery('bearbeiten');
+  /** „Übungen erstellen“ aus der Webseite (Jo, 29. Dezember 2026): Fenster mit Vorschlägen über der Seite */
+  const uebungParam = useQuery('uebung');
+  const [vorschlag, setVorschlag] = useState(false);
+  useEffect(() => setVorschlag(uebungParam === '1'), [uebungParam]);
   const id = idParam ? Number(idParam) : NaN;
   const mid = mParam ? Number(mParam) : NaN;
   const [project, setProject] = useState<ProjectView | null>(null);
@@ -460,6 +465,7 @@ export default function SeitePage() {
           </div>
         </div>
       )}
+      {vorschlag && body && <UebungVorschlag project={id} title={title} md={body} onClose={() => setVorschlag(false)} />}
       {(moodle || clip) && <MoodleImport project={id} what="die Webseite" pasted={clip ?? undefined} onDone={takeMoodle} onClose={() => { setMoodle(false); setClip(null); }} />}
     </ProjectShell>
   );
