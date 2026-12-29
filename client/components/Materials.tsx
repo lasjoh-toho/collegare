@@ -479,7 +479,7 @@ const STEPS: { k: AddKind | 'slides' | 'import'; icon: KindKey; title: string; l
   { k: 'import', icon: 'roh', title: 'Material importieren', line: 'Aus Moodle, einer Webseite oder einem kopierten Ausschnitt, mit Bildquellen' },
   { k: 'page', icon: 'page', title: 'Webseite erstellen', line: 'Text, Bilder, Audios, Videos und Links an einem Ort' },
   { k: 'slides', icon: 'slides', title: 'Digitale Tafel gestalten', line: 'Für den Klassenbildschirm, zum Zeigen im Unterricht' },
-  { k: 'layout', icon: 'layout', title: 'Ausdruck gestalten', line: 'Inhalt der Webseite schön gesetzt, als Heft oder Poster' },
+  { k: 'layout', icon: 'layout', title: 'Printformate', line: 'Setzen Sie die Inhalte als Heft oder Poster um.' },
   { k: 'uebung', icon: 'uebung', title: 'Übungen erstellen', line: 'Üben mit sofortiger Rückmeldung' },
   { k: 'blatt', icon: 'blatt', title: 'Arbeitsblatt oder Klassenarbeit', line: 'Zum Ausdrucken, auf Wunsch mit digitaler Rückmeldung' },
 ];
