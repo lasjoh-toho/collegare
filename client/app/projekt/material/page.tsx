@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { AddForm, AudienceDialog, CopyDialog, MaterialBody, OpenButtons, audienceText, kindLabel, loadTargets, type Material, type Target } from '@/components/Materials';
 import { ProjectShell } from '@/components/ProjectShell';
+import { SeenBy } from '@/components/SeenBy';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, del, get, href, patch } from '@/lib/api';
 import type { ProjectView } from '@/lib/types';
@@ -121,16 +122,7 @@ export default function MaterialPage() {
                     nur für Lehrkräfte
                   </span>
                 )}
-                {canEdit && !raw(x) && (
-                  // ein gemeinsamer Knopf für Sichtbarkeit und „Für wen“ (Jo, 29. Dezember 2026)
-                  <button
-                    className={`chip ${x.visible ? m.shownChip : m.hiddenChip}`}
-                    onClick={() => setForWhom(x)}
-                    title={`${x.visible ? 'Die Lernenden sehen dieses Material' : 'Nur Lehrkräfte sehen dieses Material; nach dem Freigeben'} ${audienceText(x.audience, target)}. Klicken: freigeben und für wen festlegen`}
-                  >
-                    {x.visible ? `sichtbar ${audienceText(x.audience, target)}` : `noch unsichtbar · ${audienceText(x.audience, target).replace(/^für /, 'dann für ')}`}
-                  </button>
-                )}
+                {canEdit && !raw(x) && <SeenBy projectId={id} x={x} target={target} onSaved={() => void load()} onError={fail} />}
                 <span className="grow" />
                 <OpenButtons projectId={id} x={x} canEdit={canEdit} open={open.has(x.id)} onToggle={() => toggle(x.id)} />
                 {canEdit && (
