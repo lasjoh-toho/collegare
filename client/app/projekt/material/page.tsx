@@ -56,11 +56,15 @@ export default function MaterialPage() {
     await patch(`/api/projects/${id}/materials/${x.id}`, { order: next.map((y) => y.id) }).catch(fail);
   }
 
-  async function rename(x: Material) {
-    const title = prompt('Titel', x.title);
-    if (title === null) return;
-    const note = prompt('Hinweis für die Lernenden (optional)', x.note);
-    await patch(`/api/projects/${id}/materials/${x.id}`, { title, note: note ?? x.note }).then(load, fail);
+  /** Titel und Hinweis direkt in der Zeile ändern (Jo, 29. Dezember 2026: Doppelklick auf den Titel statt Stift) */
+  const [editing, setEditing] = useState<{ id: number; title: string; note: string } | null>(null);
+  async function saveEdit() {
+    if (!editing) return;
+    const e = editing;
+    setEditing(null);
+    const x = list?.find((y) => y.id === e.id);
+    if (!x || (x.title === e.title.trim() && x.note === e.note.trim())) return;
+    await patch(`/api/projects/${id}/materials/${e.id}`, { title: e.title.trim() || x.title, note: e.note.trim() }).then(load, fail);
   }
 
   async function remove(x: Material) {
@@ -116,7 +120,33 @@ export default function MaterialPage() {
             <li key={x.id} className={`panel ${m.item} ${canEdit && !x.visible ? m.hidden : ''}`}>
               <div className={m.row}>
                 <span className={m.kind}>{kindLabel(x)}</span>
-                <strong className={m.title}>{x.title}</strong>
+                {editing?.id === x.id ? (
+                  <span className={m.editRow}>
+                    <input
+                      autoFocus
+                      className={m.editTitle}
+                      value={editing.title}
+                      onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                      onKeyDown={(e) => (e.key === 'Enter' ? void saveEdit() : e.key === 'Escape' ? setEditing(null) : undefined)}
+                      aria-label="Titel"
+                    />
+                    <input
+                      className={m.editNote}
+                      value={editing.note}
+                      placeholder="Hinweis für die Lernenden (optional)"
+                      onChange={(e) => setEditing({ ...editing, note: e.target.value })}
+                      onKeyDown={(e) => (e.key === 'Enter' ? void saveEdit() : e.key === 'Escape' ? setEditing(null) : undefined)}
+                      aria-label="Hinweis für die Lernenden"
+                    />
+                    <button className="btn primary" onClick={() => void saveEdit()}>
+                      OK
+                    </button>
+                  </span>
+                ) : (
+                  <strong className={m.title} onDoubleClick={canEdit ? () => setEditing({ id: x.id, title: x.title, note: x.note }) : undefined} title={canEdit ? 'Doppelklick: Titel und Hinweis ändern' : undefined}>
+                    {x.title}
+                  </strong>
+                )}
                 {canEdit && raw(x) && (
                   <span className={`chip ${m.hiddenChip}`} title="Rohmaterial und Entwürfe sehen nur Lehrkräfte. Für die Lernenden wird daraus eine Webseite oder ein Heft.">
                     nur für Lehrkräfte
@@ -132,9 +162,6 @@ export default function MaterialPage() {
                     </button>
                     <button className="btn icon" disabled={i === list.length - 1} onClick={() => move(i, 1)} title="Nach unten" aria-label="Nach unten">
                       ↓
-                    </button>
-                    <button className="btn icon" onClick={() => rename(x)} title="Titel und Hinweis ändern" aria-label="Bearbeiten">
-                      <Icon name="pen" size={14} />
                     </button>
                     <button className="btn icon" onClick={() => remove(x)} title="Entfernen" aria-label="Entfernen">
                       <Icon name="close" size={14} />
