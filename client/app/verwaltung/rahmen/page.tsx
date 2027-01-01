@@ -79,7 +79,7 @@ export default function Rahmen() {
             </section>
             <section className={`panel ${v.box}`}>
               <h2>Medien in den Notizen</h2>
-              <p className="muted" style={{ margin: '0 0 8px' }}>Welche Formate die Lernenden nutzen, legt die Lehrkraft je Projekt fest (ohne Änderung nur Fotos). Hier: was überhaupt geht und wie groß es sein darf. Ton und Video bleiben aus, bis sie hier erlaubt und von der Lehrkraft im Projekt eingeschaltet sind, auch für Lehrkräfte. Links auf Videos gehen immer.</p>
+              <p className="muted" style={{ margin: '0 0 8px' }}>Welche Formate die Lernenden nutzen, legt die Lehrkraft je Projekt fest (ohne Änderung nur Fotos). Hier: was überhaupt geht und wie groß es sein darf. Ton und Video bleiben für Lernende aus, bis sie hier erlaubt und von der Lehrkraft im Projekt eingeschaltet sind. Lehrkräfte dürfen Ton immer, Video nur mit dieser Freigabe. Links auf Videos gehen immer.</p>
               <label className={v.check}>
                 <input type="checkbox" checked={frame.notesAudio} onChange={(e) => change({ ...frame, notesAudio: e.target.checked })} />
                 <span>Ton aufnehmen und hochladen</span>
