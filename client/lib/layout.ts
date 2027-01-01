@@ -157,6 +157,8 @@ export type Frame = {
   py?: number;
   fx?: ImgFx;
   alt?: string;
+  /** Herkunft, z. B. aus den Notizen gezogen: Notiz und Quellenangabe (Wunsch Jo, 1. Januar 2027) */
+  cite?: string;
   // Form
   shape?: ShapeKind;
   /** Punkte 0–1 relativ zum Rahmen, abwechselnd x, y */

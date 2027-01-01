@@ -17,7 +17,7 @@ import { createPortal } from 'react-dom';
 import type { Socket } from 'socket.io-client';
 import { get, href, projectSocket } from '@/lib/api';
 import { isChatDrag, setChatDrag } from '@/lib/chatDrag';
-import { imageInfo, imagesFrom, looksLikeImage, mayHoldImages, noteFileUrl, proxied, readPage, setImageDrag, takeImages, uploadImage, type ImageNoteInput } from '@/lib/imageDrop';
+import { setTextDrag, imageInfo, imagesFrom, looksLikeImage, mayHoldImages, noteFileUrl, proxied, readPage, setImageDrag, takeImages, uploadImage, type ImageNoteInput } from '@/lib/imageDrop';
 import { post } from '@/lib/api';
 import { clipOrigin, rememberSource } from '@/lib/clip';
 import type { PasteRules } from '@/lib/pasteRules';
@@ -1451,6 +1451,17 @@ export function NotesPanel({
                   }}
                   onDragStart={(e) => {
                     setChatDrag(e, { name: n.name, body: [n.title, n.body].filter(Boolean).join('\n'), note: { id: n.id, title: cardTitle(n), text: cardText(n) } });
+                    // Text und Links auf Folien und ins Layout (Wunsch Jo, 1. Januar 2027), mit Quellenangabe
+                    if (n.kind !== 'image') {
+                      const src = n.source?.trim() || '';
+                      const link = n.url || n.origin || '';
+                      setTextDrag(e.dataTransfer, {
+                        text: [n.title && n.body.trim() ? n.title : '', n.body.trim() || (link ? '' : n.title)].filter(Boolean).join('\n'),
+                        title: n.title || undefined,
+                        url: link || undefined,
+                        citation: src || link ? { author: src || undefined, title: n.title || undefined, sourceUrl: link, retrievedAt: new Date(n.at).toISOString().slice(0, 10) } : undefined,
+                      });
+                    }
                     // Bilder auch auf Folien (Bento übernimmt Bild und Quellenangabe)
                     if (n.file && n.kind === 'image')
                       setImageDrag(e.dataTransfer, {

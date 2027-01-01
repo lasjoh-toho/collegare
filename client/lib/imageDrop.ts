@@ -178,6 +178,29 @@ export function setImageDrag(dt: DataTransfer, d: BentoImageDrag) {
   dt.setData('text/uri-list', absUrl);
 }
 
+/**
+ * Text oder Link aus einer Notiz auf Folien (Bento, editor/textdrop.ts) und ins Layout ziehen (Wunsch Jo, 1. Januar 2027):
+ * an der Schreibmarke eines Textrahmens oder als neuer Rahmen; die Quellenangabe reist mit.
+ */
+export const BENTO_TEXT_MIME = 'application/x-bento-text';
+export interface BentoTextDrag {
+  text: string;
+  title?: string;
+  url?: string;
+  citation?: { author?: string; title?: string; sourceUrl: string; retrievedAt: string };
+}
+export function setTextDrag(dt: DataTransfer, d: BentoTextDrag) {
+  dt.setData(BENTO_TEXT_MIME, JSON.stringify(d));
+}
+export function textDragOf(dt: DataTransfer): BentoTextDrag | null {
+  try {
+    const d = JSON.parse(dt.getData(BENTO_TEXT_MIME)) as BentoTextDrag;
+    return d && (typeof d.text === 'string' || typeof d.url === 'string') ? d : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Angaben, mit denen eine Bild-Notiz angelegt wird (notes:add, kind image) */
 export interface ImageNoteInput {
   kind: 'image';

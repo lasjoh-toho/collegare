@@ -14,6 +14,7 @@ import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch, post, put } from '@/lib/api';
 import { deflate, embed, inflate } from '@/lib/layoutAssets';
+import { BENTO_IMAGE_MIME, BENTO_TEXT_MIME, textDragOf, type BentoTextDrag } from '@/lib/imageDrop';
 import { PAL_KEYS, PAL_LABEL, col, gridLines, spreadFrames, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, withGroups, pruneGroups, newTextFrame, baseSize, parseLayout, fromBlatt, type ImgFx, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { fromElements, registerObjectClip, textHtml, type ObjClip, type ObjEditor } from '@/lib/objectClip';
 import { ContextMenu, MenuColors, MenuRange, clipEntries, menuNote, type MenuAt, type MenuEntry } from '@/components/ContextMenu';
@@ -2283,6 +2284,112 @@ export default function LayoutPage() {
       setError(e instanceof Error ? e.message : String(e));
     }
   }
+  // ---------- Aus den Notizen ziehen (Wunsch Jo, 1. Januar 2027) ----------
+  /**
+   * Text und Links aus „Notizen und Quellen“: kurz über einem Textrahmen halten öffnet ihn zum Schreiben, die
+   * Schreibmarke folgt dem Zeiger und der Text kommt dort hinein; sonst entsteht ein neuer Textrahmen. Die Herkunft
+   * bleibt sichtbar: im Text als Markierung mit der Quelle, beim neuen Rahmen als Zeile „Quelle: …“ darunter.
+   */
+  const noteDrag = useRef<{ fid: string | null; since: number }>({ fid: null, since: 0 });
+  const citeOf = (d: BentoTextDrag) => [d.citation?.author, d.citation?.sourceUrl || d.url].filter(Boolean).join(', ');
+  const escH = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function caretAt(x: number, y: number): Range | null {
+    const dd = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null; caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
+    if (dd.caretRangeFromPoint) return dd.caretRangeFromPoint(x, y);
+    const p = dd.caretPositionFromPoint?.(x, y);
+    if (!p) return null;
+    const r = document.createRange();
+    r.setStart(p.offsetNode, p.offset);
+    return r;
+  }
+  function pageAt(x: number, y: number): number | undefined {
+    return [...pageEls.current.entries()].find(([, el]) => {
+      const r = el.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    })?.[0];
+  }
+  function noteDragOver(e: React.DragEvent) {
+    const t = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+    // Textrahmen unter dem Zeiger nach Lage, nicht nach DOM (leere Stellen im Rahmen nehmen keine Zeigerereignisse)
+    const pi = pageAt(e.clientX, e.clientY);
+    const d0 = docRef.current;
+    let h: { f: Frame } | null = null;
+    if (pi !== undefined && d0) {
+      const [mx, my] = toMM(e, pi);
+      const f = [...d0.pages[pi].frames].reverse().find((x) => x.type === 'text' && !x.hidden && !x.rot && mx >= x.x && mx <= x.x + x.w && my >= x.y && my <= x.y + x.h);
+      if (f) h = { f };
+    }
+    if (!h || h.f.type !== 'text' || !e.dataTransfer.types.includes(BENTO_TEXT_MIME)) return void (noteDrag.current = { fid: null, since: 0 });
+    if (noteDrag.current.fid !== h.f.id) return void (noteDrag.current = { fid: h.f.id, since: Date.now() });
+    if (editing?.fid !== h.f.id) {
+      if (Date.now() - noteDrag.current.since < 700) return;
+      const box = t?.closest('.ly-box') as HTMLElement | null;
+      startEdit(h.f.id, box ? Number(box.dataset.col) : 0);
+      return;
+    }
+    const r = caretAt(e.clientX, e.clientY);
+    if (r && editEl.current?.contains(r.startContainer)) {
+      editEl.current.focus();
+      const sel = getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(r);
+    }
+  }
+  function dropNoteText(d: BentoTextDrag, e: React.DragEvent) {
+    noteDrag.current = { fid: null, since: 0 };
+    const cite = citeOf(d);
+    const text = d.text.trim();
+    const el = editEl.current;
+    const fr = editing ? document.querySelector(`.ly-frame[data-fid="${CSS.escape(editing.fid)}"]`)?.getBoundingClientRect() : null;
+    const inRect = (r?: DOMRect | null) => !!r && e.clientX >= r.left - 4 && e.clientX <= r.right + 4 && e.clientY >= r.top - 4 && e.clientY <= r.bottom + 4;
+    if (editing && el && (inRect(el.getBoundingClientRect()) || inRect(fr))) {
+      const r = caretAt(e.clientX, e.clientY);
+      el.focus();
+      if (r && el.contains(r.startContainer)) {
+        const sel = getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(r);
+      }
+      const inner = text ? escH(text).replace(/\n/g, '<br>') : `<a href="${escH(d.url ?? '')}">${escH(d.title || d.url || '')}</a>`;
+      document.execCommand('insertHTML', false, cite ? `<span data-quelle="${escH(cite)}" title="Quelle: ${escH(cite)}">${inner}</span>` : inner);
+      return setStatus(cite ? `Eingefügt, Quelle: ${cite}` : 'Eingefügt.');
+    }
+    const d0 = docRef.current;
+    if (!d0) return;
+    const pi = pageAt(e.clientX, e.clientY) ?? cur;
+    const at = pageAt(e.clientX, e.clientY) !== undefined ? toMM(e, pi) : null;
+    const g = gridLines(d0, pi);
+    // Breite: halber Satzspiegel (mind. 60 mm), Höhe grob nach Textmenge in der Grundschrift
+    const w = Math.min(g.r - g.l, Math.max(60, (g.r - g.l) / 2));
+    const pt = baseSize(d0);
+    const perLine = Math.max(10, Math.floor(w / (pt * 0.3528 * 0.5)));
+    const lines = (text ? text.split(/\n+/) : ['']).reduce((n, x) => n + Math.max(1, Math.ceil(x.length / perLine)), 0) + (cite ? Math.ceil((cite.length + 8) / perLine) : 0) + (!text && d.url ? 1 : 0);
+    const paras = (text ? text.split(/\n+/) : []).map((x) => `<p>${escH(x)}</p>`);
+    if (!text && d.url) paras.push(`<p><a href="${escH(d.url)}">${escH(d.title || d.url)}</a></p>`);
+    if (cite) paras.push(`<p data-quelle="${escH(cite)}"><small>Quelle: ${escH(cite)}</small></p>`);
+    const h = Math.min(g.b - g.t, lines * pt * 0.3528 * 1.45 + 4);
+    const x = at ? Math.max(0, Math.min(d0.w - w, at[0] - w / 2)) : g.l;
+    const y = at ? Math.max(0, Math.min(d0.h - h, at[1] - 6)) : g.t;
+    const { frame, story } = newTextFrame(d0, x, y, w, h);
+    addFrame(pi, { ...frame, name: d.title ? `Notiz „${d.title.slice(0, 40)}“` : undefined, cite: cite || undefined }, { ...story, html: paras.join('') || '<p><br></p>' });
+    setStatus(cite ? `Neuer Textrahmen aus der Notiz, Quelle: ${cite}` : 'Neuer Textrahmen aus der Notiz.');
+  }
+  async function dropNoteImage(raw: string, e: React.DragEvent) {
+    try {
+      const d = JSON.parse(raw) as { url: string; alt?: string; citation?: { author?: string; sourceUrl?: string } };
+      const blob = await fetch(d.url, { credentials: 'include' }).then((r) => (r.ok ? r.blob() : Promise.reject(new Error('Das Bild ließ sich nicht laden.'))));
+      const pi = pageAt(e.clientX, e.clientY);
+      const before = new Set(docRef.current?.pages.flatMap((p) => p.frames.map((f) => f.id)) ?? []);
+      await placeImage(blob, pi ?? cur, pi !== undefined ? toMM(e, pi) : undefined);
+      const cite = [d.citation?.author, d.citation?.sourceUrl].filter(Boolean).join(', ');
+      // Herkunft am neuen Bildrahmen
+      change((dd) => mapFrames(dd, (f) => (before.has(f.id) || f.type !== 'image' ? f : { ...f, alt: f.alt || d.alt || undefined, cite: cite || undefined, name: d.alt ? `Bild „${d.alt.slice(0, 40)}“` : f.name })));
+      if (cite) setStatus(`Bild aus den Notizen, Quelle: ${cite}`);
+    } catch (x) {
+      setError(x instanceof Error ? x.message : String(x));
+    }
+  }
+
   /** Board der Pinnwand als Rahmen auf die aktuelle oder eine neue Seite (lib/pinImport.ts) */
   async function importBoard(b: PinBoard, newPage: boolean) {
     const d0 = docRef.current!;
@@ -3910,8 +4017,21 @@ export default function LayoutPage() {
             <div
               className={`${st.canvas} ${view.rulers && showUi ? '' : st.noRulers}`}
               ref={canvas}
-              onDragOver={(e) => canEdit && e.dataTransfer.types.includes('Files') && e.preventDefault()}
+              onDragOver={(e) => {
+                if (!canEdit) return;
+                const ty = e.dataTransfer.types;
+                if (ty.includes(BENTO_TEXT_MIME) || ty.includes(BENTO_IMAGE_MIME)) {
+                  e.preventDefault();
+                  noteDragOver(e);
+                } else if (ty.includes('Files')) e.preventDefault();
+              }}
               onDrop={(e) => {
+                if (canEdit) {
+                  const td = textDragOf(e.dataTransfer);
+                  if (td) return void (e.preventDefault(), dropNoteText(td, e));
+                  const im = e.dataTransfer.getData(BENTO_IMAGE_MIME);
+                  if (im) return void (e.preventDefault(), void dropNoteImage(im, e));
+                }
                 const file = [...e.dataTransfer.files].find((f) => f.type.startsWith('image/'));
                 if (!file || !canEdit) return;
                 e.preventDefault();
