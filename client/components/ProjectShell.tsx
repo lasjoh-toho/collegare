@@ -392,8 +392,8 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
         </div>
 
         {portalLink && (
-          <a className={sh.overview} href={href('/')} title={staff ? 'Alle Projekte, Werkzeuge und Materialien' : 'Alle deine Projekte'}>
-            <Icon name="back" size={16} /> Übersicht im Portal
+          <a className={`${sh.overview} ${sh.portalLink}`} href={href('/')} title={staff ? 'Übersicht im Portal: alle Projekte, Werkzeuge und Materialien' : 'Übersicht im Portal: alle deine Projekte'}>
+            <Icon name="back" size={16} /> Übersicht
           </a>
         )}
 
