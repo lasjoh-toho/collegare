@@ -53,8 +53,18 @@ export interface UndoSpec {
 interface Props {
   me: Me;
   project: ProjectView;
-  /** wo man gerade ist, z. B. „Mindmap“ */
+  /** wo man gerade ist, z. B. „Mindmap“ (hebt im Seitenmenü hervor; zugleich Name des Werkzeugs in der Kopfzeile) */
   where: string;
+  /** Name des Werkzeugs in der Mitte der Kopfzeile, falls anders als where (z. B. „Übung“ bei where „Material“) */
+  tool?: string;
+  /**
+   * Titel hinter „Werkzeug:“ in der Mitte der Kopfzeile: die Gruppe bzw. der eigene Titel, meist als Auswahl
+   * (Jo, 1. Januar 2027). Ohne Angabe: Name der Gruppe, in Einzelarbeit der eigene Name. group, underName und crumbs
+   * sind ältere Namen für denselben Platz.
+   */
+  title?: React.ReactNode;
+  /** Plus-Knopf rechts vor den Knöpfen der Seitenleisten (Neues anlegen oder einfügen) */
+  plus?: React.ReactNode;
   /** zugehörige Phase (hervorgehoben im Menü), null = Übersicht */
   phase?: PhaseKey | null;
   /** Knöpfe rechts in der Kopfzeile */
@@ -82,7 +92,7 @@ interface Props {
   children: React.ReactNode;
 }
 
-export function ProjectShell({ me, project, where, phase = null, actions, docs, fill = false, info, crumbs, center, undo, outline, underName, group, quietNarrow = false, children }: Props) {
+export function ProjectShell({ me, project, where, tool, title, plus, phase = null, actions, docs, fill = false, info, crumbs, center, undo, outline, underName, group, quietNarrow = false, children }: Props) {
   const [open, setOpen] = useState(false);
   const [pinPref, setPinPref] = useState(false);
   const [wide, setWide] = useState(false);
@@ -283,6 +293,10 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
   // Lernende kommen in eine noch nicht freigegebene Phase nur über einen alten Link: freundlich vertrösten
   const gate = !teacher && phase ? (phases.find((p) => p.key === phase && p.state === 'upcoming' && !phaseEarly(project.settings, p.key)) ?? null) : null;
 
+  const toolName = tool ?? where;
+  // Titel hinter dem Werkzeug: von der Seite (meist eine Auswahl), sonst Gruppe bzw. eigener Name
+  const titleNode = title ?? group ?? underName ?? crumbs ?? (teacher || project.werkstatt ? null : project.mode === 'single' ? me.name : (myGroup?.title ?? null));
+
   async function logout() {
     await post('/api/auth/logout').catch(() => {});
     location.href = href('/');
@@ -322,30 +336,30 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
   );
   return (
     <div className={`${sh.shell} ${pinned ? sh.pinned : ''} ${pushed ? sh.pushed : ''} ${fill ? sh.fill : ''} ${showChat || showNotes || showHistory || showInfo ? sh.chatOpen : ''} ${sideOpen ? sh.sideOpen : ''} ${quietNarrow ? sh.quiet : ''}`} style={{ '--side-w': `${sideW}px` } as React.CSSProperties}>
+      {/* Kopfzeile, in allen Werkzeugen gleich (Jo, 1. Januar 2027): links Menü, Lerngruppe und Projekt; in der Mitte
+          „Werkzeug: Gruppe bzw. Titel“ (meist als Auswahl); rechts Plus und die Knöpfe der rechten Seitenleisten.
+          Kein Verweis aufs Portal (der steht im Seitenmenü). */}
       <header className={sh.head}>
         <div className={sh.whoBox}>
-          <button className={sh.who} onClick={() => (pinned ? pin(false) : (open || announceSide('left', 'menu'), setOpen((o) => !o)))} aria-expanded={open || pinned} aria-controls="seitenmenue" title="Seitenmenü">
+          <button className={sh.who} onClick={() => (pinned ? pin(false) : (open || announceSide('left', 'menu'), setOpen((o) => !o)))} aria-expanded={open || pinned} aria-controls="seitenmenue" title="Seitenmenü" aria-label="Seitenmenü">
             <Icon name="menu" size={18} />
-            {!underName && <span className={sh.whoName}>{me.name}</span>}
           </button>
-          {underName && <div className={sh.nameSlot}>{underName}</div>}
-          {group && <div className={sh.groupSlot}>{group}</div>}
+          <div className={sh.context} title={`${project.course.title} · ${project.title}`}>
+            {!project.werkstatt && <span className={sh.ctxCourse}>{project.course.title}</span>}
+            <span className={sh.ctxProject}>{project.title}</span>
+          </div>
         </div>
-        {project.werkstatt && (
-          // Werkstatt: der Kopf führt zurück ins Portal (Jo, 22. November 2026), sonst hängt man in den Werkzeugen fest
-          <a className={`btn ${sh.portalBack}`} href={href(where === 'Material' ? '/materialien/' : '/werkzeuge/')} title="Zurück zum Portal">
-            <Icon name="back" size={15} /> <span className={sh.portalBackText}>Portal</span>
-          </a>
-        )}
         <div className={`${sh.whereBox} ${center ? sh.centerBox : ''}`}>
-          {center ?? (
-            <div className={sh.where}>
-              <span className={sh.project}>{project.title}</span>
-              <span className={sh.sep}>/</span>
-              <strong>{where}</strong>
-            </div>
-          )}
-          {crumbs}
+          <div className={sh.where}>
+            <strong className={sh.tool}>{toolName}</strong>
+            {titleNode != null && titleNode !== false && titleNode !== '' && (
+              <>
+                <span className={sh.sep}>:</span>
+                <span className={sh.titleSlot}>{titleNode}</span>
+              </>
+            )}
+          </div>
+          {center}
         </div>
         <div className={sh.actions}>
           {me.impersonated && (
@@ -369,6 +383,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
               )}
             </span>
           )}
+          {plus && <span className={sh.plusSlot}>{plus}</span>}
           <span ref={headBtnsRef} className={sh.headSideBtns}>
             {sideBtns}
           </span>

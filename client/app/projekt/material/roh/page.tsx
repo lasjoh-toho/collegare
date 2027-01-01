@@ -81,7 +81,8 @@ export default function RohPage() {
 
   if (!project || !staged || !me) return <main style={{ padding: 24 }}>{error || 'Lädt …'}</main>;
   return (
-    <ProjectShell me={me} project={project} where="Material" fill actions={<a className="btn" href={href(project.werkstatt ? '/materialien/' : `/projekt/material/?id=${id}`)}>← {project.werkstatt ? 'Materialien' : 'Material'}</a>}>
+    <ProjectShell me={me} project={project} where="Material"
+      tool="Rohmaterial" fill>
       <MoodleStaging
         page
         staged={staged}

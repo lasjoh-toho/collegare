@@ -94,6 +94,18 @@ Diese Farben kennzeichnen die Art eines Dokuments: im Streifen über dem Editor 
 - Inhalt: die Phasen (in Autogra.fi die Schritte) der Reihe nach, je Phase die Handlungsanleitung, der Zustand und ein
   Link zur passenden Oberfläche. Unten der Tag/Nacht-Schalter.
 
+### Kopfzeile der Werkzeuge (Jo, 1. Januar 2027)
+
+In allen Werkzeugen gleich (`client/components/ProjectShell.tsx`):
+
+- links der Menü-Knopf (öffnet das Seitenmenü), daneben Lerngruppe und Projekt; kein Verweis aufs Portal (der steht
+  im Seitenmenü unter „Übersicht“),
+- in der Mitte „Werkzeug: Titel“, der Titel ist die Gruppe bzw. der eigene Titel, meist als Auswahl
+  (`title`; Werkzeug-Menüs mit Abschnitten über `components/HeadMenu.tsx`, z. B. Pinnwand und Ausarbeitung),
+- rechts ein Plus-Knopf (Neues einfügen, `plus`) und die Knöpfe der rechten Seitenleisten, dazu Vollbild.
+- Das farbige Band oben am Menüband klappt es ein; eingeklappt erscheinen die Gruppen, solange die Maus auf den
+  Reitern steht (`RibbonBand` in `components/RibbonKit.tsx`).
+
 ## 7. Kacheln
 
 Wenn kein Editor offen ist, zeigt Collegare alle verfügbaren Oberflächen als **Kacheln** (Symbol, Name, Zustand),

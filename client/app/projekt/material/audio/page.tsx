@@ -122,6 +122,7 @@ export default function AudioPage() {
       me={me}
       project={project}
       where="Material"
+      tool="Ton"
       fill
       info={{ key: 'audio', title: 'Ton aufnehmen und bearbeiten', text: INFO }}
       crumbs={
@@ -142,9 +143,6 @@ export default function AudioPage() {
       actions={
         <>
           {ok && <span className="muted">{ok}</span>}
-          <a className="btn" href={href(back)}>
-            ← {project.werkstatt ? 'Materialien' : 'Material'}
-          </a>
         </>
       }
     >
