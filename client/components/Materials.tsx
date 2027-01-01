@@ -110,7 +110,7 @@ export const KINDS: Record<KindKey, { label: string; icon: string; color: string
   page: { label: 'Webseite', icon: 'doc', color: '#2b579a' },
   blatt: { label: 'Arbeitsblatt', icon: 'pen', color: '#217346' },
   uebung: { label: 'Übung', icon: 'puzzle', color: '#7a4fb5' },
-  layout: { label: 'Layout', icon: 'grid', color: '#b0407a' },
+  layout: { label: 'Layout', icon: 'booklet', color: '#b0407a' },
   roh: { label: 'Rohmaterial', icon: 'download', color: '#8a7a5c' },
   entwurf: { label: 'Entwurf', icon: 'outline', color: '#3f6f73' },
   link: { label: 'Link', icon: 'globe', color: '#2f7f9e' },
