@@ -545,6 +545,7 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
       {srcAsk && (
         <SourceAsk
           req={srcAsk.req}
+          projectId={project.id}
           onDone={(src) => {
             setSrcAsk(null);
             srcAsk.done(src);

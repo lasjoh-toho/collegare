@@ -135,6 +135,35 @@ export function watchCopy(projectId: number, by: string): () => void {
   };
 }
 
+/**
+ * Kopieren in einem eingebetteten Werkzeug derselben Herkunft (Folien, Pinnwand) markieren (Wunsch Jo, 1. Januar
+ * 2027): Die Werkzeuge füllen die Zwischenablage oft selbst; gelesen wird danach, auf der Ebene des Fensters.
+ */
+export function watchCopyIn(doc: Document): () => void {
+  const win = doc.defaultView;
+  if (!win) return () => {};
+  const on = (e: ClipboardEvent) => {
+    if (!current) return;
+    let text = '';
+    try {
+      text = e.clipboardData?.getData('text/plain') ?? '';
+    } catch {
+      /* nicht lesbar */
+    }
+    if (!text) {
+      const a = doc.activeElement as HTMLInputElement | HTMLTextAreaElement | null;
+      text = a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && typeof a.selectionStart === 'number' ? a.value.slice(a.selectionStart, a.selectionEnd ?? a.selectionStart) : (doc.getSelection()?.toString() ?? '');
+    }
+    if (text.trim()) markCopied(text, doc.title || 'Werkzeug');
+  };
+  win.addEventListener('copy', on);
+  win.addEventListener('cut', on);
+  return () => {
+    win.removeEventListener('copy', on);
+    win.removeEventListener('cut', on);
+  };
+}
+
 /** Stammt der eingesetzte Text aus diesem Projekt? Dann die Marke, sonst null. */
 export function clipOrigin(data: DataTransfer | null, projectId: number, text: string): ClipMark | null {
   const candidates: string[] = [];

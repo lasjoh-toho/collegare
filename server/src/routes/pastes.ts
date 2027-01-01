@@ -45,6 +45,34 @@ export function pasteRoutes(app: FastifyInstance, s: Services) {
     return { items: await s.pastes.sources(a.projectId, a.scopes.map((x) => x.scope)) };
   });
 
+  /**
+   * Schon angelegte Quellen zur Auswahl beim Einfügen (Wunsch Jo, 1. Januar 2027: „Quelle schon angelegt“ mit
+   * Suchfeld): Quellen-Notizen und Fundstellen der Notizen, die die Person sehen darf, dazu Quellen früherer
+   * Einfügungen. Jede Angabe nur einmal.
+   */
+  app.get<{ Params: { id: string } }>('/api/projects/:id/einfuegen/quellenliste', async (req, reply) => {
+    const a = await member(req, reply);
+    if (!a) return;
+    const viewer = { userId: a.userId, role: a.role };
+    const out: { label: string; detail: string; url: string; from: 'notiz' | 'einfuegen'; at: number }[] = [];
+    const seen = new Set<string>();
+    const add = (label: string, detail: string, url: string, from: 'notiz' | 'einfuegen', at: number) => {
+      const l = label.replace(/\s+/g, ' ').trim().slice(0, 300);
+      const key = (l + '|' + url).toLowerCase();
+      if (!l || seen.has(key)) return;
+      seen.add(key);
+      out.push({ label: l, detail: detail.replace(/\s+/g, ' ').trim().slice(0, 200), url: url.slice(0, 500), from, at });
+    };
+    for (const sc of a.scopes) {
+      for (const n of await s.notes.list(a.projectId, sc.scope, viewer)) {
+        if (n.kind === 'source') add(n.title || n.body.split('\n')[0] || (n.url ?? ''), n.title ? n.body : '', n.url ?? '', 'notiz', n.at);
+        else if (n.source.trim()) add(n.source, n.title, n.kind === 'link' ? (n.url ?? '') : '', 'notiz', n.at);
+      }
+    }
+    for (const p of await s.pastes.sources(a.projectId, a.scopes.map((x) => x.scope), 300, 200)) if (p.answer !== 'draft') add(p.note, '', '', 'einfuegen', 0);
+    return { items: out.slice(0, 400) };
+  });
+
   /** Was die Person schon von außen in dieses Ziel eingesetzt hat (die Grenze zählt je Karte bzw. Notiz zusammen) */
   app.get<{ Params: { id: string }; Querystring: { ziel?: string } }>('/api/projects/:id/einfuegen/summe', async (req, reply) => {
     const a = await member(req, reply);
