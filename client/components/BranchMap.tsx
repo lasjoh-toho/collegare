@@ -7,6 +7,8 @@
  * Unterast = Karte im Cluster (mit zuständiger Person). Die Lage ergibt sich automatisch; x/y der Karten-Fläche
  * bleiben unberührt, damit beide Ansichten nebeneinander funktionieren.
  */
+import { registerObjectClip, type ObjEditor } from '@/lib/objectClip';
+import { mapCopy, mapPaste } from '@/lib/mapClip';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COLUMN_COLORS } from '@/lib/colors';
 import { isDimmed, isPicked, pickOps, type MapCard, type MapDim, type MapFork, type MapOp, type MapRoute, type MapShape, type MapStart, type MapVia, type MindMap as MapData } from '@/lib/types';
@@ -738,6 +740,31 @@ export function BranchMap({
       void remove(selected.id);
     } else if (e.key === 'Escape' && pick) setPick(null);
   }
+
+  // Strg+C/X/V für den gewählten Knoten (Wunsch Jo, 1. Januar 2027; lib/mapClip.ts)
+  const clipEd = useRef<ObjEditor | null>(null);
+  clipEd.current = {
+    kind: 'mindmap',
+    active: () => !edit && !editor,
+    copy: () => mapCopy(map, selected?.id ?? null),
+    cut: () => {
+      if (canEdit && selected) void remove(selected.id);
+    },
+    paste: (c) => {
+      if (!canEdit) return false;
+      const below = (pid: string) => map.cards[pid].children.reduce((m, k) => Math.max(m, (map.cards[k]?.y ?? 0) + (map.cards[k]?.h ?? 0) + 10), 0);
+      const max = () => Math.max(0, ...Object.values(map.cards).filter((k) => !k.parent).map((k) => k.y + k.h));
+      void mapPaste(c, send, (k) =>
+        k.kind === 'cluster'
+          ? { parent: null, x: 0, y: max() + 40 }
+          : k.parent && map.cards[k.parent]
+            ? { parent: k.parent, x: 0, y: below(k.parent) }
+            : { parent: null, x: 0, y: max() + 30, bx: Math.round((k.bx ?? 0) + 40), by: Math.round((k.by ?? 0) + 40) },
+      ).then((id) => id && setSel(id));
+      return true;
+    },
+  };
+  useEffect(() => (canEdit ? registerObjectClip(() => clipEd.current!) : undefined), [canEdit]);
 
   /** Nur den angetippten Punkt entfernen: Stopp weg, Bézier-Griff wieder automatisch, Ansatz wieder automatisch */
   async function removePick() {

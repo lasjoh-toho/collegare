@@ -523,7 +523,7 @@ function DrawTab({ ed, scheme }: { ed: Ed; scheme: Scheme }) {
       <Group label="Auswählen und füllen">
         <SelBtn ed={ed} />
         <ToolBtn ed={ed} big t="bucket" icon="backgroundcolor" label="Füllen" title="In eine umschlossene Fläche klicken: sie wird mit der Zeichenfarbe gefüllt und liegt unter den Strichen" />
-        <ToolBtn ed={ed} big t="clone" icon={SEL_ICON.clone} label="Stempel" title="Klonstempel: mit Alt+Klick die Quelle im Bild setzen, dann malen; Größe und Härte in der Seitenleiste" />
+        <ToolBtn ed={ed} big t="clone" icon={SEL_ICON.clone} label="Stempel" title="Klonstempel: erster Klick setzt die Quelle im Bild, dann malen; Größe und Härte in der Seitenleiste" />
         {ed.region && (
           <Stack>
             <RB icon="cut" label="Ausschneiden" onClick={() => ed.regionCmd('cut')} title="Teil herauslösen und verschieben (Strg+X)" />
@@ -961,7 +961,7 @@ function ImageTab({ ed, f, scheme }: { ed: Ed; f: Frame | undefined; scheme: Sch
         </Stack>
         <Stack>
           <RB icon={SEL_ICON.wand} label="Bereich" on={!!selModeOf(ed.tool)} disabled={!f.src || !!f.rot} onClick={() => (ed.setDrawStyle({ selScope: 'frame' }), ed.setTool(selModeOf(ed.tool) ? 'select' : SEL_TOOL[ed.drawStyle.selMode ?? 'wand']))} title="Teil dieses Bildes auswählen: Rechteck, Ellipse, Lasso, Pfad, Zauberstab oder Farbbereich (Seitenleiste)" />
-          <RB icon={SEL_ICON.clone} label="Stempel" on={ed.tool === 'clone'} disabled={!f.src} onClick={() => ed.setTool(ed.tool === 'clone' ? 'select' : 'clone')} title="Klonstempel: Alt+Klick setzt die Quelle, dann malen" />
+          <RB icon={SEL_ICON.clone} label="Stempel" on={ed.tool === 'clone'} disabled={!f.src} onClick={() => ed.setTool(ed.tool === 'clone' ? 'select' : 'clone')} title="Klonstempel: erster Klick setzt die Quelle, dann malen" />
         </Stack>
         <Stack>
           <RB icon={BRUSH_ICON.brush} label="Im Bild malen" on={ed.paintIn} disabled={!f.src || !!f.rot} onClick={() => ed.setPaintIn(!ed.paintIn)} title="Stift, Füller, Pinsel, Textmarker und Spraydose malen ins Bild: die Striche gehören zum Bild, wandern mit und enden am Rahmen. Der Radierer (wie ein Pinsel) nimmt Striche und Bild weg" />

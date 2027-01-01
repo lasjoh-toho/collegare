@@ -21,6 +21,8 @@
  * Rand. Oben links in der Ecke steht ein weißer Startkreis: darauf gezogen wird eine Karte der erste Punkt. Auf die
  * Linie gezogen wird sie an dieser Stelle zwischen die Punkte gesetzt.
  */
+import { registerObjectClip, type ObjEditor } from '@/lib/objectClip';
+import { mapCopy, mapPaste } from '@/lib/mapClip';
 import { cardFromChat, isChatDrag, readChatDrop } from '@/lib/chatDrag';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePasteRules } from '@/lib/pasteRules';
@@ -773,6 +775,23 @@ export function MindMap({
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
+
+  // Strg+C/X/V für die gewählte Karte (Wunsch Jo, 1. Januar 2027; lib/mapClip.ts)
+  const clipEd = useRef<ObjEditor | null>(null);
+  clipEd.current = {
+    kind: 'mindmap',
+    active: () => !editing && !inline,
+    copy: () => mapCopy(shown, sel),
+    cut: () => {
+      if (canEdit && sel) (void send({ type: 'remove', ids: [sel] }), setSel(null));
+    },
+    paste: (c) => {
+      if (!canEdit) return false;
+      void mapPaste(c, send, (k) => (k.parent && shown.cards[k.parent] ? { parent: k.parent, x: k.x + 30, y: k.y + 30 } : { parent: null, x: k.x + 40, y: k.y + 40 })).then((id) => id && setSel(id));
+      return true;
+    },
+  };
+  useEffect(() => (canEdit ? registerObjectClip(() => clipEd.current!) : undefined), [canEdit]);
 
   // ------------------------------------------------------------ Darstellung
 

@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MindMap } from '@/lib/types';
+import { freshIds, fromElements, registerObjectClip, type ObjEditor } from '@/lib/objectClip';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Drop, Group, MI, RB, Stack, Num, rk } from '@/components/RibbonKit';
 import { ChartPanel } from './Chart';
@@ -136,6 +137,32 @@ export function InfoEditor({ init, kind, width, embed = true, projectId, onDone,
     const t = setTimeout(() => document.querySelector(`[data-block="${sel}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
     return () => clearTimeout(t);
   }, [sel]);
+  // Strg+C/X/V für den gewählten Baustein (Wunsch Jo, 1. Januar 2027; lib/objectClip.ts); solange die Infografik offen
+  // ist, gilt sie statt des Editors darunter
+  const clipEd = useRef<ObjEditor | null>(null);
+  clipEd.current = {
+    kind: 'infografik',
+    copy: () => {
+      if (!b) return null;
+      const r = fromElements([...document.querySelectorAll(`[data-block="${CSS.escape(b.id)}"]`)].slice(0, 1));
+      return { kind: 'infografik', items: [b], text: r.text || b.kind, html: r.html, images: r.images, from: 'Infografik' };
+    },
+    cut: () => b && (set((d) => ({ ...d, blocks: d.blocks.filter((x) => x.id !== b.id) })), setSel(null)),
+    paste: (c) => {
+      if (c.kind !== 'infografik') return false;
+      const list = (c.items as InfoBlock[]).filter((x) => x && typeof x === 'object' && 'kind' in x).map((x) => freshIds(x, () => newBlock(x.kind).id));
+      if (!list.length) return false;
+      set((d) => {
+        const i = d.blocks.findIndex((x) => x.id === sel);
+        const l = [...d.blocks];
+        l.splice(i < 0 ? l.length : i + 1, 0, ...list);
+        return { ...d, blocks: l };
+      });
+      setSel(list[0].id);
+      return true;
+    },
+  };
+  useEffect(() => registerObjectClip(() => clipEd.current!), []);
   const add = (k: InfoKind) => {
     const nb = newBlock(k);
     set((d) => {

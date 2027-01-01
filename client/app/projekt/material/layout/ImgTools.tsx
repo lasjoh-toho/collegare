@@ -109,7 +109,7 @@ export function SelectPanel({ tool, ds, setDs, setTool, region, cmd }: { tool: T
   );
 }
 
-export function ClonePanel({ ds, setDs, hasSource }: { ds: DrawStyle; setDs: (p: Partial<DrawStyle>) => void; hasSource: boolean }) {
+export function ClonePanel({ ds, setDs, hasSource, armed, arm }: { ds: DrawStyle; setDs: (p: Partial<DrawStyle>) => void; hasSource: boolean; armed: boolean; arm: () => void }) {
   const pct = (v: number) => `${Math.round(v * 100)} %`;
   return (
     <div className={st.brushes}>
@@ -124,7 +124,12 @@ export function ClonePanel({ ds, setDs, hasSource }: { ds: DrawStyle; setDs: (p:
         </label>
       </div>
       <div className={st.layersHead} style={{ marginTop: 6 }}>
-        <b>{hasSource ? 'Quelle gesetzt (Alt+Klick setzt neu)' : 'Quelle: Alt+Klick ins Bild'}</b>
+        <b>{armed ? 'Klick ins Bild setzt die Quelle' : hasSource ? 'Quelle gesetzt, jetzt malen' : 'Noch keine Quelle'}</b>
+      </div>
+      <div className={st.brushBtns}>
+        <button type="button" disabled={armed} onClick={arm} title="Der nächste Klick ins Bild setzt die Quelle; ebenso Alt+Klick, Strg+Klick oder Rechtsklick">
+          Quelle neu setzen
+        </button>
       </div>
     </div>
   );
