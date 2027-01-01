@@ -1,4 +1,8 @@
 /**
+ * Dieselben Filter gibt es ohne React für Bento und Pinnwand im Bildfilter-Kern (public/bildfilter/bildfilter.js,
+ * MIT, gleiche Einstellungen). Wer hier die Rechnung ändert, ändert sie dort mit und verteilt sie
+ * (scripts/bildfilter-verteilen.sh).
+ *
  * Bildfilter für Fanzines (Wunsch Jo, 22. Dezember 2026): Graustufen, Tontrennung, Schwellwert, Dithering
  * (Floyd-Steinberg, Atkinson, Bayer), Rastern (Punkte, Linien), Xerox (Kopierer-Look) und Vektorisieren
  * (imagetracerjs, gemeinfrei/Unlicense). Gerechnet wird im Browser auf einer Arbeitskopie; das Ergebnis wird nur
