@@ -771,7 +771,13 @@ export function BranchMap({
   function ctxEntries(): MenuEntry[] {
     const out: MenuEntry[] = clipEntries(canEdit, () => {});
     const c = selected;
-    if (canEdit && c) out.push({ head: c.kind === 'cluster' ? 'Ast' : 'Idee' }, { label: 'Darunter anhängen', keys: 'Tab', onClick: () => void addUnder(c.id) }, { label: 'Titel bearbeiten', keys: 'F2', onClick: () => startEdit(c.id, c.title) }, { label: 'Löschen', keys: 'Entf', onClick: () => void remove(c.id) });
+    if (c) out.push({ head: c.kind === 'cluster' ? 'Ast' : 'Idee' }, { label: 'Auf Objekt zoomen', onClick: () => {
+      const n = byId.get(c.id);
+      const el = wrap.current;
+      // Knoten in die Mitte, etwas größer (höchstens doppelt)
+      if (n && el) setCam((k) => { const kk = Math.min(2, Math.max(k.k, 1.4)); return { ...k, k: kk, x: el.clientWidth / 2 - n.x * kk, y: el.clientHeight / 2 - n.y * kk }; });
+    } });
+    if (canEdit && c) out.push({ label: 'Darunter anhängen', keys: 'Tab', onClick: () => void addUnder(c.id) }, { label: 'Titel bearbeiten', keys: 'F2', onClick: () => startEdit(c.id, c.title) }, { label: 'Löschen', keys: 'Entf', onClick: () => void remove(c.id) });
     if (canEdit) out.push({ head: 'Neu' }, { label: 'Neuer Ast', onClick: () => void addMain() }, { label: 'Lockere Idee', onClick: () => void addIdea() });
     return out;
   }

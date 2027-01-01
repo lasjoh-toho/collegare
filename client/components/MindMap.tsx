@@ -795,10 +795,19 @@ export function MindMap({
   useEffect(() => (canEdit ? registerObjectClip(() => clipEd.current!) : undefined), [canEdit]);
   // Kontextmenü (Wunsch Jo, 1. Januar 2027): Rechtsklick auf eine Karte wählt sie
   const [ctx, setCtx] = useState<MenuAt | null>(null);
+  /** Karte oder Cluster füllt das Fenster (mit Rand), höchstens doppelt groß */
+  function zoomCard(id: string) {
+    const r = el.current?.getBoundingClientRect();
+    if (!r) return;
+    const a = rectAbs(id);
+    const k = Math.min(2, Math.max(0.15, Math.min((r.width - 80) / a.w, (r.height - 80) / a.h)));
+    setCam({ k, x: r.width / 2 - (a.x + a.w / 2) * k, y: r.height / 2 - (a.y + a.h / 2) * k });
+  }
   function ctxEntries(): MenuEntry[] {
     const out: MenuEntry[] = clipEntries(canEdit, () => {});
     const c = sel ? shown.cards[sel] : null;
-    if (canEdit && c) out.push({ head: c.kind === 'cluster' ? 'Cluster' : 'Karte' }, { label: 'Titel bearbeiten', keys: 'F2', onClick: () => startInline(c.id, 'title') }, { label: 'Löschen', keys: 'Entf', onClick: remove });
+    if (c) out.push({ head: c.kind === 'cluster' ? 'Cluster' : 'Karte' }, { label: 'Auf Objekt zoomen', onClick: () => zoomCard(c.id) });
+    if (canEdit && c) out.push({ label: 'Titel bearbeiten', keys: 'F2', onClick: () => startInline(c.id, 'title') }, { label: 'Löschen', keys: 'Entf', onClick: remove });
     if (canEdit) out.push({ head: 'Neu' }, { label: 'Karte hier', keys: 'N', onClick: () => ctx && addAt(toWorld(ctx.x, ctx.y).x, toWorld(ctx.x, ctx.y).y, 'card') }, { label: 'Cluster hier', onClick: () => ctx && addAt(toWorld(ctx.x, ctx.y).x, toWorld(ctx.x, ctx.y).y, 'cluster') });
     return out;
   }

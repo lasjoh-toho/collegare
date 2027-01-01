@@ -1667,6 +1667,7 @@ export default function BlattPage() {
                 <ConvMenu
                   conv={conv}
                   clip={clipEntries(canEdit, setError)}
+                  extra={filterEntries(doc ? findBlock(doc.blocks, conv.bid) : null, editing, () => (select(conv.bid), setTab('block')))}
                   ro={!editing}
                   b={doc ? findBlock(doc.blocks, conv.bid) : null}
                   onPick={(to) => (transform(conv.bid, to), setConv(null))}
@@ -2488,7 +2489,7 @@ function CropOverlay({ host, bid, onApply, onCancel }: { host: React.RefObject<H
 }
 
 /** Kontextmenü der linken Leiste: Baustein umwandeln */
-function ConvMenu({ conv, b, head, clip, ro, onPick, onSplit, onHide, onPin, onDelete, onClose }: { conv: { x: number; y: number }; b: Block | null | undefined; head?: boolean; /** Kopieren, Ausschneiden, Einfügen (components/ContextMenu.tsx) */ clip?: MenuEntry[]; /** nur lesen: nur Kopieren */ ro?: boolean; onPick: (to: BlockType) => void; onSplit?: (m: SplitMode) => void; onHide?: () => void; onPin?: (pin: 'top' | 'bottom') => void; onDelete: () => void; onClose: () => void }) {
+function ConvMenu({ conv, b, head, clip, extra, ro, onPick, onSplit, onHide, onPin, onDelete, onClose }: { conv: { x: number; y: number }; b: Block | null | undefined; head?: boolean; /** Kopieren, Ausschneiden, Einfügen (components/ContextMenu.tsx) */ clip?: MenuEntry[]; /** nur lesen: nur Kopieren */ ro?: boolean; /** weitere Einträge, z. B. angewendete Filter */ extra?: MenuEntry[]; onPick: (to: BlockType) => void; onSplit?: (m: SplitMode) => void; onHide?: () => void; onPin?: (pin: 'top' | 'bottom') => void; onDelete: () => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   // nicht unten über den Rand: nach dem Zeichnen messen und nach oben schieben, notfalls mit Bildlauf
   const [top, setTop] = useState(conv.y);
@@ -2511,6 +2512,7 @@ function ConvMenu({ conv, b, head, clip, ro, onPick, onSplit, onHide, onPin, onD
   return (
     <div ref={box} className={`${st.menu} ${st.convMenu}`} style={{ left, top, maxHeight: innerHeight - 16, overflowY: 'auto' }} role="menu" onMouseDown={(e) => e.preventDefault()}>
       {clip?.map((x, i) => ('label' in x ? <MI key={`c${i}`} icon={['copy', 'cut', 'paste'][i]} label={x.label} hint={x.keys} disabled={x.disabled} onClick={() => (x.onClick(), onClose())} /> : null))}
+      {extra?.map((x, i) => ('head' in x ? <div key={`e${i}`} className={st.mh}>{x.head}</div> : 'node' in x ? <div key={`e${i}`} className={st.miIn}>{x.node}</div> : <MI key={`e${i}`} label={x.label} hint={x.hint} disabled={x.disabled} onClick={() => (x.onClick(), onClose())} />))}
       {!ro && !head && CONVERTIBLE.includes(b.type) && (
         <>
           <div className={st.mh}>Umwandeln in</div>
@@ -6499,4 +6501,17 @@ function printCopies(doc: BlattDoc, copies: Copy[], title: string, head: HeadCtx
   // Bilder (QR-Codes) erst laden lassen
   const imgs = [...printHost.querySelectorAll('img')];
   Promise.all(imgs.map((i) => (i.complete ? null : new Promise((r) => ((i.onload = r), (i.onerror = r)))))).then(() => setTimeout(() => print(), 50));
+}
+
+/** angewendete Bildfilter eines Bausteins im Kontextmenü, mit Sprung zu den Einstellungen (Wunsch Jo, 1. Januar 2027) */
+function filterEntries(b: Block | null, editing: boolean, open: () => void): MenuEntry[] {
+  if (!b || b.type !== 'image') return [];
+  const x = b as Block & { gray?: boolean; invert?: boolean };
+  const l: string[] = [];
+  if (x.bright) l.push(`Helligkeit ${x.bright > 0 ? '+' : ''}${x.bright}`);
+  if (x.contrast) l.push(`Kontrast ${x.contrast > 0 ? '+' : ''}${x.contrast}`);
+  if (x.gray) l.push('Graustufen');
+  if (x.invert) l.push('Umgekehrt');
+  if (!l.length) return [];
+  return [{ head: 'Filter' }, { node: <span style={{ fontSize: 12, color: 'var(--fg-muted)' }}>{l.join(' · ')}</span> }, ...(editing ? [{ label: 'Zu den Einstellungen', onClick: open }] : [])];
 }

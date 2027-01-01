@@ -14,9 +14,9 @@ import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch, post, put } from '@/lib/api';
 import { deflate, embed, inflate } from '@/lib/layoutAssets';
-import { PAL_KEYS, PAL_LABEL, col, gridLines, spreadFrames, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, withGroups, pruneGroups, newTextFrame, baseSize, parseLayout, fromBlatt, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { PAL_KEYS, PAL_LABEL, col, gridLines, spreadFrames, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, withGroups, pruneGroups, newTextFrame, baseSize, parseLayout, fromBlatt, type ImgFx, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { fromElements, registerObjectClip, textHtml, type ObjClip, type ObjEditor } from '@/lib/objectClip';
-import { ContextMenu, MenuColors, MenuRange, clipEntries, type MenuAt, type MenuEntry } from '@/components/ContextMenu';
+import { ContextMenu, MenuColors, MenuRange, clipEntries, menuNote, type MenuAt, type MenuEntry } from '@/components/ContextMenu';
 import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
 import { contoursOf, contoursToFrame, editable, holesOf, holesRel, isCorner, nearest, nodeKey, nodesD, nodesOf, nodesToFrame, parseKey, splitAt, toggleNode, worldContours, worldNodes, type P as PathPt, type PNode } from '@/lib/layoutPath';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
@@ -54,7 +54,7 @@ import { clipShows, cuttable, keepOnly, punch, type Region } from '@/lib/layoutC
 import { fillRegion } from '@/lib/layoutFill';
 import { combine, ellipseRing, flattenNodes, frameRing, pickColor, rasterPage, rectRing, ringsBox, ringsD, toFrame, type Ring, type SelOp } from '@/lib/layoutSelect';
 import { CloneStroke } from '@/lib/layoutClone';
-import { applyFx, fxActive } from '@/lib/layoutFx';
+import { FX_LABEL, applyFx, fxActive } from '@/lib/layoutFx';
 import { ClonePanel, SEL_ICON, SelectPanel, selModeOf } from './ImgTools';
 import { newChart } from '@/lib/infographic';
 import { SHAPE_PRESETS, presetFrames } from '@/lib/layoutShapes';
@@ -3390,9 +3390,20 @@ export default function LayoutPage() {
         { label: 'Eine Ebene nach hinten', onClick: () => order('back') },
         { label: 'Ganz nach hinten', onClick: () => order('bottom') },
       );
+      // Auf das Objekt zoomen (Wunsch Jo, 1. Januar 2027); noch einmal: zurück zum vorigen Zoom
+      const box = sel.reduce((b, f) => ({ l: Math.min(b.l, f.x), t: Math.min(b.t, f.y), r: Math.max(b.r, f.x + f.w), b: Math.max(b.b, f.y + f.h) }), { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity });
+      const key = 'f' + sel.map((f) => f.id).join(',');
+      const pi = Math.max(0, doc?.pages.findIndex((p) => p.frames.some((f) => f.id === sel[0].id)) ?? cur);
+      out.splice(out.length - 5, 0, { label: focusRef.current?.key === key ? 'Zoom zurück' : 'Auf Objekt zoomen', onClick: () => focusOn(key, pi, { x: box.l, y: box.t, w: box.r - box.l, h: box.b - box.t }) });
       if (sel.length > 1) out.push({ label: 'Gruppieren', keys: 'Strg+G', onClick: groupSel });
       if (sel.some((f) => f.grp)) out.push({ label: 'Gruppierung aufheben', onClick: ungroupSel });
       out.push({ label: 'Löschen', keys: 'Entf', onClick: remove });
+      // angewendete Filter des Bilds, mit Sprung zu den Einstellungen (Wunsch Jo, 1. Januar 2027)
+      const im = sel.length === 1 && sel[0].type === 'image' ? sel[0] : null;
+      const fl = im ? fxList(im.fx) : [];
+      if (im && fl.length) {
+        out.push({ head: 'Filter' }, { node: <span className={menuNote}>{fl.join(' · ')}</span> }, { label: 'Zu den Einstellungen', onClick: () => (setFxOpen(true), setTab('image'), view.panel === 'off' && setViewRaw((v) => ({ ...v, panel: 'right' }))) });
+      }
     }
     // Einstellungen des Werkzeugs: Größe und Farbe (Wunsch Jo: „z. B. die Pinselgröße und die gewählte Farbe“)
     const name = TOOL_NAME[tool];
@@ -4843,4 +4854,22 @@ function cloneCursor(px: number): string {
   const d = Math.max(6, Math.min(120, Math.round(px))), r = d / 2;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${d + 2}" height="${d + 2}"><circle cx="${r + 1}" cy="${r + 1}" r="${r}" fill="none" stroke="#fff" stroke-width="2"/><circle cx="${r + 1}" cy="${r + 1}" r="${r}" fill="none" stroke="#111"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${Math.round(r + 1)} ${Math.round(r + 1)}, crosshair`;
+}
+
+/** angewendete Filter und Regler eines Bilds in Worten (für das Kontextmenü) */
+function fxList(fx: ImgFx | undefined): string[] {
+  if (!fx) return [];
+  const out: string[] = [];
+  if (fx.mode !== 'none') out.push(FX_LABEL[fx.mode][0]);
+  const n = (v: number | undefined, label: string) => v && out.push(`${label} ${v > 0 ? '+' : ''}${v}`);
+  n(fx.bright, 'Helligkeit');
+  n(fx.contrast, 'Kontrast');
+  n(fx.grad, 'Gradation');
+  n(fx.flat, 'Schatten ausgleichen');
+  n(fx.ramp, 'Helligkeitsverlauf');
+  n(fx.blur, 'Weichzeichnen');
+  n(fx.sharp, 'Schärfen');
+  if (fx.dabs?.length) out.push('Abwedeln/Nachbelichten');
+  if (fx.invert) out.push('Umgekehrt');
+  return out;
 }
