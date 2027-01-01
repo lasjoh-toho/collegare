@@ -316,6 +316,21 @@ export interface BentoDecksTable {
 }
 
 /** GeoGebra-Konstruktionen je Bereich (Gruppe, Person, Testbereich), Wunsch Jo vom 22. Dezember 2026 */
+export interface MmmusikItemsTable {
+  id: Generated<number>;
+  project_id: number;
+  /** song, drum (Schlagzeug-Pattern) oder bass (Basslinie) */
+  kind: string;
+  title: string;
+  /** Eintrag im Format von mmmusik (JSON) */
+  data: string;
+  /** 1 = Startlied des Projekts */
+  preset: number;
+  created_by: number;
+  created_at: Ms;
+  updated_at: Ms;
+}
+
 export interface GeogebraItemsTable {
   id: Generated<number>;
   project_id: number;
@@ -575,6 +590,7 @@ export interface Database {
   doc_comments: DocCommentsTable;
   bento_decks: BentoDecksTable;
   geogebra_items: GeogebraItemsTable;
+  mmmusik_items: MmmusikItemsTable;
   deck_access: DeckAccessTable;
   ydocs: YdocsTable;
   audit_log: AuditLogTable;

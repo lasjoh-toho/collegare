@@ -741,6 +741,27 @@ migrations['0033_material_bilder'] = {
   },
 };
 
+migrations['0034_mmmusik'] = {
+  async up(db) {
+    // Songs und Patterns für mmmusik (Wunsch Jo, 1. Januar 2027): die Lehrkraft legt sie im Projekt ab, ein Song kann
+    // als Startlied voreingestellt sein
+    const long = isMysql(db) ? sql`longtext` : sql`text`;
+    await db.schema
+      .createTable('mmmusik_items')
+      .addColumn('id', 'integer', (c) => c.primaryKey().autoIncrement())
+      .addColumn('project_id', 'integer', (c) => c.notNull())
+      .addColumn('kind', 'varchar(8)', (c) => c.notNull())
+      .addColumn('title', 'varchar(200)', (c) => c.notNull())
+      .addColumn('data', long, (c) => c.notNull())
+      .addColumn('preset', 'integer', (c) => c.notNull().defaultTo(0))
+      .addColumn('created_by', 'integer', (c) => c.notNull())
+      .addColumn('created_at', 'bigint', (c) => c.notNull())
+      .addColumn('updated_at', 'bigint', (c) => c.notNull())
+      .execute();
+    await db.schema.createIndex('mmmusik_items_p').on('mmmusik_items').columns(['project_id']).execute();
+  },
+};
+
 class InCodeProvider implements MigrationProvider {
   async getMigrations() {
     return migrations;

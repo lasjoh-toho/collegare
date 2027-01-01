@@ -173,6 +173,7 @@ export const TILES: TileDef[] = [
   { key: 'pastes', phase: 'research', title: 'Arbeitsprozess', icon: 'clip', path: '/projekt/einfuegen/?id={id}', sub: 'Herkunft von Texten: woher eingesetzte Texte von außen stammen' },
   { key: 'sheet', phase: 'research', title: 'Tabelle', icon: 'grid', office: 'cell', docType: 'sheet', sub: 'Daten auswerten' },
   { key: 'geogebra', phase: 'research', title: 'GeoGebra', icon: 'geogebra', path: '/projekt/geogebra/?id={id}', sub: 'Konstruktionen und Funktionsgraphen der Gruppe' },
+  { key: 'mmmusik', phase: 'research', title: 'mmmusik', icon: 'music', path: '/projekt/mmmusik/?id={id}', sub: 'Klavier, Rhythmus und Noten, mit Songs und Patterns der Lehrkraft' },
   { key: 'pinnwand', phase: 'presentation', title: 'Pinnwand-Präsentation', icon: 'present', path: '/projekt/pinnwand/?id={id}', sub: 'Bilder, Texte und Roter Faden, gezoomt wie Prezi' },
   { key: 'slides', phase: 'presentation', title: 'Folien-Präsentation', icon: 'slides', office: 'slide', docType: 'slides', path: '/projekt/folien/?id={id}', sub: 'Klassisch Folie für Folie, wie PowerPoint' },
   { key: 'brochure', phase: 'presentation', title: 'Broschüre', icon: 'doc', office: 'word', docType: 'brochure', sub: 'Gemeinsames Heft aller Gruppen' },
@@ -218,7 +219,7 @@ const RANK: Record<ToolLevel, number> = { hidden: 0, view: 1, edit: 2 };
  * Oberflächen, die erst da sind, wenn die Lehrkraft sie einschaltet (fehlt der Schlüssel, ist die Ampel rot), damit
  * neue Werkzeuge nicht plötzlich in laufenden Projekten erscheinen. Wie im Server (TOOLS_OFF_BY_DEFAULT).
  */
-export const TOOLS_OFF_BY_DEFAULT = new Set(['geogebra']);
+export const TOOLS_OFF_BY_DEFAULT = new Set(['geogebra', 'mmmusik']);
 
 /** die von der Lehrkraft gesetzte Farbe ohne Zeitplan */
 export function manualLevel(s: Pick<ProjectSettings, 'docTypes' | 'tools'>, tile: TileDef | string): ToolLevel {

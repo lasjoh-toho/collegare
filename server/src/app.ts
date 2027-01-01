@@ -24,6 +24,7 @@ import { notesSocket } from './routes/notes.js';
 import { pinnwandRoutes, pinnwandSocket } from './routes/pinnwand.js';
 import { bentoRoutes } from './routes/bento.js';
 import { geogebraRoutes, geogebraSocket } from './routes/geogebra.js';
+import { mmmusikRoutes } from './routes/mmmusik.js';
 import { pasteRoutes } from './routes/pastes.js';
 import { webImageRoutes } from './routes/webImages.js';
 import { moodleImportRoutes } from './routes/moodleImport.js';
@@ -170,6 +171,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<App> {
     pinnwandRoutes(http, s, opts.clientDir);
     bentoRoutes(http, s, opts.clientDir);
     geogebraRoutes(http, s);
+    mmmusikRoutes(http, s);
     pasteRoutes(http, s);
     webImageRoutes(http, s, opts.webAllowed);
     moodleImportRoutes(http, s, opts.webAllowed);

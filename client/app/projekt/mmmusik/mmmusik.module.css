@@ -1,0 +1,3 @@
+.area { position: relative; flex: 1; min-height: 0; display: flex; background: var(--ui-bg); }
+.frame { flex: 1; width: 100%; height: 100%; border: 0; display: block; background: #111; }
+.notice { margin: 20px; padding: 16px; max-width: 480px; height: fit-content; }

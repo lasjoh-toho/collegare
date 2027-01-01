@@ -7,6 +7,7 @@ import { PinMedia } from './pinnwand/media.js';
 import { DocChangeStore, Documents } from './projects/documents.js';
 import { BentoDecks } from './projects/bentoDecks.js';
 import { Geogebra } from './projects/geogebra.js';
+import { Mmmusik } from './projects/mmmusik.js';
 import { MapStore } from './projects/maps.js';
 import { Gradings } from './projects/gradings.js';
 import { Materials } from './projects/materials.js';
@@ -95,6 +96,7 @@ export interface Services {
   bentoDecks: BentoDecks;
   /** GeoGebra-Konstruktionen je Bereich */
   geogebra: Geogebra;
+  mmmusik: Mmmusik;
   /** Änderungen an GeoGebra-Konstruktionen (für die Echtzeit im Socket) */
   geogebraEvents: EventEmitter;
   lti: Lti;
@@ -157,6 +159,7 @@ export async function createServices(config: Config, now: () => number = Date.no
     docStore: new DocChangeStore(db),
     bentoDecks: new BentoDecks(db, now),
     geogebra: new Geogebra(db, now),
+    mmmusik: new Mmmusik(db, now),
     geogebraEvents: new EventEmitter(),
     lti,
     toolKey,

@@ -84,7 +84,7 @@ export default function Werkzeuge() {
             <span className={t.title}>Ton</span>
             <span className={t.line}>Aufnehmen, Sounds importieren, auf mehreren Spuren schneiden und mischen</span>
           </a>
-          <a className={`${t.tile} ${t.released}`} href={href('/mmmusik/')} target="_blank" rel="noopener" style={{ '--tile-color': '#b8860b' } as React.CSSProperties}>
+          <a className={`${t.tile} ${t.released}`} href={href(`/projekt/mmmusik/?id=${werkstatt}`)} style={{ '--tile-color': '#b8860b' } as React.CSSProperties}>
             <span className={t.icon} style={{ color: '#b8860b' }}>
               <Icon name="music" size={26} />
             </span>
