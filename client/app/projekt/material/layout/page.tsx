@@ -141,7 +141,7 @@ Einfügen → **Vorlagen** zeigt Titelseiten, Inhaltsverzeichnisse, Text- und Bi
 Einfügen → **Aus Pinnwand** setzt ein Board der Pinnwand auf die Seite (oder eine neue): Zettel werden Textrahmen, deren Text du weiter bearbeiten kannst, Bilder, WordArt und Folien werden Bildrahmen. Lage, Drehung und Größenverhältnisse bleiben, das Ganze passt in den Satzspiegel. So sammelt die Gruppe auf der Pinnwand und setzt danach hier.
 
 ## Poster
-Links wählst du die Ansicht wie im Arbeitsblatt: **Seiten** untereinander, **Doppelseiten** wie im aufgeschlagenen Heft (auch hier setzt du; bei Broschüren voreingestellt) und **Druckbögen**, so wie die Seiten auf dem Papier liegen (nur zum Ansehen, die blaue Zahl ist die Seitennummer). Darunter wechselst du zwischen Seitenminiaturen, **Gliederung** (alle Überschriften) und **Elemente** (alle Rahmen je Seite, oben liegt vorn); ein Klick wählt den Rahmen und zeigt ihn. Die Reiter der Seitenleisten lassen sich ziehen, um sie umzustellen; über **⋯** daneben zeigen sie **Symbole statt Wörter** (der Name steht dann beim Darüberfahren). Beides merkt sich das Gerät.\n\n**Ebenen** stehen in der Seitenleiste (Ansicht → Ebenen), rechts oder mit „⇤ links“ über der linken Leiste. Ebenen gelten für das ganze Dokument, die oberste liegt vorn. **+** legt eine neue an, Doppelklick benennt um. Mit dem Auge blendest du aus (auch im Druck), mit dem Schloss sperrst du: Rahmen gesperrter Ebenen lassen sich nicht wählen. Ein Klick auf eine Ebene macht sie zur Ebene für neue Rahmen. Ziehen ordnet Ebenen um und legt Rahmen auf eine andere Ebene oder über einen anderen Rahmen; ⇥ legt die gewählten Rahmen auf diese Ebene. Darüber steht der **Navigator**: er zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
+Links wählst du die Ansicht wie im Arbeitsblatt: **Seiten** untereinander, **Doppelseiten** wie im aufgeschlagenen Heft (auch hier setzt du; bei Broschüren voreingestellt) und **Druckbögen**, so wie die Seiten auf dem Papier liegen (nur zum Ansehen, die blaue Zahl ist die Seitennummer). Eine Seitenminiatur lässt sich in den Ansichten Seiten und Doppelseiten an eine andere Stelle ziehen; ein farbiger Strich zeigt, wo sie landet. Läuft ein verketteter Text dadurch rückwärts, fragt Collegare, ob die Reihenfolge der Textrahmen angepasst werden soll oder die Seite lieber bleibt. Darunter wechselst du zwischen Seitenminiaturen, **Gliederung** (alle Überschriften) und **Elemente** (alle Rahmen je Seite, oben liegt vorn); ein Klick wählt den Rahmen und zeigt ihn. Die Reiter der Seitenleisten lassen sich ziehen, um sie umzustellen; über **⋯** daneben zeigen sie **Symbole statt Wörter** (der Name steht dann beim Darüberfahren). Beides merkt sich das Gerät.\n\n**Ebenen** stehen in der Seitenleiste (Ansicht → Ebenen), rechts oder mit „⇤ links“ über der linken Leiste. Ebenen gelten für das ganze Dokument, die oberste liegt vorn. **+** legt eine neue an, Doppelklick benennt um. Mit dem Auge blendest du aus (auch im Druck), mit dem Schloss sperrst du: Rahmen gesperrter Ebenen lassen sich nicht wählen. Ein Klick auf eine Ebene macht sie zur Ebene für neue Rahmen. Ziehen ordnet Ebenen um und legt Rahmen auf eine andere Ebene oder über einen anderen Rahmen; ⇥ legt die gewählten Rahmen auf diese Ebene. Darüber steht der **Navigator**: er zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
 
 ## Drucken
 Unter **Druck** (Hinweise zum Druckfenster beim Darüberfahren über „Drucken“): Einzelseiten, Mini-Zine (acht A7-Seiten auf einem A4-Blatt, oben kopfüber, Schnitt in der Mitte), Broschüre (Bögen in Heftreihenfolge, beidseitig an der kurzen Kante drucken) oder Poster in Kacheln auf A4/A3 mit Überlappung zum Kleben. Als PDF: im Druckfenster „Als PDF speichern“.`;
@@ -195,6 +195,11 @@ export default function LayoutPage() {
   const [sideTab, setSideTab] = useState<SideTab>('layers');
   // Kopf der linken Leiste: gleitet herein, solange die Maus über der Leiste oder ihrem Kopf ist
   const [sideIn, setSideIn] = useState(false);
+  // Seiten in der Übersicht sortieren (Wunsch Jo, 1. Januar 2027): Ziehen, Einfügemarke, Rückfrage bei verketteten Rahmen
+  const [thumbDrop, setThumbDrop] = useState<{ i: number; after: boolean } | null>(null);
+  const [pageAsk, setPageAsk] = useState<{ from: number; to: number; names: string[] } | null>(null);
+  const thumbDrag = useRef<{ from: number; x: number; y: number; on: boolean } | null>(null);
+  const thumbDragged = useRef(false);
   const sideT = useRef(0);
   const sideEnter = () => (window.clearTimeout(sideT.current), setSideIn(true));
   const sideLeave = () => (window.clearTimeout(sideT.current), (sideT.current = window.setTimeout(() => setSideIn(false), 400)));
@@ -2015,13 +2020,81 @@ export default function LayoutPage() {
   function movePage(i: number, dir: -1 | 1) {
     const j = i + dir;
     if (!doc || j < 0 || j >= doc.pages.length) return;
+    reorderPage(i, j);
+  }
+  /** Seite from an die Stelle to der neuen Folge; Textketten, die danach rückwärts laufen würden, lösen eine Rückfrage aus */
+  function reorderPage(from: number, to: number, fix?: boolean) {
+    const d = docRef.current;
+    if (!d || from === to || to < 0 || to >= d.pages.length) return;
     if (groupMode) return setError('Die Reihenfolge der Seiten legt die Redaktion fest.');
-    change((d) => {
-      const pages = [...d.pages];
-      [pages[i], pages[j]] = [pages[j], pages[i]];
-      return { ...d, pages };
+    const order = d.pages.map((_, k) => k);
+    order.splice(to, 0, order.splice(from, 1)[0]);
+    const pageOf = new Map<string, number>();
+    order.forEach((old, k) => d.pages[old].frames.forEach((f) => pageOf.set(f.id, k)));
+    const broken = Object.values(d.stories).filter((st) => {
+      const ps = st.frames.map((f) => pageOf.get(f) ?? 0);
+      return ps.some((p, k) => k > 0 && p < ps[k - 1]);
     });
-    setCur(j);
+    if (broken.length && !fix) {
+      const names = broken.map((st) => {
+        const t = plain(st.html).trim();
+        return t ? `„${t.length > 36 ? t.slice(0, 36) + ' …' : t}“` : 'ein leerer Text';
+      });
+      return setPageAsk({ from, to, names });
+    }
+    change((x) => {
+      const pages = order.map((k) => x.pages[k]);
+      if (!broken.length) return { ...x, pages };
+      // Lesefolge der betroffenen Ketten nach der neuen Seitenfolge; auf derselben Seite bleibt die bisherige Folge
+      const stories = { ...x.stories };
+      for (const b of broken) {
+        const st = stories[b.id];
+        if (!st) continue;
+        const idx = new Map(st.frames.map((f, k) => [f, k]));
+        stories[b.id] = { ...st, frames: [...st.frames].sort((a, c) => (pageOf.get(a) ?? 0) - (pageOf.get(c) ?? 0) || idx.get(a)! - idx.get(c)!) };
+      }
+      return { ...x, pages, stories };
+    });
+    setCur(to);
+    setStatus(broken.length ? `Seite verschoben; ${broken.length === 1 ? 'der verkettete Text läuft' : 'die verketteten Texte laufen'} jetzt in der neuen Seitenfolge.` : `Seite ${from + 1} ist jetzt Seite ${to + 1}.`);
+  }
+  function thumbDown(e: React.PointerEvent, i: number) {
+    if (e.button !== 0 || !canEdit || mode === 'sheets') return;
+    thumbDrag.current = { from: i, x: e.clientX, y: e.clientY, on: false };
+    thumbDragged.current = false;
+    const spreads = mode === 'spreads';
+    const mv = (ev: PointerEvent) => {
+      const g = thumbDrag.current;
+      if (!g) return;
+      if (!g.on && Math.hypot(ev.clientX - g.x, ev.clientY - g.y) < 6) return;
+      g.on = true;
+      let best: { i: number; after: boolean; dist: number } | null = null;
+      for (const el of document.querySelectorAll<HTMLElement>('[data-thumb-i]')) {
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        const inRow = ev.clientY >= r.top && ev.clientY <= r.bottom;
+        const dist = spreads ? (inRow ? Math.abs(ev.clientX - cx) : 1e6 + Math.abs(ev.clientY - cy)) : Math.abs(ev.clientY - cy);
+        if (!best || dist < best.dist) best = { i: Number(el.dataset.thumbI), after: spreads && inRow ? ev.clientX > cx : ev.clientY > cy, dist };
+      }
+      setThumbDrop(best ? { i: best.i, after: best.after } : null);
+    };
+    const up = () => {
+      removeEventListener('pointermove', mv);
+      removeEventListener('pointerup', up);
+      const g = thumbDrag.current;
+      thumbDrag.current = null;
+      setThumbDrop((t) => {
+        if (g?.on && t) {
+          thumbDragged.current = true;
+          const ins = t.i + (t.after ? 1 : 0);
+          const to = ins > g.from ? ins - 1 : ins;
+          if (to !== g.from) setTimeout(() => reorderPage(g.from, to), 0);
+        }
+        return null;
+      });
+    };
+    addEventListener('pointermove', mv);
+    addEventListener('pointerup', up);
   }
   function toPage(pi: number) {
     const ids = new Set(selIds);
@@ -3654,7 +3727,14 @@ export default function LayoutPage() {
                       )}
                       {facing && r.length === 2 && !gutterOf(r[0])?.center && <span className={st.thumbFold} />}
                       {r.map((i) => (
-                        <button key={doc.pages[i].id} className={`${st.thumb} ${i === cur ? st.thumbOn : ''}`} onClick={(e) => thumbClick(i, e)} title={`Seite ${i + 1}; noch ein Klick: auf die angeklickte Stelle zoomen, noch einer: zurück`}>
+                        <button
+                          key={doc.pages[i].id}
+                          data-thumb-i={i}
+                          className={`${st.thumb} ${i === cur ? st.thumbOn : ''} ${thumbDrop?.i === i ? (thumbDrop.after ? (facing ? st.dropR : st.dropB) : facing ? st.dropL : st.dropT) : ''}`}
+                          onPointerDown={(e) => thumbDown(e, i)}
+                          onClick={(e) => (thumbDragged.current ? (thumbDragged.current = false) : thumbClick(i, e))}
+                          title={`Seite ${i + 1}; noch ein Klick: auf die angeklickte Stelle zoomen, noch einer: zurück. Ziehen: Seite umstellen`}
+                        >
                           <MiniPage d={facing && !doc.facing ? { ...doc, facing: true } : doc} i={i} width={facing ? 200 : 120} />
                           {mode !== 'sheets' && (
                             <span className={st.hotTop} role="button" title="Seite auf Fensterbreite; noch ein Klick: zurück" onClick={(e) => thumbHot(e, i, 'width')}>
@@ -3946,6 +4026,26 @@ export default function LayoutPage() {
           </div>
         );
       })()}
+      {pageAsk && (
+        <div className={st.modalBack} onMouseDown={(e) => e.target === e.currentTarget && setPageAsk(null)}>
+          <div className={st.modal} role="dialog" aria-label="Verkettete Textrahmen">
+            <h2>Verketteter Text läuft dann rückwärts</h2>
+            <p style={{ margin: 0, fontSize: 13.5 }}>
+              Auf der Seite liegen Rahmen, durch die {pageAsk.names.length === 1 ? 'ein Text' : `${pageAsk.names.length} Texte`} weiterlaufen ({pageAsk.names.join(', ')}). Nach dem Verschieben käme ein Teil des Textes vor seinem Anfang.
+            </p>
+            <div className={st.modalList}>
+              <button className={st.modalItem} autoFocus onClick={() => (reorderPage(pageAsk.from, pageAsk.to, true), setPageAsk(null))}>
+                <b>Reihenfolge anpassen</b>
+                <small>Der Text läuft in der neuen Seitenfolge durch die Rahmen</small>
+              </button>
+              <button className={st.modalItem} onClick={() => setPageAsk(null)}>
+                <b>Lieber nicht verschieben</b>
+                <small>Alles bleibt, wie es ist</small>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {setupOpen && doc && (
         <DocSetup
           d={doc}
