@@ -12,6 +12,7 @@ import { registerObjectClip } from '@/lib/objectClip';
 import { Icon } from './Icon';
 import rb from './ribbon.module.css';
 import st from './audioeditor.module.css';
+import { RibbonBand, useRibbonFold } from '@/components/RibbonKit';
 
 export interface AudioEditorProps {
   /** Ton zum Start (Adresse oder data:-Adresse) */
@@ -70,6 +71,7 @@ function cover(t: A.Track, pos: number): { t: A.Track; local: number } {
 }
 
 export function AudioEditor({ src, tracksSrc, quality: q0 = 'speech', saveLabel = 'Speichern', onSave, onCancel, maxBytes, compact = false, onDirty, noteSounds }: AudioEditorProps) {
+  const fold = useRibbonFold();
   const [sounds, setSounds] = useState<NoteSound[] | 'loading' | null>(null);
   const [tracks, setTracks] = useState<A.Track[]>([]);
   const [cur, setCur] = useState<string | null>(null);
@@ -718,7 +720,8 @@ export function AudioEditor({ src, tracksSrc, quality: q0 = 'speech', saveLabel 
 
   return (
     <div className={`${st.editor} ${compact ? st.compact : ''}`} onKeyDown={key}>
-      <div className={rb.ribbon} style={{ '--rb': 'var(--audio-color, #6b3fa0)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
+      <div className={`${rb.ribbon} ${fold.folded ? rb.folded : ''}`} style={{ '--rb': 'var(--audio-color, #6b3fa0)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
+        <RibbonBand folded={fold.folded} set={fold.set} />
         <div className={rb.tabs} role="tablist">
           {(
             [

@@ -169,7 +169,24 @@ export function useRibbonFold() {
       localStorage.setItem('cg-band-zu', v ? '1' : '0');
     } catch {}
   };
-  return { folded, set, pick: (active: boolean, go: () => void) => (active ? set(!folded) : (folded && set(false), go())) };
+  // eingeklappt bleibt eingeklappt, auch beim Reiterwechsel: die Gruppen erscheinen, solange die Maus auf den Reitern steht
+  return { folded, set, pick: (active: boolean, go: () => void) => (active ? set(!folded) : go()) };
+}
+/**
+ * Das farbige Band oben am Menüband klappt es ein und aus (Jo, 1. Januar 2027, in jedem Werkzeug gleich). Eingeklappt
+ * bleiben nur die Reiter stehen; die Gruppen gleiten darüber auf, solange die Maus auf den Reitern oder den Gruppen steht.
+ */
+export function RibbonBand({ folded, set }: { folded: boolean; set: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      className={`${st.band} ${folded ? st.bandFolded : ''}`}
+      onClick={() => set(!folded)}
+      title={folded ? 'Menüband immer zeigen' : 'Menüband einklappen: es erscheint dann, wenn die Maus auf den Reitern steht'}
+      aria-label={folded ? 'Menüband immer zeigen' : 'Menüband einklappen'}
+      aria-expanded={!folded}
+    />
+  );
 }
 export function FoldBtn({ folded, set }: { folded: boolean; set: (v: boolean) => void }) {
   return (

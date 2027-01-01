@@ -272,12 +272,10 @@ export default function SeitePage() {
       me={me}
       project={project}
       where="Material"
+      tool="Lernseite"
       fill={editing}
       actions={
         <>
-          <a className="btn" href={href(project.werkstatt ? '/materialien/' : `/projekt/material/?id=${id}`)}>
-            ← {project.werkstatt ? 'Materialien' : 'Material'}
-          </a>
           {canEdit && (
             <button className={`btn ${editing ? 'on' : ''}`} onClick={() => setEditing((e) => !e)}>
               {editing ? 'Lesen' : 'Bearbeiten'}

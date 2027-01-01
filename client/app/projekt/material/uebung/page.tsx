@@ -26,6 +26,7 @@ import { useMe, useQuery } from '@/lib/useMe';
 import rb from '@/components/ribbon.module.css';
 import pl from '@/components/uebung.module.css';
 import st from './uebung.module.css';
+import { RibbonBand, useRibbonFold } from '@/components/RibbonKit';
 
 const TYPES: U.TaskType[] = ['choice', 'pairs', 'groups', 'order', 'timeline', 'cloze', 'hotspot'];
 
@@ -463,6 +464,7 @@ export default function UebungPage() {
       me={me}
       project={project}
       where="Material"
+      tool="Übung"
       fill
       info={{ key: 'uebung', title: 'Übung', text: INFO }}
       quietNarrow={!canEdit || mode === 'try'}
@@ -475,9 +477,6 @@ export default function UebungPage() {
       }
       actions={
         <>
-          <a className={`btn ${canEdit && mode === 'try' ? st.narrowHide : ''}`} href={href(project.werkstatt ? '/materialien/' : `/projekt/material/?id=${id}`)}>
-            ← {project.werkstatt ? 'Materialien' : 'Material'}
-          </a>
           {canEdit && (
             <>
               {mode !== 'edit' && (
@@ -811,8 +810,10 @@ function G({ label, children }: { label: string; children: React.ReactNode }) {
 
 function Ribbon({ onPlay, tab, setTab, doc, task, change, setTask, addTask, makeGap, editAudio, onError, onImport, onKartei }: RibbonProps) {
   const set = (f: (t: U.Task) => U.Task) => task && setTask(task.id, f);
+  const fold = useRibbonFold();
   return (
-    <div className={`${rb.ribbon} ${st.ribbonPaper}`} style={{ '--rb': 'var(--ue-color, #0f7b6c)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
+    <div className={`${rb.ribbon} ${st.ribbonPaper} ${fold.folded ? rb.folded : ''}`} style={{ '--rb': 'var(--ue-color, #0f7b6c)' } as React.CSSProperties} onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}>
+        <RibbonBand folded={fold.folded} set={fold.set} />
       <div className={rb.tabs} role="tablist">
         {(
           [

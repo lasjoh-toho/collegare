@@ -2,7 +2,10 @@
 .notice { margin: 20px; padding: 16px; max-width: 480px; height: fit-content; }
 .editor { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 /* Streifen in der Farbe der Office-Art (docs/gestaltung.md), darunter Bento */
-.stripe { flex: none; height: 6px; background: var(--office-slide); }
+.stripe { flex: none; display: block; width: 100%; height: 6px; padding: 0; border: 0; background: var(--office-slide); cursor: pointer; position: relative; }
+.stripe:hover { box-shadow: inset 0 0 0 20px rgba(255, 255, 255, 0.22); }
+.stripe::after { content: '⌃⌄'; position: absolute; left: 50%; top: 100%; z-index: 3; transform: translateX(-50%); padding: 0 10px; height: 13px; line-height: 12px; font-size: 10px; color: #fff; background: var(--office-slide); border-radius: 0 0 6px 6px; opacity: 0; transition: opacity 0.12s; pointer-events: none; }
+.stripe:hover::after { opacity: 1; }
 .frame { flex: 1; width: 100%; border: 0; background: #fff; }
 /* Auswahl der Präsentation in der Mitte der Kopfzeile (DeckPicker): Titel änderbar, Auge = freigeschaltet, Schloss = gesperrt */
 .picker { display: flex; align-items: center; gap: 4px; min-width: 0; }

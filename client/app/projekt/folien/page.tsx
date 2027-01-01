@@ -19,6 +19,7 @@ import { DeckPicker, type DeckInfo } from './DeckPicker';
 import { GeogebraInsert, ggbSvg, parseGgbSource, type GgbSource } from './GeogebraInsert';
 import { toolLevel } from '@/lib/phases';
 import s from './folien.module.css';
+import { Icon } from '@/components/Icon';
 
 interface Deck {
   role: 'teacher' | 'student';
@@ -222,7 +223,7 @@ export default function Folien() {
       me={me}
       project={project}
       where="Folien"
-      center={
+      title={
         data && current ? (
           <DeckPicker
             decks={data.decks}
@@ -269,14 +270,17 @@ In der Mitte der Kopfzeile wählst und benennst du die Präsentation.
             }
           : undefined
       }
+      plus={
+        // Plus rechts in der Kopfzeile (Jo, 1. Januar 2027): fügt eine GeoGebra-Konstruktion ein; alles andere steht im Menüband
+        editing && (teacher || toolLevel(project.settings, 'geogebra') !== 'hidden') ? (
+          <button className="btn icon" onClick={() => setGgb({ edit: null })} title="GeoGebra-Konstruktion der Gruppe als Bild einfügen" aria-label="GeoGebra einfügen">
+            <Icon name="plusCircle" size={16} />
+          </button>
+        ) : undefined
+      }
       actions={
         <>
           {busy && <span className="muted">{busy}</span>}
-          {editing && (teacher || toolLevel(project.settings, 'geogebra') !== 'hidden') && (
-            <button className="btn" onClick={() => setGgb({ edit: null })} title="Eine GeoGebra-Konstruktion der Gruppe als Bild einfügen">
-              GeoGebra einfügen
-            </button>
-          )}
           {doc && !editing && <span className={`muted ${s.readNote}`}>{teacher ? 'Ansicht für die Lehrkraft' : 'Nur lesen'}</span>}
         </>
       }
@@ -286,7 +290,14 @@ In der Mitte der Kopfzeile wählst und benennst du die Präsentation.
         {data && !data.scope && <div className={`panel ${s.notice}`}>{teacher ? 'Noch keine Gruppen.' : 'Du bist noch keiner Gruppe zugeordnet.'}</div>}
         {url && (
           <div className={s.editor}>
-            <div className={s.stripe} />
+            {/* farbiges Band: klappt das Menüband von Bento ein und aus wie in allen Werkzeugen (Jo, 1. Januar 2027) */}
+            <button
+              type="button"
+              className={s.stripe}
+              onClick={() => frame.current?.contentWindow?.postMessage({ type: 'collegare:band' }, location.origin)}
+              title="Menüband einklappen oder immer zeigen; eingeklappt erscheint es, wenn die Maus auf den Reitern steht"
+              aria-label="Menüband ein- oder ausklappen"
+            />
             <iframe ref={frame} key={`${url}:${editing}`} className={s.frame} src={url} title="Folien" allow="clipboard-read; clipboard-write; fullscreen; display-capture" allowFullScreen />
           </div>
         )}

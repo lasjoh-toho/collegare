@@ -4,7 +4,7 @@
  * Typografie, Rahmen, Anordnen, Bild, Seiten, Raster, Ansicht, Druck. Bausteine aus components/RibbonKit.
  */
 import { Fragment, useMemo, useRef, useState } from 'react';
-import { ColorDrop, Drop, FoldBtn, RibbonArrows, Group, MH, MI, Num, RB, Stack, rk, useRibbonFold } from '@/components/RibbonKit';
+import { ColorDrop, Drop, RibbonBand, RibbonArrows, Group, MH, MI, Num, RB, Stack, rk, useRibbonFold } from '@/components/RibbonKit';
 import { PALETTES } from '@/lib/blatt';
 import { LY_FONTS, PAL_KEYS, PAL_LABEL, fontCss, gridLines, layersOf, type Frame, type LayoutDoc, type ImgFx, type PrintOrder, type Story } from '@/lib/layout';
 import { FX_GROUPS, FX_LABEL } from '@/lib/layoutFx';
@@ -90,6 +90,7 @@ export function LyRibbon({ ed }: { ed: Ed }) {
   ];
   return (
     <div className={`${rk.ribbon} ${fold.folded ? rk.folded : ''}`} onMouseDown={keep}>
+      <RibbonBand folded={fold.folded} set={fold.set} />
       <div className={rk.tabs} role="tablist">
         <button role="tab" aria-selected={tab === 'file'} className={`${rk.tab} ${rk.tabFile} ${tab === 'file' ? rk.tabOn : ''}`} onClick={() => pick('file')}>
           Datei
@@ -123,7 +124,6 @@ export function LyRibbon({ ed }: { ed: Ed }) {
             )}
           </span>
         )}
-        <FoldBtn folded={fold.folded} set={fold.set} />
       </div>
       <div className={rk.groups} ref={groupsRef}>
         <RibbonArrows s={scroll} />

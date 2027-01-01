@@ -20,6 +20,7 @@ import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import p from '../projekt.module.css';
 import s from './ausarbeitung.module.css';
+import { HeadMenu, type HeadMenuItem } from '@/components/HeadMenu';
 
 const INFO: InfoSpec = {
   key: 'ausarbeitung',
@@ -105,6 +106,21 @@ export default function Ausarbeitung() {
 
   if (!me || !project) return <Topbar me={me ?? null} />;
 
+  const menu: HeadMenuItem[] = [];
+  if (data && data.scopes.length > 1) {
+    menu.push({ head: 'Gruppe' });
+    data.scopes.forEach((x) => menu.push({ label: x.title, on: x.scope === data.scope, onClick: () => setScope(x.scope) }));
+  }
+  if (data?.hasPraes) {
+    menu.push({ head: 'Linie' });
+    menu.push({ label: 'Text der Ausarbeitung', on: kind === 'ausarb', onClick: () => setKind('ausarb') });
+    menu.push({ label: 'Texte der Präsentation', on: kind === 'praes', onClick: () => setKind('praes') });
+  }
+  menu.push({ head: 'Ansicht' });
+  menu.push({ label: 'Schreiben', on: view === 'write', onClick: () => setView('write') });
+  menu.push({ label: 'Lesen', on: view === 'read', onClick: () => setView('read') });
+  if (view === 'write' && data?.scope) menu.push({ label: 'Gliederung links zeigen', on: line, onClick: toggleLine });
+  if (view === 'read') menu.push({ label: 'Drucken …', onClick: () => area.current && printArticle(area.current, project.title) });
   return (
     <ProjectShell
       me={me}
@@ -114,48 +130,9 @@ export default function Ausarbeitung() {
       docs={data}
       fill
       info={INFO}
-      group={
-        data && data.scopes.length > 1 ? (
-          <select className={s.scope} value={data.scope ?? ''} onChange={(e) => setScope(e.target.value)} title="Ausarbeitung welcher Gruppe?">
-            {data.scopes.map((x) => (
-              <option key={x.scope} value={x.scope}>
-                {x.title}
-              </option>
-            ))}
-          </select>
-        ) : undefined
-      }
-      actions={
-        <>
-          {view === 'write' && data?.scope && (
-            <button className={`btn ${s.wide} ${line ? 'on' : ''}`} onClick={toggleLine} aria-pressed={line} title="Gliederung links ein- oder ausblenden">
-              Gliederung
-            </button>
-          )}
-          {data?.hasPraes && (
-            <span className={`${s.seg} ${s.wide}`} role="group" aria-label="Linie">
-              <button className={`btn ${kind === 'ausarb' ? 'on' : ''}`} onClick={() => setKind('ausarb')} aria-pressed={kind === 'ausarb'} title="Text der Ausarbeitung">
-                Text
-              </button>
-              <button className={`btn ${kind === 'praes' ? 'on' : ''}`} onClick={() => setKind('praes')} aria-pressed={kind === 'praes'} title="Texte der Präsentation">
-                Präsentation
-              </button>
-            </span>
-          )}
-          <span className={s.seg} role="group" aria-label="Ansicht">
-            <button className={`btn ${view === 'write' ? 'on' : ''}`} onClick={() => setView('write')} aria-pressed={view === 'write'}>
-              Schreiben
-            </button>
-            <button className={`btn ${view === 'read' ? 'on' : ''}`} onClick={() => setView('read')} aria-pressed={view === 'read'}>
-              Lesen
-            </button>
-          </span>
-          {view === 'read' && (
-            <button className="btn" onClick={() => area.current && printArticle(area.current, project.title)} title="Drucken oder als PDF sichern">
-              Drucken
-            </button>
-          )}
-        </>
+      title={
+        // Titel-Menü (Jo, 1. Januar 2027): Gruppe, Linie und Ansicht stehen hier statt als Knöpfe rechts in der Kopfzeile
+        data ? <HeadMenu label={data.scopes.find((x) => x.scope === data.scope)?.title ?? (kind === 'praes' ? 'Präsentation' : 'Ausarbeitung')} title="Gruppe, Linie und Ansicht wählen" items={menu} /> : undefined
       }
     >
       <div ref={area} className={s.area}>

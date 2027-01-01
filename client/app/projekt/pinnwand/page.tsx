@@ -9,11 +9,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { ProjectShell, type UndoEntry } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
+import { HeadMenu, type HeadMenuItem } from '@/components/HeadMenu';
+import { Icon } from '@/components/Icon';
 import { BASE_PATH, get, href, post, projectSocket } from '@/lib/api';
 import { mayWrite } from '@/lib/phases';
 import type { ProjectView } from '@/lib/types';
 import { useMe, useQuery } from '@/lib/useMe';
 import s from './pinnwand.module.css';
+
+/** Stand der Pinnwand für die Kopfzeile (mod_pinnwand ab 0.182.0, transport.header) */
+interface PinHead {
+  step: string;
+  adding: boolean;
+  boards: { id: number; name: string; sub?: string }[];
+  current: number;
+  canNew: boolean;
+  canClone: boolean;
+  canModerate: boolean;
+  study: boolean;
+  labels: Record<string, string>;
+}
 
 interface Scopes {
   role: 'teacher' | 'student';
@@ -46,6 +61,8 @@ export default function PinnwandPage() {
       if (e.data?.type === 'collegare:pinnwand-live') live.current = true;
       // Rückgängig/Wiederholen in der Kopfzeile (0.7.5): die Pinnwand meldet ihren Stand und Verlauf
       if (e.data?.type === 'collegare:pinnwand-undo') setPinUndo({ canUndo: !!e.data.canUndo, canRedo: !!e.data.canRedo, entries: e.data.entries ?? null });
+      // Kopfzeile (Jo, 1. Januar 2027): Pinnwände und Ansichten stehen im Titel-Menü statt in einer zweiten Leiste
+      if (e.data?.type === 'collegare:pinnwand-header' && e.data.state && Array.isArray(e.data.state.boards)) setPinHead(e.data.state as PinHead);
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
@@ -53,8 +70,11 @@ export default function PinnwandPage() {
   useEffect(() => {
     live.current = false;
     setPinUndo(null);
+    setPinHead(null);
   }, [scope, reload]);
   const [pinUndo, setPinUndo] = useState<{ canUndo: boolean; canRedo: boolean; entries: { undo: UndoEntry[]; redo: UndoEntry[] } | null } | null>(null);
+  const [pinHead, setPinHead] = useState<PinHead | null>(null);
+  const toHead = (m: Record<string, unknown>) => frame.current?.contentWindow?.postMessage({ type: 'collegare:pinnwand-header-do', ...m }, location.origin);
   const toPin = (m: Record<string, unknown>) => frame.current?.contentWindow?.postMessage({ type: 'collegare:pinnwand-undo-do', ...m }, location.origin);
 
   useEffect(() => {
@@ -104,6 +124,38 @@ export default function PinnwandPage() {
     }
   }
 
+  function chooseScope(v: string) {
+    setScope(v);
+    setStale(null);
+  }
+  /** Titel-Menü: Gruppe (Lehrkraft), Pinnwände der Gruppe mit Neu/Klonen/Umbenennen, Ansichten, Übernehmen */
+  function headItems(h: PinHead): HeadMenuItem[] {
+    const L = h.labels;
+    const cur = h.boards.find((b) => b.id === h.current);
+    const items: HeadMenuItem[] = [];
+    if (list && list.scopes.length > 1) {
+      items.push({ head: 'Gruppe' });
+      list.scopes.forEach((x) => items.push({ label: x.title, on: x.scope === scope, onClick: () => x.scope !== scope && chooseScope(x.scope) }));
+    }
+    items.push({ head: 'Pinnwände' });
+    h.boards.forEach((b) => items.push({ label: b.name, note: b.sub || undefined, on: b.id === h.current && h.step === 'arrange', onClick: () => toHead({ action: 'board', id: b.id }) }));
+    if (writable) {
+      if (h.canNew) items.push({ label: `+ ${L.newboard || 'Neue Pinnwand'}`, onClick: () => toHead({ action: 'new' }) });
+      if (h.canClone) items.push({ label: L.cloneboard || 'Pinnwand klonen', onClick: () => confirm(L.cloneconfirm || 'Diese Pinnwand klonen?') && toHead({ action: 'clone' }) });
+      if (cur) items.push({ rename: cur.name, label: 'Umbenennen …', onRename: (name) => toHead({ action: 'rename', name }) });
+    }
+    items.push({ head: 'Ansicht' });
+    items.push({ label: L.pinboard || 'Pinnwand', on: h.step === 'arrange', onClick: () => toHead({ action: 'view', step: 'arrange' }) });
+    items.push({ label: L.mygallery || 'Meine Bilder', on: h.step === 'home', onClick: () => toHead({ action: 'view', step: 'home' }) });
+    if (h.canModerate) items.push({ label: L.moderate || 'Klassenansicht', on: h.step === 'moderate', onClick: () => toHead({ action: 'view', step: 'moderate' }) });
+    if (h.study) items.push({ label: L.study || 'Bilder untersuchen', onClick: () => toHead({ action: 'study' }) });
+    if (scope && writable) {
+      items.push({ head: 'Übernehmen' });
+      items.push({ label: 'Gliederung aus der Mindmap', onClick: () => void fromMap() });
+    }
+    return items;
+  }
+
   if (!me || !project) return <Topbar me={me ?? null} />;
   // Ampel (Jo, 12. Dezember 2026): gelb = Lernende sehen nur; Änderungen lehnt der Server ab
   const writable = mayWrite(project, 'pinnwand');
@@ -126,23 +178,29 @@ export default function PinnwandPage() {
             }
           : undefined
       }
-      group={list && list.scopes.length > 1 && (
-            <select
-              className={s.scope}
-              value={scope ?? ''}
-              onChange={(e) => {
-                setScope(e.target.value);
-                setStale(null);
-              }}
-              title="Pinnwand welcher Gruppe?"
-            >
+      title={
+        pinHead ? (
+          <HeadMenu label={pinHead.boards.find((b) => b.id === pinHead.current)?.name ?? 'Pinnwand'} title="Pinnwand wählen, neu anlegen oder klonen" items={headItems(pinHead)} />
+        ) : (
+          list &&
+          list.scopes.length > 1 && (
+            <select value={scope ?? ''} onChange={(e) => chooseScope(e.target.value)} title="Pinnwand welcher Gruppe?">
               {list.scopes.map((x) => (
                 <option key={x.scope} value={x.scope}>
                   {x.title}
                 </option>
               ))}
             </select>
-          )}
+          )
+        )
+      }
+      plus={
+        pinHead && writable ? (
+          <button className={`btn icon ${pinHead.adding ? 'on' : ''}`} onClick={() => toHead({ action: 'add' })} title={pinHead.labels.addphoto || 'Hinzufügen'} aria-label={pinHead.labels.addphoto || 'Hinzufügen'}>
+            <Icon name="plusCircle" size={16} />
+          </button>
+        ) : undefined
+      }
       actions={
         <>
           {people.length > 0 && (
@@ -165,7 +223,7 @@ export default function PinnwandPage() {
               nur ansehen
             </span>
           )}
-          {scope && writable && (
+          {scope && writable && !pinHead && (
             <button
               className="btn"
               onClick={() => void fromMap()}
