@@ -25,6 +25,7 @@
 .title { flex: 1; min-width: 0; font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; font-style: italic; font-size: 1.25rem; padding: 2px 6px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; }
 .title:hover, .title:focus { border-color: var(--line); background: var(--bg); }
 @media (max-width: 760px) { .main { grid-template-columns: 1fr; } .outline { display: none; } }
-.page { position: static; height: calc(100dvh - var(--shell-head, 48px)); }
+/* als Seite im Projektrahmen: kein eigener Stapel, sonst liegt der Inhalt über dem Seitenmenü (z-index wirkt im Flex-Rahmen auch ohne position) */
+.page { position: static; z-index: auto; height: calc(100dvh - var(--shell-head, 48px)); }
 .kind { display: inline-flex; gap: 2px; }
 .kind :global(.btn.on) { background: var(--accent); color: #fff; }

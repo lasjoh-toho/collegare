@@ -222,6 +222,18 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
   };
 
   const teacher = project.role === 'teacher';
+  // Link zur Übersicht im Portal über dem Projekt (Jo, 1. Januar 2027): für Lehrende immer, für Lernende nur, wenn es
+  // dort außer diesem Projekt noch etwas gibt (weitere nicht archivierte Projekte). Mit Zugangscode gibt es nur eines.
+  const staff = teacher || me.teacher || me.admin;
+  const [morePortal, setMorePortal] = useState(false);
+  useEffect(() => {
+    if (staff || me.projectId) return setMorePortal(false);
+    get<{ projects: { id: number }[] }>('/api/projects').then(
+      (r) => setMorePortal(r.projects.some((p) => p.id !== project.id)),
+      () => setMorePortal(false),
+    );
+  }, [staff, me.projectId, project.id]);
+  const portalLink = staff || morePortal;
   // Ampel (Jo, 12. Dezember 2026): rote Oberflächen fehlen bei den Lernenden auch als Seitenleiste
   const hiddenTool = (key: string) => !teacher && toolLevel(project.settings, key) === 'hidden';
   const chatOn = (project.settings.chatAll !== false || (project.settings.chatGroups !== false && project.mode === 'group')) && !hiddenTool('chat');
@@ -379,6 +391,12 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
           </button>
         </div>
 
+        {portalLink && (
+          <a className={sh.overview} href={href('/')} title={staff ? 'Alle Projekte, Werkzeuge und Materialien' : 'Alle deine Projekte'}>
+            <Icon name="back" size={16} /> Übersicht im Portal
+          </a>
+        )}
+
         <div className={sh.task}>
           <div className={sh.course}>
             <Icon name="doc" size={13} /> {project.course.title}
@@ -462,11 +480,6 @@ export function ProjectShell({ me, project, where, phase = null, actions, docs, 
         <div className={sh.menuFoot}>
           <ThemeSwitch />
           <span className="grow" />
-          {(!me.projectId || teacher) && (
-            <a className="btn" href={href('/')} title="Alle Projekte">
-              <Icon name="grid" size={15} /> Projekte
-            </a>
-          )}
           <button className="btn" onClick={logout} title="Abmelden">
             <Icon name="logout" size={15} />
           </button>
