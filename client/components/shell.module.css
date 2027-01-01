@@ -40,6 +40,8 @@
 .phases { display: flex; flex-direction: column; gap: 6px; }
 .overview { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; color: var(--ui-text); font-weight: 600; }
 .overview:hover { background: var(--ui-sunken); }
+/* Link zur Übersicht im Portal: so groß wie der Projekttitel darunter (Jo, 1. Januar 2027) */
+.portalLink { font-size: 15px; }
 .phase {
   display: flex; gap: 10px; padding: 9px 10px; border-radius: 10px; border: 1px solid transparent; color: var(--ui-text);
 }
