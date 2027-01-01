@@ -225,7 +225,7 @@ export default function GliederungPage() {
     >
       {join && !scope && <div className={`panel ${s.notice}`}>{project.role === 'teacher' ? 'Noch keine Gruppen. Bilde zuerst die Gruppen auf dem Board.' : 'Du bist noch keiner Gruppe zugeordnet. Sobald die Gruppen stehen, erscheint hier eure Gliederung.'}</div>}
       {map && scope && (
-        <div className={shown === 'both' ? s.both : s.split} key={shown}>
+        <div className={shown === 'both' ? `${s.both} ${pos ? s.bothPinned : ''}` : s.split} key={shown}>
           <div className={shown === 'both' ? s.bothCol : s.lineCol}>
             <GliederungBoard map={map} send={send} people={join?.people ?? []} canEdit={!join?.readOnly && mayWrite(project, 'outline')} meId={me.id} kinds={kinds} tab={shown === 'both' ? 'ausarb' : shown} onTab={() => {}} onOpen={(k, section) => (choose(k, true), setFocus((f) => ({ section, n: (f?.n ?? 0) + 1 })))} cardsOf={(k, section, card) => <AusarbeitungCards project={project} scope={scope} me={me} sock={sock} kind={k} show={show} only={section} onlyCard={card} pair={false} />} show={show} mode={shown} toolsSlot={toolsInHead ? toolsEl : null} docs={{ project: id, scope }} teacher={teacherGroup({ role: project.role, scope, scopes: join?.scopes, sock, projectId: id })} notes={noteAccess(sock, id)} />
           </div>

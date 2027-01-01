@@ -120,7 +120,7 @@ import { type BrushMode, type Crop, rotatedSrc, brushCanvas, brushDab, canvasIma
 import { BildQuelle, replaceWarning, type BildInfo } from '@/components/BildQuelle';
 import { useKiHilfe } from '@/components/KiHilfe';
 import { MINDMAP_ICON } from '@/components/ImportDrop';
-import { FoldBtn, RibbonArrows, useRibbonFold } from '@/components/RibbonKit';
+import { RibbonBand, RibbonArrows, useRibbonFold } from '@/components/RibbonKit';
 import { BentoImport } from '@/components/BentoImport';
 import { PinImport } from '../layout/PinImport';
 import { boardToList, type PinBoard } from '@/lib/pinImport';
@@ -1470,6 +1470,7 @@ export default function BlattPage() {
       me={me}
       project={project}
       where="Material"
+      tool="Arbeitsblatt"
       fill
       info={{ key: 'blatt', title: 'Arbeitsblatt und Klassenarbeit', text: INFO }}
       crumbs={
@@ -1483,9 +1484,6 @@ export default function BlattPage() {
       }
       actions={
         <>
-          <a className="btn" href={href(project.werkstatt ? '/materialien/' : `/projekt/material/?id=${id}`)}>
-            ← {project.werkstatt ? 'Materialien' : 'Material'}
-          </a>
           {editing && (
             <>
               <span className="muted" style={{ fontSize: 12 }}>
@@ -3282,6 +3280,7 @@ function Ribbon(props: RibbonProps) {
   const total = totalPoints(doc);
   return (
     <div className={`${st.ribbon} ${ctx && tab === 'block' ? st.ctxOn : ''} ${fold.folded ? st.folded : ''}`} onMouseDown={keep}>
+      <RibbonBand folded={fold.folded} set={fold.set} />
       <div className={st.tabs} role="tablist">
         <button role="tab" aria-selected={tab === 'file'} className={`${st.tab} ${st.tabFile} ${tab === 'file' ? st.tabOn : ''}`} onClick={() => pick('file')}>
           Datei
@@ -3325,7 +3324,6 @@ function Ribbon(props: RibbonProps) {
             <Ico n={i} size={16} />
           </button>
         ))}
-        <FoldBtn folded={fold.folded} set={fold.set} />
       </div>
       <div className={st.groups} ref={groupsRef}>
         <RibbonArrows s={scroll} />

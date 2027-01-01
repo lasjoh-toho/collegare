@@ -3735,14 +3735,12 @@ export default function LayoutPage() {
       me={me}
       project={project}
       where="Material"
+      tool={doc ? LY_KIND_LABEL[doc.kind] : "Layout"}
       fill
       info={{ key: 'layout', title: 'Layout-Editor', text: INFO }}
       crumbs={canEdit ? <input className={st.crumbTitle} value={title} onChange={(e) => (setTitle(e.target.value), setSaved('dirty'))} placeholder="Name" aria-label="Name des Layouts" size={Math.max(12, Math.min(48, title.length + 2))} /> : <span className="muted">{title}</span>}
       actions={
         <>
-          <a className="btn" href={href(project.werkstatt ? '/materialien/' : `/projekt/material/?id=${id}`)}>
-            ← {project.werkstatt ? 'Materialien' : 'Material'}
-          </a>
           {canEdit && <span className="muted" style={{ fontSize: 12 }}>{saved === 'ok' ? 'Gespeichert' : saved === 'saving' ? 'Speichert …' : 'Nicht gespeichert'}</span>}
         </>
       }

@@ -38,3 +38,9 @@
   .lineCol { max-height: 40vh; overflow: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .lineBtn { padding: 0 8px; font-size: 13px; }
 }
+
+/* Einheitliche Kopfzeile (Jo, 1. Januar 2027): in der Mitte steht „Gliederung: Gruppe“ wie in allen Werkzeugen. Die
+   Knöpfe der beiden Linien hängen deshalb unter der Kopfzeile an den Linien, statt in ihr zu sitzen. */
+.switch.pinned { width: 0; gap: 0; }
+.pinned > .lineBtn { top: var(--head-h); z-index: 6; border-radius: 0 0 9px 9px; border-top-width: 0; }
+.bothPinned { padding-top: 32px; }

@@ -118,3 +118,24 @@
 /* Kontextreiter in genau der Farbe des Streifens (Jo, 27. Dezember 2026); der gewählte bekommt eine helle Unterkante */
 .ctxWrap .tabCtx, .ctxWrap .tabCtx:hover { color: #fff; background: var(--rk, #2b579a); border-color: var(--rk, #2b579a); }
 .ctxWrap .tabCtx.tabOn { color: #fff; background: var(--rk, #2b579a); border-color: var(--rk, #2b579a); box-shadow: inset 0 -2px 0 rgba(255, 255, 255, 0.85), 0 1.5px 2px rgba(0, 0, 0, 0.22); }
+
+/* Farbiges Band klappt das Menüband ein (Jo, 1. Januar 2027, alle Werkzeuge): liegt genau auf dem Streifen oben am
+   Menüband; beim Überfahren wird es etwas höher und zeigt einen Griff mit Pfeil */
+.band {
+  position: absolute; left: 0; right: 0; top: -6px; height: 6px; z-index: 14; padding: 0; border: 0; background: transparent; cursor: pointer;
+}
+.band::after {
+  content: '⌃'; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); padding: 0 10px; height: 13px; line-height: 15px;
+  font-size: 11px; color: #fff; background: inherit; border-radius: 0 0 6px 6px; opacity: 0; transition: opacity 0.12s;
+  background-color: var(--band, var(--rk, var(--rb, #2b579a)));
+}
+.bandFolded::after { content: '⌄'; line-height: 9px; }
+.band:hover { box-shadow: inset 0 0 0 20px rgba(255, 255, 255, 0.22); }
+.band:hover::after, .band:focus-visible::after { opacity: 1; }
+/* eingeklappt (position mit !important gegen das style-Attribut aus lib/ribbonFit.ts): Gruppen liegen über der Seite und erscheinen, solange die Maus auf Reitern oder Gruppen steht */
+.folded .groups {
+  display: flex; position: absolute !important; left: 0; right: 0; top: 100%; z-index: 13; border-bottom: 1px solid var(--line); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.16);
+  visibility: hidden; opacity: 0; transition: opacity 0.12s, visibility 0s linear 0.3s;
+}
+.folded:has(.tabs:hover) .groups, .folded .groups:hover { visibility: visible; opacity: 1; transition-delay: 0s; }
+.folded .foldBtn { display: none; }

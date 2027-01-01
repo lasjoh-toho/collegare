@@ -16,7 +16,6 @@
 .centerBox { gap: 6px; }
 .where { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; }
 .where strong { font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
-.project { color: var(--ui-muted); overflow: hidden; text-overflow: ellipsis; }
 .sep { color: var(--ui-faint); }
 .actions { display: flex; align-items: center; gap: 4px; flex: none; }
 
@@ -75,8 +74,7 @@ div.phase { opacity: 0.75; }
 .pinned .pinBtn { color: var(--ui-accent); background: var(--ui-accent-soft); }
 
 @media (max-width: 640px) {
-  .project, .sep { display: none; }
-  .who { max-width: 56vw; }
+  .context { display: none; }
 }
 @media print {
   .head, .menu, .scrim { display: none !important; }
@@ -90,7 +88,7 @@ div.phase { opacity: 0.75; }
 /* schmale Bildschirme: Kopfzeile nie breiter als das Gerät; Knöpfe dürfen umbrechen */
 @media (max-width: 560px) {
   .actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
-  .where { display: none; }
+  .tool, .where > .sep { display: none; }
   /* Chat und Notizen bleiben oben rechts wie am Rechner (Wunsch Jo, 9. Dezember 2026) */
   .whereBox { flex: 1 1 0; }
   .whereBox.centerBox { flex: 1 1 auto; }
@@ -187,3 +185,68 @@ div.phase { opacity: 0.75; }
 .groupSlot { display: flex; align-items: center; min-width: 0; margin-inline-start: 4px; }
 .groupSlot select { max-width: 200px; field-sizing: content; min-width: 0; }
 .groupSlot select { height: 30px; font-weight: 400; font-size: 13px; }
+
+/* ---- Einheitliche Kopfzeile (Jo, 1. Januar 2027) ----
+   Drei Spalten: links Menü mit Lerngruppe und Projekt, Mitte „Werkzeug: Titel“ genau in der Mitte, rechts Plus und
+   die Knöpfe der Seitenleisten. Gilt für alle Werkzeuge, die Seiten füllen nur die Plätze. */
+.head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; }
+.whoBox { justify-self: start; max-width: 100%; gap: 4px; }
+.who { flex: none; padding: 5px 6px; max-width: none; }
+.context { display: flex; flex-direction: column; justify-content: center; min-width: 0; line-height: 1.15; }
+.ctxCourse { font-size: 11px; color: var(--ui-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctxProject { font-size: 13px; font-weight: 650; color: var(--ui-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.whereBox { flex: none; justify-self: center; max-width: min(60vw, 720px); }
+.where { align-items: center; gap: 5px; overflow: visible; }
+.tool { font-size: 14px; font-weight: 700; color: var(--ui-text); white-space: nowrap; }
+.where > .sep { margin-left: -4px; color: var(--ui-muted); font-weight: 600; }
+.titleSlot { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 14px; }
+/* Auswahl und Eingabe des Titels sehen überall gleich aus: fett, ohne Rahmen, Pfeil dahinter */
+.titleSlot select, .titleSlot .titleBtn {
+  appearance: none; field-sizing: content; height: 30px; max-width: 40vw; min-width: 0; padding: 0 22px 0 6px;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23777' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 7px center;
+  border: 0; border-radius: 8px; color: var(--ui-text); font: inherit; font-size: 14px; font-weight: 600; text-overflow: ellipsis; cursor: pointer; white-space: nowrap; overflow: hidden;
+}
+.titleSlot select:hover, .titleSlot .titleBtn:hover, .titleSlot .titleBtn[aria-expanded='true'] { background-color: var(--ui-sunken); }
+.titleSlot input:not([type='checkbox']) { font: inherit; font-size: 14px; font-weight: 600; height: 30px; padding: 0 6px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ui-text); }
+.titleSlot input:not([type='checkbox']):hover { border-color: var(--ui-border); }
+.titleSlot input:not([type='checkbox']):focus { border-color: var(--ui-accent); outline: none; background: var(--ui-bg); }
+.titleSlot > span:only-child:not(:has(*)) { font-weight: 600; }
+.actions { justify-self: end; min-width: 0; }
+.plusSlot { display: inline-flex; align-items: center; margin-left: 4px; }
+/* Werkzeug-Menü am Titel (z. B. Pinnwand: Gruppe, Pinnwände, Neu, Klonen, Ansicht) */
+.headMenu { position: relative; display: inline-flex; }
+.headPop {
+  position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 40; min-width: 240px; max-width: min(360px, 92vw);
+  max-height: 72vh; overflow: auto; padding: 4px; display: flex; flex-direction: column; border: 1px solid var(--ui-border); border-radius: 10px;
+  background: var(--ui-panel); color: var(--ui-text); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+.headItem { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.headItem:hover:not(:disabled) { background: var(--ui-sunken); }
+.headItem:disabled { opacity: 0.45; cursor: default; }
+.headItem .check { width: 14px; flex: none; color: var(--ui-accent); font-weight: 700; }
+.headItem small { margin-left: auto; color: var(--ui-muted); font-size: 11.5px; }
+.headOn { font-weight: 650; }
+.headHead { padding: 8px 10px 3px; font-size: 11px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ui-muted); }
+.headHead:not(:first-child) { border-top: 1px solid var(--ui-border); margin-top: 3px; }
+.headRename { display: flex; gap: 4px; padding: 4px 6px; }
+.headRename input { flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--ui-border); border-radius: 7px; background: var(--ui-bg); color: var(--ui-text); font: inherit; font-size: 13.5px; }
+@media (max-width: 900px) { .ctxCourse { display: none; } }
+@media (max-width: 560px) {
+  .head { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .whereBox { justify-self: stretch; justify-content: flex-start; max-width: none; }
+}
+/* Handy: eine Zeile; Lerngruppe und Projekt stehen im Seitenmenü, der Titel kürzt sich, Rückgängig nur im Verlauf */
+@media (max-width: 640px) {
+  .context { display: none; }
+  .actions { flex-wrap: nowrap !important; }
+  .titleSlot select, .titleSlot .titleBtn { max-width: 38vw; }
+}
+@media (max-width: 560px) {
+  .undoGroup > :not(:last-child) { display: none; }
+  .undoGroup { border: 0; padding: 0; margin: 0; }
+}
+@media (max-width: 560px) {
+  .whereBox, .where, .titleSlot, .headMenu { min-width: 0; overflow: hidden; }
+  .titleSlot select, .titleSlot .titleBtn { max-width: 100%; }
+  .headPop { position: fixed; top: calc(var(--head-h) + 2px); left: 8px; right: 8px; transform: none; max-width: none; }
+}
