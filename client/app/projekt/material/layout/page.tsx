@@ -113,7 +113,7 @@ Stift (freihand, geglättet), Pfad (Punkte klicken, Doppelklick oder Enter beend
 
 **Bereich** (Zeichnen, im Reiter Bild ebenso) wählt einen Teil von Bildern, Formen und Strichen; die Art steht in der Seitenleiste: **Rechteck** und **Ellipse** (Umschalt beim Ziehen: Quadrat, Kreis), **Lasso**, **Pfad** (Klick setzt Ecken, Ziehen Kurvenpunkte, Klick auf den ersten Punkt oder Enter schließt), **Zauberstab** (Klick wählt die zusammenhängende Fläche ähnlicher Farbe) und **Farbbereich** (die ähnliche Farbe überall); **Toleranz** bestimmt, wie ähnlich. **Wirkt auf**: nur das **Element**, in dem die Auswahl beginnt, die aktive **Ebene** oder **alle Ebenen**; der Zauberstab sieht dabei auch nur dieses Element, diese Ebene oder die ganze Seite. **Verknüpfen**: neu, hinzu (Umschalt beim Beginnen), weg (Alt) oder Schnittmenge (Umschalt+Alt). Dann ausschneiden (Strg+X, der Teil lässt sich verschieben), kopieren (Strg+C), löschen (Entf), zuschneiden oder umkehren (Strg+Umschalt+I); Esc hebt die Auswahl auf. Nichts geht verloren: die Teile werden nur maskiert. Gedrehte Rahmen und Text lassen sich nicht schneiden.
 
-**Stempel** (Klonstempel) kopiert Bildstellen: mit Alt+Klick die Quelle im Bild setzen, dann dort malen, wo die Stelle hin soll; die Quelle wandert im gleichen Abstand mit (rotes Kreuz). Größe und Härte in der Seitenleiste; **Ausgerichtet** behält den Abstand von Strich zu Strich, sonst beginnt jeder Strich wieder an der Quelle. Die Quelle darf in einem anderen Bild liegen. Der Stempel ändert das Bild selbst (Strg+Z nimmt den Strich zurück); Filter wirken danach weiter.
+**Stempel** (Klonstempel) kopiert Bildstellen: der erste Klick nach dem Wählen setzt die Quelle im Bild (später neu mit „Quelle neu setzen“, Alt+Klick, Strg+Klick oder Rechtsklick), dann dort malen, wo die Stelle hin soll; die Quelle wandert im gleichen Abstand mit (rotes Kreuz). Größe und Härte in der Seitenleiste; **Ausgerichtet** behält den Abstand von Strich zu Strich, sonst beginnt jeder Strich wieder an der Quelle. Die Quelle darf in einem anderen Bild liegen. Der Stempel ändert das Bild selbst (Strg+Z nimmt den Strich zurück); Filter wirken danach weiter.
 
 ## Aus der Pinnwand
 Im Reiter **Bild** öffnet **Bearbeiten** die Seitenleiste Bildbearbeitung: oben die Vorschau, darunter Tonwerte (Helligkeit, Kontrast, Gradation), Helligkeitsverlauf (Schatten weg wie im Scanner, Verlauf mit Richtung), Abwedeln und Nachbelichten (mit dem Pinsel auf der Vorschau malen), Schärfe und alle Filter mit ihren Reglern. **Vektorisieren** schaltet dort die Optionen ein (Farben, Glätten, kleinste Fläche, Entrauschen, Ecken betonen). **In Formen umwandeln** macht aus jeder Fläche eine Form mit Bézier-Punkten auf einer neuen Ebene; das Bild bleibt auf Wunsch ausgeblendet darunter. Teile, die beim Einpassen abgeschnitten waren, ragen danach über den Rahmen hinaus.
@@ -206,11 +206,14 @@ export default function LayoutPage() {
   /** Klonstempel: Quelle (Alt+Klick) und Abstand zur Quelle beim ersten Strich (ausgerichtet) */
   const [cloneSrc, setCloneSrc] = useState<{ pi: number; p: [number, number]; fid: string } | null>(null);
   const cloneOff = useRef<[number, number] | null>(null);
+  /** nächster Klick setzt die Quelle (gleich nach dem Wählen des Stempels und über „Quelle neu setzen“) */
+  const [cloneArm, setCloneArm] = useState(false);
   const [colorTarget, setColorTarget] = useState<ColorTarget>('draw');
   // Reiter folgen dem Werkzeug: Malen zeigt die Pinsel, Diagramm und Bild bearbeiten ihre Kontextreiter
   useEffect(() => {
     if (!selModeOf(tool)) (setRegion(null), setRegionDraft(null));
     // Auswahl und Stempel zeigen ihre Einstellungen in der Seitenleiste
+    if (tool === 'clone') setCloneArm(true);
     if (selModeOf(tool) || tool === 'clone') {
       setSideTab(tool === 'clone' ? 'clone' : 'sel');
       setViewRaw((v) => (v.panel === 'off' ? { ...v, panel: 'right' } : v));
@@ -2516,7 +2519,9 @@ export default function LayoutPage() {
 
   // ---------- Zeiger auf der Seite ----------
   function onPageDown(e: React.PointerEvent, pi: number) {
-    if (!doc || !canEdit || view.preview || e.button !== 0) return;
+    // Stempel: Rechtsklick oder Strg+Klick setzt auch die Quelle (das Kontextmenü bleibt dann zu)
+    const cloneSet = tool === 'clone' && (e.button === 2 || (e.button === 0 && (e.altKey || e.ctrlKey || cloneArm)));
+    if (!doc || !canEdit || view.preview || (e.button !== 0 && !cloneSet)) return;
     const t = e.target as HTMLElement;
     const p = toMM(e, pi);
     setCur(pi);
@@ -2644,9 +2649,12 @@ export default function LayoutPage() {
     }
     if (tool === 'clone') {
       const f = frameAt(pi, p, 'image');
-      if (!f) return setStatus('Der Stempel wirkt in Bildern: in ein Bild klicken (die Quelle mit Alt+Klick).');
-      if (e.altKey) {
+      if (!f) return setStatus(cloneArm ? 'Zuerst ins Bild klicken, um die Quelle zu setzen.' : 'Der Stempel wirkt in Bildern: in ein Bild klicken.');
+      // erster Klick nach dem Wählen des Stempels setzt die Quelle (Wunsch Jo, 1. Januar 2027), danach Alt+Klick
+      if (cloneSet) {
+        e.preventDefault();
         setCloneSrc({ pi, p, fid: f.id });
+        setCloneArm(false);
         cloneOff.current = null;
         return setStatus('Quelle gesetzt. Jetzt dort malen, wo die Stelle hin soll.');
       }
@@ -4051,7 +4059,7 @@ export default function LayoutPage() {
               cmd={regionCmd}
             />
           )}
-          {tab === 'clone' && <ClonePanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} hasSource={!!cloneSrc} />}
+          {tab === 'clone' && <ClonePanel ds={drawStyle} setDs={(q) => setDrawStyleRaw((x) => ({ ...x, ...q }))} hasSource={!!cloneSrc} armed={cloneArm} arm={() => setCloneArm(true)} />}
           {tab === 'type' && <TypePanel ed={edit!} onClose={() => setTypeOpen(false)} />}
           {tab === 'grid' && <GridPanel doc={d} cur={cur} change={change} onClose={() => setGridOpen(false)} />}
           {tab === 'chart' && chartSel && (
@@ -4255,6 +4263,7 @@ export default function LayoutPage() {
             else pageEls.current.delete(i);
           }}
           onPointerDown={(e) => onPageDown(e, i)}
+          onContextMenu={tool === 'clone' ? (e) => e.preventDefault() : undefined}
           onDoubleClick={onPageDbl}
           onPaste={(e) => {
             if (!editing || !(e.target as HTMLElement).closest('.ly-box[contenteditable="true"]')) return;
