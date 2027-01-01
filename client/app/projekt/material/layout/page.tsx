@@ -14,7 +14,9 @@ import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch, post, put } from '@/lib/api';
 import { deflate, embed, inflate } from '@/lib/layoutAssets';
-import { PAL_KEYS, PAL_LABEL, col, gridLines, spreadFrames, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, withGroups, pruneGroups, newTextFrame, baseSize, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { PAL_KEYS, PAL_LABEL, col, gridLines, spreadFrames, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, withGroups, pruneGroups, newTextFrame, baseSize, parseLayout, fromBlatt, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { fromElements, registerObjectClip, textHtml, type ObjClip, type ObjEditor } from '@/lib/objectClip';
+import { ContextMenu, MenuColors, MenuRange, clipEntries, type MenuAt, type MenuEntry } from '@/components/ContextMenu';
 import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
 import { contoursOf, contoursToFrame, editable, holesOf, holesRel, isCorner, nearest, nodeKey, nodesD, nodesOf, nodesToFrame, parseKey, splitAt, toggleNode, worldContours, worldNodes, type P as PathPt, type PNode } from '@/lib/layoutPath';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
@@ -140,7 +142,7 @@ Einfügen → **Vorlagen** zeigt Titelseiten, Inhaltsverzeichnisse, Text- und Bi
 Einfügen → **Aus Pinnwand** setzt ein Board der Pinnwand auf die Seite (oder eine neue): Zettel werden Textrahmen, deren Text du weiter bearbeiten kannst, Bilder, WordArt und Folien werden Bildrahmen. Lage, Drehung und Größenverhältnisse bleiben, das Ganze passt in den Satzspiegel. So sammelt die Gruppe auf der Pinnwand und setzt danach hier.
 
 ## Poster
-Links wählst du die Ansicht wie im Arbeitsblatt: **Seiten** untereinander, **Doppelseiten** wie im aufgeschlagenen Heft (auch hier setzt du; bei Broschüren voreingestellt) und **Druckbögen**, so wie die Seiten auf dem Papier liegen (nur zum Ansehen, die blaue Zahl ist die Seitennummer). Darunter wechselst du zwischen Seitenminiaturen, **Gliederung** (alle Überschriften) und **Elemente** (alle Rahmen je Seite, oben liegt vorn); ein Klick wählt den Rahmen und zeigt ihn. Die Reiter der Seitenleisten lassen sich ziehen, um sie umzustellen; über **⋯** daneben zeigen sie **Symbole statt Wörter** (der Name steht dann beim Darüberfahren). Beides merkt sich das Gerät.\n\n**Ebenen** stehen in der Seitenleiste (Ansicht → Ebenen), rechts oder mit „⇤ links“ über der linken Leiste. Ebenen gelten für das ganze Dokument, die oberste liegt vorn. **+** legt eine neue an, Doppelklick benennt um. Mit dem Auge blendest du aus (auch im Druck), mit dem Schloss sperrst du: Rahmen gesperrter Ebenen lassen sich nicht wählen. Ein Klick auf eine Ebene macht sie zur Ebene für neue Rahmen. Ziehen ordnet Ebenen um und legt Rahmen auf eine andere Ebene oder über einen anderen Rahmen; ⇥ legt die gewählten Rahmen auf diese Ebene. Darüber steht der **Navigator**: er zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
+Links wählst du die Ansicht wie im Arbeitsblatt: **Seiten** untereinander, **Doppelseiten** wie im aufgeschlagenen Heft (auch hier setzt du; bei Broschüren voreingestellt) und **Druckbögen**, so wie die Seiten auf dem Papier liegen (nur zum Ansehen, die blaue Zahl ist die Seitennummer). Eine Seitenminiatur lässt sich in den Ansichten Seiten und Doppelseiten an eine andere Stelle ziehen; ein farbiger Strich zeigt, wo sie landet. Läuft ein verketteter Text dadurch rückwärts, fragt Collegare, ob die Reihenfolge der Textrahmen angepasst werden soll oder die Seite lieber bleibt. Darunter wechselst du zwischen Seitenminiaturen, **Gliederung** (alle Überschriften) und **Elemente** (alle Rahmen je Seite, oben liegt vorn); ein Klick wählt den Rahmen und zeigt ihn. Die Reiter der Seitenleisten lassen sich ziehen, um sie umzustellen; über **⋯** daneben zeigen sie **Symbole statt Wörter** (der Name steht dann beim Darüberfahren). Beides merkt sich das Gerät.\n\n**Ebenen** stehen in der Seitenleiste (Ansicht → Ebenen), rechts oder mit „⇤ links“ über der linken Leiste. Ebenen gelten für das ganze Dokument, die oberste liegt vorn. **+** legt eine neue an, Doppelklick benennt um. Mit dem Auge blendest du aus (auch im Druck), mit dem Schloss sperrst du: Rahmen gesperrter Ebenen lassen sich nicht wählen. Ein Klick auf eine Ebene macht sie zur Ebene für neue Rahmen. Ziehen ordnet Ebenen um und legt Rahmen auf eine andere Ebene oder über einen anderen Rahmen; ⇥ legt die gewählten Rahmen auf diese Ebene. Darüber steht der **Navigator**: er zeigt das ganze Poster; das rote Feld ist der sichtbare Ausschnitt und lässt sich ziehen. Ansicht → „Ganze Seite“ oder Zoom.
 
 ## Drucken
 Unter **Druck** (Hinweise zum Druckfenster beim Darüberfahren über „Drucken“): Einzelseiten, Mini-Zine (acht A7-Seiten auf einem A4-Blatt, oben kopfüber, Schnitt in der Mitte), Broschüre (Bögen in Heftreihenfolge, beidseitig an der kurzen Kante drucken) oder Poster in Kacheln auf A4/A3 mit Überlappung zum Kleben. Als PDF: im Druckfenster „Als PDF speichern“.`;
@@ -194,6 +196,11 @@ export default function LayoutPage() {
   const [sideTab, setSideTab] = useState<SideTab>('layers');
   // Kopf der linken Leiste: gleitet herein, solange die Maus über der Leiste oder ihrem Kopf ist
   const [sideIn, setSideIn] = useState(false);
+  // Seiten in der Übersicht sortieren (Wunsch Jo, 1. Januar 2027): Ziehen, Einfügemarke, Rückfrage bei verketteten Rahmen
+  const [thumbDrop, setThumbDrop] = useState<{ i: number; after: boolean } | null>(null);
+  const [pageAsk, setPageAsk] = useState<{ from: number; to: number; names: string[] } | null>(null);
+  const thumbDrag = useRef<{ from: number; x: number; y: number; on: boolean } | null>(null);
+  const thumbDragged = useRef(false);
   const sideT = useRef(0);
   const sideEnter = () => (window.clearTimeout(sideT.current), setSideIn(true));
   const sideLeave = () => (window.clearTimeout(sideT.current), (sideT.current = window.setTimeout(() => setSideIn(false), 400)));
@@ -2019,13 +2026,81 @@ export default function LayoutPage() {
   function movePage(i: number, dir: -1 | 1) {
     const j = i + dir;
     if (!doc || j < 0 || j >= doc.pages.length) return;
+    reorderPage(i, j);
+  }
+  /** Seite from an die Stelle to der neuen Folge; Textketten, die danach rückwärts laufen würden, lösen eine Rückfrage aus */
+  function reorderPage(from: number, to: number, fix?: boolean) {
+    const d = docRef.current;
+    if (!d || from === to || to < 0 || to >= d.pages.length) return;
     if (groupMode) return setError('Die Reihenfolge der Seiten legt die Redaktion fest.');
-    change((d) => {
-      const pages = [...d.pages];
-      [pages[i], pages[j]] = [pages[j], pages[i]];
-      return { ...d, pages };
+    const order = d.pages.map((_, k) => k);
+    order.splice(to, 0, order.splice(from, 1)[0]);
+    const pageOf = new Map<string, number>();
+    order.forEach((old, k) => d.pages[old].frames.forEach((f) => pageOf.set(f.id, k)));
+    const broken = Object.values(d.stories).filter((st) => {
+      const ps = st.frames.map((f) => pageOf.get(f) ?? 0);
+      return ps.some((p, k) => k > 0 && p < ps[k - 1]);
     });
-    setCur(j);
+    if (broken.length && !fix) {
+      const names = broken.map((st) => {
+        const t = plain(st.html).trim();
+        return t ? `„${t.length > 36 ? t.slice(0, 36) + ' …' : t}“` : 'ein leerer Text';
+      });
+      return setPageAsk({ from, to, names });
+    }
+    change((x) => {
+      const pages = order.map((k) => x.pages[k]);
+      if (!broken.length) return { ...x, pages };
+      // Lesefolge der betroffenen Ketten nach der neuen Seitenfolge; auf derselben Seite bleibt die bisherige Folge
+      const stories = { ...x.stories };
+      for (const b of broken) {
+        const st = stories[b.id];
+        if (!st) continue;
+        const idx = new Map(st.frames.map((f, k) => [f, k]));
+        stories[b.id] = { ...st, frames: [...st.frames].sort((a, c) => (pageOf.get(a) ?? 0) - (pageOf.get(c) ?? 0) || idx.get(a)! - idx.get(c)!) };
+      }
+      return { ...x, pages, stories };
+    });
+    setCur(to);
+    setStatus(broken.length ? `Seite verschoben; ${broken.length === 1 ? 'der verkettete Text läuft' : 'die verketteten Texte laufen'} jetzt in der neuen Seitenfolge.` : `Seite ${from + 1} ist jetzt Seite ${to + 1}.`);
+  }
+  function thumbDown(e: React.PointerEvent, i: number) {
+    if (e.button !== 0 || !canEdit || mode === 'sheets') return;
+    thumbDrag.current = { from: i, x: e.clientX, y: e.clientY, on: false };
+    thumbDragged.current = false;
+    const spreads = mode === 'spreads';
+    const mv = (ev: PointerEvent) => {
+      const g = thumbDrag.current;
+      if (!g) return;
+      if (!g.on && Math.hypot(ev.clientX - g.x, ev.clientY - g.y) < 6) return;
+      g.on = true;
+      let best: { i: number; after: boolean; dist: number } | null = null;
+      for (const el of document.querySelectorAll<HTMLElement>('[data-thumb-i]')) {
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        const inRow = ev.clientY >= r.top && ev.clientY <= r.bottom;
+        const dist = spreads ? (inRow ? Math.abs(ev.clientX - cx) : 1e6 + Math.abs(ev.clientY - cy)) : Math.abs(ev.clientY - cy);
+        if (!best || dist < best.dist) best = { i: Number(el.dataset.thumbI), after: spreads && inRow ? ev.clientX > cx : ev.clientY > cy, dist };
+      }
+      setThumbDrop(best ? { i: best.i, after: best.after } : null);
+    };
+    const up = () => {
+      removeEventListener('pointermove', mv);
+      removeEventListener('pointerup', up);
+      const g = thumbDrag.current;
+      thumbDrag.current = null;
+      setThumbDrop((t) => {
+        if (g?.on && t) {
+          thumbDragged.current = true;
+          const ins = t.i + (t.after ? 1 : 0);
+          const to = ins > g.from ? ins - 1 : ins;
+          if (to !== g.from) setTimeout(() => reorderPage(g.from, to), 0);
+        }
+        return null;
+      });
+    };
+    addEventListener('pointermove', mv);
+    addEventListener('pointerup', up);
   }
   function toPage(pi: number) {
     const ids = new Set(selIds);
@@ -3220,6 +3295,118 @@ export default function LayoutPage() {
     addEventListener('paste', p);
     return () => removeEventListener('paste', p);
   });
+  // Strg+C/X/V auch über die Zwischenablage des Systems (Wunsch Jo, 1. Januar 2027; lib/objectClip.ts): Rahmen gehen
+  // in andere Layouts, Tabs und Programme (Text und Bilder), Bausteine aus dem Arbeitsblatt kommen als Rahmen herein
+  const clipEd = useRef<ObjEditor | null>(null);
+  clipEd.current = {
+    kind: 'layout',
+    active: () => !!doc && !region && !nodeEd && !editing && !penPts,
+    copy: () => {
+      if (!doc || !sel.length) return null;
+      copy();
+      const els = sel.flatMap((f) => [...document.querySelectorAll(`.ly-frame[data-fid="${CSS.escape(f.id)}"]`)].slice(0, 1));
+      const r = fromElements(els);
+      const text = r.text || sel.map((f) => (f.type === 'text' && f.story ? (doc.stories[f.story]?.html ?? '').replace(/<[^>]+>/g, ' ') : '')).join('\n\n').replace(/[ \t]+/g, ' ').trim();
+      return { kind: 'layout', items: [clip.current], text, html: r.html, images: r.images, from: 'Layout' };
+    },
+    cut: () => {
+      if (canEdit) remove();
+    },
+    paste: (c: ObjClip) => (canEdit ? pasteObjects(c) : false),
+  };
+  useEffect(() => registerObjectClip(() => clipEd.current!), []);
+  function pasteObjects(c: ObjClip): boolean {
+    const d = docRef.current;
+    if (!d) return false;
+    if (c.kind === 'layout') {
+      const it = c.items[0] as { frames?: Frame[]; stories?: Story[] } | undefined;
+      if (!it?.frames?.length) return false;
+      clip.current = { frames: it.frames, stories: it.stories ?? [] };
+      pasteFrames(cur);
+      return true;
+    }
+    // aus dem Arbeitsblatt: Texte mit Auszeichnung (wie beim Übernehmen eines Blatts), Bilder; aus anderen Editoren
+    // Text und Bilder. Größe nach der Grundschrift dieses Layouts, nicht nach dem Blatt.
+    const texts: string[] = [];
+    const imgs: { src: string; ar?: number }[] = [];
+    if (c.kind === 'blatt') {
+      const ld = fromBlatt({ page: {}, blocks: c.items as Parameters<typeof fromBlatt>[0]['blocks'] }, 1);
+      for (const st of Object.values(ld.stories)) if (st.html.replace(/<[^>]+>/g, '').trim()) texts.push(st.html);
+      for (const f of ld.pages[0]?.frames ?? []) if (f.type === 'image' && f.src) imgs.push({ src: f.src, ar: f.w ? f.h / f.w : undefined });
+    } else {
+      if (c.text.trim()) texts.push(textHtml(c.text.trim()).replace(/^<div>|<\/div>$/g, ''));
+      imgs.push(...(c.images ?? []).filter((im) => im.src));
+    }
+    const g = gridLines(d, cur);
+    const add: Frame[] = [];
+    const stories: Record<string, Story> = {};
+    const w = g.r - g.l;
+    const size = baseSize(d);
+    let y = g.t;
+    for (const html of texts) {
+      // Höhe grob schätzen: Zeichenbreite etwa halbe Schriftgröße, Zeilenabstand 1,4
+      const plain = html.replace(/<\/p>/g, '\n').replace(/<[^>]+>/g, '');
+      const mm = size * 0.353;
+      const lines = plain.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil((l.length * mm * 0.5) / w)), 0);
+      const h = Math.min(g.b - y, Math.max(mm * 2, lines * mm * 1.4 + 2));
+      const { frame, story } = newTextFrame(d, g.l, y, w, h, { html });
+      add.push(frame);
+      stories[story.id] = story;
+      y = Math.min(g.b - 10, y + h + d.grid.gutter);
+    }
+    for (const im of imgs) {
+      const iw = w / 2;
+      const ih = iw * (im.ar ?? 0.75);
+      add.push({ id: uid(), type: 'image', x: g.l, y, w: iw, h: ih, src: im.src, fit: 'cover' });
+      y = Math.min(g.b - 10, y + ih + d.grid.gutter);
+    }
+    if (!add.length) return false;
+    clip.current = { frames: add, stories: Object.values(stories) };
+    pasteFrames(cur, 0);
+    return true;
+  }
+
+  // ---------- Kontextmenü (Wunsch Jo, 1. Januar 2027; components/ContextMenu.tsx) ----------
+  const [ctx, setCtx] = useState<MenuAt | null>(null);
+  function openCtx(e: React.MouseEvent) {
+    const t = e.target as HTMLElement;
+    if (t.closest('input, textarea, select')) return;
+    e.preventDefault();
+    // Rechtsklick auf einen Rahmen wählt ihn (außer er gehört schon zur Auswahl), im Text bleibt die Markierung
+    const fid = t.closest('[data-fid]')?.getAttribute('data-fid');
+    if (!editing && fid && !selIds.includes(fid)) setSel([fid]);
+    if (!editing && !fid && tool === 'select') setSel([]);
+    setCtx({ x: e.clientX, y: e.clientY });
+  }
+  const TOOL_NAME: Partial<Record<Tool, string>> = { pen: 'Zeichenstift', pencil: 'Pinsel', eraser: 'Radierer', line: 'Linie', arrow: 'Pfeil', rect: 'Rechteck', ellipse: 'Ellipse', triangle: 'Dreieck', star: 'Stern', bucket: 'Füllen', preset: 'Form' };
+  function ctxEntries(): MenuEntry[] {
+    const out: MenuEntry[] = [...clipEntries(canEdit, setStatus)];
+    if (canEdit && !editing && sel.length) {
+      out.push(
+        { head: sel.length > 1 ? `${sel.length} Rahmen` : 'Rahmen' },
+        { label: 'Duplizieren', keys: 'Strg+D', onClick: () => (copy(), pasteFrames(cur)) },
+        { label: 'Ganz nach vorne', onClick: () => order('front') },
+        { label: 'Eine Ebene nach vorne', onClick: () => order('fwd') },
+        { label: 'Eine Ebene nach hinten', onClick: () => order('back') },
+        { label: 'Ganz nach hinten', onClick: () => order('bottom') },
+      );
+      if (sel.length > 1) out.push({ label: 'Gruppieren', keys: 'Strg+G', onClick: groupSel });
+      if (sel.some((f) => f.grp)) out.push({ label: 'Gruppierung aufheben', onClick: ungroupSel });
+      out.push({ label: 'Löschen', keys: 'Entf', onClick: remove });
+    }
+    // Einstellungen des Werkzeugs: Größe und Farbe (Wunsch Jo: „z. B. die Pinselgröße und die gewählte Farbe“)
+    const name = TOOL_NAME[tool];
+    if (canEdit && doc && name) {
+      const colors = PAL_KEYS.map((k) => ({ key: k as string, css: col(k, doc.palette) ?? '#000', label: PAL_LABEL[k] }));
+      out.push({ head: `Werkzeug: ${name}` });
+      if (tool === 'eraser') out.push({ node: <MenuRange label="Breite" value={drawStyle.eraseW ?? 4} min={0.5} max={40} step={0.5} unit="mm" onChange={(v) => setDrawStyleRaw((x) => ({ ...x, eraseW: v }))} /> });
+      else if (tool !== 'bucket') out.push({ node: <MenuRange label="Stärke" value={drawStyle.sw} min={0.25} max={tool === 'pencil' ? 60 : 24} step={0.25} unit="pt" onChange={(v) => setDrawStyleRaw((x) => ({ ...x, sw: v }))} /> });
+      if (tool !== 'eraser') out.push({ node: <MenuColors colors={colors} value={drawStyle.stroke} onChange={(k) => setDrawStyleRaw((x) => ({ ...x, stroke: k }))} /> });
+    } else if (canEdit && doc && tool === 'clone') {
+      out.push({ head: 'Werkzeug: Stempel' }, { node: <MenuRange label="Größe" value={drawStyle.cloneW ?? 8} min={1} max={60} step={0.5} unit="mm" onChange={(v) => setDrawStyleRaw((x) => ({ ...x, cloneW: v }))} /> });
+    }
+    return out;
+  }
 
   // ---------- Drucken ----------
   useEffect(() => {
@@ -3588,7 +3775,14 @@ export default function LayoutPage() {
                       )}
                       {facing && r.length === 2 && !gutterOf(r[0])?.center && <span className={st.thumbFold} />}
                       {r.map((i) => (
-                        <button key={doc.pages[i].id} className={`${st.thumb} ${i === cur ? st.thumbOn : ''}`} onClick={(e) => thumbClick(i, e)} title={`Seite ${i + 1}; noch ein Klick: auf die angeklickte Stelle zoomen, noch einer: zurück`}>
+                        <button
+                          key={doc.pages[i].id}
+                          data-thumb-i={i}
+                          className={`${st.thumb} ${i === cur ? st.thumbOn : ''} ${thumbDrop?.i === i ? (thumbDrop.after ? (facing ? st.dropR : st.dropB) : facing ? st.dropL : st.dropT) : ''}`}
+                          onPointerDown={(e) => thumbDown(e, i)}
+                          onClick={(e) => (thumbDragged.current ? (thumbDragged.current = false) : thumbClick(i, e))}
+                          title={`Seite ${i + 1}; noch ein Klick: auf die angeklickte Stelle zoomen, noch einer: zurück. Ziehen: Seite umstellen`}
+                        >
                           <MiniPage d={facing && !doc.facing ? { ...doc, facing: true } : doc} i={i} width={facing ? 200 : 120} />
                           {mode !== 'sheets' && (
                             <span className={st.hotTop} role="button" title="Seite auf Fensterbreite; noch ein Klick: zurück" onClick={(e) => thumbHot(e, i, 'width')}>
@@ -3723,6 +3917,7 @@ export default function LayoutPage() {
                 setZoom((v) => Math.max(0.05, Math.min(6, (v || 1) * (e.deltaY < 0 ? 1.1 : 1 / 1.1))));
               }}
             >
+              {ctx && <ContextMenu at={ctx} entries={ctxEntries()} onClose={() => setCtx(null)} />}
               {notice && (
                 <div className={st.status}>
                   {notice}
@@ -3880,6 +4075,26 @@ export default function LayoutPage() {
           </div>
         );
       })()}
+      {pageAsk && (
+        <div className={st.modalBack} onMouseDown={(e) => e.target === e.currentTarget && setPageAsk(null)}>
+          <div className={st.modal} role="dialog" aria-label="Verkettete Textrahmen">
+            <h2>Verketteter Text läuft dann rückwärts</h2>
+            <p style={{ margin: 0, fontSize: 13.5 }}>
+              Auf der Seite liegen Rahmen, durch die {pageAsk.names.length === 1 ? 'ein Text' : `${pageAsk.names.length} Texte`} weiterlaufen ({pageAsk.names.join(', ')}). Nach dem Verschieben käme ein Teil des Textes vor seinem Anfang.
+            </p>
+            <div className={st.modalList}>
+              <button className={st.modalItem} autoFocus onClick={() => (reorderPage(pageAsk.from, pageAsk.to, true), setPageAsk(null))}>
+                <b>Reihenfolge anpassen</b>
+                <small>Der Text läuft in der neuen Seitenfolge durch die Rahmen</small>
+              </button>
+              <button className={st.modalItem} onClick={() => setPageAsk(null)}>
+                <b>Lieber nicht verschieben</b>
+                <small>Alles bleibt, wie es ist</small>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {setupOpen && doc && (
         <DocSetup
           d={doc}
@@ -4270,7 +4485,7 @@ export default function LayoutPage() {
             else pageEls.current.delete(i);
           }}
           onPointerDown={(e) => onPageDown(e, i)}
-          onContextMenu={tool === 'clone' ? (e) => e.preventDefault() : undefined}
+          onContextMenu={(e) => (tool === 'clone' ? e.preventDefault() : openCtx(e))}
           onDoubleClick={onPageDbl}
           onPaste={(e) => {
             if (!editing || !(e.target as HTMLElement).closest('.ly-box[contenteditable="true"]')) return;

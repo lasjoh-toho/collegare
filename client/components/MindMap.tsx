@@ -21,6 +21,9 @@
  * Rand. Oben links in der Ecke steht ein weißer Startkreis: darauf gezogen wird eine Karte der erste Punkt. Auf die
  * Linie gezogen wird sie an dieser Stelle zwischen die Punkte gesetzt.
  */
+import { registerObjectClip, type ObjEditor } from '@/lib/objectClip';
+import { mapCopy, mapPaste } from '@/lib/mapClip';
+import { ContextMenu, clipEntries, type MenuAt, type MenuEntry } from './ContextMenu';
 import { cardFromChat, isChatDrag, readChatDrop } from '@/lib/chatDrag';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePasteRules } from '@/lib/pasteRules';
@@ -774,6 +777,32 @@ export function MindMap({
     return () => window.removeEventListener('keydown', key);
   });
 
+  // Strg+C/X/V für die gewählte Karte (Wunsch Jo, 1. Januar 2027; lib/mapClip.ts)
+  const clipEd = useRef<ObjEditor | null>(null);
+  clipEd.current = {
+    kind: 'mindmap',
+    active: () => !editing && !inline,
+    copy: () => mapCopy(shown, sel),
+    cut: () => {
+      if (canEdit && sel) (void send({ type: 'remove', ids: [sel] }), setSel(null));
+    },
+    paste: (c) => {
+      if (!canEdit) return false;
+      void mapPaste(c, send, (k) => (k.parent && shown.cards[k.parent] ? { parent: k.parent, x: k.x + 30, y: k.y + 30 } : { parent: null, x: k.x + 40, y: k.y + 40 })).then((id) => id && setSel(id));
+      return true;
+    },
+  };
+  useEffect(() => (canEdit ? registerObjectClip(() => clipEd.current!) : undefined), [canEdit]);
+  // Kontextmenü (Wunsch Jo, 1. Januar 2027): Rechtsklick auf eine Karte wählt sie
+  const [ctx, setCtx] = useState<MenuAt | null>(null);
+  function ctxEntries(): MenuEntry[] {
+    const out: MenuEntry[] = clipEntries(canEdit, () => {});
+    const c = sel ? shown.cards[sel] : null;
+    if (canEdit && c) out.push({ head: c.kind === 'cluster' ? 'Cluster' : 'Karte' }, { label: 'Titel bearbeiten', keys: 'F2', onClick: () => startInline(c.id, 'title') }, { label: 'Löschen', keys: 'Entf', onClick: remove });
+    if (canEdit) out.push({ head: 'Neu' }, { label: 'Karte hier', keys: 'N', onClick: () => ctx && addAt(toWorld(ctx.x, ctx.y).x, toWorld(ctx.x, ctx.y).y, 'card') }, { label: 'Cluster hier', onClick: () => ctx && addAt(toWorld(ctx.x, ctx.y).x, toWorld(ctx.x, ctx.y).y, 'cluster') });
+    return out;
+  }
+
   // ------------------------------------------------------------ Darstellung
 
   const lines = shown.links.flatMap((l) => {
@@ -1009,9 +1038,17 @@ export function MindMap({
         void send({ type: 'add', card: { id, kind: 'card', ...cardFromChat(d), color: null, owner: null, ...p } }).then((ok) => ok && setSel(id));
       }}
       onWheel={wheel}
-      onContextMenu={(e) => e.preventDefault()}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if ((e.target as HTMLElement).closest('input, textarea') || editing || inline) return;
+        const id = cardAt(e.clientX, e.clientY);
+        setSel(id);
+        setSelLink(null);
+        setCtx({ x: e.clientX, y: e.clientY });
+      }}
       style={{ backgroundPosition: `${cam.x}px ${cam.y}px`, backgroundSize: `${22 * cam.k}px ${22 * cam.k}px` }}
     >
+      {ctx && <ContextMenu at={ctx} entries={ctxEntries()} onClose={() => setCtx(null)} />}
       <div className={m.world} style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})` }}>
         {bg && <MapBackground hook={bg} view="karten" k={cam.k} send={send} />}
         <svg className={m.links}>

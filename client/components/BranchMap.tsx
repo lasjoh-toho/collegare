@@ -7,6 +7,9 @@
  * Unterast = Karte im Cluster (mit zuständiger Person). Die Lage ergibt sich automatisch; x/y der Karten-Fläche
  * bleiben unberührt, damit beide Ansichten nebeneinander funktionieren.
  */
+import { registerObjectClip, type ObjEditor } from '@/lib/objectClip';
+import { mapCopy, mapPaste } from '@/lib/mapClip';
+import { ContextMenu, clipEntries, type MenuAt, type MenuEntry } from './ContextMenu';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COLUMN_COLORS } from '@/lib/colors';
 import { isDimmed, isPicked, pickOps, type MapCard, type MapDim, type MapFork, type MapOp, type MapRoute, type MapShape, type MapStart, type MapVia, type MindMap as MapData } from '@/lib/types';
@@ -739,6 +742,40 @@ export function BranchMap({
     } else if (e.key === 'Escape' && pick) setPick(null);
   }
 
+  // Strg+C/X/V für den gewählten Knoten (Wunsch Jo, 1. Januar 2027; lib/mapClip.ts)
+  const clipEd = useRef<ObjEditor | null>(null);
+  clipEd.current = {
+    kind: 'mindmap',
+    active: () => !edit && !editor,
+    copy: () => mapCopy(map, selected?.id ?? null),
+    cut: () => {
+      if (canEdit && selected) void remove(selected.id);
+    },
+    paste: (c) => {
+      if (!canEdit) return false;
+      const below = (pid: string) => map.cards[pid].children.reduce((m, k) => Math.max(m, (map.cards[k]?.y ?? 0) + (map.cards[k]?.h ?? 0) + 10), 0);
+      const max = () => Math.max(0, ...Object.values(map.cards).filter((k) => !k.parent).map((k) => k.y + k.h));
+      void mapPaste(c, send, (k) =>
+        k.kind === 'cluster'
+          ? { parent: null, x: 0, y: max() + 40 }
+          : k.parent && map.cards[k.parent]
+            ? { parent: k.parent, x: 0, y: below(k.parent) }
+            : { parent: null, x: 0, y: max() + 30, bx: Math.round((k.bx ?? 0) + 40), by: Math.round((k.by ?? 0) + 40) },
+      ).then((id) => id && setSel(id));
+      return true;
+    },
+  };
+  useEffect(() => (canEdit ? registerObjectClip(() => clipEd.current!) : undefined), [canEdit]);
+  // Kontextmenü (Wunsch Jo, 1. Januar 2027): Rechtsklick auf einen Knoten wählt ihn
+  const [ctx, setCtx] = useState<MenuAt | null>(null);
+  function ctxEntries(): MenuEntry[] {
+    const out: MenuEntry[] = clipEntries(canEdit, () => {});
+    const c = selected;
+    if (canEdit && c) out.push({ head: c.kind === 'cluster' ? 'Ast' : 'Idee' }, { label: 'Darunter anhängen', keys: 'Tab', onClick: () => void addUnder(c.id) }, { label: 'Titel bearbeiten', keys: 'F2', onClick: () => startEdit(c.id, c.title) }, { label: 'Löschen', keys: 'Entf', onClick: () => void remove(c.id) });
+    if (canEdit) out.push({ head: 'Neu' }, { label: 'Neuer Ast', onClick: () => void addMain() }, { label: 'Lockere Idee', onClick: () => void addIdea() });
+    return out;
+  }
+
   /** Nur den angetippten Punkt entfernen: Stopp weg, Bézier-Griff wieder automatisch, Ansatz wieder automatisch */
   async function removePick() {
     const c = selected;
@@ -1287,6 +1324,13 @@ export function BranchMap({
       className={b.wrap}
       tabIndex={0}
       onKeyDown={onKey}
+      onContextMenu={(e) => {
+        if ((e.target as HTMLElement).closest('input, textarea') || edit || editor) return;
+        e.preventDefault();
+        const id = (e.target as HTMLElement).closest<HTMLElement>('[data-node]')?.dataset.node;
+        setSel(id && id !== '__root' ? id : null);
+        setCtx({ x: e.clientX, y: e.clientY });
+      }}
       // Der Browser scrollt die Fläche beim Fokussieren sonst still mit (overflow: hidden); dann säßen Griffe und
       // Zeiger versetzt. Die Fläche bewegt sich nur über die Kamera.
       onDragOver={(e) => {
@@ -1320,6 +1364,7 @@ export function BranchMap({
         });
       }}
     >
+      {ctx && <ContextMenu at={ctx} entries={ctxEntries()} onClose={() => setCtx(null)} />}
       <div ref={stage} className={b.stage} style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})` }}>
         {bg && <MapBackground hook={bg} view="aeste" k={cam.k} send={send} />}
         <svg className={b.svg} width="1" height="1" overflow="visible" aria-hidden="true">

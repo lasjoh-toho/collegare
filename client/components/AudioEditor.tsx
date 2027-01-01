@@ -8,6 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as A from '@/lib/audio';
+import { registerObjectClip } from '@/lib/objectClip';
 import { Icon } from './Icon';
 import rb from './ribbon.module.css';
 import st from './audioeditor.module.css';
@@ -74,6 +75,8 @@ export function AudioEditor({ src, tracksSrc, quality: q0 = 'speech', saveLabel 
   const [cur, setCur] = useState<string | null>(null);
   const [cursor, setCursor] = useState(0);
   const [sel, setSel] = useState<Sel>(null);
+  // Strg+C/X/V macht der Editor selbst (Ton); angemeldet, damit der Editor darunter die Tasten nicht nimmt
+  useEffect(() => registerObjectClip(() => ({ kind: 'audio', copy: () => null })), []);
   const [tab, setTab] = useState<Tab>('start');
   const [quality, setQuality] = useState(q0);
   const [playing, setPlaying] = useState(false);

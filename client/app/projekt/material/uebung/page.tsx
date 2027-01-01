@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioEditor } from '@/components/AudioEditor';
+import { freshIds, fromElements, registerObjectClip, type ObjEditor } from '@/lib/objectClip';
 import { noteSounds } from '@/lib/noteSounds';
 import { Icon } from '@/components/Icon';
 import { ImageMenu, fetchWebImage } from '@/components/ImageMenu';
@@ -285,6 +286,36 @@ export default function UebungPage() {
     backTo.current = null;
     requestAnimationFrame(() => document.getElementById(`task-${tid}`)?.scrollIntoView({ block: 'start' }));
   }, [mode]);
+  // Strg+C/X/V für die gewählte Aufgabe (Wunsch Jo, 1. Januar 2027; lib/objectClip.ts)
+  const clipEd = useRef<ObjEditor | null>(null);
+  clipEd.current = {
+    kind: 'uebung',
+    active: () => !!doc && mode === 'edit',
+    copy: () => {
+      const t = doc?.tasks.find((x) => x.id === sel);
+      if (!t) return null;
+      const r = fromElements([...document.querySelectorAll(`#task-${CSS.escape(t.id)}`)]);
+      return { kind: 'uebung', items: [t], text: r.text, html: r.html, images: r.images, from: title.trim() || 'Übung' };
+    },
+    cut: () => {
+      if (canEdit) void delTask();
+    },
+    paste: (c) => {
+      if (!canEdit || c.kind !== 'uebung') return false;
+      const list = (c.items as U.Task[]).filter((t) => t && typeof t === 'object' && 'type' in t).map((t) => freshIds(t, U.uid));
+      if (!list.length) return false;
+      change((d) => {
+        const i = d.tasks.findIndex((t) => t.id === sel);
+        const tasks = [...d.tasks];
+        tasks.splice(i < 0 ? tasks.length : i + 1, 0, ...list);
+        return { ...d, tasks };
+      });
+      setSel(list[0].id);
+      setTimeout(() => document.getElementById(`task-${list[0].id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+      return true;
+    },
+  };
+  useEffect(() => registerObjectClip(() => clipEd.current!), []);
   if (!me || !project) return <Topbar me={me ?? null} />;
   const editing = canEdit && mode === 'edit';
   const task = doc?.tasks.find((t) => t.id === sel) ?? null;
