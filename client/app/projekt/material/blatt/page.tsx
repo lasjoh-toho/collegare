@@ -8,6 +8,7 @@
  * mit der Anmeldung in Autogra.fi). Die Broschüre wird ausgeschossen: Seite 1 steht auf dem Bogen neben der letzten.
  */
 import { SideTabs } from '@/components/SideTabs';
+import { freshIds, fromElements, registerObjectClip, type ObjClip, type ObjEditor } from '@/lib/objectClip';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
@@ -1411,6 +1412,51 @@ export default function BlattPage() {
     addEventListener('paste', paste);
     return () => removeEventListener('paste', paste);
   });
+  // Strg+C/X/V für den gewählten Baustein (Wunsch Jo, 1. Januar 2027; lib/objectClip.ts)
+  const clipEd = useRef<ObjEditor | null>(null);
+  clipEd.current = {
+    kind: 'blatt',
+    active: () => !!doc,
+    copy: () => {
+      const b = sel && doc ? findBlock(doc.blocks, sel) : null;
+      if (!b) return null;
+      const els = [...(host.current?.querySelectorAll(`[data-bid="${CSS.escape(b.id)}"]`) ?? [])].filter((x) => !x.parentElement?.closest(`[data-bid="${CSS.escape(b.id)}"]`));
+      const r = fromElements(els, '.bl-ph');
+      return { kind: 'blatt', items: [b], text: r.text || blockSummary(b), html: r.html, images: r.images, from: title.trim() || 'Arbeitsblatt' };
+    },
+    cut: () => {
+      if (canEdit && sel) remove(sel);
+    },
+    paste: (c: ObjClip) => (canEdit ? pasteObjects(c) : false),
+    owns: (el) => !!sel && el.closest('[data-bid]')?.getAttribute('data-bid') === sel,
+  };
+  useEffect(() => registerObjectClip(() => clipEd.current!), []);
+  /** Objekte aus der Zwischenablage: Bausteine wie kopiert, aus anderen Editoren Text und Bilder */
+  function pasteObjects(c: ObjClip): boolean {
+    let list: Block[];
+    if (c.kind === 'blatt') list = (c.items as Block[]).filter((b) => b && typeof b === 'object' && 'type' in b).map((b) => freshIds(b, uid));
+    else {
+      list = [];
+      const text = c.text.trim();
+      if (text) list.push({ ...newBlock('text'), md: text.replace(/\n{2,}/g, '\n\n') });
+      for (const im of c.images ?? []) if (im.src) list.push({ ...newBlock('image'), src: im.src, ...(im.ar ? { ar: im.ar } : {}) });
+    }
+    if (!list.length) return false;
+    change((d) => {
+      let blocks = d.blocks;
+      let after = sel;
+      for (const [i, b] of list.entries()) {
+        blocks = i === 0 && selCol ? insertIntoCol(blocks, selCol.id, selCol.k, b) : insertAfter(blocks, after, b);
+        after = b.id;
+      }
+      return { ...d, blocks };
+    });
+    setSelCol(null);
+    setEdit(null);
+    setSel(list[list.length - 1].id);
+    scrollTo.current = list[0].id;
+    return true;
+  }
 
   if (!me || !project) return <Topbar me={me ?? null} />;
   const bad = new Set(problems.map((p) => p.bid));

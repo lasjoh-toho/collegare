@@ -88,8 +88,24 @@ function hostSource(el: Element | null): ClipSource | null {
   return { answer: 'quote', note: raw };
 }
 
+/** Projekt und Person der offenen Projektseite (für Objekte, die lib/objectClip.ts kopiert) */
+let current: { projectId: number; by: string } | null = null;
+
+/** Text, den ein Editor als Objekt kopiert, als Collegare-Text markieren (dann fragt das Einsetzen nicht nach der Quelle) */
+export function markCopied(text: string, from: string) {
+  if (!current) return;
+  const source = sourceOf(current.projectId, text);
+  const mark: ClipMark = { projectId: current.projectId, text, from, by: current.by, at: Date.now(), ...(source ? { source } : {}) };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(mark));
+  } catch {
+    /* privates Fenster */
+  }
+}
+
 /** Kopieren in der Projektoberfläche mit Marke versehen; gibt die Aufräumfunktion zurück. */
 export function watchCopy(projectId: number, by: string): () => void {
+  current = { projectId, by };
   const onCopy = (e: ClipboardEvent) => {
     const text = selectedText(e.target);
     if (!text.trim()) return;

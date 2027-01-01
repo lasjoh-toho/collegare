@@ -14,7 +14,8 @@ import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
 import { ApiError, get, href, patch, post, put } from '@/lib/api';
 import { deflate, embed, inflate } from '@/lib/layoutAssets';
-import { PAL_KEYS, PAL_LABEL, col, gridLines, spreadFrames, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, withGroups, pruneGroups, newTextFrame, baseSize, parseLayout, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { PAL_KEYS, PAL_LABEL, col, gridLines, spreadFrames, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, withGroups, pruneGroups, newTextFrame, baseSize, parseLayout, fromBlatt, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
+import { fromElements, registerObjectClip, textHtml, type ObjClip, type ObjEditor } from '@/lib/objectClip';
 import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
 import { contoursOf, contoursToFrame, editable, holesOf, holesRel, isCorner, nearest, nodeKey, nodesD, nodesOf, nodesToFrame, parseKey, splitAt, toggleNode, worldContours, worldNodes, type P as PathPt, type PNode } from '@/lib/layoutPath';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
@@ -3215,6 +3216,76 @@ export default function LayoutPage() {
     addEventListener('paste', p);
     return () => removeEventListener('paste', p);
   });
+  // Strg+C/X/V auch über die Zwischenablage des Systems (Wunsch Jo, 1. Januar 2027; lib/objectClip.ts): Rahmen gehen
+  // in andere Layouts, Tabs und Programme (Text und Bilder), Bausteine aus dem Arbeitsblatt kommen als Rahmen herein
+  const clipEd = useRef<ObjEditor | null>(null);
+  clipEd.current = {
+    kind: 'layout',
+    active: () => !!doc && !region && !nodeEd && !editing && !penPts,
+    copy: () => {
+      if (!doc || !sel.length) return null;
+      copy();
+      const els = sel.flatMap((f) => [...document.querySelectorAll(`.ly-frame[data-fid="${CSS.escape(f.id)}"]`)].slice(0, 1));
+      const r = fromElements(els);
+      const text = r.text || sel.map((f) => (f.type === 'text' && f.story ? (doc.stories[f.story]?.html ?? '').replace(/<[^>]+>/g, ' ') : '')).join('\n\n').replace(/[ \t]+/g, ' ').trim();
+      return { kind: 'layout', items: [clip.current], text, html: r.html, images: r.images, from: 'Layout' };
+    },
+    cut: () => {
+      if (canEdit) remove();
+    },
+    paste: (c: ObjClip) => (canEdit ? pasteObjects(c) : false),
+  };
+  useEffect(() => registerObjectClip(() => clipEd.current!), []);
+  function pasteObjects(c: ObjClip): boolean {
+    const d = docRef.current;
+    if (!d) return false;
+    if (c.kind === 'layout') {
+      const it = c.items[0] as { frames?: Frame[]; stories?: Story[] } | undefined;
+      if (!it?.frames?.length) return false;
+      clip.current = { frames: it.frames, stories: it.stories ?? [] };
+      pasteFrames(cur);
+      return true;
+    }
+    // aus dem Arbeitsblatt: Texte mit Auszeichnung (wie beim Übernehmen eines Blatts), Bilder; aus anderen Editoren
+    // Text und Bilder. Größe nach der Grundschrift dieses Layouts, nicht nach dem Blatt.
+    const texts: string[] = [];
+    const imgs: { src: string; ar?: number }[] = [];
+    if (c.kind === 'blatt') {
+      const ld = fromBlatt({ page: {}, blocks: c.items as Parameters<typeof fromBlatt>[0]['blocks'] }, 1);
+      for (const st of Object.values(ld.stories)) if (st.html.replace(/<[^>]+>/g, '').trim()) texts.push(st.html);
+      for (const f of ld.pages[0]?.frames ?? []) if (f.type === 'image' && f.src) imgs.push({ src: f.src, ar: f.w ? f.h / f.w : undefined });
+    } else {
+      if (c.text.trim()) texts.push(textHtml(c.text.trim()).replace(/^<div>|<\/div>$/g, ''));
+      imgs.push(...(c.images ?? []).filter((im) => im.src));
+    }
+    const g = gridLines(d, cur);
+    const add: Frame[] = [];
+    const stories: Record<string, Story> = {};
+    const w = g.r - g.l;
+    const size = baseSize(d);
+    let y = g.t;
+    for (const html of texts) {
+      // Höhe grob schätzen: Zeichenbreite etwa halbe Schriftgröße, Zeilenabstand 1,4
+      const plain = html.replace(/<\/p>/g, '\n').replace(/<[^>]+>/g, '');
+      const mm = size * 0.353;
+      const lines = plain.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil((l.length * mm * 0.5) / w)), 0);
+      const h = Math.min(g.b - y, Math.max(mm * 2, lines * mm * 1.4 + 2));
+      const { frame, story } = newTextFrame(d, g.l, y, w, h, { html });
+      add.push(frame);
+      stories[story.id] = story;
+      y = Math.min(g.b - 10, y + h + d.grid.gutter);
+    }
+    for (const im of imgs) {
+      const iw = w / 2;
+      const ih = iw * (im.ar ?? 0.75);
+      add.push({ id: uid(), type: 'image', x: g.l, y, w: iw, h: ih, src: im.src, fit: 'cover' });
+      y = Math.min(g.b - 10, y + ih + d.grid.gutter);
+    }
+    if (!add.length) return false;
+    clip.current = { frames: add, stories: Object.values(stories) };
+    pasteFrames(cur, 0);
+    return true;
+  }
 
   // ---------- Drucken ----------
   useEffect(() => {
