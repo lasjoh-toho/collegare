@@ -129,7 +129,8 @@ describe('Bilder aus dem Netz in Notizen und Quellen', () => {
     const frame0 = (await call('GET', '/api/admin/frame', at)).json.frame as J;
     expect(frame0).toMatchObject({ notesAudio: false, notesVideo: false });
     expect((await call('PATCH', `/api/projects/${project}`, t, { settings: { notesImages: true, notesAudio: true, notesVideo: true } })).status).toBe(200);
-    expect((await call('GET', `/api/projects/${project}/notizen/speicher`, t)).json).toMatchObject({ formats: { bild: true, ton: false, video: false } });
+    // Lehrkräfte: Ton immer (Jo, 1. Januar 2027), Video nur mit Freigabe
+    expect((await call('GET', `/api/projects/${project}/notizen/speicher`, t)).json).toMatchObject({ formats: { bild: true, ton: true, video: false } });
     expect((await call('PUT', '/api/admin/frame', at, { ...frame0, notesAudio: true, notesVideo: true })).status).toBe(200);
     expect((await call('GET', `/api/projects/${project}/notizen/speicher`, anna)).json).toMatchObject({ formats: { ton: false, video: false } });
     expect((await call('PATCH', `/api/projects/${project}`, t, { settings: { notesAudio: true, notesVideo: true } })).status).toBe(200);
