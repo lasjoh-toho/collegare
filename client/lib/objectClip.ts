@@ -307,3 +307,53 @@ export function freshIds<T>(x: T, mk: () => string, keys: string[] = ['id']): T 
     return v;
   }) as T;
 }
+
+// ---------------------------------------------------------------- Kontextmenü (components/ContextMenu.tsx)
+
+/** Ist gerade Text markiert (auf der Seite oder in einem Feld)? */
+export function textMarked(): boolean {
+  const a = document.activeElement as HTMLInputElement | null;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && typeof a.selectionStart === 'number' && a.selectionStart !== a.selectionEnd) return true;
+  const s = getSelection();
+  return !!s && !s.isCollapsed && !!s.toString().trim();
+}
+
+/** Kopieren/Ausschneiden aus dem Menü: markierter Text wie mit Strg+C, sonst das gewählte Objekt des Editors */
+export function menuCopy(cut: boolean): boolean {
+  if (textMarked()) {
+    try {
+      return document.execCommand(cut ? 'cut' : 'copy');
+    } catch {
+      return false;
+    }
+  }
+  const ed = top();
+  const p = ed?.copy();
+  if (!ed || !p) return false;
+  writeObjects(p);
+  if (cut) ed.cut?.();
+  return true;
+}
+
+/** Kann der Editor gerade etwas aus dem Menü einsetzen? (kopierte Objekte aus Collegare in dieser Sitzung des Browsers) */
+export const menuCanPaste = () => !!top()?.paste && !!readLocal();
+
+/**
+ * Einsetzen aus dem Menü: Objekte aus Collegare. Liest die Zwischenablage, wenn der Browser es erlaubt, damit nach
+ * einem Kopieren anderswo nichts Altes hereinkommt; ohne Erlaubnis das zuletzt in Collegare Kopierte.
+ */
+export async function menuPaste(): Promise<'ok' | 'none' | 'text'> {
+  const ed = top();
+  const local = readLocal();
+  if (!ed?.paste || !local) return 'none';
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text && norm(text) !== norm(local.text)) return 'text';
+  } catch {
+    /* keine Erlaubnis: zuletzt Kopiertes nehmen */
+  }
+  return ed.paste(local) ? 'ok' : 'none';
+}
+
+/** zuletzt angemeldeter Editor, z. B. für Einträge des Menüs */
+export const activeEditor = () => top();

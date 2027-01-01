@@ -16,6 +16,7 @@ import { ApiError, get, href, patch, post, put } from '@/lib/api';
 import { deflate, embed, inflate } from '@/lib/layoutAssets';
 import { PAL_KEYS, PAL_LABEL, col, gridLines, spreadFrames, LAYER_COLORS, isLocked, layerOf, layersOf, stackFrames, withGroups, pruneGroups, newTextFrame, baseSize, parseLayout, fromBlatt, sheets, simplify, uid, LY_KIND_LABEL, storyColors, pageOfFrame, type Frame, type LayoutDoc, type Story } from '@/lib/layout';
 import { fromElements, registerObjectClip, textHtml, type ObjClip, type ObjEditor } from '@/lib/objectClip';
+import { ContextMenu, MenuColors, MenuRange, clipEntries, type MenuAt, type MenuEntry } from '@/components/ContextMenu';
 import { brushPath, brushSize, paramsOf, sprayDots } from '@/lib/brush';
 import { contoursOf, contoursToFrame, editable, holesOf, holesRel, isCorner, nearest, nodeKey, nodesD, nodesOf, nodesToFrame, parseKey, splitAt, toggleNode, worldContours, worldNodes, type P as PathPt, type PNode } from '@/lib/layoutPath';
 import { boxesOf, flowAll, joinFrags, MM, type FlowOut } from '@/lib/layoutFlow';
@@ -3287,6 +3288,48 @@ export default function LayoutPage() {
     return true;
   }
 
+  // ---------- Kontextmenü (Wunsch Jo, 1. Januar 2027; components/ContextMenu.tsx) ----------
+  const [ctx, setCtx] = useState<MenuAt | null>(null);
+  function openCtx(e: React.MouseEvent) {
+    const t = e.target as HTMLElement;
+    if (t.closest('input, textarea, select')) return;
+    e.preventDefault();
+    // Rechtsklick auf einen Rahmen wählt ihn (außer er gehört schon zur Auswahl), im Text bleibt die Markierung
+    const fid = t.closest('[data-fid]')?.getAttribute('data-fid');
+    if (!editing && fid && !selIds.includes(fid)) setSel([fid]);
+    if (!editing && !fid && tool === 'select') setSel([]);
+    setCtx({ x: e.clientX, y: e.clientY });
+  }
+  const TOOL_NAME: Partial<Record<Tool, string>> = { pen: 'Zeichenstift', pencil: 'Pinsel', eraser: 'Radierer', line: 'Linie', arrow: 'Pfeil', rect: 'Rechteck', ellipse: 'Ellipse', triangle: 'Dreieck', star: 'Stern', bucket: 'Füllen', preset: 'Form' };
+  function ctxEntries(): MenuEntry[] {
+    const out: MenuEntry[] = [...clipEntries(canEdit, setStatus)];
+    if (canEdit && !editing && sel.length) {
+      out.push(
+        { head: sel.length > 1 ? `${sel.length} Rahmen` : 'Rahmen' },
+        { label: 'Duplizieren', keys: 'Strg+D', onClick: () => (copy(), pasteFrames(cur)) },
+        { label: 'Ganz nach vorne', onClick: () => order('front') },
+        { label: 'Eine Ebene nach vorne', onClick: () => order('fwd') },
+        { label: 'Eine Ebene nach hinten', onClick: () => order('back') },
+        { label: 'Ganz nach hinten', onClick: () => order('bottom') },
+      );
+      if (sel.length > 1) out.push({ label: 'Gruppieren', keys: 'Strg+G', onClick: groupSel });
+      if (sel.some((f) => f.grp)) out.push({ label: 'Gruppierung aufheben', onClick: ungroupSel });
+      out.push({ label: 'Löschen', keys: 'Entf', onClick: remove });
+    }
+    // Einstellungen des Werkzeugs: Größe und Farbe (Wunsch Jo: „z. B. die Pinselgröße und die gewählte Farbe“)
+    const name = TOOL_NAME[tool];
+    if (canEdit && doc && name) {
+      const colors = PAL_KEYS.map((k) => ({ key: k as string, css: col(k, doc.palette) ?? '#000', label: PAL_LABEL[k] }));
+      out.push({ head: `Werkzeug: ${name}` });
+      if (tool === 'eraser') out.push({ node: <MenuRange label="Breite" value={drawStyle.eraseW ?? 4} min={0.5} max={40} step={0.5} unit="mm" onChange={(v) => setDrawStyleRaw((x) => ({ ...x, eraseW: v }))} /> });
+      else if (tool !== 'bucket') out.push({ node: <MenuRange label="Stärke" value={drawStyle.sw} min={0.25} max={tool === 'pencil' ? 60 : 24} step={0.25} unit="pt" onChange={(v) => setDrawStyleRaw((x) => ({ ...x, sw: v }))} /> });
+      if (tool !== 'eraser') out.push({ node: <MenuColors colors={colors} value={drawStyle.stroke} onChange={(k) => setDrawStyleRaw((x) => ({ ...x, stroke: k }))} /> });
+    } else if (canEdit && doc && tool === 'clone') {
+      out.push({ head: 'Werkzeug: Stempel' }, { node: <MenuRange label="Größe" value={drawStyle.cloneW ?? 8} min={1} max={60} step={0.5} unit="mm" onChange={(v) => setDrawStyleRaw((x) => ({ ...x, cloneW: v }))} /> });
+    }
+    return out;
+  }
+
   // ---------- Drucken ----------
   useEffect(() => {
     if (!printing) return;
@@ -3789,6 +3832,7 @@ export default function LayoutPage() {
                 setZoom((v) => Math.max(0.05, Math.min(6, (v || 1) * (e.deltaY < 0 ? 1.1 : 1 / 1.1))));
               }}
             >
+              {ctx && <ContextMenu at={ctx} entries={ctxEntries()} onClose={() => setCtx(null)} />}
               {notice && (
                 <div className={st.status}>
                   {notice}
@@ -4334,7 +4378,7 @@ export default function LayoutPage() {
             else pageEls.current.delete(i);
           }}
           onPointerDown={(e) => onPageDown(e, i)}
-          onContextMenu={tool === 'clone' ? (e) => e.preventDefault() : undefined}
+          onContextMenu={(e) => (tool === 'clone' ? e.preventDefault() : openCtx(e))}
           onDoubleClick={onPageDbl}
           onPaste={(e) => {
             if (!editing || !(e.target as HTMLElement).closest('.ly-box[contenteditable="true"]')) return;

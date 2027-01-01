@@ -9,6 +9,7 @@
  */
 import { SideTabs } from '@/components/SideTabs';
 import { freshIds, fromElements, registerObjectClip, type ObjClip, type ObjEditor } from '@/lib/objectClip';
+import { clipEntries, type MenuEntry } from '@/components/ContextMenu';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ProjectShell } from '@/components/ProjectShell';
 import { Topbar } from '@/components/Topbar';
@@ -1665,6 +1666,8 @@ export default function BlattPage() {
               {conv && conv.bid !== '__head' && (
                 <ConvMenu
                   conv={conv}
+                  clip={clipEntries(canEdit, setError)}
+                  ro={!editing}
                   b={doc ? findBlock(doc.blocks, conv.bid) : null}
                   onPick={(to) => (transform(conv.bid, to), setConv(null))}
                   onSplit={(m) => (split(conv.bid, m), setConv(null))}
@@ -1795,7 +1798,22 @@ export default function BlattPage() {
                 if (canEdit) pwOpenAt(e.clientX, e.clientY, e.target as HTMLElement);
               }} onPointerDown={onPointerDown} onDragStart={onPagesDragStart} onDragOver={onPagesDragOver} onDragEnd={() => ((headDrag.current = null), clearHeadDrop())} onDrop={onPagesDrop}>
                 <div ref={wrap} className={st.zoomWrap} style={{ zoom } as React.CSSProperties}>
-                  <div ref={host} className={`${st.host} ${editing ? st.editing : ''} ${view !== 'pages' ? st.sheets : ''} ${painter ? st.painting : ''} ${flowView ? st.flowView : ''}`} />
+                  <div
+                    ref={host}
+                    className={`${st.host} ${editing ? st.editing : ''} ${view !== 'pages' ? st.sheets : ''} ${painter ? st.painting : ''} ${flowView ? st.flowView : ''}`}
+                    onContextMenu={(e) => {
+                      // Kontextmenü von Collegare auf der Seite (Wunsch Jo, 1. Januar 2027): Kopieren, Ausschneiden,
+                      // Einfügen, dazu Umwandeln, Aufteilen, Fixieren, Ausblenden, Löschen
+                      const t = e.target as HTMLElement;
+                      if (t.closest('input, textarea, select, [data-atom]')) return;
+                      const bid = t.closest('[data-bid]')?.getAttribute('data-bid');
+                      if (!bid) return;
+                      e.preventDefault();
+                      if (bid === '__head') return editing ? setConv({ bid, x: e.clientX, y: e.clientY }) : undefined;
+                      if (sel !== bid) select(bid);
+                      setConv({ bid, x: e.clientX, y: e.clientY });
+                    }}
+                  />
                   {atom && atom.el.isConnected && (
                     <div data-atom>
                       <AtomForm atom={atom} setAtom={setAtom} onSave={saveAtom} />
@@ -2470,7 +2488,7 @@ function CropOverlay({ host, bid, onApply, onCancel }: { host: React.RefObject<H
 }
 
 /** Kontextmenü der linken Leiste: Baustein umwandeln */
-function ConvMenu({ conv, b, head, onPick, onSplit, onHide, onPin, onDelete, onClose }: { conv: { x: number; y: number }; b: Block | null | undefined; head?: boolean; onPick: (to: BlockType) => void; onSplit?: (m: SplitMode) => void; onHide?: () => void; onPin?: (pin: 'top' | 'bottom') => void; onDelete: () => void; onClose: () => void }) {
+function ConvMenu({ conv, b, head, clip, ro, onPick, onSplit, onHide, onPin, onDelete, onClose }: { conv: { x: number; y: number }; b: Block | null | undefined; head?: boolean; /** Kopieren, Ausschneiden, Einfügen (components/ContextMenu.tsx) */ clip?: MenuEntry[]; /** nur lesen: nur Kopieren */ ro?: boolean; onPick: (to: BlockType) => void; onSplit?: (m: SplitMode) => void; onHide?: () => void; onPin?: (pin: 'top' | 'bottom') => void; onDelete: () => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   // nicht unten über den Rand: nach dem Zeichnen messen und nach oben schieben, notfalls mit Bildlauf
   const [top, setTop] = useState(conv.y);
@@ -2491,8 +2509,9 @@ function ConvMenu({ conv, b, head, onPick, onSplit, onHide, onPin, onDelete, onC
   if (!b) return null;
   const left = Math.min(conv.x, innerWidth - 240);
   return (
-    <div ref={box} className={`${st.menu} ${st.convMenu}`} style={{ left, top, maxHeight: innerHeight - 16, overflowY: 'auto' }} role="menu">
-      {!head && CONVERTIBLE.includes(b.type) && (
+    <div ref={box} className={`${st.menu} ${st.convMenu}`} style={{ left, top, maxHeight: innerHeight - 16, overflowY: 'auto' }} role="menu" onMouseDown={(e) => e.preventDefault()}>
+      {clip?.map((x, i) => ('label' in x ? <MI key={`c${i}`} icon={['copy', 'cut', 'paste'][i]} label={x.label} hint={x.keys} disabled={x.disabled} onClick={() => (x.onClick(), onClose())} /> : null))}
+      {!ro && !head && CONVERTIBLE.includes(b.type) && (
         <>
           <div className={st.mh}>Umwandeln in</div>
           {CONVERTIBLE.map((t) => (
@@ -2500,16 +2519,16 @@ function ConvMenu({ conv, b, head, onPick, onSplit, onHide, onPin, onDelete, onC
           ))}
         </>
       )}
-      {!head && onSplit && SPLITTABLE.includes(b.type) && <SplitItems b={b} split={onSplit} caret={false} />}
-      <div className={st.mh}>{head ? 'Kopf' : BLOCK_LABEL[b.type]}</div>
-      {onPin && b.type !== 'cols' && (
+      {!ro && !head && onSplit && SPLITTABLE.includes(b.type) && <SplitItems b={b} split={onSplit} caret={false} />}
+      {!ro && <div className={st.mh}>{head ? 'Kopf' : BLOCK_LABEL[b.type]}</div>}
+      {!ro && onPin && b.type !== 'cols' && (
         <>
           <MI icon="protect" label="Oben fixieren" on={pinOf(b) === 'top'} hint="steht oben auf der Seite" onClick={() => onPin('top')} />
           <MI icon="protect" label="Unten fixieren" on={pinOf(b) === 'bottom'} hint="steht am Fuß der Seite; Linien bis zum Seitenende lassen ihm Platz" onClick={() => onPin('bottom')} />
         </>
       )}
-      {onHide && <MI icon={b.hidden ? 'showslide' : 'hideslide'} label={b.hidden ? 'Einblenden' : 'Ausblenden'} hint={b.hidden ? undefined : 'vorübergehend, bleibt in „Elemente“'} onClick={onHide} />}
-      <MI icon="delete" label="Löschen" onClick={onDelete} />
+      {!ro && onHide && <MI icon={b.hidden ? 'showslide' : 'hideslide'} label={b.hidden ? 'Einblenden' : 'Ausblenden'} hint={b.hidden ? undefined : 'vorübergehend, bleibt in „Elemente“'} onClick={onHide} />}
+      {!ro && <MI icon="delete" label="Löschen" onClick={onDelete} />}
     </div>
   );
 }

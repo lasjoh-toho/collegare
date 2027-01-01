@@ -1,0 +1,18 @@
+/* Kontextmenü der Editoren (Wunsch Jo, 1. Januar 2027): Aussehen wie die Menüs im Arbeitsblatt */
+.menu { position: fixed; z-index: 90; min-width: 220px; max-width: 320px; overflow: auto; background: var(--bg-elev); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); padding: 4px; display: flex; flex-direction: column; }
+.mi { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: 6px; width: 100%; text-align: left; border: 0; border-radius: 6px; background: none; padding: 5px 8px; font: inherit; font-size: 13px; color: var(--fg); cursor: pointer; }
+.mi small { grid-column: 2 / -1; color: var(--fg-muted); font-size: 11.5px; line-height: 1.3; }
+.mi:hover:not(:disabled) { background: color-mix(in srgb, var(--office-word, #2b579a) 10%, transparent); }
+.mi:disabled { opacity: 0.45; cursor: default; }
+.check { color: var(--office-word, #2b579a); font-weight: 700; text-align: center; }
+.keys { color: var(--fg-muted); font-size: 11.5px; }
+.mh { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fg-muted); padding: 8px 8px 3px; border-top: 1px solid var(--line); margin-top: 3px; }
+.mh:first-child { border-top: 0; margin-top: 0; padding-top: 4px; }
+.node { padding: 3px 8px 6px 30px; font-size: 12.5px; color: var(--fg); }
+.row { display: flex; align-items: center; gap: 8px; }
+.row input[type='range'] { flex: 1; min-width: 0; }
+.row output { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; color: var(--fg-muted); font-size: 12px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 5px; }
+.sw { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line); cursor: pointer; padding: 0; }
+.swOn { outline: 2px solid var(--office-word, #2b579a); outline-offset: 1px; }
+.note { padding: 4px 8px 6px 30px; font-size: 12px; color: var(--fg-muted); }
