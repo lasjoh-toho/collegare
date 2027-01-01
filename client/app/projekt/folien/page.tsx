@@ -290,7 +290,14 @@ In der Mitte der Kopfzeile wählst und benennst du die Präsentation.
         {data && !data.scope && <div className={`panel ${s.notice}`}>{teacher ? 'Noch keine Gruppen.' : 'Du bist noch keiner Gruppe zugeordnet.'}</div>}
         {url && (
           <div className={s.editor}>
-            <div className={s.stripe} />
+            {/* farbiges Band: klappt das Menüband von Bento ein und aus wie in allen Werkzeugen (Jo, 1. Januar 2027) */}
+            <button
+              type="button"
+              className={s.stripe}
+              onClick={() => frame.current?.contentWindow?.postMessage({ type: 'collegare:band' }, location.origin)}
+              title="Menüband einklappen oder immer zeigen; eingeklappt erscheint es, wenn die Maus auf den Reitern steht"
+              aria-label="Menüband ein- oder ausklappen"
+            />
             <iframe ref={frame} key={`${url}:${editing}`} className={s.frame} src={url} title="Folien" allow="clipboard-read; clipboard-write; fullscreen; display-capture" allowFullScreen />
           </div>
         )}
