@@ -685,6 +685,11 @@ export default function LayoutPage() {
   }, [selIds, nodeEd]);
   const toPi = (fid: string) => find(fid)?.pi ?? 0;
   const sel = useMemo(() => (doc ? (selIds.map((s) => doc.pages.flatMap((p) => p.frames).find((f) => f.id === s)).filter(Boolean) as Frame[]) : []), [doc, selIds]);
+  // mit einer Auswahl färbt die Seitenleiste das Gewählte, ohne Auswahl die Zeichenfarbe
+  const selKey = selIds.join(',');
+  useEffect(() => {
+    setColorTarget((t) => (selKey ? (t === 'draw' ? 'fill' : t) : 'draw'));
+  }, [selKey]);
   // Klick auf ein Bild öffnet den Reiter Bild, Klick woandershin kehrt zum Reiter davor zurück (Jo, 27. Dezember 2026);
   // von Hand geöffnet (Einfügen → Bild) bleibt er stehen
   const imgBack = useRef<Tab | null>(null);
@@ -4100,8 +4105,10 @@ export default function LayoutPage() {
     const d = doc!;
     const scheme = PAL_KEYS.map((k) => ({ key: k, css: d.palette[k], label: PAL_LABEL[k] }));
     const shapes = sel;
-    const targets: [ColorTarget, string][] = [['draw', 'Zeichnen'], ...(shapes.length ? ([['fill', 'Füllung'], ['stroke', 'Kontur']] as [ColorTarget, string][]) : [])];
-    const t = targets.some((x) => x[0] === colorTarget) ? colorTarget : shapes.length ? 'fill' : 'draw';
+    // Pinselstriche und offene Linien haben nur eine Strichfarbe (Jo, 1. Januar 2027: Farbe soll den gewählten Strich färben)
+    const onlyStrokes = shapes.length > 0 && shapes.every((f) => f.type === 'shape' && (!!f.brush || !!f.dots || (f.shape === 'path' && !f.closed)));
+    const targets: [ColorTarget, string][] = [['draw', 'Zeichnen'], ...(onlyStrokes ? ([['stroke', 'Strich']] as [ColorTarget, string][]) : shapes.length ? ([['fill', 'Füllung'], ['stroke', 'Kontur']] as [ColorTarget, string][]) : [])];
+    const t = targets.some((x) => x[0] === colorTarget) ? colorTarget : onlyStrokes ? 'stroke' : shapes.length ? 'fill' : 'draw';
     const value = t === 'draw' ? drawStyle.stroke : t === 'fill' ? shapes[0]?.fill : shapes[0]?.stroke;
     const set = (c: string | undefined) => {
       if (t === 'draw') setDrawStyleRaw((x) => ({ ...x, stroke: c ?? 'ink' }));
