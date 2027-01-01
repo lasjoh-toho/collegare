@@ -458,3 +458,10 @@ input.layerName { border: 1px solid var(--line); border-radius: 4px; padding: 1p
 .thumbPairF > .thumbOn { background: none; }
 .thumbFold { position: absolute; left: 50%; top: 0; bottom: 10px; border-left: 1px dashed rgba(0, 0, 0, 0.35); z-index: 1; pointer-events: none; }
 .thumbPairF .hotSpine { top: 0; bottom: 10px; }
+
+/* Seiten sortieren: Einfügemarke beim Ziehen (Jo, 1. Januar 2027) */
+.dropT { box-shadow: inset 0 3px 0 var(--rk, #077568); }
+.dropB { box-shadow: inset 0 -3px 0 var(--rk, #077568); }
+.dropL { box-shadow: inset 3px 0 0 var(--rk, #077568); }
+.dropR { box-shadow: inset -3px 0 0 var(--rk, #077568); }
+.thumb { touch-action: pan-y; }
