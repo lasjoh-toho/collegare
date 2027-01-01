@@ -65,7 +65,7 @@ export default function Werkzeuge() {
           </a>
           <a className={`${t.tile} ${t.released}`} href={href('/materialien/?neu=layout')} style={{ '--tile-color': '#c2410c' } as React.CSSProperties}>
             <span className={t.icon} style={{ color: '#c2410c' }}>
-              <Icon name="doc" size={26} />
+              <Icon name="booklet" size={26} />
             </span>
             <span className={t.title}>Fanzine, Broschüre, Poster</span>
             <span className={t.line}>Layout-Editor: freie Rahmen im Raster, verkettete Textrahmen, Typografie, Zeichnen, Bildfilter, Mini-Zine und Poster in Kacheln</span>
