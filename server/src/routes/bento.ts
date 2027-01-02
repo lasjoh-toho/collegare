@@ -103,6 +103,11 @@ export function bentoRoutes(app: FastifyInstance, s: Services, clientDir?: strin
       // Einfügen › WordArt, Formen-Editor, Formel: die Editoren der Pinnwand (lädt die Folien-Seite erst bei Bedarf)
       // geogebra: kein Knopf im Menüband, aber ein Doppelklick auf ein eingefügtes GeoGebra-Bild meldet sich bei der Folien-Seite
       inserts: ['wordart', 'shape', 'formula', 'geogebra'],
+      // Formeln mit Chemie (\ce, \pu) und Strukturformeln (\smiles, \struktur): Bento lädt die Skripte erst bei Bedarf
+      mathExtensions: {
+        chem: `${basePath}/formel/temml-mhchem.min.js`,
+        struktur: `${basePath}/pinnwand/mod/pinnwand/js/formeleditor/struktur.js`,
+      },
       // Bilder aus anderen Tabs: über den Server holen (CORS), Angaben zur Quelle dazu (routes/webImages.ts)
       imageProxy: `${basePath}/api/bild-holen?url=`,
       imageInfo: `${basePath}/api/bild-info?url=`,

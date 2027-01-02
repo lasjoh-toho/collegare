@@ -555,6 +555,11 @@
 .host :global(.bl-formula math) { display: block; }
 .host :global(.bl-formula.bl-align-left math) { text-align: left; }
 .host :global(.bl-formula.bl-align-right math) { text-align: right; }
+.host :global(.bl-formula .bl-struct) { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .2em; }
+.host :global(.bl-formula.bl-align-left .bl-struct) { justify-content: flex-start; }
+.host :global(.bl-formula.bl-align-right .bl-struct) { justify-content: flex-end; }
+.host :global(.bl-formula .bl-struct math) { display: inline-block; }
+.host :global(.bl-formula .bl-struct svg) { transform: rotate(var(--rot, 0deg)); }
 .host :global(.bl-wa-wrap) { --wa: #2f6db5; padding: 1mm 0; }
 .host :global(.bl-wa-wrap.bl-align-center) { text-align: center; }
 .host :global(.bl-wa-wrap.bl-align-right) { text-align: right; }

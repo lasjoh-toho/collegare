@@ -12,6 +12,7 @@
 import { renderMarkdown } from './markdown';
 import { linkifyHtml } from './linkify';
 import temml from 'temml';
+import { BASE_PATH } from './api';
 import { effectCached, hasFx, imageFilter } from './blattImage';
 
 export type BlockType = 'heading' | 'text' | 'material' | 'quote' | 'image' | 'task' | 'box' | 'glossary' | 'table' | 'chart' | 'cols' | 'lines' | 'pagebreak' | 'grade' | 'formula' | 'wordart' | 'shape';
@@ -1553,10 +1554,21 @@ function safeColor(c: string | undefined, fb: string): string {
   return c && /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(c) ? c : fb;
 }
 
-/* Chemie (\ce{…}, \pu{…}) über die mhchem-Erweiterung von temml: wird erst geladen, wenn eine Formel sie enthält.
-   Bis dahin steht ein Platzhalter da, der danach an Ort und Stelle neu gezeichnet wird. */
+/* Chemie (\ce{…}, \pu{…}) über die mhchem-Erweiterung von temml und Strukturformeln (\smiles{…}, \struktur{…}) über
+   struktur.js aus der Pinnwand (zeichnet SVG, holt bei \smiles SmilesDrawer): beides wird erst geladen, wenn eine
+   Formel es enthält. Bis dahin steht ein Platzhalter da, der danach an Ort und Stelle neu gezeichnet wird. */
 const CHEM_RE = /\\(ce|pu)(?![A-Za-z])/;
-let chemState: 'none' | 'loading' | 'ready' | 'failed' = 'none';
+const STRUCT_RE = /\\(smiles|struktur)\s*\{/;
+type LoadState = 'none' | 'loading' | 'ready' | 'failed';
+let chemState: LoadState = 'none';
+let structState: LoadState = 'none';
+interface FormelStrukturApi { ready(t: string): boolean; load(t: string): Promise<unknown>; render(t: string, m: (p: string) => string): string }
+const structApi = () => (globalThis as unknown as { FormelStruktur?: FormelStrukturApi }).FormelStruktur;
+function redrawWaiting(): void {
+  document.querySelectorAll<HTMLElement>('[data-formula-wait]').forEach((w) => {
+    w.outerHTML = formulaHtml(w.dataset.formulaWait ?? '');
+  });
+}
 function loadChem(): void {
   if (chemState !== 'none' || typeof window === 'undefined') return;
   chemState = 'loading';
@@ -1565,18 +1577,47 @@ function loadChem(): void {
   import('temml/contrib/mhchem/mhchem.js')
     .then(() => { chemState = 'ready'; })
     .catch(() => { chemState = 'failed'; })
-    .finally(() => {
-      document.querySelectorAll<HTMLElement>('[data-chem-wait]').forEach((w) => {
-        w.outerHTML = formulaHtml(w.dataset.chemWait ?? '');
-      });
-    });
+    .finally(redrawWaiting);
 }
+function loadStruct(tex: string): void {
+  if (typeof window === 'undefined') return;
+  const api = structApi();
+  if (structState === 'ready' && api) {
+    // z. B. \smiles braucht noch SmilesDrawer
+    api.load(tex).then(redrawWaiting, () => { structState = 'failed'; redrawWaiting(); });
+    return;
+  }
+  if (structState !== 'none') return;
+  structState = 'loading';
+  const sc = document.createElement('script');
+  sc.src = `${BASE_PATH}/pinnwand/mod/pinnwand/js/formeleditor/struktur.js`;
+  sc.onload = () => {
+    const a = structApi();
+    if (!a) { structState = 'failed'; redrawWaiting(); return; }
+    a.load(tex).then(() => { structState = 'ready'; redrawWaiting(); }, () => { structState = 'failed'; redrawWaiting(); });
+  };
+  sc.onerror = () => { structState = 'failed'; redrawWaiting(); };
+  document.head.appendChild(sc);
+}
+const waiting = (tex: string) => `<span class="bl-ph" data-formula-wait="${esc(tex)}">${esc(tex)}</span>`;
 
 /** LaTeX als MathML (temml); Fehler zeigt temml rot im Text */
 export function formulaHtml(tex: string): string {
   if (CHEM_RE.test(tex) && chemState !== 'ready' && chemState !== 'failed') {
     loadChem();
-    return `<span class="bl-ph" data-chem-wait="${esc(tex)}">${esc(tex)}</span>`;
+    return waiting(tex);
+  }
+  if (STRUCT_RE.test(tex) && structState !== 'failed') {
+    const api = structApi();
+    if (structState !== 'ready' || !api || !api.ready(tex)) {
+      loadStruct(tex);
+      return waiting(tex);
+    }
+    try {
+      return `<div class="bl-struct">${api.render(tex, (part) => temml.renderToString(part, { displayMode: false, throwOnError: false }))}</div>`;
+    } catch {
+      return `<span class="bl-ph">${esc(tex)}</span>`;
+    }
   }
   try {
     return temml.renderToString(tex, { displayMode: true, throwOnError: false });
